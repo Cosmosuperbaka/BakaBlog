@@ -1,0 +1,25 @@
+# 依赖与构建产物
+node_modules/
+dist/
+.astro/
+.vite/
+storybook-static/
+playwright-report/
+test-results/
+coverage/
+
+# 环境文件与本地数据
+.env
+.env.*
+!.env.example
+data/
+*.sqlite
+*.sqlite-*
+
+# 本地笔记与工具
+.agent-notes/
+.vercel/
+.idea/
+.vscode/
+.DS_Store
+*.log
