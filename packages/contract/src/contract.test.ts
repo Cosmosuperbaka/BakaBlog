@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest';
+import { buildPath, postCreateSchema, postUpdateSchema, routes, slugSchema } from './index.ts';
+
+describe('slug', () => {
+	it.each(['hello-world', 'rust-2026', 'a'])('接受 %s', (slug) => {
+		expect(slugSchema.safeParse(slug).success).toBe(true);
+	});
+
+	it.each(['Hello', '你好', '-a', 'a-', 'a--b', 'a b', ''])('拒绝 %j', (slug) => {
+		expect(slugSchema.safeParse(slug).success).toBe(false);
+	});
+});
+
+describe('文章输入', () => {
+	const minimal = { title: '标题', body: '正文', channel: 'life' };
+
+	it('只给必填字段即可新建', () => {
+		expect(postCreateSchema.safeParse(minimal).success).toBe(true);
+	});
+
+	it('拒绝未知字段', () => {
+		expect(postCreateSchema.safeParse({ ...minimal, status: 'published' }).success).toBe(false);
+		expect(postUpdateSchema.safeParse({ publishedAt: null }).success).toBe(false);
+	});
+
+	it('拒绝契约外的栏目', () => {
+		expect(postCreateSchema.safeParse({ ...minimal, channel: 'news' }).success).toBe(false);
+	});
+});
+
+describe('路由', () => {
+	it('替换并转义路径参数', () => {
+		expect(buildPath('postGet', { id: 'a/b' })).toBe('/api/posts/a%2Fb');
+	});
+
+	it('缺参数时报错而不是产出带占位符的路径', () => {
+		expect(() => buildPath('postGet')).toThrow();
+	});
+
+	it('方法加路径不重复', () => {
+		const keys = Object.values(routes).map((r) => `${r.method} ${r.path}`);
+		expect(new Set(keys).size).toBe(keys.length);
+	});
+});
