@@ -1,0 +1,24 @@
+{
+	"name": "@bakablog/cms-server",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"dev": "node --watch src/main.ts",
+		"start": "node src/main.ts",
+		"typecheck": "tsc -p tsconfig.json",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"@bakablog/contract": "workspace:*",
+		"@hono/node-server": "^2.1.11",
+		"@modelcontextprotocol/sdk": "^1.32.2",
+		"hono": "^5.0.1",
+		"image-size": "latest",
+		"zod": "^4.6.7"
+	},
+	"devDependencies": {
+		"@types/node": "latest",
+		"vitest": "^5.1.2"
+	}
+}
