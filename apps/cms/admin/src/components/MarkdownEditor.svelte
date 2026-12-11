@@ -100,7 +100,7 @@ function onKey(event: KeyboardEvent) {
 		{#if mode !== 'write'}
 			<div class="preview prose">
 				{#if value.trim()}
-					<!-- eslint-disable-next-line svelte/no-at-html-tags 渲染结果已净化 -->
+					<!-- 渲染结果已经过 DOMPurify 净化 -->
 					{@html html}
 				{:else}
 					<p class="soft kai">这里会显示预览。</p>
