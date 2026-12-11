@@ -6,7 +6,8 @@
 	"scripts": {
 		"dev": "vite",
 		"build": "vite build",
-		"typecheck": "svelte-check --tsconfig ./tsconfig.json"
+		"typecheck": "svelte-check --tsconfig ./tsconfig.json",
+		"test": "vitest run"
 	},
 	"dependencies": {
 		"@bakablog/contract": "workspace:*",
@@ -20,6 +21,7 @@
 		"svelte": "^5.60.2",
 		"svelte-check": "^4.7.9",
 		"typescript": "^6.0.3",
-		"vite": "^8.4.2"
+		"vite": "^8.4.2",
+		"vitest": "^5.1.2"
 	}
 }
