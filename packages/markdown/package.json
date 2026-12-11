@@ -4,6 +4,7 @@
 	"private": true,
 	"type": "module",
 	"exports": {
+		"./render": "./src/render/index.ts",
 		"./stats": "./src/stats.ts",
 		"./lint": "./src/lint.ts",
 		"./guide": "./src/guide.ts",
@@ -14,9 +15,35 @@
 		"test": "vitest run"
 	},
 	"dependencies": {
-		"@bakablog/contract": "workspace:*"
+		"@bakablog/contract": "workspace:*",
+		"github-slugger": "^2.0.0",
+		"hast-util-to-string": "^3.0.1",
+		"hastscript": "^9.0.3",
+		"katex": "^0.19.1",
+		"mdast-util-directive": "^3.2.1",
+		"mdast-util-to-string": "^4.0.0",
+		"rehype-raw": "^7.0.0",
+		"rehype-sanitize": "^6.0.0",
+		"rehype-stringify": "^10.0.1",
+		"remark-cjk-friendly": "^2.3.4",
+		"remark-cjk-friendly-gfm-strikethrough": "^2.3.3",
+		"remark-directive": "^4.0.0",
+		"remark-gfm": "^4.0.1",
+		"remark-math": "^6.0.0",
+		"remark-parse": "^11.0.0",
+		"remark-rehype": "^11.1.2",
+		"shiki": "^4.6.1",
+		"unified": "^11.0.5",
+		"unist-util-visit": "^5.2.0",
+		"unist-util-visit-parents": "^6.1.0",
+		"vfile": "^6.0.3"
 	},
 	"devDependencies": {
+		"@types/hast": "^3.0.5",
+		"@types/mdast": "^4.0.4",
+		"@types/unist": "^3.0.3",
+		"hast-util-from-html": "^2.1.0",
+		"typescript": "^7.0.2",
 		"vitest": "^5.1.2"
 	}
 }

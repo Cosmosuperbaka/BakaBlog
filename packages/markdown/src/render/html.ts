@@ -1,0 +1,108 @@
+import type { Root } from 'hast';
+import rehypeRaw from 'rehype-raw';
+import rehypeSanitize, { type Options } from 'rehype-sanitize';
+import { VFile } from 'vfile';
+
+const rawTags = ['kbd', 'sub', 'sup', 'abbr', 'mark', 'del', 'ins', 'br', 'details', 'summary'];
+const allowed = new Set(rawTags);
+const validTag =
+	/^<\/?[a-z][\w:-]*(?:[\t\n\f\r ]+[^\s"'<>/=\p{Cc}]+(?:[\t\n\f\r ]*=[\t\n\f\r ]*(?:"[^"]*"|'[^']*'|[^\s"'=<>\x60]+))?)*[\t\n\f\r ]*\/?>$/iu;
+const escapeText = (value: string) =>
+	value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+
+// 按完整标签取词，属性引号内的尖括号也属于这个标签。无法识别的尖括号按文字处理。
+export function filterRaw(value: string) {
+	const tokens =
+		/<!--[\s\S]*?(?:-->|$)|<\/?([a-zA-Z][\w:-]*)(?=[\t\n\f\r />])(?:[^<>"']|"[^"]*"|'[^']*')*>|</g;
+	return value.replace(tokens, (tag: string, name?: string) => {
+		if (tag.startsWith('<!--')) return '';
+		return name && allowed.has(name.toLowerCase()) && validTag.test(tag) ? tag : escapeText(tag);
+	});
+}
+
+const schema: Options = {
+	tagNames: [
+		...rawTags,
+		'a',
+		'aside',
+		'blockquote',
+		'code',
+		'div',
+		'em',
+		'figure',
+		'figcaption',
+		'h1',
+		'h2',
+		'h3',
+		'h4',
+		'h5',
+		'h6',
+		'hr',
+		'img',
+		'input',
+		'li',
+		'ol',
+		'p',
+		'rp',
+		'rt',
+		'ruby',
+		'section',
+		'span',
+		'strong',
+		'table',
+		'tbody',
+		'td',
+		'th',
+		'thead',
+		'tr',
+		'ul',
+	],
+	attributes: {
+		abbr: ['title'],
+		details: ['open'],
+		a: [
+			'href',
+			'title',
+			'ariaLabel',
+			'ariaDescribedBy',
+			'dataFootnoteBackref',
+			'dataFootnoteRef',
+			['id', /^fnref-/],
+		],
+		h2: [['id', 'footnote-label']],
+		li: [
+			['id', /^fn-/],
+			['className', 'task-list-item'],
+		],
+		ol: ['start', ['className', 'contains-task-list']],
+		ul: [['className', 'contains-task-list']],
+		input: [
+			['type', 'checkbox'],
+			['disabled', true],
+			['checked', true],
+		],
+		section: ['dataFootnotes'],
+		img: ['src', 'alt', 'title'],
+		td: [['align', 'left', 'center', 'right']],
+		th: [['align', 'left', 'center', 'right']],
+		aside: [['className', 'md-callout'], 'dataKind'],
+		figure: [['className', 'md-video', 'md-quote'], 'dataProvider', 'dataId'],
+		span: [['className', 'md-line', 'md-spoiler'], ['tabIndex', 0], 'dataSlot'],
+		div: [['className', 'md-callout-body', 'md-poem'], 'dataSlot'],
+		p: [['className', 'md-callout-title']],
+	},
+	clobber: [],
+	protocols: { href: ['http', 'https', 'mailto'], src: ['http', 'https'] },
+	required: { input: { type: 'checkbox', disabled: true } },
+};
+
+const parseRaw = rehypeRaw();
+const sanitize = rehypeSanitize(schema);
+
+export function clean(tree: Root, hasRaw: boolean, file: VFile) {
+	return sanitize(hasRaw ? parseRaw(tree, file) : tree);
+}
+
+export function parseFormula(html: string) {
+	return parseRaw({ type: 'root', children: [{ type: 'raw', value: html }] }, new VFile()).children;
+}

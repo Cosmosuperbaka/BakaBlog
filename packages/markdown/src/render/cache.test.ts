@@ -1,0 +1,61 @@
+import { expect, it, vi } from 'vitest';
+import { createRenderer } from './index.ts';
+
+const count = vi.hoisted(() => ({ engine: 0, highlight: 0, module: 0, formula: 0 }));
+vi.mock('shiki/core', async (original) => {
+	const core = await original<typeof import('shiki/core')>();
+	return {
+		...core,
+		async createHighlighterCore(...args: Parameters<typeof core.createHighlighterCore>) {
+			count.engine++;
+			const engine = await core.createHighlighterCore(...args);
+			return {
+				...engine,
+				codeToHast(...options: Parameters<typeof engine.codeToHast>) {
+					count.highlight++;
+					return engine.codeToHast(...options);
+				},
+			};
+		},
+	};
+});
+vi.mock('katex', async (original) => {
+	count.module++;
+	const katex = await original<typeof import('katex')>();
+	return {
+		...katex,
+		default: {
+			...katex.default,
+			renderToString(...args: Parameters<typeof katex.default.renderToString>) {
+				count.formula++;
+				return katex.default.renderToString(...args);
+			},
+		},
+	};
+});
+
+it('按需载入、复用并发结果，键区分内容和标注，排版钩子不会污染缓存', async () => {
+	let dirty = false;
+	const { render } = createRenderer({
+		transform(tree) {
+			if (dirty) for (const node of tree.children) if (node.type === 'element') node.children = [];
+		},
+	});
+	await render('普通段落\n\n~~~不认识\n原文\n~~~\n\n~~~mermaid\nA\n~~~');
+	expect(count).toEqual({ engine: 0, highlight: 0, module: 0, formula: 0 });
+	const source = '~~~ts title="一" {1}\nlet x=1;\n~~~\n\n$x$';
+	const clean = await Promise.all([render(source), render(source)]);
+	expect(clean[0]).toEqual(clean[1]);
+	expect(count).toEqual({ engine: 1, highlight: 1, module: 1, formula: 1 });
+	dirty = true;
+	await render(source);
+	dirty = false;
+	expect((await render(source)).html).toBe(clean[0]?.html);
+	await render(source.replace('{1}', '{2}').replace('$x$', () => '$$x$$'));
+	await render(source.replace('=1', '=2'));
+	expect(count).toEqual({ engine: 1, highlight: 3, module: 1, formula: 2 });
+	await render(Array.from({ length: 128 }, (_, i) => `$a_${i}$`).join('，'));
+	const old = count.formula;
+	await render(source);
+	expect(count.formula).toBe(old + 1);
+});
