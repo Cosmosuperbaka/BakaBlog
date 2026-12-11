@@ -4,22 +4,14 @@ import { draft, failure, fixture, origin, success } from './fixture.ts';
 
 it('注册本轮契约的每一种方法与路径', async () => {
 	const f = await fixture();
-	const deferred = new Set([
-		'deploySettingsGet',
-		'deploySettingsUpdate',
-		'deployList',
-		'deployTrigger',
-	]);
-	const expected = Object.entries(contract.routes)
-		.filter(([name]) => !deferred.has(name))
-		.map(([, r]) => `${r.method} ${r.path}`);
+	const expected = Object.values(contract.routes).map((r) => `${r.method} ${r.path}`);
+	expected.push(`ALL ${contract.MCP_PATH}`);
 	expect(f.app.routes.map((r) => `${r.method} ${r.path}`).sort()).toEqual(expected.sort());
-	await failure(f.request('deployList'), 404, 'not_found');
 });
 it('所有受保护的路由拒绝匿名请求', async () => {
 	const f = await fixture();
 	for (const [name, r] of Object.entries(contract.routes)) {
-		if (r.access === 'public' || name.startsWith('deploy')) continue;
+		if (r.access === 'public') continue;
 		await failure(
 			f.request(name as contract.RouteName, {
 				params: { id: 'unknown', revisionId: 'unknown', key: 'about' },

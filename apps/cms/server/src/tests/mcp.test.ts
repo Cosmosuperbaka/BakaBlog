@@ -1,0 +1,109 @@
+import * as c from '@bakablog/contract';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { expect, it } from 'vitest';
+import { draft, type Fixture, fixture, origin, success } from './fixture.ts';
+
+async function connect(f: Fixture, headers: Record<string, string>) {
+	const client = new Client({ name: '验收', version: '1' });
+	await client.connect(
+		new StreamableHTTPClientTransport(new URL(c.MCP_PATH, origin), {
+			requestInit: { headers },
+			fetch: async (url, init) => f.app.fetch(new Request(url, init)),
+		}),
+	);
+	return client;
+}
+it('SDK 初始化只接受 Bearer，工具按权限列出且调用时再次检查', async () => {
+	const f = await fixture();
+	const cookie = (await f.login()).split(';')[0] ?? '';
+	for (const headers of [{}, { cookie }])
+		await expect(connect(f, headers as Record<string, string>)).rejects.toMatchObject({
+			code: 401,
+		});
+	const client = await connect(f, {
+		authorization: `Bearer ${(await f.token(['content:write'])).token}`,
+	});
+	try {
+		expect(client.getInstructions()).toContain('草稿');
+		expect((await client.listTools()).tools.map((t) => t.name)).toEqual(
+			Object.entries(c.mcpTools)
+				.filter(([, t]) => t.scope === 'content:write')
+				.map(([name]) => name),
+		);
+		for (const [name, args] of [
+			['publish_post', { id: 'id-1' }],
+			['create_note', { body: '直接发布' }],
+		] as const) {
+			const result = await client.callTool({ name, arguments: args });
+			expect(result).toMatchObject({
+				isError: true,
+				structuredContent: { error: { code: 'forbidden' } },
+			});
+		}
+		const invalid = await client.callTool({
+			name: 'create_post',
+			arguments: { ...draft, extra: true, title: '' },
+		});
+		expect(invalid).toMatchObject({
+			isError: true,
+			structuredContent: {
+				error: { code: 'invalid_input', fields: { extra: '未知字段', title: expect.any(String) } },
+			},
+		});
+	} finally {
+		await client.close();
+	}
+});
+it('SDK 上传、建草稿、发布共用媒体和修订，快照只在发布后包含引用', async () => {
+	const f = await fixture();
+	await f.login();
+	const client = await connect(f, {
+		authorization:
+			'Bearer ' +
+			(await f.token(['content:read', 'media:write', 'content:write', 'content:publish'])).token,
+	});
+	const call = async (name: c.McpToolName, args: Record<string, unknown>) => {
+		const result = await client.callTool({ name, arguments: args });
+		expect(result.isError).toBe(false);
+		expect(result.content).toEqual([
+			{ type: 'text', text: JSON.stringify(result.structuredContent) },
+		]);
+		return result.structuredContent;
+	};
+	try {
+		expect((await client.listTools()).tools.some((t) => t.name === 'upload_media')).toBe(true);
+		const upload = {
+			filename: '图.png',
+			mime: 'image/png',
+			dataBase64: 'R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==',
+		};
+		const media = c.mediaSchema.parse(await call('upload_media', upload));
+		expect(media.mime).toBe('image/gif');
+		expect(await call('upload_media', upload)).toEqual(media);
+		const post = c.postSchema.parse(
+			await call('create_post', { ...draft, body: `![图](${media.path})` }),
+		);
+		for (const [name, args, code] of [
+			['create_post', { ...draft, slug: post.slug }, 'conflict'],
+			['get_post', { id: 'missing' }, 'not_found'],
+		] as const) {
+			const result = await client.callTool({ name, arguments: args });
+			expect(result).toMatchObject({ isError: true, structuredContent: { error: { code } } });
+		}
+		const snapshot = () => success(c.exportSnapshotSchema, f.request('exportSnapshot'));
+		expect(await snapshot()).toMatchObject({ posts: [], media: [] });
+		await call('publish_post', { id: post.id });
+		expect(await snapshot()).toMatchObject({ posts: [{ id: post.id }], media: [media] });
+		expect(await call('get_post', { slug: post.slug })).toMatchObject({ id: post.id });
+		expect(await call('list_post_revisions', { id: post.id })).toMatchObject({
+			items: [{ author: '发文助手' }],
+		});
+		expect(await call('get_site', {})).toMatchObject({
+			site: { title: '忘却之庭' },
+			stats: { pendingDeploy: true },
+		});
+	} finally {
+		await client.close();
+	}
+});

@@ -86,8 +86,56 @@ export function mediaFiles(deps: Dependencies, store: Documents) {
 		});
 	}
 	cleanup();
+	function save(data: Buffer, original: string) {
+		if (data.length > limit) throw new ApiError('payload_too_large', '图片超过大小限制');
+		const info = imageInfo(data);
+		const sha256 = createHash('sha256').update(data).digest('hex');
+		const [existing] = store.media.list('WHERE sha256=?', sha256);
+		if (existing) return existing;
+		const id = deps.newId();
+		const path = filePath(id);
+		const name = filename(original, info.mime);
+		const record = mediaSchema.parse({
+			id,
+			filename: name,
+			...info,
+			size: data.length,
+			sha256,
+			path: buildPath('mediaFile', { id, filename: name }),
+			createdAt: deps.now().toISOString(),
+		});
+		// 写文件前提交清理标记。中断时 SQLite 回滚元数据，重启后可准确回收文件。
+		for (;;) {
+			transaction(db, () => {
+				if (existsSync(path) || store.media.count('WHERE id=?', id))
+					throw new Error('生成的媒体 ID 已存在');
+				db.prepare('INSERT INTO file_cleanup VALUES(?)').run(id);
+			});
+			try {
+				const saved = transaction(db, () => {
+					// 另一实例可能刚启动并已回收这个标记，此时重新登记。
+					if (!db.prepare('DELETE FROM file_cleanup WHERE id=?').run(id).changes) return;
+					const [duplicate] = store.media.list('WHERE sha256=?', sha256);
+					if (duplicate) return duplicate;
+					const fd = openSync(path, 'wx');
+					try {
+						writeFileSync(fd, data);
+					} finally {
+						closeSync(fd);
+					}
+					return store.media.insert(id, record);
+				});
+				if (saved) return saved;
+			} catch (error) {
+				cleanup(id);
+				throw error;
+			}
+		}
+	}
 
 	return {
+		save,
+		limit,
 		async upload(c: Context) {
 			const type = c.req.header('Content-Type') ?? '';
 			if (!/^multipart\/form-data\s*;/i.test(type)) invalid('file', '需要 multipart 表单');
@@ -103,49 +151,7 @@ export function mediaFiles(deps: Dependencies, store: Documents) {
 			if (!(file instanceof File) || others.length) return invalid('file', '请提供一个图片文件');
 			if (file.size > limit) throw new ApiError('payload_too_large', '图片超过大小限制');
 			const data = Buffer.from(await file.arrayBuffer());
-			const info = imageInfo(data);
-			const sha256 = createHash('sha256').update(data).digest('hex');
-			const [existing] = store.media.list('WHERE sha256=?', sha256);
-			if (existing) return existing;
-			const id = deps.newId();
-			const path = filePath(id);
-			const name = filename(file.name, info.mime);
-			const record = mediaSchema.parse({
-				id,
-				filename: name,
-				...info,
-				size: data.length,
-				sha256,
-				path: buildPath('mediaFile', { id, filename: name }),
-				createdAt: deps.now().toISOString(),
-			});
-			// 写文件前提交清理标记。中断时 SQLite 回滚元数据，重启后可准确回收文件。
-			for (;;) {
-				transaction(db, () => {
-					if (existsSync(path) || store.media.count('WHERE id=?', id))
-						throw new Error('生成的媒体 ID 已存在');
-					db.prepare('INSERT INTO file_cleanup VALUES(?)').run(id);
-				});
-				try {
-					const saved = transaction(db, () => {
-						// 另一实例可能刚启动并已回收这个标记，此时重新登记。
-						if (!db.prepare('DELETE FROM file_cleanup WHERE id=?').run(id).changes) return;
-						const [duplicate] = store.media.list('WHERE sha256=?', sha256);
-						if (duplicate) return duplicate;
-						const fd = openSync(path, 'wx');
-						try {
-							writeFileSync(fd, data);
-						} finally {
-							closeSync(fd);
-						}
-						return store.media.insert(id, record);
-					});
-					if (saved) return saved;
-				} catch (error) {
-					cleanup(id);
-					throw error;
-				}
-			}
+			return save(data, file.name);
 		},
 		remove(id: string) {
 			transaction(db, () => {

@@ -14,6 +14,7 @@ if (!env.CMS_PASSWORD_HASH || (production && !env.CMS_ORIGIN))
 	throw new Error('请配置管理员密码哈希及生产管理界面来源');
 const db = new DatabaseSync(join(dataDir, 'cms.sqlite'));
 const app = createApp({
+	fetch,
 	db,
 	mediaDir: join(dataDir, 'media'),
 	now: () => new Date(),
@@ -23,7 +24,23 @@ const app = createApp({
 		passwordHash: env.CMS_PASSWORD_HASH,
 		origin: env.CMS_ORIGIN ?? `http://localhost:${port}`,
 		production,
+		hookOrigins: (env.CMS_DEPLOY_HOOK_ORIGINS ?? '')
+			.split(',')
+			.map((s) => s.trim())
+			.filter(Boolean),
+		...(env.CMS_ADMIN_DIST && { staticDir: env.CMS_ADMIN_DIST }),
 		...(env.CMS_MAX_UPLOAD_BYTES && { maxUploadBytes: Number(env.CMS_MAX_UPLOAD_BYTES) }),
 	},
 });
-serve({ fetch: app.fetch, port });
+const server = serve({ fetch: app.fetch, port });
+let stopping = false;
+function shutdown() {
+	if (stopping) return;
+	stopping = true;
+	server.close(async () => {
+		await app.close();
+		db.close();
+	});
+}
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);

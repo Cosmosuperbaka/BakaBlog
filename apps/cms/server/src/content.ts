@@ -15,6 +15,7 @@ import type {
 } from '@bakablog/contract';
 import { noteSchema, postSchema } from '@bakablog/contract';
 import type { z } from 'zod';
+import { type Identity, requireAccess } from './auth.ts';
 import type { Documents } from './db.ts';
 import type { Dependencies } from './deps.ts';
 import { ApiError, missing } from './errors.ts';
@@ -26,10 +27,10 @@ const friendOrder = "ORDER BY data ->> 'sort', rowid";
 export function content(deps: Dependencies, store: Documents) {
 	const { db, newId } = deps;
 	const now = () => deps.now().toISOString();
-	function changed() {
-		db.prepare(
-			'INSERT INTO public_changes VALUES(1,?) ON CONFLICT(id) DO UPDATE SET changed_at=excluded.changed_at',
-		).run(now());
+	function changed(publication = true) {
+		db.prepare('UPDATE deploy_progress SET generation=generation+1, published=published+?').run(
+			Number(publication),
+		);
 	}
 	function revision(post: Post, author: string) {
 		const id = newId();
@@ -189,7 +190,8 @@ export function content(deps: Dependencies, store: Documents) {
 				total: store.notes.count(where, ...args),
 			};
 		},
-		createNote(input: NoteCreate) {
+		createNote(input: NoteCreate, identity: Identity) {
+			if ((input.status ?? 'published') === 'published') requireAccess(identity, 'content:publish');
 			const images = input.images ?? [];
 			for (const [i, ref] of images.entries()) checkMedia(store, ref, `images.${i}.mediaId`);
 			const time = now();
@@ -225,27 +227,27 @@ export function content(deps: Dependencies, store: Documents) {
 		friends: () => ({ items: store.friends.list(friendOrder) }),
 		createFriend(input: FriendInput) {
 			const id = newId();
-			changed();
+			changed(false);
 			return store.friends.insert(id, { id, ...input });
 		},
 		updateFriend(id: string, input: FriendInput) {
 			const item = { id, ...input };
-			if (JSON.stringify(store.friends.get(id)) !== JSON.stringify(item)) changed();
+			if (JSON.stringify(store.friends.get(id)) !== JSON.stringify(item)) changed(false);
 			return store.friends.update(id, item);
 		},
 		deleteFriend(id: string) {
 			store.friends.remove(id);
-			changed();
+			changed(false);
 		},
 		updatePage(key: PageKey, input: PageInput) {
 			const page = store.pages.get(key);
 			if (page.title === input.title && page.body === input.body) return page;
-			changed();
+			changed(false);
 			return store.pages.update(key, { key, ...input, updatedAt: now() });
 		},
 		updateSite(input: SiteSettings) {
 			checkMedia(store, input.author.avatar, 'author.avatar.mediaId');
-			if (JSON.stringify(store.settings.get('site')) !== JSON.stringify(input)) changed();
+			if (JSON.stringify(store.settings.get('site')) !== JSON.stringify(input)) changed(false);
 			return store.settings.update('site', input);
 		},
 		stats() {
@@ -253,8 +255,10 @@ export function content(deps: Dependencies, store: Documents) {
 				posts: statusCounts(store.posts),
 				notes: statusCounts(store.notes),
 				media: store.media.count(),
-				pendingDeploy: Boolean(db.prepare('SELECT 1 FROM public_changes').get()),
-				lastDeploy: null,
+				pendingDeploy: Boolean(
+					db.prepare('SELECT 1 FROM deploy_progress WHERE generation>deployed').get(),
+				),
+				lastDeploy: store.deployRecords.list('ORDER BY rowid DESC LIMIT 1')[0] ?? null,
 			};
 		},
 		snapshot() {

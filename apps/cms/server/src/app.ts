@@ -1,13 +1,25 @@
 import * as contract from '@bakablog/contract';
 import { type Context, Hono } from 'hono';
+import { routePath } from 'hono/route';
 import { z } from 'zod';
 import { authentication, type Identity, requireAccess } from './auth.ts';
 import { readBytes } from './body.ts';
 import { content } from './content.ts';
-import { documents, initialize, transaction } from './db.ts';
+import { documents, initialize } from './db.ts';
+import { deployments } from './deploy.ts';
 import type { Dependencies } from './deps.ts';
-import { ApiError, invalid, missing, parseInput, statusCodes } from './errors.ts';
+import {
+	ApiError,
+	invalid,
+	missing,
+	parseInput,
+	problemBody,
+	report,
+	statusCodes,
+} from './errors.ts';
+import { mcpEndpoint } from './mcp.ts';
 import { mediaFiles } from './media.ts';
+import { adminFiles } from './static.ts';
 
 export type { Dependencies } from './deps.ts';
 
@@ -51,7 +63,6 @@ async function empty(c: Context) {
 function paging<S extends z.ZodType>(schema: S): Decoder<z.output<S>> {
 	return (c) => query(schema, c);
 }
-const items = <S extends z.ZodType>(schema: S) => z.strictObject({ items: z.array(schema) });
 
 export function createApp(deps: Dependencies) {
 	initialize(deps);
@@ -59,6 +70,7 @@ export function createApp(deps: Dependencies) {
 	const auth = authentication(deps);
 	const cms = content(deps, store);
 	const media = mediaFiles(deps, store);
+	const deploy = deployments(deps, store);
 	const app = new Hono();
 
 	function endpoint<T>(
@@ -70,8 +82,8 @@ export function createApp(deps: Dependencies) {
 		return async (call: Call) => {
 			const input = await decode(call.c);
 			// 所有同步业务读写以及输出校验在同一个事务内完成。
-			return transaction(
-				deps.db,
+			return deploy.run(
+				call.author,
 				() => {
 					const result = action(input, call);
 					return response ? call.c.json(response.parse(result), status) : call.c.body(null, 204);
@@ -115,7 +127,7 @@ export function createApp(deps: Dependencies) {
 		postUnpublish: endpoint(empty, contract.postSchema, (_, { id }) =>
 			cms.publishPost(id, 'draft'),
 		),
-		postRevisionList: endpoint(empty, items(contract.postRevisionSchema), (_, { id }) =>
+		postRevisionList: endpoint(empty, contract.postRevisionListResponseSchema, (_, { id }) =>
 			cms.listRevisions(id),
 		),
 		postRevisionRestore: endpoint(empty, contract.postSchema, (_, { c, id, author }) =>
@@ -127,11 +139,7 @@ export function createApp(deps: Dependencies) {
 		noteCreate: endpoint(
 			body(contract.noteCreateSchema),
 			contract.noteSchema,
-			(input, { identity }) => {
-				if ((input.status ?? 'published') === 'published')
-					requireAccess(identity, 'content:publish');
-				return cms.createNote(input);
-			},
+			(input, { identity }) => cms.createNote(input, identity),
 			201,
 		),
 		noteUpdate: endpoint(body(contract.noteUpdateSchema), contract.noteSchema, (input, { id }) =>
@@ -162,7 +170,7 @@ export function createApp(deps: Dependencies) {
 		},
 		mediaFile: ({ c, id }: Call) =>
 			media.file(id, c.req.param('filename') as string, c.req.method === 'HEAD'),
-		friendList: endpoint(empty, items(contract.friendSchema), () => cms.friends()),
+		friendList: endpoint(empty, contract.friendListResponseSchema, () => cms.friends()),
 		friendCreate: endpoint(
 			body(contract.friendInputSchema),
 			contract.friendSchema,
@@ -185,7 +193,7 @@ export function createApp(deps: Dependencies) {
 			contract.siteSettingsSchema,
 			(input) => cms.updateSite(input),
 		),
-		tokenList: endpoint(empty, items(contract.apiTokenSchema), () => auth.listTokens()),
+		tokenList: endpoint(empty, contract.apiTokenListResponseSchema, () => auth.listTokens()),
 		tokenCreate: endpoint(
 			body(contract.apiTokenCreateSchema),
 			contract.apiTokenCreatedSchema,
@@ -195,13 +203,18 @@ export function createApp(deps: Dependencies) {
 		tokenDelete: endpoint(empty, null, (_, { id }) => auth.deleteToken(id)),
 		stats: endpoint(empty, contract.statsResponseSchema, () => cms.stats()),
 		exportSnapshot: endpoint(empty, contract.exportSnapshotSchema, () => cms.snapshot()),
-	} satisfies Record<
-		Exclude<
-			contract.RouteName,
-			'deploySettingsGet' | 'deploySettingsUpdate' | 'deployList' | 'deployTrigger'
-		>,
-		(call: Call) => Response | Promise<Response>
-	>;
+		deploySettingsGet: endpoint(empty, contract.deploySettingsSchema, () => deploy.settings()),
+		deploySettingsUpdate: endpoint(
+			body(contract.deploySettingsSchema),
+			contract.deploySettingsSchema,
+			(input) => deploy.update(input),
+		),
+		deployList: endpoint(empty, contract.deployListResponseSchema, deploy.list),
+		deployTrigger: async ({ c, author }: Call) => {
+			await empty(c);
+			return c.json(contract.deployRecordSchema.parse(await deploy.trigger(author, 'manual')));
+		},
+	} satisfies Record<contract.RouteName, (call: Call) => Response | Promise<Response>>;
 
 	for (const name of Object.keys(handlers) as Array<keyof typeof handlers>) {
 		const { method, path, access } = contract.routes[name];
@@ -224,20 +237,17 @@ export function createApp(deps: Dependencies) {
 			});
 		});
 	}
+	app.all(contract.MCP_PATH, mcpEndpoint(deps, auth, store, cms, media, deploy));
+	if (deps.config.staticDir) app.get('*', adminFiles(deps.config.staticDir));
 	app.notFound(() => missing());
 	app.onError((error, c) => {
+		if (!(error instanceof ApiError)) report(deps, error, c.req.method, routePath(c));
 		const problem = error instanceof ApiError ? error : new ApiError('internal', '服务端处理失败');
 		c.header('Cache-Control', 'no-store');
 		return c.json(
-			contract.errorResponseSchema.parse({
-				error: {
-					code: problem.code,
-					message: problem.message,
-					...(problem.fields && { fields: problem.fields }),
-				},
-			}),
+			contract.errorResponseSchema.parse(problemBody(problem)),
 			statusCodes[problem.code],
 		);
 	});
-	return app;
+	return Object.assign(app, { close: deploy.close });
 }

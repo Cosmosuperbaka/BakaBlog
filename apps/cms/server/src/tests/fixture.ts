@@ -16,7 +16,10 @@ afterEach(() => {
 	for (const release of releases.splice(0)) release();
 });
 
-export async function fixture(overrides: Partial<Dependencies['config']> = {}) {
+export async function fixture(
+	overrides: Partial<Dependencies['config']> = {},
+	runtime: Partial<Pick<Dependencies, 'fetch' | 'schedule' | 'logger'>> = {},
+) {
 	const db = new DatabaseSync(':memory:');
 	const mediaDir = mkdtempSync(join(tmpdir(), 'bakablog-'));
 	releases.push(() => {
@@ -26,6 +29,10 @@ export async function fixture(overrides: Partial<Dependencies['config']> = {}) {
 	let time = Date.parse('2026-01-01T00:00:00.000Z');
 	let sequence = 0;
 	const deps: Dependencies = {
+		fetch: async () => {
+			throw new Error('测试未配置上游');
+		},
+		...runtime,
 		db,
 		mediaDir,
 		newId: () => `id-${++sequence}`,
