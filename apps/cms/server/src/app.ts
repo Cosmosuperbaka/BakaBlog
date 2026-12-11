@@ -2,9 +2,9 @@ import * as contract from '@bakablog/contract';
 import { type Context, Hono } from 'hono';
 import { routePath } from 'hono/route';
 import { z } from 'zod';
-import { authentication, type Identity, requireAccess } from './auth.ts';
+import { authenticated, authentication, type Identity, requireAccess } from './auth.ts';
 import { backupDownload, cleanupBackups } from './backup.ts';
-import { readBytes } from './body.ts';
+import { noQuery, query, readBytes } from './body.ts';
 import { content } from './content.ts';
 import { documents, initialize } from './db.ts';
 import { deployments } from './deploy.ts';
@@ -32,17 +32,6 @@ interface Call {
 	author: string;
 }
 type Decoder<T> = (c: Context) => T | Promise<T>;
-const noQuery = z.strictObject({});
-
-function query<S extends z.ZodType>(schema: S, c: Context): z.output<S> {
-	const values: Record<string, string> = Object.create(null);
-	for (const [key, value] of new URL(c.req.url).searchParams) {
-		if (Object.hasOwn(values, key)) invalid(key, '查询参数不能重复');
-		values[key] = value;
-	}
-	return parseInput(schema, values);
-}
-
 function body<S extends z.ZodType>(schema: S): Decoder<z.output<S>> {
 	return async (c) => {
 		if (c.req.header('Content-Type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json')
@@ -114,16 +103,18 @@ export function createApp(deps: Dependencies) {
 		postCreate: endpoint(
 			body(contract.postCreateSchema),
 			contract.postSchema,
-			(input, { author }) => cms.createPost(input, author),
+			(input, { identity }) => cms.createPost(input, authenticated(identity)),
 			201,
 		),
 		postGet: endpoint(empty, contract.postSchema, (_, { id }) => cms.getPost(id)),
 		postUpdate: endpoint(
 			body(contract.postUpdateSchema),
 			contract.postSchema,
-			(input, { id, author }) => cms.updatePost(id, input, author),
+			(input, { id, identity }) => cms.updatePost(id, input, authenticated(identity)),
 		),
-		postDelete: endpoint(empty, null, (_, { id, author }) => cms.deletePost(id, author)),
+		postDelete: endpoint(empty, null, (_, { id, identity }) =>
+			cms.deletePost(id, authenticated(identity)),
+		),
 		postPublish: endpoint(empty, contract.postSchema, (_, { id, author }) =>
 			cms.publishPost(id, 'published', author),
 		),
@@ -148,8 +139,11 @@ export function createApp(deps: Dependencies) {
 		postRevisionList: endpoint(empty, contract.postRevisionListResponseSchema, (_, { id }) =>
 			cms.listRevisions(id),
 		),
-		postRevisionRestore: endpoint(empty, contract.postSchema, (_, { c, id, author }) =>
-			cms.restore(id, c.req.param('revisionId') as string, author),
+		postRevisionGet: endpoint(empty, contract.postRevisionSchema, (_, { c, id }) =>
+			cms.revisionById(id, c.req.param('revisionId') as string),
+		),
+		postRevisionRestore: endpoint(empty, contract.postSchema, (_, { c, id, identity }) =>
+			cms.restore(id, c.req.param('revisionId') as string, authenticated(identity)),
 		),
 		noteList: endpoint(paging(contract.noteListQuerySchema), contract.noteListResponseSchema, (q) =>
 			cms.listNotes(q),
@@ -157,13 +151,13 @@ export function createApp(deps: Dependencies) {
 		noteCreate: endpoint(
 			body(contract.noteCreateSchema),
 			contract.noteSchema,
-			(input, { identity }) => cms.createNote(input, identity),
+			(input, { identity }) => cms.createNote(input, authenticated(identity)),
 			201,
 		),
 		noteUpdate: endpoint(
 			body(contract.noteUpdateSchema),
 			contract.noteSchema,
-			(input, { id, author }) => cms.updateNote(id, input, author),
+			(input, { id, identity }) => cms.updateNote(id, input, authenticated(identity)),
 		),
 		noteDelete: endpoint(empty, null, (_, { id, author }) => cms.deleteNote(id, author)),
 		notePublish: endpoint(empty, contract.noteSchema, (_, { id, author }) =>
@@ -187,7 +181,7 @@ export function createApp(deps: Dependencies) {
 		albumUpdate: endpoint(
 			body(contract.albumUpdateSchema),
 			contract.albumSchema,
-			(v, { id, author }) => cms.updateAlbum(id, v, author),
+			(v, { id, identity }) => cms.updateAlbum(id, v, authenticated(identity)),
 		),
 		albumPublish: endpoint(empty, contract.albumSchema, (_, { id, author }) =>
 			cms.publishAlbum(id, 'published', author),

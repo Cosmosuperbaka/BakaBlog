@@ -19,7 +19,11 @@ export function activity(
 		createdAt: deps.now().toISOString(),
 	});
 	deps.db.prepare('INSERT INTO activity(id,data) VALUES(?,?)').run(id, JSON.stringify(item));
-	deps.db.exec(
-		'DELETE FROM activity WHERE rowid <= (SELECT rowid FROM activity ORDER BY rowid DESC LIMIT 1 OFFSET 2000)',
-	);
+	const failure = Number(action === 'auth.login_failed');
+	deps.db
+		.prepare(
+			`DELETE FROM activity WHERE login_failure=? AND rowid <=
+		 (SELECT rowid FROM activity WHERE login_failure=? ORDER BY rowid DESC LIMIT 1 OFFSET ?)`,
+		)
+		.run(failure, failure, failure ? 200 : 2000);
 }

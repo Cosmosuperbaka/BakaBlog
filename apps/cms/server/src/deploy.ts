@@ -7,7 +7,9 @@ import { ApiError, invalid, report } from './errors.ts';
 export function deployments(deps: Dependencies, store: Documents) {
 	const { db } = deps;
 	const settings = () => store.deploySettings.get('deploy');
-	const readProgress = db.prepare('SELECT generation,published FROM deploy_progress WHERE id=1');
+	const readProgress = db.prepare(
+		'SELECT generation,published,delivered_publication,last_actor,last_trigger FROM deploy_progress WHERE id=1',
+	);
 	function progress() {
 		const row = readProgress.get();
 		if (!row) throw new Error('缺少部署进度');
@@ -32,7 +34,7 @@ export function deployments(deps: Dependencies, store: Documents) {
 		const { hookUrl } = settings();
 		if (!hookUrl) throw new ApiError('conflict', '尚未配置部署钩子');
 		const url = target(hookUrl);
-		const generation = Number(progress().generation);
+		const { generation, published } = progress();
 		let httpStatus: number | null = null;
 		let ok = false;
 		try {
@@ -59,7 +61,12 @@ export function deployments(deps: Dependencies, store: Documents) {
 		return transaction(db, () => {
 			store.deployRecords.insert(record.id, record);
 			activity(deps, 'deploy.trigger', actor, '前台部署', record.id);
-			if (ok) db.prepare('UPDATE deploy_progress SET deployed=max(deployed,?)').run(generation);
+			if (ok)
+				db.prepare(`UPDATE deploy_progress SET deployed=max(deployed,?),
+				delivered_publication=max(delivered_publication,?) WHERE id=1`).run(
+					Number(generation),
+					Number(published),
+				);
 			db.exec(
 				'DELETE FROM deploy_records WHERE rowid NOT IN (SELECT rowid FROM deploy_records ORDER BY rowid DESC LIMIT 100)',
 			);
@@ -93,12 +100,17 @@ export function deployments(deps: Dependencies, store: Documents) {
 		pending.get(key)?.cancel();
 		pending.set(key, { actor, trigger, cancel: schedule(() => sendPending(key), 1000) });
 	}
+	const saved = progress();
+	if (Number(saved.published) > Number(saved.delivered_publication))
+		enqueue(String(saved.last_actor), saved.last_trigger === 'schedule' ? 'schedule' : 'publish');
 	return {
 		settings,
 		trigger,
 		list: () => ({ items: store.deployRecords.list('ORDER BY rowid DESC') }),
 		update(input: DeploySettings, author: string) {
 			if (input.hookUrl) target(input.hookUrl);
+			const old = settings();
+			if (old.autoDeploy === input.autoDeploy && old.hookUrl === input.hookUrl) return old;
 			activity(deps, 'settings.update', author, '部署设置');
 			return store.deploySettings.update('deploy', input);
 		},
@@ -115,6 +127,11 @@ export function deployments(deps: Dependencies, store: Documents) {
 					const before = write && progress().published;
 					const value = action();
 					changed = write && progress().published !== before;
+					if (changed)
+						db.prepare('UPDATE deploy_progress SET last_actor=?,last_trigger=? WHERE id=1').run(
+							actor,
+							trigger,
+						);
 					return value;
 				},
 				write,

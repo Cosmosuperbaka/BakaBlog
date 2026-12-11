@@ -12,10 +12,18 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { mediaSchema, type Page, type Post, pageSchema, postSchema } from '@bakablog/contract';
+import {
+	mediaSchema,
+	type Page,
+	type Post,
+	pageSchema,
+	postSchema,
+	routes,
+} from '@bakablog/contract';
 import { activity } from './activity.ts';
 import { type Documents, transaction } from './db.ts';
 import type { Dependencies } from './deps.ts';
+import { report } from './errors.ts';
 import { type ArchiveFile, zip } from './zip.ts';
 
 function markdown({ body, ...metadata }: Post | Page) {
@@ -41,6 +49,14 @@ function lockDirectory(dir: string) {
 	}
 }
 
+function removeDirectory(deps: Dependencies, dir: string) {
+	try {
+		rmSync(dir, { recursive: true, force: true });
+	} catch (error) {
+		report(deps, error, '备份清理', '暂存目录');
+	}
+}
+
 export function cleanupBackups(deps: Dependencies) {
 	transaction(deps.db, () => {
 		for (const entry of readdirSync(deps.mediaDir, { withFileTypes: true })) {
@@ -50,9 +66,10 @@ export function cleanupBackups(deps: Dependencies) {
 				lockDirectory(dir).close();
 			} catch (error) {
 				if (error instanceof Error && 'errcode' in error && error.errcode === 5) continue;
-				throw error;
+				report(deps, error, '备份清理', '暂存目录');
+				continue;
 			}
-			rmSync(dir, { recursive: true, force: true });
+			removeDirectory(deps, dir);
 		}
 	});
 }
@@ -93,26 +110,22 @@ export function backupDownload(
 	};
 	if (head) return new Response(null, { headers });
 	const files: ArchiveFile[] = [];
-	const { dir, lock } = transaction(deps.db, () => {
-		const dir = mkdtempSync(join(deps.mediaDir, '.backup-'));
-		try {
-			return { dir, lock: lockDirectory(dir) };
-		} catch (error) {
-			rmSync(dir, { recursive: true, force: true });
-			throw error;
-		}
-	});
-	let closed = false;
+	let dir: string | undefined;
+	let lock: DatabaseSync | undefined;
 	const clean = () => {
-		if (closed) return;
-		transaction(deps.db, () => {
-			if (lock.isOpen) lock.close();
-			rmSync(dir, { recursive: true, force: true });
-		});
-		closed = true;
+		if (dir === undefined) return;
+		try {
+			lock?.close();
+			removeDirectory(deps, dir);
+		} catch (error) {
+			report(deps, error, '备份清理', '暂存目录');
+		}
+		dir = undefined;
 	};
 	try {
 		transaction(deps.db, () => {
+			dir = mkdtempSync(join(deps.mediaDir, '.backup-'));
+			lock = lockDirectory(dir);
 			const content = join(dir, 'content');
 			const fd = openSync(content, 'wx');
 			try {
@@ -168,13 +181,18 @@ export function backupDownload(
 						controller.close();
 					} else controller.enqueue(part.value);
 				} catch (error) {
+					report(deps, error, 'GET', routes.backupDownload.path);
 					clean();
-					controller.error(error);
+					const aborted = new Error('备份传输中断');
+					aborted.stack = aborted.message;
+					controller.error(Object.assign(aborted, { code: 'ERR_STREAM_PREMATURE_CLOSE' }));
 				}
 			},
 			async cancel() {
 				try {
 					await archive.return(undefined);
+				} catch (error) {
+					report(deps, error, 'GET', routes.backupDownload.path);
 				} finally {
 					clean();
 				}

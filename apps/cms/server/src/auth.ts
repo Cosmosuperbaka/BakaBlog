@@ -14,14 +14,21 @@ export type Identity =
 	| { kind: 'session'; digest: string; name: string }
 	| { kind: 'token'; record: ReturnType<typeof apiTokenSchema.parse>; name: string };
 
+export type Actor = Exclude<Identity, { kind: 'guest' }>;
+
+export function authenticated(identity: Identity): Actor {
+	if (identity.kind === 'guest') throw new ApiError('unauthenticated', '请先登录或提供令牌');
+	return identity;
+}
+
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 const sessionSeconds = 7 * 24 * 3600;
 const attemptWindow = 15 * 60 * 1000;
 
 export function requireAccess(identity: Identity, access: RouteAccess) {
-	if (access === 'public' || identity.kind === 'session') return;
-	if (identity.kind === 'guest') throw new ApiError('unauthenticated', '请先登录或提供令牌');
-	if (access === 'session' || !identity.record.scopes.includes(access))
+	if (access === 'public') return;
+	const actor = authenticated(identity);
+	if (actor.kind === 'token' && (access === 'session' || !actor.record.scopes.includes(access)))
 		throw new ApiError('forbidden', '此令牌无权执行该操作');
 }
 
@@ -80,16 +87,19 @@ export function authentication(deps: Dependencies) {
 		async login(c: Context, password: string) {
 			const time = now().getTime();
 			// 先占用一次尝试，避免并发密码校验绕过次数限制。单管理员共用一个窗口。
+			const cutoff = time - attemptWindow;
+			const attempts = db.prepare('SELECT count(*) AS n FROM login_attempts WHERE attempted_at>?');
+			function checkLimit() {
+				if (Number(attempts.get(cutoff)?.n) >= 5)
+					throw new ApiError('rate_limited', '登录尝试过多，请稍后再试');
+			}
+			checkLimit();
 			const attempt = transaction(db, () => {
-				db.prepare('DELETE FROM login_attempts WHERE attempted_at<=?').run(time - attemptWindow);
-				if (Number(db.prepare('SELECT count(*) AS n FROM login_attempts').get()?.n) >= 5) {
-					activity(deps, 'auth.login_failed', '未知');
-					return null;
-				}
+				checkLimit();
+				db.prepare('DELETE FROM login_attempts WHERE attempted_at<=?').run(cutoff);
 				return db.prepare('INSERT INTO login_attempts(attempted_at) VALUES(?)').run(time)
 					.lastInsertRowid;
 			});
-			if (attempt === null) throw new ApiError('rate_limited', '登录尝试过多，请稍后再试');
 			if (!(await verifyPassword(password, config.passwordHash))) {
 				transaction(db, () => activity(deps, 'auth.login_failed', '未知'));
 				throw new ApiError('unauthenticated', '密码错误');

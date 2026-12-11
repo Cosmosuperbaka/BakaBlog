@@ -1,5 +1,7 @@
+import { DatabaseSync } from 'node:sqlite';
 import * as contract from '@bakablog/contract';
 import { expect, it } from 'vitest';
+import { z } from 'zod';
 import { draft, failure, fixture, origin, success } from './fixture.ts';
 
 it('注册本轮契约的每一种方法与路径', async () => {
@@ -50,7 +52,19 @@ it('失败窗口限制登录，注入时钟可推进到下一窗口及会话过�
 	const f = await fixture();
 	for (let i = 0; i < 5; i++)
 		await failure(f.request('login', { data: { password: '错误' } }), 401, 'unauthenticated');
+	const failures = () =>
+		f.db.prepare('SELECT count(*) AS n FROM activity WHERE login_failure=1').get()?.n;
+	expect(failures()).toBe(5);
 	await failure(f.request('login', { data: { password: '测试用密码' } }), 429, 'rate_limited');
+	expect(failures()).toBe(5);
+	const other = new DatabaseSync(String(f.db.prepare('PRAGMA database_list').get()?.file));
+	try {
+		f.db.exec('PRAGMA busy_timeout=0');
+		other.exec('BEGIN IMMEDIATE');
+		await failure(f.request('login', { data: { password: '错误' } }), 429, 'rate_limited');
+	} finally {
+		other.close();
+	}
 	f.tick(15 * 60 * 1000);
 	await f.login();
 	f.tick(7 * 24 * 3600 * 1000);
@@ -142,4 +156,108 @@ it('请求体、查询、嵌套字段和无请求体操作均严格校验', asyn
 		[f.request('logout', { data: { extra: 1 } }), '$'],
 	] as const)
 		expect((await failure(pending, 400, 'invalid_input')).fields).toHaveProperty([field]);
+});
+
+it('令牌改已发布对象需要发布权限，草稿只需写入权限', async () => {
+	const f = await fixture();
+	await f.login();
+	const writer = `Bearer ${(await f.token(['content:write'])).token}`;
+	const both = `Bearer ${(await f.token(['content:write', 'content:publish'])).token}`;
+	const post = await success(contract.postSchema, f.request('postCreate', { data: draft }), 201);
+	const note = await success(
+		contract.noteSchema,
+		f.request('noteCreate', { data: { body: '草稿', status: 'draft' } }),
+		201,
+	);
+	const album = await success(
+		contract.albumSchema,
+		f.request('albumCreate', { data: { title: '草稿' } }),
+		201,
+	);
+	const rev = (
+		await success(
+			contract.postRevisionListResponseSchema,
+			f.request('postRevisionList', { params: { id: post.id } }),
+		)
+	).items[0];
+	for (const [id, update, publish, field] of [
+		[post.id, 'postUpdate', 'postPublish', 'body'],
+		[note.id, 'noteUpdate', 'notePublish', 'body'],
+		[album.id, 'albumUpdate', 'albumPublish', 'title'],
+	] as const) {
+		const params = { id };
+		const edit = (auth: string, value: string) =>
+			f.request(update, { params, auth, data: { [field]: value } });
+		expect((await edit(writer, '改草稿')).status).toBe(200);
+		expect((await f.request(publish, { params })).status).toBe(200);
+		await failure(edit(writer, '改公开内容'), 403, 'forbidden');
+		expect((await edit(both, '改公开内容')).status).toBe(200);
+	}
+	const params = { id: post.id, revisionId: rev?.id ?? '' };
+	for (const name of ['postRevisionRestore', 'postDelete'] as const) {
+		await failure(f.request(name, { params, auth: writer }), 403, 'forbidden');
+		expect((await f.request(name, { params, auth: both })).status).toBe(
+			name === 'postDelete' ? 204 : 200,
+		);
+	}
+	await success(contract.postSchema, f.request('trashPostRestore', { params, auth: writer }));
+	expect((await f.request('postDelete', { params, auth: writer })).status).toBe(204);
+});
+
+it('不可恢复的删除只给会话，页面、作品、友链与标签写入受发布权限控制', async () => {
+	const f = await fixture();
+	await f.login();
+	const full = `Bearer ${(await f.token(contract.tokenScopeSchema.options)).token}`;
+	for (const name of [
+		'noteDelete',
+		'albumDelete',
+		'projectDelete',
+		'friendDelete',
+		'pageDelete',
+		'mediaDelete',
+		'trashPostPurge',
+		'tokenDelete',
+	] as const)
+		await failure(f.request(name, { params: { id: 'id' }, auth: full }), 403, 'forbidden');
+	const writer = `Bearer ${(await f.token(['content:write'])).token}`;
+	const publisher = `Bearer ${(await f.token(['content:publish'])).token}`;
+	for (const [create, update, data] of [
+		[
+			'pageCreate',
+			'pageUpdate',
+			{ slug: 'now', title: '此刻', body: '正文', showInNav: true, sort: 0 },
+		],
+		[
+			'projectCreate',
+			'projectUpdate',
+			{
+				name: '作品',
+				summary: '',
+				url: null,
+				repo: null,
+				cover: null,
+				tags: [],
+				state: 'active',
+				year: null,
+				sort: 0,
+			},
+		],
+		[
+			'friendCreate',
+			'friendUpdate',
+			{ name: '友人', url: 'https://example.com', avatarUrl: null, description: '', sort: 0 },
+		],
+	] as const) {
+		await failure(f.request(create, { auth: writer, data }), 403, 'forbidden');
+		const res = await f.request(create, { auth: publisher, data });
+		expect(res.status).toBe(201);
+		const params = z.object({ id: contract.idSchema }).parse(await res.json());
+		await failure(f.request(update, { params, auth: writer, data }), 403, 'forbidden');
+		expect(
+			(await f.request(update, { params, auth: publisher, data: { ...data, sort: 1 } })).status,
+		).toBe(200);
+	}
+	const data = { from: '甲', to: '乙' };
+	await failure(f.request('tagRename', { auth: writer, data }), 403, 'forbidden');
+	expect((await f.request('tagRename', { auth: publisher, data })).status).toBe(200);
 });

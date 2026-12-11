@@ -15,7 +15,6 @@ import {
 	siteSettingsSchema,
 	writingGuideInputSchema,
 } from '@bakablog/contract';
-import { measureText } from '@bakablog/markdown/stats';
 import type { z } from 'zod';
 import type { Dependencies } from './deps.ts';
 import { missing } from './errors.ts';
@@ -36,21 +35,10 @@ export function initialize({ db, now, newId }: Pick<Dependencies, 'db' | 'now' |
 	db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;');
 	transaction(db, () => {
 		const version = Number(db.prepare('PRAGMA user_version').get()?.user_version);
-		if (version > 3) throw new Error('数据库版本高于当前服务');
+		if (version > 1) throw new Error('数据库版本高于当前服务');
 		if (version === 0) {
 			db.exec(readFileSync(new URL('./migrations/001-initial.sql', import.meta.url), 'utf8'));
-		}
-		if (version < 2) {
-			db.exec(readFileSync(new URL('./migrations/002-deploy.sql', import.meta.url), 'utf8'));
-		}
-		if (version < 3) {
-			db.exec(readFileSync(new URL('./migrations/003-content.sql', import.meta.url), 'utf8'));
-			const count = db.prepare('UPDATE posts SET words=? WHERE id=?');
-			for (const { id, body } of db.prepare("SELECT id,data->>'body' AS body FROM posts").iterate())
-				count.run(measureText(String(body)).words, String(id));
-			db.exec('PRAGMA user_version=3');
-		}
-		if (version === 0) {
+			db.exec('PRAGMA user_version=1');
 			const store = documents(db);
 			const time = now().toISOString();
 			const id = newId();

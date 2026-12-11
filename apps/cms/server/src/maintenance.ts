@@ -39,15 +39,17 @@ export function maintenance(
 			}
 			const due = "deleted_at IS NULL AND status='scheduled' AND scheduled_at<=?";
 			const at = new Date(time).toISOString();
-			const actors = db.prepare(`SELECT DISTINCT schedule_actor FROM posts WHERE ${due}`).all(at);
+			const actors = db
+				.prepare(`SELECT DISTINCT data->>'scheduledBy' AS actor FROM posts WHERE ${due}`)
+				.all(at);
 			for (const row of actors) {
-				const actor = String(row.schedule_actor);
+				const actor = String(row.actor);
 				deploy.run(
 					actor,
 					() => {
 						const rows = db
 							.prepare(
-								`SELECT id FROM posts WHERE ${due} AND schedule_actor=? ORDER BY scheduled_at,rowid`,
+								`SELECT id FROM posts WHERE ${due} AND data->>'scheduledBy'=? ORDER BY scheduled_at,rowid`,
 							)
 							.all(at, actor);
 						for (const { id } of rows) cms.publishPost(String(id), 'published', actor);

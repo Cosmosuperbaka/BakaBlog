@@ -1,6 +1,8 @@
-import { readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { setImmediate } from 'node:timers/promises';
 import * as contract from '@bakablog/contract';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { draft, type Fixture, failure, fixture, picture, success } from './fixture.ts';
 
 function upload(f: Fixture, label: number, name?: string) {
@@ -66,6 +68,7 @@ it('按文件头识别与内容去重，路径穿越文件名不能决定磁盘�
 	);
 	expect((await success(contract.mediaListResponseSchema, f.request('mediaList'))).total).toBe(1);
 	expect((await f.request('mediaDelete', { params: { id: img.id } })).status).toBe(204);
+	await setImmediate();
 	expect(readdirSync(f.mediaDir)).toEqual([]);
 	await failure(f.app.request(img.path), 404, 'not_found');
 });
@@ -201,4 +204,61 @@ it('快照只导出当前公开版本的内容及其引用，管理端删除检�
 	expect(after.notes).toEqual([]);
 	expect(after.media.map((m) => m.id).sort()).toEqual([avatar.id, pageBody.id].sort());
 	expect((await f.request('mediaDelete', { params: { id: unused.id } })).status).toBe(204);
+});
+
+it('引用式定义保护正文媒体，进入快照且从未使用列表排除，历史引用仍保护删除', async () => {
+	const f = await fixture();
+	await f.login();
+	const image = await upload(f, 1);
+	const post = await success(
+		contract.postSchema,
+		f.request('postCreate', { data: { ...draft, body: `![山][山]\n\n[山]:${image.path}` } }),
+		201,
+	);
+	const params = { id: post.id },
+		media = { id: image.id };
+	await success(contract.postSchema, f.request('postPublish', { params }));
+	await failure(f.request('mediaDelete', { params: media }), 409, 'conflict');
+	expect((await success(contract.exportSnapshotSchema, f.request('exportSnapshot'))).media).toEqual(
+		[image],
+	);
+	expect(
+		(await success(contract.mediaUsageResponseSchema, f.request('mediaUsage', { params: media })))
+			.items,
+	).toEqual([{ kind: 'post', id: post.id, label: post.title, trashed: false }]);
+	await success(contract.postSchema, f.request('postUpdate', { params, data: { body: '新正文' } }));
+	expect(
+		(
+			await success(
+				contract.mediaListResponseSchema,
+				f.request('mediaList', { query: '?usage=unused' }),
+			)
+		).items,
+	).toEqual([]);
+	await failure(f.request('mediaDelete', { params: media }), 409, 'conflict');
+});
+
+it('媒体元数据已删除时返回 204，文件清理失败保留标记与脱敏日志供重启回收', async () => {
+	const logger = { error: vi.fn() };
+	const f = await fixture({}, { logger });
+	await f.login();
+	const img = await upload(f, 1);
+	const path = join(f.mediaDir, img.id);
+	rmSync(path);
+	mkdirSync(path);
+	expect((await f.request('mediaDelete', { params: { id: img.id } })).status).toBe(204);
+	await failure(f.app.request(img.path), 404, 'not_found');
+	const marks = () => f.db.prepare('SELECT id FROM file_cleanup').all();
+	expect(marks()).toEqual([{ id: img.id }]);
+	expect(logger.error).not.toHaveBeenCalled();
+	await setImmediate();
+	expect(logger.error).toHaveBeenCalledTimes(1);
+	expect(JSON.stringify(logger.error.mock.calls)).not.toContain(img.id);
+	await f.restart();
+	expect(marks()).toEqual([{ id: img.id }]);
+	rmdirSync(path);
+	writeFileSync(path, '待回收文件');
+	await f.restart();
+	expect(marks()).toEqual([]);
+	expect(existsSync(path)).toBe(false);
 });

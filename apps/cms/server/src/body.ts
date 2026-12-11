@@ -1,5 +1,17 @@
 import type { Context } from 'hono';
-import { ApiError } from './errors.ts';
+import { z } from 'zod';
+import { ApiError, invalid, parseInput } from './errors.ts';
+
+export const noQuery = z.strictObject({});
+
+export function query<S extends z.ZodType>(schema: S, c: Context): z.output<S> {
+	const values: Record<string, string> = Object.create(null);
+	for (const [key, value] of new URL(c.req.url).searchParams) {
+		if (Object.hasOwn(values, key)) invalid(key, '查询参数不能重复');
+		values[key] = value;
+	}
+	return parseInput(schema, values);
+}
 
 // 即使未提供 Content-Length，也在读取过程中执行上限。
 export async function readBytes(c: Context, limit: number) {

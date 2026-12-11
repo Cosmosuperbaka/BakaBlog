@@ -9,6 +9,7 @@ import {
 import type { Context } from 'hono';
 import { z } from 'zod';
 import { type authentication, type Identity, requireAccess } from './auth.ts';
+import { noQuery, query } from './body.ts';
 import type { content } from './content.ts';
 import type { Documents } from './db.ts';
 import type { deployments } from './deploy.ts';
@@ -57,17 +58,17 @@ export function mcpEndpoint(
 				? cms.getPost(ref.id)
 				: (store.posts.list('WHERE slug=? AND deleted_at IS NULL', ref.slug)[0] ?? missing()),
 		list_tags: cms.tags,
-		create_post: (value, t) => cms.createPost(value, t.name),
-		update_post: (value, t) => cms.updatePost(value.id, value.patch, t.name),
+		create_post: (value, t) => cms.createPost(value, t),
+		update_post: (value, t) => cms.updatePost(value.id, value.patch, t),
 		list_post_revisions: (ref) => cms.listRevisions(ref.id),
 		publish_post: (ref, t) => cms.publishPost(ref.id, 'published', t.name),
 		unpublish_post: (ref, t) => cms.publishPost(ref.id, 'draft', t.name),
 		list_notes: cms.listNotes,
 		create_note: cms.createNote,
-		update_note: ({ id, patch }, t) => cms.updateNote(id, patch, t.name),
+		update_note: ({ id, patch }, t) => cms.updateNote(id, patch, t),
 		list_albums: cms.listAlbums,
 		create_album: (v, t) => cms.createAlbum(v, t.name),
-		update_album: ({ id, patch }, t) => cms.updateAlbum(id, patch, t.name),
+		update_album: ({ id, patch }, t) => cms.updateAlbum(id, patch, t),
 		publish_album: ({ id }, t) => cms.publishAlbum(id, 'published', t.name),
 		unpublish_album: ({ id }, t) => cms.publishAlbum(id, 'draft', t.name),
 		list_media: media.list,
@@ -91,6 +92,7 @@ export function mcpEndpoint(
 		const token = auth.identity(c);
 		if (token.kind !== 'token') throw new ApiError('unauthenticated', 'MCP 需要 Bearer 令牌');
 		if (c.req.header('Origin') !== undefined) auth.verifyOrigin(c);
+		query(noQuery, c);
 		if (c.req.method !== 'POST')
 			return new Response(null, { status: 405, headers: { Allow: 'POST' } });
 		const server = new Server(

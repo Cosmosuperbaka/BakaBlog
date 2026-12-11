@@ -1,10 +1,16 @@
-import { existsSync, mkdtempSync, readdirSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { crc32 } from 'node:zlib';
 import * as c from '@bakablog/contract';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { cleanupBackups } from '../backup.ts';
 import { draft, failure, fixture, picture, success } from './fixture.ts';
+
+vi.mock('node:fs', async (original) => {
+	const fs = await original<typeof import('node:fs')>();
+	return { ...fs, rmSync: vi.fn(fs.rmSync) };
+});
 
 // 从中央目录定位每个文件，逐项验证名称、长度与 CRC，不依赖生成器的条目遍历。
 function unpack(bytes: Buffer) {
@@ -208,5 +214,65 @@ it('备份可解包、固定读取时刻、包含回收站和历史，凭据及�
 	expect(readdirSync(f.mediaDir)).toEqual([]);
 	const interrupted = await f.request('backupDownload');
 	await interrupted.body?.cancel();
+	expect(readdirSync(f.mediaDir)).toEqual([]);
+});
+
+it('ZIP 传输中读失败时中断流，日志和适配器收到的错误均不带内部路径', async () => {
+	const logger = { error: vi.fn() };
+	const f = await fixture({}, { logger });
+	await f.login();
+	const response = await f.request('backupDownload');
+	const dir = join(f.mediaDir, readdirSync(f.mediaDir)[0] ?? '');
+	// 第一项是 content.json，拿走后续页面的暂存文件，让读取在送出文件头之后失败。
+	const page = readdirSync(dir).find((name) => /^\d+$/.test(name));
+	if (!page) throw new Error('缺少暂存页面');
+	unlinkSync(join(dir, page));
+	if (!response.body) throw new Error('缺少 ZIP 响应流');
+	const reader = response.body.getReader();
+	expect((await reader.read()).value?.length).toBeGreaterThan(0);
+	async function finish() {
+		while (!(await reader.read()).done) {
+			/* 继续读取 ZIP */
+		}
+	}
+	await expect(finish()).rejects.toMatchObject({
+		message: '备份传输中断',
+		stack: '备份传输中断',
+		code: 'ERR_STREAM_PREMATURE_CLOSE',
+	});
+	expect(logger.error).toHaveBeenCalledWith(expect.objectContaining({ cause: 'ENOENT' }));
+	expect(JSON.stringify(logger.error.mock.calls)).not.toContain('.backup-');
+	expect(existsSync(dir)).toBe(false);
+});
+
+it('主库写锁被另一连接占用时取消备份也会释放目录锁并回收固定文件', async () => {
+	const f = await fixture();
+	await f.login();
+	const media = await success(c.mediaSchema, f.request('mediaUpload', { form: picture(8) }), 201);
+	const response = await f.request('backupDownload');
+	const other = new DatabaseSync(String(f.db.prepare('PRAGMA database_list').get()?.file));
+	try {
+		f.db.exec('PRAGMA busy_timeout=0');
+		other.exec('BEGIN IMMEDIATE');
+		await response.body?.cancel();
+		expect(readdirSync(f.mediaDir)).toEqual([media.id]);
+	} finally {
+		other.close();
+	}
+});
+
+it('备份目录删除失败仍释放锁，下一次启动回收残留', async () => {
+	const logger = { error: vi.fn() };
+	const f = await fixture({}, { logger });
+	await f.login();
+	const response = await f.request('backupDownload');
+	const [dir] = readdirSync(f.mediaDir);
+	vi.mocked(rmSync).mockImplementationOnce(() => {
+		throw Object.assign(new Error('目录占用'), { code: 'EBUSY' });
+	});
+	await response.body?.cancel();
+	expect(readdirSync(f.mediaDir)).toEqual([dir]);
+	expect(logger.error).toHaveBeenCalledWith(expect.objectContaining({ cause: 'EBUSY' }));
+	await f.restart();
 	expect(readdirSync(f.mediaDir)).toEqual([]);
 });

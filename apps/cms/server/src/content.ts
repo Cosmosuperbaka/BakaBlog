@@ -20,10 +20,13 @@ import {
 	albumSchema,
 	channelNotes,
 	channelSchema,
-	lintIssueSchema,
 	type noteListQuerySchema,
 	noteSchema,
+	PREVIOUS_SLUGS_LIMIT,
+	postRevisionListResponseSchema,
+	postRevisionSchema,
 	postSchema,
+	REVISIONS_PER_POST,
 	tagListResponseSchema,
 } from '@bakablog/contract';
 import { syntaxGuide } from '@bakablog/markdown/guide';
@@ -31,7 +34,7 @@ import { lintPost } from '@bakablog/markdown/lint';
 import { measureText } from '@bakablog/markdown/stats';
 import type { z } from 'zod';
 import { activity } from './activity.ts';
-import { type Identity, requireAccess } from './auth.ts';
+import { type Actor, requireAccess } from './auth.ts';
 import type { Documents } from './db.ts';
 import type { Dependencies } from './deps.ts';
 import { ApiError, invalid, missing } from './errors.ts';
@@ -70,49 +73,85 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 				owner.deleted_at ? '这个地址被回收站里的文章占用' : '文章地址已被使用',
 			);
 	}
-	function revision(post: Post, author: string) {
-		const [last] = store.revisions.list('WHERE post_id=? ORDER BY rowid DESC LIMIT 1', post.id);
+	function requirePublishedWrite(actor: Actor, item: Post | Note | Album) {
+		if (item.status === 'published') requireAccess(actor, 'content:publish');
+	}
+	function revision(post: Post, actor: Actor, bodyChanged: boolean) {
+		const key = actor.kind === 'token' ? `token:${actor.record.id}` : 'session';
+		const time = deps.now();
+		const last = db
+			.prepare(
+				'SELECT id,actor_key,opened_at,sealed,words FROM revisions WHERE post_id=? ORDER BY rowid DESC LIMIT 1',
+			)
+			.get(post.id);
 		const merge =
 			last &&
-			last.author === author &&
-			deps.now().getTime() - Date.parse(last.createdAt) <= 600_000;
-		const id = merge ? last.id : newId();
-		const rev = {
-			id,
-			postId: post.id,
-			title: post.title,
-			body: post.body,
-			author,
-			createdAt: now(),
-		};
-		if (merge) store.revisions.update(id, rev);
-		else store.revisions.insert(id, rev);
+			!last.sealed &&
+			last.actor_key === key &&
+			time.getTime() - Number(last.opened_at) <= 600_000;
+		const id = merge ? String(last.id) : newId();
+		const data = JSON.stringify(
+			postRevisionSchema.parse({
+				id,
+				postId: post.id,
+				title: post.title,
+				body: post.body,
+				author: actor.name,
+				createdAt: time.toISOString(),
+			}),
+		);
+		const words = bodyChanged || !last ? measureText(post.body).words : Number(last.words);
+		if (bodyChanged) db.prepare('UPDATE posts SET words=? WHERE id=?').run(words, post.id);
+		if (merge) {
+			db.prepare('UPDATE revisions SET data=?,words=? WHERE id=?').run(data, words, id);
+		} else {
+			db.prepare('INSERT INTO revisions(id,data,words,actor_key,opened_at) VALUES(?,?,?,?,?)').run(
+				id,
+				data,
+				words,
+				key,
+				time.getTime(),
+			);
+			db.prepare(`DELETE FROM revisions WHERE post_id=? AND rowid <=
+				(SELECT rowid FROM revisions WHERE post_id=? ORDER BY rowid DESC LIMIT 1 OFFSET ?)`).run(
+				post.id,
+				post.id,
+				REVISIONS_PER_POST,
+			);
+		}
 	}
-	function updateWords(post: Post) {
-		db.prepare('UPDATE posts SET words=? WHERE id=?').run(measureText(post.body).words, post.id);
+	function getRevision(postId: string, revisionId: string) {
+		const revision = store.revisions.get(revisionId);
+		return revision.postId === postId ? revision : missing();
 	}
-	function savePost(post: Post, input: PostUpdate, author: string, restore = false) {
+	function savePost(post: Post, input: PostUpdate, actor: Actor, restore = false) {
+		requirePublishedWrite(actor, post);
 		if (input.slug && input.slug !== post.slug) checkSlug(input.slug, post.id);
 		checkMedia(store, input.cover, 'cover.mediaId');
 		const next = postSchema.parse({ ...post, ...input });
-		activity(deps, restore ? 'post.revision_restore' : 'post.update', author, next.title, next.id);
-		if (!restore && JSON.stringify(next) === JSON.stringify(post)) return post;
+		if (JSON.stringify(next) === JSON.stringify(post)) return post;
+		activity(
+			deps,
+			restore ? 'post.revision_restore' : 'post.update',
+			actor.name,
+			next.title,
+			next.id,
+		);
 		next.updatedAt = now();
-		if (next.title !== post.title || next.body !== post.body)
-			next.contentUpdatedAt = next.updatedAt;
+		const bodyChanged = next.body !== post.body;
+		const contentChanged = bodyChanged || next.title !== post.title;
+		if (contentChanged) next.contentUpdatedAt = next.updatedAt;
 		if (next.slug !== post.slug && post.publishedAt)
 			next.previousSlugs = [
 				...post.previousSlugs.filter((s) => s !== next.slug && s !== post.slug),
 				post.slug,
-			].slice(-20);
+			].slice(-PREVIOUS_SLUGS_LIMIT);
 		store.posts.update(post.id, next);
-		if (next.body !== post.body) updateWords(next);
-		if (restore || next.title !== post.title || next.body !== post.body) revision(next, author);
+		if (contentChanged) revision(next, actor, bodyChanged);
 		if (next.status === 'published') changed();
 		return next;
 	}
 	function publication<T extends Post | Note | Album>(item: T, status: PublishStatus): T {
-		if (item.status === status) return item;
 		const time = now();
 		if (item.status === 'published' || status === 'published') changed();
 		return {
@@ -171,7 +210,7 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 	function guide(): WritingGuide {
 		const series = db
 			.prepare(
-				`SELECT data->>'$.series.name' AS name,count(*) AS n FROM posts WHERE deleted_at IS NULL AND status IN ('draft','published') AND name IS NOT NULL GROUP BY name ORDER BY n DESC,name`,
+				`SELECT data->>'$.series.name' AS name,count(*) AS n FROM posts WHERE deleted_at IS NULL AND name IS NOT NULL GROUP BY name ORDER BY n DESC,name`,
 			)
 			.all();
 		return {
@@ -220,6 +259,7 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 		tags,
 		guide,
 		updateGuide(conventions: string, author: string) {
+			if (store.guide.get('guide').conventions === conventions) return guide();
 			store.guide.update('guide', { conventions });
 			activity(deps, 'guide.update', author);
 			return guide();
@@ -241,7 +281,7 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 					if (!post.deletedAt && post.status === 'published') visible = true;
 				}
 			if (visible) changed(false);
-			activity(deps, 'tag.rename', author, `${from} → ${to}`);
+			if (updated) activity(deps, 'tag.rename', author, `${from} → ${to}`);
 			return { updated };
 		},
 		checkPost(id: string) {
@@ -252,19 +292,16 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 					.all()
 					.map((r) => String(r.value));
 			const postSlugs = new Set(
-				strings("SELECT slug AS value FROM posts WHERE deleted_at IS NULL AND status='published'"),
+				strings(`SELECT slug AS value FROM posts WHERE deleted_at IS NULL AND status='published'
+					UNION ALL SELECT value FROM posts,json_each(data,'$.previousSlugs')
+					WHERE deleted_at IS NULL AND status='published'`),
 			);
 			postSlugs.add(post.slug);
 			const mediaPaths = new Set(strings("SELECT data->>'path' AS value FROM media"));
 			const issues = lintPost(post, { postSlugs, mediaPaths });
-			// 失效地址可能长于契约允许的提示；错误种类和行号仍完整保留。
-			for (const issue of issues)
-				issue.message = issue.message
-					.slice(0, lintIssueSchema.shape.message.maxLength ?? undefined)
-					.toWellFormed();
 			return { issues, stats: measureText(post.body) };
 		},
-		createPost(input: PostCreate, author: string) {
+		createPost(input: PostCreate, actor: Actor) {
 			const slug = input.slug ?? generatedSlug(input.title, 'post', (s) => Boolean(postOwner(s)));
 			checkSlug(slug);
 			checkMedia(store, input.cover, 'cover.mediaId');
@@ -281,6 +318,7 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 				status: 'draft',
 				publishedAt: null,
 				scheduledAt: null,
+				scheduledBy: null,
 				canonicalUrl: input.canonicalUrl ?? null,
 				previousSlugs: [],
 				contentUpdatedAt: time,
@@ -289,27 +327,27 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 				updatedAt: time,
 			};
 			store.posts.insert(post.id, post);
-			revision(post, author);
-			updateWords(post);
-			activity(deps, 'post.create', author, post.title, post.id);
+			revision(post, actor, true);
+			activity(deps, 'post.create', actor.name, post.title, post.id);
 			return post;
 		},
-		updatePost(id: string, input: PostUpdate, author: string) {
-			return savePost(getPost(id), input, author);
+		updatePost(id: string, input: PostUpdate, actor: Actor) {
+			return savePost(getPost(id), input, actor);
 		},
-		deletePost(id: string, author: string) {
+		deletePost(id: string, actor: Actor) {
 			const post = getPost(id);
+			requirePublishedWrite(actor, post);
 			if (post.status === 'published') changed();
 			const time = now();
 			store.posts.update(id, {
 				...post,
 				status: 'draft',
 				scheduledAt: null,
+				scheduledBy: null,
 				deletedAt: time,
 				updatedAt: time,
 			});
-			db.prepare('UPDATE posts SET schedule_actor=NULL WHERE id=?').run(id);
-			activity(deps, 'post.trash', author, post.title, id);
+			activity(deps, 'post.trash', actor.name, post.title, id);
 		},
 		restoreTrash(id: string, author: string) {
 			const post = getPost(id, true);
@@ -318,6 +356,7 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 				...post,
 				status: 'draft',
 				scheduledAt: null,
+				scheduledBy: null,
 				deletedAt: null,
 				updatedAt: now(),
 			});
@@ -329,7 +368,10 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 		},
 		publishPost(id: string, status: PublishStatus, author: string) {
 			const post = getPost(id);
-			db.prepare('UPDATE posts SET schedule_actor=NULL WHERE id=?').run(id);
+			if (post.status === status) return post;
+			if (status === 'published')
+				db.prepare(`UPDATE revisions SET sealed=1 WHERE rowid=(
+					SELECT rowid FROM revisions WHERE post_id=? ORDER BY rowid DESC LIMIT 1)`).run(id);
 			activity(
 				deps,
 				status === 'published' ? 'post.publish' : 'post.unpublish',
@@ -337,34 +379,49 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 				post.title,
 				id,
 			);
-			return store.posts.update(id, { ...publication(post, status), scheduledAt: null });
+			return store.posts.update(id, {
+				...publication(post, status),
+				scheduledAt: null,
+				scheduledBy: null,
+			});
 		},
 		schedulePost(id: string, at: string, author: string) {
 			const post = getPost(id);
+			if (post.status === 'published') throw new ApiError('conflict', '已发布文章不能设定定时发布');
 			if (Date.parse(at) <= deps.now().getTime()) invalid('at', '定时时间必须晚于当前时间');
-			if (post.status !== 'draft') throw new ApiError('conflict', '只有草稿可以设定定时发布');
+			const scheduledAt = new Date(at).toISOString();
+			if (post.scheduledAt === scheduledAt && post.scheduledBy === author) return post;
 			const next = store.posts.update(id, {
 				...post,
 				status: 'scheduled',
-				scheduledAt: new Date(at).toISOString(),
+				scheduledAt,
+				scheduledBy: author,
 				updatedAt: now(),
 			});
-			db.prepare('UPDATE posts SET schedule_actor=? WHERE id=?').run(author, id);
 			activity(deps, 'post.schedule', author, post.title, id);
 			wake(Date.parse(at));
 			return next;
 		},
 		listRevisions(id: string) {
 			getPost(id);
-			return { items: store.revisions.list('WHERE post_id=? ORDER BY rowid DESC', id) };
+			const items = db
+				.prepare(`SELECT id,post_id AS postId,data->>'title' AS title,
+				data->>'author' AS author,data->>'createdAt' AS createdAt,words
+				FROM revisions WHERE post_id=? ORDER BY rowid DESC`)
+				.all(id);
+			return postRevisionListResponseSchema.parse({ items });
 		},
-		restore(id: string, revisionId: string, author: string) {
-			const rev = store.revisions.get(revisionId);
-			if (rev.postId !== id) missing();
-			return savePost(getPost(id), { title: rev.title, body: rev.body }, author, true);
+		revisionById(id: string, revisionId: string) {
+			getPost(id);
+			return getRevision(id, revisionId);
+		},
+		restore(id: string, revisionId: string, actor: Actor) {
+			const post = getPost(id);
+			const rev = getRevision(id, revisionId);
+			return savePost(post, { title: rev.title, body: rev.body }, actor, true);
 		},
 		listNotes: (q: z.output<typeof noteListQuerySchema>) => listByStatus(store.notes, q),
-		createNote(input: NoteCreate, identity: Identity) {
+		createNote(input: NoteCreate, identity: Actor) {
 			if ((input.status ?? 'published') === 'published') requireAccess(identity, 'content:publish');
 			const images = input.images ?? [];
 			for (const [i, ref] of images.entries()) checkMedia(store, ref, `images.${i}.mediaId`);
@@ -380,22 +437,17 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 				publishedAt: status === 'published' ? time : null,
 			};
 			if (status === 'published') changed();
-			activity(
-				deps,
-				'note.create',
-				identity.kind === 'guest' ? '未知' : identity.name,
-				'短记',
-				note.id,
-			);
+			activity(deps, 'note.create', identity.name, '短记', note.id);
 			return store.notes.insert(note.id, note);
 		},
-		updateNote(id: string, input: NoteUpdate, author: string) {
+		updateNote(id: string, input: NoteUpdate, actor: Actor) {
 			const note = store.notes.get(id);
+			requirePublishedWrite(actor, note);
 			for (const [i, ref] of (input.images ?? []).entries())
 				checkMedia(store, ref, `images.${i}.mediaId`);
-			activity(deps, 'note.update', author, '短记', id);
 			const next = noteSchema.parse({ ...note, ...input });
 			if (JSON.stringify(next) === JSON.stringify(note)) return note;
+			activity(deps, 'note.update', actor.name, '短记', id);
 			if (note.status === 'published') changed();
 			return store.notes.update(id, { ...next, updatedAt: now() });
 		},
@@ -405,6 +457,8 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 			activity(deps, 'note.delete', author, '短记', id);
 		},
 		publishNote(id: string, status: PublishStatus, author: string) {
+			const note = store.notes.get(id);
+			if (note.status === status) return note;
 			activity(
 				deps,
 				status === 'published' ? 'note.publish' : 'note.unpublish',
@@ -412,7 +466,7 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 				'短记',
 				id,
 			);
-			return store.notes.update(id, publication(store.notes.get(id), status));
+			return store.notes.update(id, publication(note, status));
 		},
 		listAlbums: (q: z.output<typeof noteListQuerySchema>) => listByStatus(store.albums, q),
 		createAlbum(input: AlbumCreate, author: string) {
@@ -436,17 +490,19 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 			activity(deps, 'album.create', author, item.title, id);
 			return store.albums.insert(id, item);
 		},
-		updateAlbum(id: string, input: AlbumUpdate, author: string) {
+		updateAlbum(id: string, input: AlbumUpdate, actor: Actor) {
 			const album = store.albums.get(id);
+			requirePublishedWrite(actor, album);
 			validateAlbum(input, id);
 			const next = albumSchema.parse({ ...album, ...input });
-			activity(deps, 'album.update', author, next.title, id);
 			if (JSON.stringify(next) === JSON.stringify(album)) return album;
+			activity(deps, 'album.update', actor.name, next.title, id);
 			if (album.status === 'published') changed();
 			return store.albums.update(id, { ...next, updatedAt: now() });
 		},
 		publishAlbum(id: string, status: PublishStatus, author: string) {
 			const album = store.albums.get(id);
+			if (album.status === status) return album;
 			activity(
 				deps,
 				status === 'published' ? 'album.publish' : 'album.unpublish',
@@ -467,8 +523,9 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 			const old = id === null ? null : store.projects.get(id);
 			checkMedia(store, input.cover, 'cover.mediaId');
 			const item = { id: id ?? newId(), ...input };
+			if (old && JSON.stringify(old) === JSON.stringify(item)) return old;
 			activity(deps, old ? 'project.update' : 'project.create', author, item.name, item.id);
-			if (JSON.stringify(old) !== JSON.stringify(item)) changed(false);
+			changed(false);
 			return old ? store.projects.update(item.id, item) : store.projects.insert(item.id, item);
 		},
 		deleteProject(id: string, author: string) {
@@ -485,7 +542,9 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 		},
 		updateFriend(id: string, input: FriendInput, author: string) {
 			const item = { id, ...input };
-			if (JSON.stringify(store.friends.get(id)) !== JSON.stringify(item)) changed(false);
+			const old = store.friends.get(id);
+			if (JSON.stringify(old) === JSON.stringify(item)) return old;
+			changed(false);
 			activity(deps, 'friend.update', author, input.name, id);
 			return store.friends.update(id, item);
 		},
@@ -505,8 +564,8 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 				createdAt: old?.createdAt ?? time,
 				updatedAt: old?.updatedAt ?? time,
 			};
-			activity(deps, old ? 'page.update' : 'page.create', author, item.title, item.id);
 			if (old && JSON.stringify(old) === JSON.stringify(item)) return old;
+			activity(deps, old ? 'page.update' : 'page.create', author, item.title, item.id);
 			changed(false);
 			return old
 				? store.pages.update(item.id, { ...item, updatedAt: time })
@@ -518,9 +577,11 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 			changed(false);
 		},
 		updateSite(input: SiteSettings, author: string) {
+			const old = store.settings.get('site');
+			if (JSON.stringify(old) === JSON.stringify(input)) return old;
 			activity(deps, 'settings.update', author, '站点设置');
 			checkMedia(store, input.author.avatar, 'author.avatar.mediaId');
-			if (JSON.stringify(store.settings.get('site')) !== JSON.stringify(input)) changed(false);
+			changed(false);
 			return store.settings.update('site', input);
 		},
 		stats: () => statistics(deps, store),

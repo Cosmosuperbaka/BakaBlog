@@ -2,7 +2,7 @@ import * as c from '@bakablog/contract';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { expect, it } from 'vitest';
-import { draft, type Fixture, fixture, origin, success } from './fixture.ts';
+import { draft, type Fixture, failure, fixture, origin, success } from './fixture.ts';
 
 async function connect(f: Fixture, headers: Record<string, string>) {
 	const client = new Client({ name: '验收', version: '1' });
@@ -142,5 +142,57 @@ it('SDK 上传、建草稿、发布共用媒体和修订，快照只在发布后
 		});
 	} finally {
 		await client.close();
+	}
+});
+
+it('MCP 拒绝未知查询参数，编辑已发布文章、短记和相册时复查权限', async () => {
+	const f = await fixture();
+	await f.login();
+	const writer = `Bearer ${(await f.token(['content:write'])).token}`;
+	const both = `Bearer ${(await f.token(['content:write', 'content:publish'])).token}`;
+	const error = await failure(
+		f.app.request(`${c.MCP_PATH}?extra=1`, { method: 'POST', headers: { authorization: writer } }),
+		400,
+		'invalid_input',
+	);
+	expect(error.fields).toHaveProperty('extra');
+	const limited = await connect(f, { authorization: writer }),
+		allowed = await connect(f, { authorization: both });
+	try {
+		const post = await success(c.postSchema, f.request('postCreate', { data: draft }), 201);
+		const note = await success(
+			c.noteSchema,
+			f.request('noteCreate', { data: { body: '草稿', status: 'draft' } }),
+			201,
+		);
+		const album = await success(
+			c.albumSchema,
+			f.request('albumCreate', { data: { title: '草稿' } }),
+			201,
+		);
+		for (const [id, name, publish, field] of [
+			[post.id, 'update_post', 'postPublish', 'body'],
+			[note.id, 'update_note', 'notePublish', 'body'],
+			[album.id, 'update_album', 'albumPublish', 'title'],
+		] as const) {
+			const edit = (client: Client, text: string) =>
+				client.callTool({ name, arguments: { id, patch: { [field]: text } } });
+			expect(await edit(limited, '改草稿')).toMatchObject({
+				isError: false,
+				structuredContent: { [field]: '改草稿' },
+			});
+			expect((await f.request(publish, { params: { id } })).status).toBe(200);
+			expect(await edit(limited, '公开更新')).toMatchObject({
+				isError: true,
+				structuredContent: { error: { code: 'forbidden' } },
+			});
+			expect(await edit(allowed, '公开更新')).toMatchObject({
+				isError: false,
+				structuredContent: { [field]: '公开更新' },
+			});
+		}
+	} finally {
+		await limited.close();
+		await allowed.close();
 	}
 });

@@ -88,10 +88,10 @@ export async function fixture(
 		expect(cookie).toMatch(/^__Host-bakablog=/);
 		return header;
 	}
-	async function token(scopes: contract.TokenScope[], expiresAt?: string) {
+	async function token(scopes: contract.TokenScope[], expiresAt?: string, name = '发文助手') {
 		return success(
 			contract.apiTokenCreatedSchema,
-			request('tokenCreate', { data: { name: '发文助手', scopes, expiresAt } }),
+			request('tokenCreate', { data: { name, scopes, expiresAt } }),
 			201,
 		);
 	}
@@ -103,8 +103,10 @@ export async function fixture(
 		get db() {
 			return db;
 		},
-		async restart() {
-			await app.close();
+		async restart({ abrupt = false } = {}) {
+			// 异常退出会丢失所有内存定时器，只有已提交的 SQLite 状态可用于恢复。
+			if (abrupt) timers.clear();
+			else await app.close();
 			db.close();
 			db = new DatabaseSync(dbPath);
 			deps.db = db;

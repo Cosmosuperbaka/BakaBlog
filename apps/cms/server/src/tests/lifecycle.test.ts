@@ -2,7 +2,7 @@ import * as c from '@bakablog/contract';
 import { expect, it, vi } from 'vitest';
 import { draft, failure, fixture, success } from './fixture.ts';
 
-it('正文时间与修订只随标题正文改变，满十分钟仍合并，跨作者或超时另存', async () => {
+it('修订的固定窗口含第十分钟，越界一毫秒即另存，跨操作者另存', async () => {
 	const f = await fixture();
 	await f.login();
 	const post = await success(c.postSchema, f.request('postCreate', { data: draft }), 201);
@@ -19,8 +19,14 @@ it('正文时间与修订只随标题正文改变，满十分钟仍合并，跨�
 	);
 	const next = await update({ body: '第二稿' });
 	expect(next.contentUpdatedAt).toBe(f.deps.now().toISOString());
-	expect(await history()).toEqual([{ ...first, body: '第二稿', createdAt: next.updatedAt }]);
-	f.tick(600_001);
+	expect(await history()).toEqual([{ ...first, words: 3, createdAt: next.updatedAt }]);
+	expect(
+		await success(
+			c.postRevisionSchema,
+			f.request('postRevisionGet', { params: { ...params, revisionId: first?.id ?? '' } }),
+		),
+	).toMatchObject({ body: '第二稿', title: draft.title });
+	f.tick(1);
 	const saved = await update({ title: '定稿' });
 	const auth = `Bearer ${(await f.token(['content:write'])).token}`;
 	f.tick(1);
@@ -30,7 +36,7 @@ it('正文时间与修订只随标题正文改变，满十分钟仍合并，跨�
 	expect(versions[1]?.createdAt).toBe(saved.contentUpdatedAt);
 });
 
-it('发布过的地址在撤稿后继续保留，切回旧址、去重与二十条上限', async () => {
+it('发布过的地址在撤稿后继续保留，切回旧址、去重与契约上限', async () => {
 	const f = await fixture();
 	await f.login();
 	const create = (slug: string) => f.request('postCreate', { data: { ...draft, slug } });
@@ -44,9 +50,11 @@ it('发布过的地址在撤稿后继续保留，切回旧址、去重与二十�
 	await success(c.postSchema, f.request('postUnpublish', { params }));
 	expect((await rename('first')).previousSlugs).toEqual(['second']);
 	await failure(create('second'), 409, 'conflict');
-	for (let i = 0; i <= 20; i++) await rename(`name-${i}`);
+	for (let i = 0; i <= c.PREVIOUS_SLUGS_LIMIT; i++) await rename(`name-${i}`);
 	expect((await rename('name-5')).previousSlugs).toEqual(
-		Array.from({ length: 21 }, (_, i) => `name-${i}`).filter((s) => s !== 'name-5'),
+		Array.from({ length: c.PREVIOUS_SLUGS_LIMIT + 1 }, (_, i) => `name-${i}`).filter(
+			(s) => s !== 'name-5',
+		),
 	);
 	await success(c.postSchema, create('first'), 201);
 });
@@ -78,6 +86,7 @@ it('回收站隔离快照、普通列表、逐篇操作与标签，恢复草稿�
 		'postGet',
 		'postCheck',
 		'postRevisionList',
+		'postRevisionGet',
 		'postPublish',
 		'postUnpublish',
 		'postDelete',
@@ -138,7 +147,10 @@ it('定时只在到点后发布，跨重启保留操作者，关机错过的时�
 	const schedule = (at: string) => f.request('postSchedule', { params, auth, data: { at } });
 	await failure(schedule(f.deps.now().toISOString()), 400, 'invalid_input');
 	await failure(schedule('2020-01-01T00:00:00Z'), 400, 'invalid_input');
+	const earlier = new Date(+f.deps.now() + 5000).toISOString();
+	await success(c.postSchema, f.request('postSchedule', { params, data: { at: earlier } }));
 	expect(await success(c.postSchema, schedule(at))).toMatchObject({
+		scheduledBy: '发文助手',
 		status: 'scheduled',
 		scheduledAt: at,
 		publishedAt: null,
@@ -156,7 +168,18 @@ it('定时只在到点后发布，跨重启保留操作者，关机错过的时�
 		f.request('noteCreate', { data: { body: '同时发生的公开变更' } }),
 		201,
 	);
-	expect(await get()).toMatchObject({ status: 'published', publishedAt: at, scheduledAt: null });
+	expect(await get()).toMatchObject({
+		status: 'published',
+		publishedAt: at,
+		scheduledAt: null,
+		scheduledBy: null,
+	});
+	expect(
+		(await success(c.activityListResponseSchema, f.request('activityList'))).items.find(
+			(item) => item.action === 'post.publish',
+		),
+	).toMatchObject({ actor: '发文助手', subjectId: post.id });
+	await failure(schedule(new Date(+f.deps.now() + 1000).toISOString()), 409, 'conflict');
 	await f.advance(1000);
 	expect((await success(c.deployListResponseSchema, f.request('deployList'))).items).toMatchObject([
 		{ actor: '管理界面', trigger: 'publish', ok: true },
@@ -167,7 +190,12 @@ it('定时只在到点后发布，跨重启保留操作者，关机错过的时�
 	await success(c.postSchema, schedule(new Date(+f.deps.now() + 30_000).toISOString()));
 	f.tick(60_000);
 	await f.restart();
-	expect(await get()).toMatchObject({ status: 'published', publishedAt: at, scheduledAt: null });
+	expect(await get()).toMatchObject({
+		status: 'published',
+		publishedAt: at,
+		scheduledAt: null,
+		scheduledBy: null,
+	});
 	await f.advance(1000);
 	expect(
 		(await success(c.deployListResponseSchema, f.request('deployList'))).items[0],
@@ -194,8 +222,12 @@ it('撤回与移入回收站都取消定时，清理在启动和每日运行且�
 	expect(await success(c.postSchema, f.request('postUnpublish', { params: a }))).toMatchObject({
 		status: 'draft',
 		scheduledAt: null,
+		scheduledBy: null,
 	});
 	expect((await f.request('postDelete', { params: b })).status).toBe(204);
+	expect(
+		(await success(c.postListResponseSchema, f.request('trashPostList'))).items[0],
+	).toMatchObject({ scheduledAt: null, scheduledBy: null });
 	await f.advance(day);
 	expect((await success(c.postSchema, f.request('postGet', { params: a }))).status).toBe('draft');
 	expect((await f.request('postDelete', { params: a })).status).toBe(204);
@@ -210,4 +242,96 @@ it('撤回与移入回收站都取消定时，清理在启动和每日运行且�
 	await f.restart();
 	expect(await trash()).toEqual([]);
 	expect(f.db.prepare('SELECT count(*) AS n FROM revisions').get()?.n).toBe(0);
+});
+
+it('登录会话共用一个修订身份，同名的两个令牌和管理界面各自另存', async () => {
+	const f = await fixture();
+	await f.login();
+	const { id } = await success(c.postSchema, f.request('postCreate', { data: draft }), 201);
+	const params = { id };
+	await f.login();
+	const change = (body: string, auth?: string) =>
+		success(
+			c.postSchema,
+			f.request('postUpdate', { params, data: { body }, ...(auth && { auth }) }),
+		);
+	await change('重新登录');
+	for (const body of ['令牌甲', '令牌乙']) {
+		const auth = `Bearer ${(await f.token(['content:write'], undefined, '管理界面')).token}`;
+		await change(body, auth);
+	}
+	const { items } = await success(
+		c.postRevisionListResponseSchema,
+		f.request('postRevisionList', { params }),
+	);
+	expect(items.map((r) => r.author)).toEqual(['管理界面', '管理界面', '管理界面']);
+	const bodies = [];
+	for (const r of items)
+		bodies.push(
+			(
+				await success(
+					c.postRevisionSchema,
+					f.request('postRevisionGet', { params: { id, revisionId: r.id } }),
+				)
+			).body,
+		);
+	expect(bodies).toEqual(['令牌乙', '令牌甲', '重新登录']);
+});
+
+it.each(['手动', '定时'])(
+	'%s发布封存最新版本，发布后同一操作者立即保存另起版本',
+	async (method) => {
+		const f = await fixture();
+		await f.login();
+		const { id } = await success(c.postSchema, f.request('postCreate', { data: draft }), 201);
+		const params = { id };
+		if (method === '手动') await success(c.postSchema, f.request('postPublish', { params }));
+		else {
+			await success(
+				c.postSchema,
+				f.request('postSchedule', {
+					params,
+					data: { at: new Date(+f.deps.now() + 1000).toISOString() },
+				}),
+			);
+			await f.advance(1000);
+		}
+		await success(c.postSchema, f.request('postUpdate', { params, data: { title: '下一版' } }));
+		const { items } = await success(
+			c.postRevisionListResponseSchema,
+			f.request('postRevisionList', { params }),
+		);
+		expect(items.map((r) => r.title)).toEqual(['下一版', draft.title]);
+	},
+);
+
+it('版本上限按篇裁掉最早的版本', async () => {
+	const f = await fixture();
+	await f.login();
+	const create = () => success(c.postSchema, f.request('postCreate', { data: draft }), 201);
+	const a = await create(),
+		b = await create(),
+		params = { id: a.id };
+	const history = async (id: string) =>
+		(
+			await success(
+				c.postRevisionListResponseSchema,
+				f.request('postRevisionList', { params: { id } }),
+			)
+		).items;
+	const original = (await history(a.id))[0];
+	for (let i = 1; i <= c.REVISIONS_PER_POST + 1; i++) {
+		f.tick(600_001);
+		await success(c.postSchema, f.request('postUpdate', { params, data: { title: `第${i}次` } }));
+	}
+	const revisions = await history(a.id);
+	expect(revisions).toHaveLength(c.REVISIONS_PER_POST);
+	expect(revisions.at(-1)?.title).toBe('第2次');
+	expect(revisions[0]?.title).toBe(`第${c.REVISIONS_PER_POST + 1}次`);
+	await failure(
+		f.request('postRevisionGet', { params: { ...params, revisionId: original?.id ?? '' } }),
+		404,
+		'not_found',
+	);
+	expect(await history(b.id)).toHaveLength(1);
 });

@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { transaction } from '../db.ts';
 import { draft, failure, fixture, picture, success } from './fixture.ts';
 
-it('每种成功操作都有记录，失败登录匿名，失败写入随事务回滚，列表倒序分页', async () => {
+it('每种实际变更都有记录，失败登录匿名，失败写入随事务回滚，列表倒序分页', async () => {
 	const f = await fixture(
 		{ hookOrigins: ['https://example.com'] },
 		{ fetch: async () => new Response() },
@@ -15,7 +15,7 @@ it('每种成功操作都有记录，失败登录匿名，失败写入随事务�
 		auth = `Bearer ${token.token}`;
 	const post = await success(
 			c.postSchema,
-			f.request('postCreate', { auth, data: { ...draft, body: '正文标记' } }),
+			f.request('postCreate', { auth, data: { ...draft, body: '正文标记', tags: ['甲'] } }),
 			201,
 		),
 		params = { id: post.id };
@@ -23,15 +23,29 @@ it('每种成功操作都有记录，失败登录匿名，失败写入随事务�
 		const response = await f.request(name, options);
 		expect(response.ok, name).toBe(true);
 	};
+	const unchanged = async (
+		name: c.RouteName,
+		options: Parameters<typeof f.request>[1] = { params },
+	) => {
+		const count = () => f.db.prepare('SELECT count(*) AS n FROM activity').get()?.n;
+		const before = count();
+		await ok(name, options);
+		expect(count(), name).toBe(before);
+	};
+	await unchanged('postUnpublish');
+	await unchanged('postUpdate', { params, data: { body: '正文标记' } });
 	const rev = (
 		await success(c.postRevisionListResponseSchema, f.request('postRevisionList', { params }))
 	).items[0];
 	if (!rev) throw new Error('缺少初始修订');
-	await ok('postUpdate', { params, data: { summary: '简介' } });
+	await ok('tagRename', { data: { from: '甲', to: '乙' } });
+	await ok('postUpdate', { params, data: { title: '新标题' } });
 	await ok('postRevisionRestore', { params: { ...params, revisionId: rev.id } });
 	await ok('postSchedule', { params, data: { at: '2027-01-01T00:00:00Z' } });
+	await unchanged('postSchedule', { params, data: { at: '2027-01-01T00:00:00Z' } });
 	await ok('postUnpublish');
 	await ok('postPublish');
+	await unchanged('postPublish');
 	await ok('postDelete');
 	await ok('trashPostRestore');
 	await ok('postDelete');
@@ -42,6 +56,8 @@ it('每种成功操作都有记录，失败登录匿名，失败写入随事务�
 		201,
 	);
 	await ok('noteUpdate', { params: { id: note.id }, data: { body: '正文标记' } });
+	await unchanged('notePublish', { params: { id: note.id } });
+	await unchanged('noteUpdate', { params: { id: note.id }, data: { body: '正文标记' } });
 	for (const name of ['noteUnpublish', 'notePublish', 'noteDelete'] as const)
 		await ok(name, { params: { id: note.id } });
 	const album = await success(
@@ -50,6 +66,8 @@ it('每种成功操作都有记录，失败登录匿名，失败写入随事务�
 		201,
 	);
 	await ok('albumUpdate', { params: { id: album.id }, data: { title: '修改' } });
+	await unchanged('albumUnpublish', { params: { id: album.id } });
+	await unchanged('albumUpdate', { params: { id: album.id }, data: { title: '修改' } });
 	for (const name of ['albumPublish', 'albumUnpublish', 'albumDelete'] as const)
 		await ok(name, { params: { id: album.id } });
 	const project = {
@@ -79,17 +97,22 @@ it('每种成功操作都有记录，失败登录匿名，失败写入随事务�
 		const res = await f.request(create, { data });
 		expect(res.status).toBe(201);
 		const params = z.object({ id: c.idSchema }).parse(await res.json());
-		await ok(update, { params, data });
+		await unchanged(update, { params, data });
+		await ok(update, { params, data: { ...data, sort: 2 } });
 		await ok(del, { params });
 	}
 	const media = await success(c.mediaSchema, f.request('mediaUpload', { form: picture(1) }), 201);
+	await unchanged('mediaUpload', { form: picture(1) });
 	await ok('mediaDelete', { params: { id: media.id } });
-	await ok('tagRename', { data: { from: '甲', to: '乙' } });
+	await unchanged('tagRename', { data: { from: '甲', to: '乙' } });
+	await unchanged('writingGuideUpdate', { data: { conventions: '' } });
 	await ok('writingGuideUpdate', { data: { conventions: '约定标记' } });
 	const site = await success(c.siteSettingsSchema, f.request('siteSettingsGet'));
-	await ok('siteSettingsUpdate', { data: site });
+	await unchanged('siteSettingsUpdate', { data: site });
+	await ok('siteSettingsUpdate', { data: { ...site, subtitle: '简介' } });
 	const hookUrl = 'https://example.com/private-test-hook';
 	await ok('deploySettingsUpdate', { data: { autoDeploy: false, hookUrl } });
+	await unchanged('deploySettingsUpdate', { data: { autoDeploy: false, hookUrl } });
 	await ok('deployTrigger', {});
 	await ok('tokenDelete', { params: { id: token.record.id } });
 	const backup = await f.request('backupDownload');
@@ -119,20 +142,38 @@ it('每种成功操作都有记录，失败登录匿名，失败写入随事务�
 	expect((await list()).total).toBe(total);
 });
 
-it('只保留最近两千条操作', async () => {
+it('操作与失败登录的保留额度各自独立，分别裁掉最早的记录', async () => {
 	const f = await fixture();
 	await f.login();
 	const seed = f.db.prepare('SELECT id,data FROM activity').get();
 	const insert = f.db.prepare("INSERT INTO activity VALUES(?,json_set(?,'$.id',?))");
 	transaction(f.db, () => {
+		for (let i = 0; i < 200; i++) {
+			const id = `failed-${i}`;
+			insert.run(
+				id,
+				JSON.stringify({
+					...JSON.parse(String(seed?.data)),
+					action: 'auth.login_failed',
+					actor: '未知',
+				}),
+				id,
+			);
+		}
 		for (let i = 0; i < 1999; i++) insert.run(`seed-${i}`, String(seed?.data), `seed-${i}`);
 	});
 	await success(
 		c.writingGuideSchema,
 		f.request('writingGuideUpdate', { data: { conventions: '新记录' } }),
 	);
+	await failure(f.request('login', { data: { password: '错误' } }), 401, 'unauthenticated');
 	const list = await success(c.activityListResponseSchema, f.request('activityList'));
-	expect(list.total).toBe(2000);
-	expect(list.items[0]?.action).toBe('guide.update');
+	expect(list.total).toBe(2200);
+	expect(list.items.slice(0, 2).map((r) => r.action)).toEqual([
+		'auth.login_failed',
+		'guide.update',
+	]);
+	expect(f.db.prepare("SELECT 1 FROM activity WHERE id='failed-0'").get()).toBeUndefined();
+	expect(f.db.prepare("SELECT 1 FROM activity WHERE id='failed-1'").get()).toBeDefined();
 	expect(f.db.prepare('SELECT 1 FROM activity WHERE id=?').get(String(seed?.id))).toBeUndefined();
 });

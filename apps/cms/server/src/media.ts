@@ -18,7 +18,7 @@ import { activity } from './activity.ts';
 import { readBytes } from './body.ts';
 import { type Documents, transaction } from './db.ts';
 import type { Dependencies } from './deps.ts';
-import { ApiError, invalid, missing } from './errors.ts';
+import { ApiError, invalid, missing, report } from './errors.ts';
 import { mediaReferences } from './references.ts';
 
 function isAvif(bytes: Buffer) {
@@ -74,32 +74,23 @@ export function mediaFiles(deps: Dependencies, store: Documents) {
 		if (!/^[a-zA-Z0-9_-]+$/.test(id)) throw new Error('媒体 ID 无法作为文件名');
 		return join(mediaDir, id);
 	}
-	function cleanup(id?: string) {
-		transaction(db, () => {
-			const pending =
-				id === undefined
-					? db.prepare('SELECT id FROM file_cleanup').all()
-					: db.prepare('SELECT id FROM file_cleanup WHERE id=?').all(id);
-			for (const row of pending) {
-				const id = String(row.id);
+	function cleanup(id: string) {
+		try {
+			transaction(db, () => {
+				if (!db.prepare('SELECT 1 FROM file_cleanup WHERE id=?').get(id)) return;
 				rmSync(filePath(id), { force: true });
 				db.prepare('DELETE FROM file_cleanup WHERE id=?').run(id);
-			}
-		});
+			});
+		} catch (error) {
+			report(deps, error, '文件清理', '媒体');
+		}
 	}
-	cleanup();
+	for (const { id } of db.prepare('SELECT id FROM file_cleanup').all()) cleanup(String(id));
 	function save(data: Buffer, original: string, author: string) {
 		if (data.length > limit) throw new ApiError('payload_too_large', '图片超过大小限制');
 		const info = imageInfo(data);
 		const sha256 = createHash('sha256').update(data).digest('hex');
-		function logged(record: Media) {
-			activity(deps, 'media.upload', author, record.filename, record.id);
-			return record;
-		}
-		const existing = transaction(db, () => {
-			const [record] = store.media.list('WHERE sha256=?', sha256);
-			return record && logged(record);
-		});
+		const [existing] = store.media.list('WHERE sha256=?', sha256);
 		if (existing) return existing;
 		const id = deps.newId();
 		const path = filePath(id);
@@ -125,14 +116,15 @@ export function mediaFiles(deps: Dependencies, store: Documents) {
 					// 另一实例可能刚启动并已回收这个标记，此时重新登记。
 					if (!db.prepare('DELETE FROM file_cleanup WHERE id=?').run(id).changes) return;
 					const [duplicate] = store.media.list('WHERE sha256=?', sha256);
-					if (duplicate) return logged(duplicate);
+					if (duplicate) return duplicate;
 					const fd = openSync(path, 'wx');
 					try {
 						writeFileSync(fd, data);
 					} finally {
 						closeSync(fd);
 					}
-					return logged(store.media.insert(id, record));
+					activity(deps, 'media.upload', author, record.filename, id);
+					return store.media.insert(id, record);
 				});
 				if (saved) return saved;
 			} catch (error) {
@@ -198,7 +190,10 @@ export function mediaFiles(deps: Dependencies, store: Documents) {
 				store.media.remove(id);
 				db.prepare('INSERT INTO file_cleanup VALUES(?)').run(id);
 			});
-			cleanup(id);
+			// 元数据已提交，响应可以立即返回。进程先关闭时，标记由下次启动回收。
+			setImmediate(() => {
+				if (db.isOpen) cleanup(id);
+			});
 		},
 		file(id: string, name: string, head: boolean) {
 			const record = store.media.get(id);

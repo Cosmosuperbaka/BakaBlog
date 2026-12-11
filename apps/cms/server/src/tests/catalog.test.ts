@@ -109,7 +109,7 @@ it('媒体删除保护覆盖相册封面、相册照片与页面正文，使用�
 		await failure(f.request('mediaDelete', { params }), 409, 'conflict');
 		expect(
 			(await success(c.mediaUsageResponseSchema, f.request('mediaUsage', { params }))).items,
-		).toEqual([owner]);
+		).toEqual([{ ...owner, trashed: false }]);
 	}
 	expect(
 		(
@@ -159,9 +159,9 @@ it('媒体删除保护覆盖相册封面、相册照片与页面正文，使用�
 	expect(
 		(await success(c.mediaUsageResponseSchema, f.request('mediaUsage', { params }))).items,
 	).toEqual([
-		{ kind: 'post', id: post.id, label: post.title },
-		{ kind: 'note', id: note.id, label: '🌸'.repeat(20) },
-		{ kind: 'settings', id: null, label: '站点设置' },
+		{ trashed: true, kind: 'post', id: post.id, label: post.title },
+		{ trashed: false, kind: 'note', id: note.id, label: '🌸'.repeat(20) },
+		{ trashed: false, kind: 'settings', id: null, label: '站点设置' },
 	]);
 });
 
@@ -199,8 +199,8 @@ it('作品与自定义页面按顺序导出，检查封面、页面地址与待�
 			)
 		).items,
 	).toEqual([
-		{ kind: 'project', id: a.id, label: '作品' },
-		{ kind: 'project', id: b.id, label: '置顶' },
+		{ trashed: false, kind: 'project', id: a.id, label: '作品' },
+		{ trashed: false, kind: 'project', id: b.id, label: '置顶' },
 	]);
 	const page = { title: '此刻', slug: 'now', sort: -1, showInNav: false, body: '正文' };
 	const create = (data: unknown) => f.request('pageCreate', { data });
@@ -273,7 +273,10 @@ it('标签合并涵盖回收站，写作约定只存站长文本，标签与系�
 	);
 	expect(guide.tags).toEqual((await success(c.tagListResponseSchema, f.request('tagList'))).items);
 	expect(guide.tags).toEqual([{ tag: '新', count: 3 }]);
-	expect(guide.series).toEqual([{ name: '现有', count: 2 }]);
+	expect(guide.series).toEqual([
+		{ name: '现有', count: 2 },
+		{ name: '未来', count: 1 },
+	]);
 	expect(
 		(await success(c.postSchema, f.request('trashPostRestore', { params: trash }))).tags,
 	).toEqual(['新']);
@@ -292,10 +295,11 @@ it('发布前检查采用可链接文章和全库媒体，统计按站点时区�
 	const first = await make('public', '两字 one'),
 		params = { id: first.id };
 	await success(c.postSchema, f.request('postPublish', { params }));
+	await success(c.postSchema, f.request('postUpdate', { params, data: { slug: 'current' } }));
 	await make('hidden', '隐');
 	const p = await make(
 		'self',
-		`[自己](/posts/self/) [有](/posts/public/) [草稿](/posts/hidden/) ![有](${img.path}) ![缺](/media/missing/p.png)`,
+		`[自己](/posts/self/) [旧址](/posts/public/) [现址](/posts/current/) [草稿](/posts/hidden/) ![有](${img.path}) ![缺](/media/missing/p.png)`,
 	);
 	const check = await success(c.postCheckSchema, f.request('postCheck', { params: { id: p.id } }));
 	expect(
@@ -313,7 +317,10 @@ it('发布前检查采用可链接文章和全库媒体，统计按站点时区�
 		}),
 	);
 	const long = await success(c.postCheckSchema, f.request('postCheck', { params: { id: p.id } }));
-	expect(long.issues.find((i) => i.code === 'media-missing')?.message.length).toBe(300);
+	expect(long.issues.find((i) => i.code === 'media-missing')).toMatchObject({
+		message: expect.stringContaining('…'),
+		line: 1,
+	});
 	const site = await success(c.siteSettingsSchema, f.request('siteSettingsGet'));
 	await success(
 		c.siteSettingsSchema,
