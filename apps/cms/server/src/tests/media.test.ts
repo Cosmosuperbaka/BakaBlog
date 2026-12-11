@@ -1,0 +1,193 @@
+import { readdirSync } from 'node:fs';
+import * as contract from '@bakablog/contract';
+import { expect, it } from 'vitest';
+import { draft, type Fixture, failure, fixture, picture, success } from './fixture.ts';
+
+function upload(f: Fixture, label: number, name?: string) {
+	return success(
+		contract.mediaSchema,
+		f.request('mediaUpload', { form: picture(label, name) }),
+		201,
+	);
+}
+// 四个 2×3 的实图样本与单像素 GIF 一起覆盖契约支持的格式。
+const samples = {
+	'image/png':
+		'iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAIAAAA2iEnWAAAAFElEQVR42mPUCa5jYGBgYmBgQFAAEskBA0NQ2fAAAAAASUVORK5CYII=',
+	'image/jpeg':
+		'/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAADAAIDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAABf/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AIsAyLf/2Q==',
+	'image/webp': 'UklGRjQAAABXRUJQVlA4ICgAAACQAQCdASoCAAMAAUAmJZACdLoAA5gA/vLrf+4Mz6uxw/dGxdbROAAA',
+	'image/avif':
+		'AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAADrbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAOcGl0bQAAAAAAAQAAAB5pbG9jAAAAAEQAAAEAAQAAAAEAAAETAAAAKQAAAChpaW5mAAAAAAABAAAAGmluZmUCAAAAAAEAAGF2MDFDb2xvcgAAAABqaXBycAAAAEtpcGNvAAAAFGlzcGUAAAAAAAAAAgAAAAMAAAAQcGl4aQAAAAADCAgIAAAADGF2MUOBAAwAAAAAE2NvbHJuY2x4AAEADQAGgAAAABdpcG1hAAAAAAAAAAEAAQQBAoMEAAAAMW1kYXQSAAoIGABzRAQ0GhAyGxTHh4ZlAgggnlAAAABIWtlc1jIqYYpTdPW3gA==',
+};
+it.each(Object.entries(samples))('识别真实 %s 图片的尺寸和类型', async (mime, sample) => {
+	const f = await fixture();
+	await f.login();
+	const form = new FormData();
+	form.append(
+		'file',
+		new Blob([Buffer.from(sample, 'base64')], { type: 'text/plain' }),
+		'unknown.txt',
+	);
+	const record = await success(contract.mediaSchema, f.request('mediaUpload', { form }), 201);
+	expect(record).toMatchObject({ mime, width: 2, height: 3 });
+});
+it('按文件头识别与内容去重，路径穿越文件名不能决定磁盘位置', async () => {
+	const f = await fixture();
+	await f.login();
+	const [img, other] = await Promise.all([
+		upload(f, 1, '../../folder\\危险:名字.exe'),
+		upload(f, 1, '../../folder\\危险:名字.exe'),
+	]);
+	expect(other.id).toBe(img.id);
+	expect(img.mime).toBe('image/gif');
+	expect(img).toMatchObject({ width: 1, height: 1 });
+	expect(img.filename).toBe('危险-名字.gif');
+	expect((await upload(f, 1, '第二次.png')).id).toBe(img.id);
+	expect(readdirSync(f.mediaDir)).toEqual([img.id]);
+	expect(img.path).toBe(contract.buildPath('mediaFile', { id: img.id, filename: img.filename }));
+	const res = await f.app.request(img.path);
+	expect(res.status).toBe(200);
+	expect(res.headers.get('Content-Type')).toBe('image/gif');
+	expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
+	expect(res.headers.get('Cache-Control')).toContain('immutable');
+	const returned = Buffer.from(await res.arrayBuffer());
+	const original = picture(1).get('file') as File;
+	expect(returned).toEqual(Buffer.from(await original.arrayBuffer()));
+	await failure(
+		f.request('mediaFile', { params: { id: img.id, filename: '../elsewhere' } }),
+		404,
+		'not_found',
+	);
+	await failure(
+		f.request('mediaFile', { params: { id: '../elsewhere', filename: img.filename } }),
+		404,
+		'not_found',
+	);
+	expect((await success(contract.mediaListResponseSchema, f.request('mediaList'))).total).toBe(1);
+	expect((await f.request('mediaDelete', { params: { id: img.id } })).status).toBe(204);
+	expect(readdirSync(f.mediaDir)).toEqual([]);
+	await failure(f.app.request(img.path), 404, 'not_found');
+});
+it('拒绝伪装图片、损坏图片、未知表单字段、重复文件和实际超限文件', async () => {
+	const f = await fixture({ maxUploadBytes: 128 });
+	await f.login();
+	for (const bytes of [Buffer.from('这是一段普通文本'), Buffer.from('89504e470d0a1a0a', 'hex')]) {
+		const form = new FormData();
+		form.append('file', new Blob([bytes], { type: 'image/png' }), 'photo.png');
+		expect(
+			(await failure(f.request('mediaUpload', { form }), 400, 'invalid_input')).fields?.file,
+		).toBeTruthy();
+	}
+	const extra = picture(2);
+	extra.append('extra', '未知');
+	expect(
+		(await failure(f.request('mediaUpload', { form: extra }), 400, 'invalid_input')).fields?.extra,
+	).toBeTruthy();
+	const twice = picture(3);
+	twice.append('file', twice.get('file') as File);
+	await failure(f.request('mediaUpload', { form: twice }), 400, 'invalid_input');
+	for (const size of [129, 70000]) {
+		const form = new FormData();
+		form.append('file', new Blob([Buffer.alloc(size)]), 'large.gif');
+		await failure(f.request('mediaUpload', { form }), 413, 'payload_too_large');
+	}
+	expect(readdirSync(f.mediaDir)).toEqual([]);
+});
+it('快照只导出当前公开版本的内容及其引用，管理端删除检查也涵盖草稿及修订', async () => {
+	const f = await fixture();
+	await f.login();
+	const [cover, body, noteImage, noteBody, avatar, pageBody, privateImage, oldImage, unused] =
+		await Promise.all([
+			upload(f, 1),
+			upload(f, 2),
+			upload(f, 3),
+			upload(f, 4),
+			upload(f, 5),
+			upload(f, 6),
+			upload(f, 7),
+			upload(f, 8),
+			upload(f, 9),
+		]);
+	const ref = (m: contract.Media) => ({ mediaId: m.id, alt: '说明' });
+	const makePost = (data: unknown) =>
+		success(contract.postSchema, f.request('postCreate', { data }), 201);
+	const pub = await makePost({
+		...draft,
+		title: '公开文章',
+		body: oldImage.path,
+		cover: ref(cover),
+	});
+	await success(
+		contract.postSchema,
+		f.request('postUpdate', { params: { id: pub.id }, data: { body: `![图片](${body.path})` } }),
+	);
+	await success(contract.postSchema, f.request('postPublish', { params: { id: pub.id } }));
+	const hidden = await makePost({
+		...draft,
+		title: '秘密文章',
+		body: '保密正文',
+		cover: ref(privateImage),
+	});
+	const publicNote = await success(
+		contract.noteSchema,
+		f.request('noteCreate', { data: { body: noteBody.path, images: [ref(noteImage)] } }),
+		201,
+	);
+	const hiddenNote = await success(
+		contract.noteSchema,
+		f.request('noteCreate', {
+			data: { body: '秘密短记', status: 'draft', images: [ref(privateImage)] },
+		}),
+		201,
+	);
+	const site = await success(contract.siteSettingsSchema, f.request('siteSettingsGet'));
+	await success(
+		contract.siteSettingsSchema,
+		f.request('siteSettingsUpdate', {
+			data: { ...site, author: { ...site.author, avatar: ref(avatar) } },
+		}),
+	);
+	await success(
+		contract.pageSchema,
+		f.request('pageUpdate', {
+			params: { key: 'about' },
+			data: { title: '关于我', body: `<img src="${pageBody.path}">` },
+		}),
+	);
+	const auth = `Bearer ${(await f.token(['content:read'])).token}`;
+	const snapshot = await success(
+		contract.exportSnapshotSchema,
+		f.request('exportSnapshot', { auth }),
+	);
+	expect(snapshot.posts.map((p) => p.id)).toEqual([pub.id]);
+	expect(snapshot.notes.map((n) => n.id)).toEqual([publicNote.id]);
+	expect(snapshot.media.map((m) => m.id).sort()).toEqual(
+		[cover, body, noteImage, noteBody, avatar, pageBody].map((m) => m.id).sort(),
+	);
+	for (const secret of ['秘密', '保密正文', privateImage.path, oldImage.path, unused.path])
+		expect(JSON.stringify(snapshot)).not.toContain(secret);
+	for (const [item, owner] of [
+		[cover, pub.id],
+		[body, pub.id],
+		[privateImage, hidden.id],
+		[privateImage, hiddenNote.id],
+		[noteImage, publicNote.id],
+		[noteBody, publicNote.id],
+		[oldImage, '修订'],
+		[avatar, '头像'],
+		[pageBody, '关于我'],
+	] as const) {
+		expect(
+			(await failure(f.request('mediaDelete', { params: { id: item.id } }), 409, 'conflict'))
+				.message,
+		).toContain(owner);
+	}
+	await success(contract.postSchema, f.request('postUnpublish', { params: { id: pub.id } }));
+	await success(contract.noteSchema, f.request('noteUnpublish', { params: { id: publicNote.id } }));
+	const after = await success(contract.exportSnapshotSchema, f.request('exportSnapshot'));
+	expect(after.posts).toEqual([]);
+	expect(after.notes).toEqual([]);
+	expect(after.media.map((m) => m.id).sort()).toEqual([avatar.id, pageBody.id].sort());
+	expect((await f.request('mediaDelete', { params: { id: unused.id } })).status).toBe(204);
+});
