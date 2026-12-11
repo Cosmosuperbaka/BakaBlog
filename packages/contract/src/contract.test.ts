@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { buildPath, postCreateSchema, postUpdateSchema, routes, slugSchema } from './index.ts';
+import {
+	buildPath,
+	mcpTools,
+	pageSlugSchema,
+	postCreateSchema,
+	postUpdateSchema,
+	routes,
+	siteSettingsSchema,
+	slugSchema,
+} from './index.ts';
 
 describe('slug', () => {
 	it.each(['hello-world', 'rust-2026', 'a'])('接受 %s', (slug) => {
@@ -40,5 +49,45 @@ describe('路由', () => {
 	it('方法加路径不重复', () => {
 		const keys = Object.values(routes).map((r) => `${r.method} ${r.path}`);
 		expect(new Set(keys).size).toBe(keys.length);
+	});
+});
+
+describe('独立页面的地址', () => {
+	it('接受普通 slug', () => {
+		expect(pageSlugSchema.safeParse('about').success).toBe(true);
+	});
+
+	it.each(['posts', 'albums', 'guestbook', 'media'])('拒绝被固定页面占用的 %s', (slug) => {
+		expect(pageSlugSchema.safeParse(slug).success).toBe(false);
+	});
+});
+
+describe('站点设置', () => {
+	const settings = {
+		title: '忘却之庭',
+		subtitle: '',
+		description: '',
+		timezone: 'Asia/Shanghai',
+		author: { name: '庭主', bio: '', avatar: null, links: [] },
+		footer: { icp: '', police: '', since: null, note: '' },
+		license: 'cc-by-nc-sa',
+		analytics: null,
+		verification: { google: '', bing: '', baidu: '' },
+	};
+
+	it('接受完整的设置', () => {
+		expect(siteSettingsSchema.safeParse(settings).success).toBe(true);
+	});
+
+	it('拒绝不存在的时区', () => {
+		expect(siteSettingsSchema.safeParse({ ...settings, timezone: 'Mars/Olympus' }).success).toBe(
+			false,
+		);
+	});
+});
+
+describe('MCP 工具', () => {
+	it('不向 Agent 开放删除类操作', () => {
+		expect(Object.keys(mcpTools).filter((name) => /delete|purge|trash/.test(name))).toEqual([]);
 	});
 });

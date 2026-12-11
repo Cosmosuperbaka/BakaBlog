@@ -33,15 +33,27 @@ export const routes = {
 	postCreate: route('POST', '/api/posts', 'content:write'),
 	postGet: route('GET', '/api/posts/:id', 'content:read'),
 	postUpdate: route('PATCH', '/api/posts/:id', 'content:write'),
+	/** 移入回收站，不是永久删除；已发布的文章会同时从前台撤下。 */
 	postDelete: route('DELETE', '/api/posts/:id', 'content:write'),
 	postPublish: route('POST', '/api/posts/:id/publish', 'content:publish'),
+	/** 撤回已发布的文章，或取消定时，都回到草稿。 */
 	postUnpublish: route('POST', '/api/posts/:id/unpublish', 'content:publish'),
+	postSchedule: route('POST', '/api/posts/:id/schedule', 'content:publish'),
+	/** 发布前检查，返回问题清单与字数统计。 */
+	postCheck: route('GET', '/api/posts/:id/check', 'content:read'),
 	postRevisionList: route('GET', '/api/posts/:id/revisions', 'content:read'),
 	postRevisionRestore: route(
 		'POST',
 		'/api/posts/:id/revisions/:revisionId/restore',
 		'content:write',
 	),
+
+	/** 回收站里的文章保留 30 天，到期由服务端清除。 */
+	trashPostList: route('GET', '/api/trash/posts', 'content:read'),
+	/** 恢复为草稿。 */
+	trashPostRestore: route('POST', '/api/trash/posts/:id/restore', 'content:write'),
+	/** 永久删除，连同历史版本。 */
+	trashPostPurge: route('DELETE', '/api/trash/posts/:id', 'session'),
 
 	noteList: route('GET', '/api/notes', 'content:read'),
 	/** 以 published 状态新建时还要求 content:publish。 */
@@ -51,12 +63,28 @@ export const routes = {
 	notePublish: route('POST', '/api/notes/:id/publish', 'content:publish'),
 	noteUnpublish: route('POST', '/api/notes/:id/unpublish', 'content:publish'),
 
+	albumList: route('GET', '/api/albums', 'content:read'),
+	albumCreate: route('POST', '/api/albums', 'content:write'),
+	albumGet: route('GET', '/api/albums/:id', 'content:read'),
+	albumUpdate: route('PATCH', '/api/albums/:id', 'content:write'),
+	albumDelete: route('DELETE', '/api/albums/:id', 'content:write'),
+	albumPublish: route('POST', '/api/albums/:id/publish', 'content:publish'),
+	albumUnpublish: route('POST', '/api/albums/:id/unpublish', 'content:publish'),
+
+	projectList: route('GET', '/api/projects', 'content:read'),
+	projectCreate: route('POST', '/api/projects', 'content:write'),
+	projectUpdate: route('PUT', '/api/projects/:id', 'content:write'),
+	projectDelete: route('DELETE', '/api/projects/:id', 'content:write'),
+
 	tagList: route('GET', '/api/tags', 'content:read'),
+	tagRename: route('POST', '/api/tags/rename', 'content:write'),
 
 	mediaList: route('GET', '/api/media', 'content:read'),
 	/** multipart/form-data，文件字段名为 file。 */
 	mediaUpload: route('POST', '/api/media', 'media:write'),
+	/** 仍被内容引用的媒体不能删除，返回 conflict。 */
 	mediaDelete: route('DELETE', '/api/media/:id', 'media:write'),
+	mediaUsage: route('GET', '/api/media/:id/usage', 'content:read'),
 	/** 媒体文件本体；ID 不可猜测，所以不设身份要求。 */
 	mediaFile: route('GET', '/media/:id/:filename', 'public'),
 
@@ -65,13 +93,20 @@ export const routes = {
 	friendUpdate: route('PUT', '/api/friends/:id', 'content:write'),
 	friendDelete: route('DELETE', '/api/friends/:id', 'content:write'),
 
-	pageGet: route('GET', '/api/pages/:key', 'content:read'),
-	pageUpdate: route('PUT', '/api/pages/:key', 'content:write'),
+	pageList: route('GET', '/api/pages', 'content:read'),
+	pageCreate: route('POST', '/api/pages', 'content:write'),
+	pageGet: route('GET', '/api/pages/:id', 'content:read'),
+	pageUpdate: route('PUT', '/api/pages/:id', 'content:write'),
+	pageDelete: route('DELETE', '/api/pages/:id', 'content:write'),
 
 	siteSettingsGet: route('GET', '/api/settings/site', 'content:read'),
 	siteSettingsUpdate: route('PUT', '/api/settings/site', 'session'),
 	deploySettingsGet: route('GET', '/api/settings/deploy', 'session'),
 	deploySettingsUpdate: route('PUT', '/api/settings/deploy', 'session'),
+
+	/** 给 Agent 的写作说明；只有站长能改其中的约定。 */
+	writingGuideGet: route('GET', '/api/guide', 'content:read'),
+	writingGuideUpdate: route('PUT', '/api/guide', 'session'),
 
 	tokenList: route('GET', '/api/tokens', 'session'),
 	tokenCreate: route('POST', '/api/tokens', 'session'),
@@ -79,6 +114,10 @@ export const routes = {
 
 	deployList: route('GET', '/api/deploys', 'site:deploy'),
 	deployTrigger: route('POST', '/api/deploys', 'site:deploy'),
+
+	activityList: route('GET', '/api/activity', 'session'),
+	/** 整站备份：一个 zip，含全部内容（JSON 与逐篇 Markdown）和媒体文件。 */
+	backupDownload: route('GET', '/api/backup', 'session'),
 
 	stats: route('GET', '/api/stats', 'content:read'),
 	exportSnapshot: route('GET', '/api/export', 'content:read'),

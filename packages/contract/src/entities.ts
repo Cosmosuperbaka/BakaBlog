@@ -15,8 +15,18 @@ export const slugSchema = z
 export const channelSchema = z.enum(['life', 'tech']);
 export type Channel = z.infer<typeof channelSchema>;
 
+/** 栏目的名称与取向；管理界面和给 Agent 的写作说明都用这一份。 */
+export const channelNotes: Record<Channel, { name: string; note: string }> = {
+	life: { name: '生活', note: '日常、出行、读书观影一类的随笔。版式偏散文，段首缩进。' },
+	tech: { name: '技术', note: '教程、排错记录与方案分析。版式带目录，适合代码、表格与公式。' },
+};
+
 export const publishStatusSchema = z.enum(['draft', 'published']);
 export type PublishStatus = z.infer<typeof publishStatusSchema>;
+
+/** 文章多一个「定时」状态：到点由服务端自动发布。 */
+export const postStatusSchema = z.enum(['draft', 'scheduled', 'published']);
+export type PostStatus = z.infer<typeof postStatusSchema>;
 
 export const tagSchema = z.string().trim().min(1).max(24);
 
@@ -52,6 +62,16 @@ export const mediaSchema = z.strictObject({
 });
 export type Media = z.infer<typeof mediaSchema>;
 
+/** 一处用到某个媒体的地方。 */
+export const mediaUsageSchema = z.strictObject({
+	kind: z.enum(['post', 'note', 'album', 'project', 'page', 'settings']),
+	/** 所在对象的 ID；站点设置没有 ID。 */
+	id: idSchema.nullable(),
+	/** 给人看的称呼，例如文章标题。 */
+	label: z.string().max(120),
+});
+export type MediaUsage = z.infer<typeof mediaUsageSchema>;
+
 export const seriesRefSchema = z.strictObject({
 	name: z.string().trim().min(1).max(60),
 	/** 在系列里的次序，从 1 起。 */
@@ -70,14 +90,24 @@ const postFields = {
 	/** Markdown 正文。 */
 	body: z.string().max(400_000),
 	pinned: z.boolean(),
+	/** 文章首发在别处时填原文地址，前台的规范链接指向它。 */
+	canonicalUrl: z.url().nullable(),
 };
 
 export const postSchema = z.strictObject({
 	id: idSchema,
 	...postFields,
-	status: publishStatusSchema,
+	status: postStatusSchema,
+	/** 定时发布的时间；只在 status 为 scheduled 时非空。 */
+	scheduledAt: timestampSchema.nullable(),
 	/** 首次发布的时间；撤回后保留，重新发布不改。 */
 	publishedAt: timestampSchema.nullable(),
+	/** 标题或正文最近一次改动的时间；前台据此显示「更新于」。 */
+	contentUpdatedAt: timestampSchema,
+	/** 发布后改过 slug 时，旧 slug 记在这里，前台为它们生成跳转页。 */
+	previousSlugs: z.array(slugSchema).max(20),
+	/** 移入回收站的时间；非空即在回收站里，不出现在普通列表与快照中。 */
+	deletedAt: timestampSchema.nullable(),
 	createdAt: timestampSchema,
 	updatedAt: timestampSchema,
 });
@@ -97,13 +127,21 @@ export const postCreateSchema = z.strictObject({
 	series: postFields.series.optional(),
 	cover: postFields.cover.optional(),
 	pinned: postFields.pinned.optional(),
+	canonicalUrl: postFields.canonicalUrl.optional(),
 });
 export type PostCreate = z.infer<typeof postCreateSchema>;
 
 export const postUpdateSchema = z.strictObject(postFields).partial();
 export type PostUpdate = z.infer<typeof postUpdateSchema>;
 
-/** 文章每次保存留下的历史版本。 */
+/** 定时发布的时间必须在将来。 */
+export const postScheduleSchema = z.strictObject({ at: timestampSchema });
+export type PostSchedule = z.infer<typeof postScheduleSchema>;
+
+/**
+ * 文章保存后留下的历史版本。
+ * 同一作者十分钟内的连续保存合并成一个版本，自动保存不会把历史刷满。
+ */
 export const postRevisionSchema = z.strictObject({
 	id: idSchema,
 	postId: idSchema,
@@ -114,6 +152,31 @@ export const postRevisionSchema = z.strictObject({
 	createdAt: timestampSchema,
 });
 export type PostRevision = z.infer<typeof postRevisionSchema>;
+
+/** 发布前检查发现的问题。error 应当改掉，warning 建议改，hint 仅供参考。 */
+export const lintIssueSchema = z.strictObject({
+	level: z.enum(['error', 'warning', 'hint']),
+	/** 规则的稳定标识，例如 media-missing。 */
+	code: z.string().min(1).max(40),
+	message: z.string().max(300),
+	/** 问题所在的正文行号，从 1 起；与具体行无关时为空。 */
+	line: z.number().int().min(1).nullable(),
+});
+export type LintIssue = z.infer<typeof lintIssueSchema>;
+
+export const textStatsSchema = z.strictObject({
+	/** 字数：汉字按字计，西文与数字按词计，代码与公式不计。 */
+	words: z.number().int().min(0),
+	readingMinutes: z.number().int().min(1),
+	images: z.number().int().min(0),
+});
+export type TextStats = z.infer<typeof textStatsSchema>;
+
+export const postCheckSchema = z.strictObject({
+	issues: z.array(lintIssueSchema),
+	stats: textStatsSchema,
+});
+export type PostCheck = z.infer<typeof postCheckSchema>;
 
 /** 短记：不带标题的生活片段，文字加最多九张图。 */
 const noteFields = {
@@ -142,6 +205,76 @@ export type NoteCreate = z.infer<typeof noteCreateSchema>;
 export const noteUpdateSchema = z.strictObject(noteFields).partial();
 export type NoteUpdate = z.infer<typeof noteUpdateSchema>;
 
+/** 相册里的一张照片。 */
+export const albumPhotoSchema = z.strictObject({
+	mediaId: idSchema,
+	alt: z.string().max(200),
+	/** 显示在照片旁的说明。 */
+	caption: z.string().trim().max(200),
+});
+export type AlbumPhoto = z.infer<typeof albumPhotoSchema>;
+
+/** 相册：一组照片加一段说明，照片按数组顺序排列。 */
+const albumFields = {
+	slug: slugSchema,
+	title: z.string().trim().min(1).max(80),
+	description: z.string().trim().max(500),
+	/** 拍摄的时间，自由文本，例如「2026 年秋」。 */
+	period: z.string().trim().max(40),
+	/** 拍摄的地点，自由文本。 */
+	place: z.string().trim().max(40),
+	cover: mediaRefSchema.nullable(),
+	photos: z.array(albumPhotoSchema).max(200),
+};
+
+export const albumSchema = z.strictObject({
+	id: idSchema,
+	...albumFields,
+	status: publishStatusSchema,
+	publishedAt: timestampSchema.nullable(),
+	createdAt: timestampSchema,
+	updatedAt: timestampSchema,
+});
+export type Album = z.infer<typeof albumSchema>;
+
+export const albumCreateSchema = z.strictObject({
+	title: albumFields.title,
+	/** 省略时由服务端生成。 */
+	slug: albumFields.slug.optional(),
+	description: albumFields.description.optional(),
+	period: albumFields.period.optional(),
+	place: albumFields.place.optional(),
+	cover: albumFields.cover.optional(),
+	photos: albumFields.photos.optional(),
+});
+export type AlbumCreate = z.infer<typeof albumCreateSchema>;
+
+export const albumUpdateSchema = z.strictObject(albumFields).partial();
+export type AlbumUpdate = z.infer<typeof albumUpdateSchema>;
+
+/** 作品：做过的项目，用于前台的作品页。 */
+const projectFields = {
+	name: z.string().trim().min(1).max(60),
+	summary: z.string().trim().max(200),
+	/** 主页或演示地址。 */
+	url: z.url().nullable(),
+	/** 源码仓库地址。 */
+	repo: z.url().nullable(),
+	cover: mediaRefSchema.nullable(),
+	tags: z.array(tagSchema).max(6),
+	/** active：还在做；paused：搁置；archived：已收尾。 */
+	state: z.enum(['active', 'paused', 'archived']),
+	/** 开始的年份。 */
+	year: z.number().int().min(1970).max(2100).nullable(),
+	/** 升序排列。 */
+	sort: z.number().int(),
+};
+
+export const projectSchema = z.strictObject({ id: idSchema, ...projectFields });
+export type Project = z.infer<typeof projectSchema>;
+export const projectInputSchema = z.strictObject(projectFields);
+export type ProjectInput = z.infer<typeof projectInputSchema>;
+
 const friendFields = {
 	name: z.string().trim().min(1).max(40),
 	url: z.url(),
@@ -156,28 +289,85 @@ export type Friend = z.infer<typeof friendSchema>;
 export const friendInputSchema = z.strictObject(friendFields);
 export type FriendInput = z.infer<typeof friendInputSchema>;
 
-/** 独立页面只有固定的几张，不开放任意新建。 */
-export const pageKeySchema = z.enum(['about']);
-export type PageKey = z.infer<typeof pageKeySchema>;
+/** 前台固定路由占用的路径段，独立页面的地址不能与它们重名。 */
+export const reservedPageSlugs = [
+	'posts',
+	'life',
+	'tech',
+	'notes',
+	'albums',
+	'projects',
+	'tags',
+	'series',
+	'archive',
+	'friends',
+	'guestbook',
+	'search',
+	'feed',
+	'og',
+	'media',
+	'fonts',
+	'pagefind',
+	'api',
+	'admin',
+	'index',
+	'404',
+] as const;
 
+export const pageSlugSchema = slugSchema.refine(
+	(slug) => !(reservedPageSlugs as readonly string[]).includes(slug),
+	'这个地址已被站点的固定页面占用',
+);
+
+/** 独立页面：关于、此刻、装备清单这类不随时间线走的页面，地址是 `/<slug>/`。 */
 const pageFields = {
+	slug: pageSlugSchema,
 	title: z.string().trim().min(1).max(60),
 	body: z.string().max(100_000),
+	/** 是否出现在前台导航里。 */
+	showInNav: z.boolean(),
+	/** 升序排列。 */
+	sort: z.number().int(),
 };
 export const pageSchema = z.strictObject({
-	key: pageKeySchema,
+	id: idSchema,
 	...pageFields,
+	createdAt: timestampSchema,
 	updatedAt: timestampSchema,
 });
 export type Page = z.infer<typeof pageSchema>;
 export const pageInputSchema = z.strictObject(pageFields);
 export type PageInput = z.infer<typeof pageInputSchema>;
 
+function isTimeZone(value: string): boolean {
+	try {
+		new Intl.DateTimeFormat('en', { timeZone: value });
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+/** 文章的授权方式；reserved 表示保留所有权利，其余是知识共享协议 4.0 的各个版本与 CC0。 */
+export const licenseSchema = z.enum([
+	'reserved',
+	'cc-by',
+	'cc-by-sa',
+	'cc-by-nd',
+	'cc-by-nc',
+	'cc-by-nc-sa',
+	'cc-by-nc-nd',
+	'cc0',
+]);
+export type License = z.infer<typeof licenseSchema>;
+
 export const siteSettingsSchema = z.strictObject({
 	title: z.string().trim().min(1).max(40),
 	subtitle: z.string().trim().max(80),
 	/** 首页的 meta description，也是分享卡片的默认文案。 */
 	description: z.string().trim().max(200),
+	/** 前台显示日期所用的时区，IANA 名称，例如 Asia/Shanghai。 */
+	timezone: z.string().max(64).refine(isTimeZone, '不是有效的时区名称'),
 	author: z.strictObject({
 		name: z.string().trim().min(1).max(40),
 		bio: z.string().trim().max(200),
@@ -186,6 +376,32 @@ export const siteSettingsSchema = z.strictObject({
 			.array(z.strictObject({ label: z.string().trim().min(1).max(24), url: z.url() }))
 			.max(8),
 	}),
+	/** 页脚的各项内容，留空即不显示。 */
+	footer: z.strictObject({
+		/** ICP 备案号。 */
+		icp: z.string().trim().max(40),
+		/** 公安联网备案号。 */
+		police: z.string().trim().max(60),
+		/** 建站年份，版权年份从它算起。 */
+		since: z.number().int().min(1990).max(2100).nullable(),
+		/** 页脚的一句附言。 */
+		note: z.string().trim().max(120),
+	}),
+	license: licenseSchema,
+	/** 访问统计；只在前台页面上加载所填的脚本。 */
+	analytics: z
+		.strictObject({
+			provider: z.enum(['umami', 'plausible']),
+			scriptUrl: z.url(),
+			siteId: z.string().trim().min(1).max(80),
+		})
+		.nullable(),
+	/** 各搜索引擎站长平台给的验证码，留空即不输出对应标签。 */
+	verification: z.strictObject({
+		google: z.string().trim().max(100),
+		bing: z.string().trim().max(100),
+		baidu: z.string().trim().max(100),
+	}),
 });
 export type SiteSettings = z.infer<typeof siteSettingsSchema>;
 
@@ -193,15 +409,15 @@ export type SiteSettings = z.infer<typeof siteSettingsSchema>;
 export const deploySettingsSchema = z.strictObject({
 	/** 前台托管平台的构建钩子；为空时发布不触发重建。 */
 	hookUrl: z.url().nullable(),
-	/** 文章或短记的发布状态变化后自动触发。 */
+	/** 公开内容变化后自动触发。 */
 	autoDeploy: z.boolean(),
 });
 export type DeploySettings = z.infer<typeof deploySettingsSchema>;
 
 export const deployRecordSchema = z.strictObject({
 	id: idSchema,
-	/** manual：手动触发；publish：发布状态变化自动触发。 */
-	trigger: z.enum(['manual', 'publish']),
+	/** manual：手动触发；publish：公开内容变化自动触发；schedule：定时发布到点后触发。 */
+	trigger: z.enum(['manual', 'publish', 'schedule']),
 	/** 触发者：管理界面，或某个令牌的名字。 */
 	actor: z.string().max(80),
 	ok: z.boolean(),
@@ -239,3 +455,61 @@ export const apiTokenCreateSchema = z.strictObject({
 	expiresAt: timestampSchema.nullable().optional(),
 });
 export type ApiTokenCreate = z.infer<typeof apiTokenCreateSchema>;
+
+/** 操作记录里的动作，写作「对象.动作」。 */
+export const activityActionSchema = z.enum([
+	'auth.login',
+	'auth.login_failed',
+	'post.create',
+	'post.update',
+	'post.publish',
+	'post.unpublish',
+	'post.schedule',
+	'post.trash',
+	'post.restore',
+	'post.purge',
+	'post.revision_restore',
+	'note.create',
+	'note.update',
+	'note.publish',
+	'note.unpublish',
+	'note.delete',
+	'album.create',
+	'album.update',
+	'album.publish',
+	'album.unpublish',
+	'album.delete',
+	'project.create',
+	'project.update',
+	'project.delete',
+	'friend.create',
+	'friend.update',
+	'friend.delete',
+	'page.create',
+	'page.update',
+	'page.delete',
+	'media.upload',
+	'media.delete',
+	'tag.rename',
+	'settings.update',
+	'guide.update',
+	'token.create',
+	'token.delete',
+	'deploy.trigger',
+	'backup.download',
+]);
+export type ActivityAction = z.infer<typeof activityActionSchema>;
+
+/** 一条操作记录：谁在什么时候对什么做了什么。Agent 经令牌做的事也记在这里。 */
+export const activitySchema = z.strictObject({
+	id: idSchema,
+	action: activityActionSchema,
+	/** 操作者：管理界面，或某个令牌的名字。 */
+	actor: z.string().max(80),
+	/** 被操作对象的称呼，例如文章标题；没有具体对象时为空串。 */
+	subject: z.string().max(120),
+	/** 被操作对象的 ID，对象删除后仍保留。 */
+	subjectId: idSchema.nullable(),
+	createdAt: timestampSchema,
+});
+export type Activity = z.infer<typeof activitySchema>;
