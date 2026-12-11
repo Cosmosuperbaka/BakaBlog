@@ -27,6 +27,15 @@ function mediaPath(target: string): string {
 	return target.replace(/[#?].*$/, '');
 }
 
+/** 提示里引用正文片段的字数上限。地址可以任意长，整条提示却受契约的长度限制。 */
+const QUOTE_LIMIT = 80;
+
+/** 把引用进提示的正文片段截到上限以内，按字符截，不拆开代理对。 */
+function quote(value: string): string {
+	const chars = Array.from(value);
+	return chars.length > QUOTE_LIMIT ? `${chars.slice(0, QUOTE_LIMIT - 1).join('')}…` : value;
+}
+
 /**
  * 发布前检查。只报能确定的问题：失效的引用报 error，影响读者的缺漏报 warning，写法上的建议报 hint。
  * 代码与公式里的内容不检查。
@@ -82,7 +91,7 @@ export function lintPost(input: LintInput, context: LintContext): LintIssue[] {
 			if (target.startsWith('/media/')) {
 				const path = mediaPath(target);
 				if (!context.mediaPaths.has(path)) {
-					report('error', 'media-missing', `图片 ${path} 不在媒体库里。`, line.number);
+					report('error', 'media-missing', `图片 ${quote(path)} 不在媒体库里。`, line.number);
 				}
 			} else if (/^https?:\/\//.test(target)) {
 				report(
@@ -100,7 +109,7 @@ export function lintPost(input: LintInput, context: LintContext): LintIssue[] {
 				report(
 					'error',
 					'link-broken',
-					`站内链接指向的文章 ${slug} 不存在或尚未发布。`,
+					`站内链接指向的文章 ${quote(slug)} 不存在或尚未发布。`,
 					line.number,
 				);
 			}
@@ -108,7 +117,7 @@ export function lintPost(input: LintInput, context: LintContext): LintIssue[] {
 				report(
 					'error',
 					'media-missing',
-					`链接的文件 ${mediaPath(target)} 不在媒体库里。`,
+					`链接的文件 ${quote(mediaPath(target))} 不在媒体库里。`,
 					line.number,
 				);
 			}

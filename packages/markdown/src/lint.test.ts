@@ -1,3 +1,4 @@
+import { lintIssueSchema } from '@bakablog/contract';
 import { describe, expect, it } from 'vitest';
 import { lintPost } from './lint.ts';
 
@@ -30,6 +31,17 @@ describe('发布前检查', () => {
 			expect.objectContaining({ level: 'error', code: 'media-missing', line: 2 }),
 			expect.objectContaining({ level: 'error', code: 'link-broken', line: 3 }),
 		]);
+	});
+
+	it('地址再长，提示也在契约的长度上限以内', () => {
+		const long = '𠮷'.repeat(400);
+		const issues = lint(`![图](/media/none/${long}.png)\n[旧文](/posts/${long}/)`);
+		expect(issues.map((issue) => issue.code)).toEqual(['media-missing', 'link-broken']);
+		for (const issue of issues) {
+			expect(lintIssueSchema.parse(issue)).toEqual(issue);
+			expect(issue.message.isWellFormed()).toBe(true);
+			expect(issue.message).toContain('…');
+		}
 	});
 
 	it('图片缺替代文字或引用站外地址', () => {
