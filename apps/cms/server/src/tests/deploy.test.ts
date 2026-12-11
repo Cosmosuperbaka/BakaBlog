@@ -59,6 +59,7 @@ it('提交后合并公开变更，失败保留待部署状态，新变更不会�
 		{
 			fetch: upstream,
 			schedule: (job, delay) => {
+				if (delay === 86400000) return () => {};
 				expect(delay).toBe(1000);
 				jobs.add(job);
 				return () => {

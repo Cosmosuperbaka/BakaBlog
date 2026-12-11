@@ -1,5 +1,11 @@
 import type { DatabaseSync } from 'node:sqlite';
 
+export function timer(action: () => Promise<void>, delay: number) {
+	const handle = setTimeout(action, delay);
+	handle.unref();
+	return () => clearTimeout(handle);
+}
+
 export interface Dependencies {
 	db: DatabaseSync;
 	mediaDir: string;

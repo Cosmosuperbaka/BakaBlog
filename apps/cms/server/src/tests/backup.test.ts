@@ -1,0 +1,212 @@
+import { existsSync, mkdtempSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { crc32 } from 'node:zlib';
+import * as c from '@bakablog/contract';
+import { expect, it } from 'vitest';
+import { cleanupBackups } from '../backup.ts';
+import { draft, failure, fixture, picture, success } from './fixture.ts';
+
+// 从中央目录定位每个文件，逐项验证名称、长度与 CRC，不依赖生成器的条目遍历。
+function unpack(bytes: Buffer) {
+	const end = bytes.length - 22;
+	expect(bytes.readUInt32LE(end)).toBe(0x06054b50);
+	const count = bytes.readUInt16LE(end + 10);
+	let offset = bytes.readUInt32LE(end + 16);
+	const entries = new Map<string, Buffer>();
+	for (let i = 0; i < count; i++) {
+		expect(bytes.readUInt32LE(offset)).toBe(0x02014b50);
+		expect(bytes.readUInt16LE(offset + 10)).toBe(0);
+		const size = bytes.readUInt32LE(offset + 24),
+			length = bytes.readUInt16LE(offset + 28);
+		const name = bytes.toString('utf8', offset + 46, offset + 46 + length);
+		const local = bytes.readUInt32LE(offset + 42);
+		expect(bytes.readUInt32LE(local)).toBe(0x04034b50);
+		const start = local + 30 + bytes.readUInt16LE(local + 26) + bytes.readUInt16LE(local + 28);
+		const data = bytes.subarray(start, start + size);
+		expect(crc32(data)).toBe(bytes.readUInt32LE(offset + 16));
+		expect(entries.has(name)).toBe(false);
+		entries.set(name, data);
+		offset += 46 + length + bytes.readUInt16LE(offset + 30) + bytes.readUInt16LE(offset + 32);
+	}
+	expect(offset).toBe(end);
+	return entries;
+}
+
+it.each(['trashPostPurge', 'activityList', 'backupDownload', 'writingGuideUpdate'] as const)(
+	'全权限令牌仍不能访问会话接口 %s',
+	async (name) => {
+		const f = await fixture();
+		await f.login();
+		const params = {
+			id: (await success(c.postSchema, f.request('postCreate', { data: draft }), 201)).id,
+		};
+		expect((await f.request('postDelete', { params })).status).toBe(204);
+		const auth = `Bearer ${(await f.token(c.tokenScopeSchema.options)).token}`;
+		await failure(
+			f.request(name, {
+				params,
+				auth,
+				...(name === 'writingGuideUpdate' && { data: { conventions: '变更' } }),
+			}),
+			403,
+			'forbidden',
+		);
+	},
+);
+
+it('备份可解包、固定读取时刻、包含回收站和历史，凭据及操作记录不入包', async () => {
+	const f = await fixture({ hookOrigins: ['https://example.com'] });
+	const cookie = await f.login();
+	const token = await f.token(c.tokenScopeSchema.options);
+	const hook = 'https://example.com/private-backup-test';
+	await success(
+		c.deploySettingsSchema,
+		f.request('deploySettingsUpdate', { data: { autoDeploy: false, hookUrl: hook } }),
+	);
+	await success(
+		c.writingGuideSchema,
+		f.request('writingGuideUpdate', { data: { conventions: '写作约定' } }),
+	);
+	const body = '一段正文\n---\n第二行';
+	const post = await success(
+		c.postSchema,
+		f.request('postCreate', {
+			data: {
+				...draft,
+				slug: 'entry',
+				title: '用「引号」: "标题"',
+				body,
+				canonicalUrl: 'https://example.com/original',
+			},
+		}),
+		201,
+	);
+	const params = { id: post.id };
+	f.tick(600_001);
+	await success(c.postSchema, f.request('postUpdate', { params, data: { body: '第二版' } }));
+	expect((await f.request('postDelete', { params })).status).toBe(204);
+	const media = await success(
+		c.mediaSchema,
+		f.request('mediaUpload', { form: picture(55, '书影.gif') }),
+		201,
+	);
+	const page = await success(
+		c.pageSchema,
+		f.request('pageCreate', {
+			data: { slug: 'today', title: '今日', body, showInNav: false, sort: 2 },
+		}),
+		201,
+	);
+	const note = await success(
+		c.noteSchema,
+		f.request('noteCreate', { data: { body: '备份短记', status: 'draft' } }),
+		201,
+	);
+	const album = await success(
+		c.albumSchema,
+		f.request('albumCreate', { data: { title: '空相册' } }),
+		201,
+	);
+	const friend = await success(
+		c.friendSchema,
+		f.request('friendCreate', {
+			data: { name: '友人', url: 'https://example.com', avatarUrl: null, description: '', sort: 0 },
+		}),
+		201,
+	);
+	const project = await success(
+		c.projectSchema,
+		f.request('projectCreate', {
+			data: {
+				name: '样例',
+				summary: '',
+				url: null,
+				repo: null,
+				cover: null,
+				tags: [],
+				state: 'active',
+				year: null,
+				sort: 0,
+			},
+		}),
+		201,
+	);
+	const res = await f.request('backupDownload');
+	const abandoned = mkdtempSync(join(f.mediaDir, '.backup-'));
+	cleanupBackups(f.deps);
+	expect(existsSync(abandoned)).toBe(false);
+	expect(res.headers.get('Content-Type')).toBe('application/zip');
+	expect(res.headers.get('Content-Disposition')).toBe(
+		'attachment; filename="bakablog-backup-20260101-001000.zip"',
+	);
+	expect((await f.request('mediaDelete', { params: { id: media.id } })).status).toBe(204);
+	expect((await f.request('trashPostPurge', { params })).status).toBe(204);
+	const bytes = Buffer.from(await res.arrayBuffer()),
+		files = unpack(bytes);
+	expect([...files.keys()].sort()).toEqual(
+		[
+			'content.json',
+			'posts/entry.md',
+			'pages/about.md',
+			'pages/today.md',
+			`media/${media.id}/书影.gif`,
+		].sort(),
+	);
+	const content = JSON.parse(files.get('content.json')?.toString() ?? '');
+	expect(Object.keys(content).sort()).toEqual(
+		[
+			'site',
+			'conventions',
+			'posts',
+			'revisions',
+			'notes',
+			'albums',
+			'projects',
+			'friends',
+			'pages',
+			'media',
+		].sort(),
+	);
+	expect(content).toMatchObject({
+		conventions: '写作约定',
+		posts: [{ id: post.id, deletedAt: f.deps.now().toISOString() }],
+		notes: [note],
+		albums: [album],
+		projects: [project],
+		friends: [friend],
+		media: [media],
+		site: { title: '忘却之庭' },
+	});
+	expect(content.revisions.map((r: c.PostRevision) => r.body)).toEqual([body, '第二版']);
+	expect(content.pages).toContainEqual(page);
+	expect(files.get('posts/entry.md')?.toString()).toContain(
+		`title: ${JSON.stringify(post.title)}\n`,
+	);
+	expect(files.get('pages/today.md')?.toString()).toContain(`\n---\n\n${body}`);
+	const original = picture(55).get('file') as File;
+	expect(files.get(`media/${media.id}/书影.gif`)).toEqual(
+		Buffer.from(await original.arrayBuffer()),
+	);
+	for (const secret of [
+		token.token,
+		token.record.prefix,
+		cookie.split(';')[0]?.split('=')[1] ?? '',
+		hook,
+		f.deps.config.passwordHash,
+		'测试用密码',
+		'auth.login',
+		String(f.db.prepare('SELECT digest FROM sessions').get()?.digest),
+		String(f.db.prepare('SELECT digest FROM tokens').get()?.digest),
+	])
+		expect(bytes.includes(Buffer.from(secret))).toBe(false);
+	expect(readdirSync(f.mediaDir)).toEqual([]);
+	const head = await f.app.request('/api/backup', {
+		method: 'HEAD',
+		headers: { cookie: cookie.split(';')[0] ?? '' },
+	});
+	expect(head.status).toBe(200);
+	expect(readdirSync(f.mediaDir)).toEqual([]);
+	const interrupted = await f.request('backupDownload');
+	await interrupted.body?.cancel();
+	expect(readdirSync(f.mediaDir)).toEqual([]);
+});

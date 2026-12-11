@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import {
+	activitySchema,
+	albumSchema,
 	deployRecordSchema,
 	deploySettingsSchema,
 	friendSchema,
@@ -9,8 +11,11 @@ import {
 	pageSchema,
 	postRevisionSchema,
 	postSchema,
+	projectSchema,
 	siteSettingsSchema,
+	writingGuideInputSchema,
 } from '@bakablog/contract';
+import { measureText } from '@bakablog/markdown/stats';
 import type { z } from 'zod';
 import type { Dependencies } from './deps.ts';
 import { missing } from './errors.ts';
@@ -27,30 +32,49 @@ export function transaction<T>(db: DatabaseSync, action: () => T, write = true):
 	}
 }
 
-export function initialize({ db, now }: Dependencies) {
+export function initialize({ db, now, newId }: Pick<Dependencies, 'db' | 'now' | 'newId'>) {
 	db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;');
 	transaction(db, () => {
 		const version = Number(db.prepare('PRAGMA user_version').get()?.user_version);
-		if (version > 2) throw new Error('数据库版本高于当前服务');
+		if (version > 3) throw new Error('数据库版本高于当前服务');
 		if (version === 0) {
 			db.exec(readFileSync(new URL('./migrations/001-initial.sql', import.meta.url), 'utf8'));
+		}
+		if (version < 2) {
+			db.exec(readFileSync(new URL('./migrations/002-deploy.sql', import.meta.url), 'utf8'));
+		}
+		if (version < 3) {
+			db.exec(readFileSync(new URL('./migrations/003-content.sql', import.meta.url), 'utf8'));
+			const count = db.prepare('UPDATE posts SET words=? WHERE id=?');
+			for (const { id, body } of db.prepare("SELECT id,data->>'body' AS body FROM posts").iterate())
+				count.run(measureText(String(body)).words, String(id));
+			db.exec('PRAGMA user_version=3');
+		}
+		if (version === 0) {
 			const store = documents(db);
-			store.pages.insert('about', {
-				key: 'about',
+			const time = now().toISOString();
+			const id = newId();
+			store.pages.insert(id, {
+				id,
+				slug: 'about',
 				title: '关于',
 				body: '',
-				updatedAt: now().toISOString(),
+				showInNav: true,
+				sort: 0,
+				createdAt: time,
+				updatedAt: time,
 			});
 			store.settings.insert('site', {
 				title: '忘却之庭',
 				subtitle: '',
 				description: '',
 				author: { name: '博主', bio: '', avatar: null, links: [] },
+				timezone: 'Asia/Shanghai',
+				footer: { icp: '', police: '', since: null, note: '' },
+				license: 'cc-by-nc-sa',
+				analytics: null,
+				verification: { google: '', bing: '', baidu: '' },
 			});
-		}
-		if (version < 2) {
-			db.exec(readFileSync(new URL('./migrations/002-deploy.sql', import.meta.url), 'utf8'));
-			db.exec('PRAGMA user_version=2');
 		}
 	});
 }
@@ -59,16 +83,18 @@ export function initialize({ db, now }: Dependencies) {
 function collection<S extends z.ZodType>(db: DatabaseSync, table: string, schema: S) {
 	type Item = z.output<S>;
 	const decode = (data: unknown): Item => schema.parse(JSON.parse(String(data)));
+	function* iterate(clause = '', ...params: SQLInputValue[]): Generator<Item> {
+		for (const row of db.prepare(`SELECT data FROM ${table} ${clause}`).iterate(...params))
+			yield decode(row.data);
+	}
 	return {
+		iterate,
 		get(id: string): Item {
 			const row = db.prepare(`SELECT data FROM ${table} WHERE id=?`).get(id);
 			return row ? decode(row.data) : missing();
 		},
 		list(clause = '', ...params: SQLInputValue[]): Item[] {
-			return db
-				.prepare(`SELECT data FROM ${table} ${clause}`)
-				.all(...params)
-				.map((row) => decode(row.data));
+			return [...iterate(clause, ...params)];
 		},
 		count(clause = '', ...params: SQLInputValue[]) {
 			return Number(db.prepare(`SELECT count(*) AS n FROM ${table} ${clause}`).get(...params)?.n);
@@ -97,6 +123,10 @@ function collection<S extends z.ZodType>(db: DatabaseSync, table: string, schema
 
 export function documents(db: DatabaseSync) {
 	return {
+		activity: collection(db, 'activity', activitySchema),
+		albums: collection(db, 'albums', albumSchema),
+		projects: collection(db, 'projects', projectSchema),
+		guide: collection(db, 'writing_guide', writingGuideInputSchema),
 		deploySettings: collection(db, 'deploy_settings', deploySettingsSchema),
 		deployRecords: collection(db, 'deploy_records', deployRecordSchema),
 		posts: collection(db, 'posts', postSchema),

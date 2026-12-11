@@ -3,6 +3,7 @@ import { type Context, Hono } from 'hono';
 import { routePath } from 'hono/route';
 import { z } from 'zod';
 import { authentication, type Identity, requireAccess } from './auth.ts';
+import { backupDownload, cleanupBackups } from './backup.ts';
 import { readBytes } from './body.ts';
 import { content } from './content.ts';
 import { documents, initialize } from './db.ts';
@@ -17,6 +18,7 @@ import {
 	report,
 	statusCodes,
 } from './errors.ts';
+import { maintenance } from './maintenance.ts';
 import { mcpEndpoint } from './mcp.ts';
 import { mediaFiles } from './media.ts';
 import { adminFiles } from './static.ts';
@@ -68,9 +70,12 @@ export function createApp(deps: Dependencies) {
 	initialize(deps);
 	const store = documents(deps.db);
 	const auth = authentication(deps);
-	const cms = content(deps, store);
+	const cms = content(deps, store, (time) => jobs.wake(time));
 	const media = mediaFiles(deps, store);
+	cleanupBackups(deps);
 	const deploy = deployments(deps, store);
+	const jobs = maintenance(deps, cms, deploy);
+	jobs.run();
 	const app = new Hono();
 
 	function endpoint<T>(
@@ -92,8 +97,6 @@ export function createApp(deps: Dependencies) {
 			);
 		};
 	}
-	const key = (c: Context) =>
-		parseInput(z.strictObject({ key: contract.pageKeySchema }), { key: c.req.param('key') }).key;
 	const handlers = {
 		login: async ({ c }: Call) => {
 			const { password } = await body(contract.loginRequestSchema)(c);
@@ -114,19 +117,34 @@ export function createApp(deps: Dependencies) {
 			(input, { author }) => cms.createPost(input, author),
 			201,
 		),
-		postGet: endpoint(empty, contract.postSchema, (_, { id }) => store.posts.get(id)),
+		postGet: endpoint(empty, contract.postSchema, (_, { id }) => cms.getPost(id)),
 		postUpdate: endpoint(
 			body(contract.postUpdateSchema),
 			contract.postSchema,
 			(input, { id, author }) => cms.updatePost(id, input, author),
 		),
-		postDelete: endpoint(empty, null, (_, { id }) => cms.deletePost(id)),
-		postPublish: endpoint(empty, contract.postSchema, (_, { id }) =>
-			cms.publishPost(id, 'published'),
+		postDelete: endpoint(empty, null, (_, { id, author }) => cms.deletePost(id, author)),
+		postPublish: endpoint(empty, contract.postSchema, (_, { id, author }) =>
+			cms.publishPost(id, 'published', author),
 		),
-		postUnpublish: endpoint(empty, contract.postSchema, (_, { id }) =>
-			cms.publishPost(id, 'draft'),
+		postUnpublish: endpoint(empty, contract.postSchema, (_, { id, author }) =>
+			cms.publishPost(id, 'draft', author),
 		),
+		postSchedule: endpoint(
+			body(contract.postScheduleSchema),
+			contract.postSchema,
+			({ at }, { id, author }) => cms.schedulePost(id, at, author),
+		),
+		postCheck: endpoint(empty, contract.postCheckSchema, (_, { id }) => cms.checkPost(id)),
+		trashPostList: endpoint(
+			paging(contract.postListQuerySchema),
+			contract.postListResponseSchema,
+			(q) => cms.listPosts(q, true),
+		),
+		trashPostRestore: endpoint(empty, contract.postSchema, (_, { id, author }) =>
+			cms.restoreTrash(id, author),
+		),
+		trashPostPurge: endpoint(empty, null, (_, { id, author }) => cms.purge(id, author)),
 		postRevisionList: endpoint(empty, contract.postRevisionListResponseSchema, (_, { id }) =>
 			cms.listRevisions(id),
 		),
@@ -142,30 +160,72 @@ export function createApp(deps: Dependencies) {
 			(input, { identity }) => cms.createNote(input, identity),
 			201,
 		),
-		noteUpdate: endpoint(body(contract.noteUpdateSchema), contract.noteSchema, (input, { id }) =>
-			cms.updateNote(id, input),
+		noteUpdate: endpoint(
+			body(contract.noteUpdateSchema),
+			contract.noteSchema,
+			(input, { id, author }) => cms.updateNote(id, input, author),
 		),
-		noteDelete: endpoint(empty, null, (_, { id }) => cms.deleteNote(id)),
-		notePublish: endpoint(empty, contract.noteSchema, (_, { id }) =>
-			cms.publishNote(id, 'published'),
+		noteDelete: endpoint(empty, null, (_, { id, author }) => cms.deleteNote(id, author)),
+		notePublish: endpoint(empty, contract.noteSchema, (_, { id, author }) =>
+			cms.publishNote(id, 'published', author),
 		),
-		noteUnpublish: endpoint(empty, contract.noteSchema, (_, { id }) =>
-			cms.publishNote(id, 'draft'),
+		noteUnpublish: endpoint(empty, contract.noteSchema, (_, { id, author }) =>
+			cms.publishNote(id, 'draft', author),
+		),
+		albumList: endpoint(
+			paging(contract.albumListQuerySchema),
+			contract.albumListResponseSchema,
+			cms.listAlbums,
+		),
+		albumCreate: endpoint(
+			body(contract.albumCreateSchema),
+			contract.albumSchema,
+			(v, { author }) => cms.createAlbum(v, author),
+			201,
+		),
+		albumGet: endpoint(empty, contract.albumSchema, (_, { id }) => store.albums.get(id)),
+		albumUpdate: endpoint(
+			body(contract.albumUpdateSchema),
+			contract.albumSchema,
+			(v, { id, author }) => cms.updateAlbum(id, v, author),
+		),
+		albumPublish: endpoint(empty, contract.albumSchema, (_, { id, author }) =>
+			cms.publishAlbum(id, 'published', author),
+		),
+		albumUnpublish: endpoint(empty, contract.albumSchema, (_, { id, author }) =>
+			cms.publishAlbum(id, 'draft', author),
+		),
+		albumDelete: endpoint(empty, null, (_, { id, author }) => cms.deleteAlbum(id, author)),
+		projectList: endpoint(empty, contract.projectListResponseSchema, cms.projects),
+		projectCreate: endpoint(
+			body(contract.projectInputSchema),
+			contract.projectSchema,
+			(v, { author }) => cms.saveProject(null, v, author),
+			201,
+		),
+		projectUpdate: endpoint(
+			body(contract.projectInputSchema),
+			contract.projectSchema,
+			(v, { id, author }) => cms.saveProject(id, v, author),
+		),
+		projectDelete: endpoint(empty, null, (_, { id, author }) => cms.deleteProject(id, author)),
+		tagRename: endpoint(
+			body(contract.tagRenameRequestSchema),
+			contract.tagRenameResponseSchema,
+			({ from, to }, { author }) => cms.renameTag(from, to, author),
 		),
 		tagList: endpoint(empty, contract.tagListResponseSchema, () => cms.tags()),
 		mediaList: endpoint(
 			paging(contract.mediaListQuerySchema),
 			contract.mediaListResponseSchema,
-			(q) => ({
-				items: store.media.list('ORDER BY rowid DESC LIMIT ? OFFSET ?', q.limit, q.offset),
-				total: store.media.count(),
-			}),
+			media.list,
 		),
-		mediaUpload: async ({ c }: Call) =>
-			c.json(contract.mediaSchema.parse(await media.upload(c)), 201),
-		mediaDelete: async ({ c, id }: Call) => {
+		mediaUsage: endpoint(empty, contract.mediaUsageResponseSchema, (_, { id }) => media.usage(id)),
+		mediaUpload: async ({ c, author }: Call) =>
+			c.json(contract.mediaSchema.parse(await media.upload(c, author)), 201),
+		mediaDelete: async ({ c, id, author }: Call) => {
 			await empty(c);
-			media.remove(id);
+			media.remove(id, author);
 			return c.body(null, 204);
 		},
 		mediaFile: ({ c, id }: Call) =>
@@ -174,40 +234,70 @@ export function createApp(deps: Dependencies) {
 		friendCreate: endpoint(
 			body(contract.friendInputSchema),
 			contract.friendSchema,
-			(input) => cms.createFriend(input),
+			(input, { author }) => cms.createFriend(input, author),
 			201,
 		),
 		friendUpdate: endpoint(
 			body(contract.friendInputSchema),
 			contract.friendSchema,
-			(input, { id }) => cms.updateFriend(id, input),
+			(input, { id, author }) => cms.updateFriend(id, input, author),
 		),
-		friendDelete: endpoint(empty, null, (_, { id }) => cms.deleteFriend(id)),
-		pageGet: endpoint(empty, contract.pageSchema, (_, { c }) => store.pages.get(key(c))),
-		pageUpdate: endpoint(body(contract.pageInputSchema), contract.pageSchema, (input, { c }) =>
-			cms.updatePage(key(c), input),
+		friendDelete: endpoint(empty, null, (_, { id, author }) => cms.deleteFriend(id, author)),
+		pageList: endpoint(empty, contract.pageListResponseSchema, cms.pages),
+		pageGet: endpoint(empty, contract.pageSchema, (_, { id }) => store.pages.get(id)),
+		pageCreate: endpoint(
+			body(contract.pageInputSchema),
+			contract.pageSchema,
+			(v, { author }) => cms.savePage(null, v, author),
+			201,
 		),
+		pageUpdate: endpoint(body(contract.pageInputSchema), contract.pageSchema, (v, { id, author }) =>
+			cms.savePage(id, v, author),
+		),
+		pageDelete: endpoint(empty, null, (_, { id, author }) => cms.deletePage(id, author)),
+		writingGuideGet: endpoint(empty, contract.writingGuideSchema, cms.guide),
+		writingGuideUpdate: endpoint(
+			body(contract.writingGuideInputSchema),
+			contract.writingGuideSchema,
+			({ conventions }, { author }) => cms.updateGuide(conventions, author),
+		),
+		activityList: endpoint(
+			paging(contract.activityListQuerySchema),
+			contract.activityListResponseSchema,
+			(q) => ({
+				items: store.activity.list(
+					"ORDER BY data->>'createdAt' DESC,rowid DESC LIMIT ? OFFSET ?",
+					q.limit,
+					q.offset,
+				),
+				total: store.activity.count(),
+			}),
+		),
+		backupDownload: async ({ c, author }: Call) => {
+			await empty(c);
+			return backupDownload(deps, store, author, c.req.method === 'HEAD');
+		},
 		siteSettingsGet: endpoint(empty, contract.siteSettingsSchema, () => store.settings.get('site')),
 		siteSettingsUpdate: endpoint(
 			body(contract.siteSettingsSchema),
 			contract.siteSettingsSchema,
-			(input) => cms.updateSite(input),
+			(input, { author }) => cms.updateSite(input, author),
 		),
 		tokenList: endpoint(empty, contract.apiTokenListResponseSchema, () => auth.listTokens()),
 		tokenCreate: endpoint(
 			body(contract.apiTokenCreateSchema),
 			contract.apiTokenCreatedSchema,
-			(input) => auth.createToken(input),
+			(input, { author }) => auth.createToken(input, author),
 			201,
 		),
-		tokenDelete: endpoint(empty, null, (_, { id }) => auth.deleteToken(id)),
+		tokenDelete: endpoint(empty, null, (_, { id, author }) => auth.deleteToken(id, author)),
 		stats: endpoint(empty, contract.statsResponseSchema, () => cms.stats()),
 		exportSnapshot: endpoint(empty, contract.exportSnapshotSchema, () => cms.snapshot()),
 		deploySettingsGet: endpoint(empty, contract.deploySettingsSchema, () => deploy.settings()),
 		deploySettingsUpdate: endpoint(
 			body(contract.deploySettingsSchema),
 			contract.deploySettingsSchema,
-			(input) => deploy.update(input),
+			(input, { author }) => deploy.update(input, author),
 		),
 		deployList: endpoint(empty, contract.deployListResponseSchema, deploy.list),
 		deployTrigger: async ({ c, author }: Call) => {
@@ -224,7 +314,17 @@ export function createApp(deps: Dependencies) {
 			requireAccess(identity, access);
 			if (name === 'login' || (method !== 'GET' && identity.kind === 'session'))
 				auth.verifyOrigin(c);
-			if (name !== 'postList' && name !== 'noteList' && name !== 'mediaList') query(noQuery, c);
+			if (
+				![
+					'postList',
+					'noteList',
+					'mediaList',
+					'trashPostList',
+					'albumList',
+					'activityList',
+				].includes(name)
+			)
+				query(noQuery, c);
 			const params: Record<string, string> = c.req.param();
 			for (const field of ['id', 'revisionId'])
 				if (params[field] !== undefined)
@@ -249,5 +349,10 @@ export function createApp(deps: Dependencies) {
 			statusCodes[problem.code],
 		);
 	});
-	return Object.assign(app, { close: deploy.close });
+	return Object.assign(app, {
+		close: async () => {
+			jobs.close();
+			await deploy.close();
+		},
+	});
 }

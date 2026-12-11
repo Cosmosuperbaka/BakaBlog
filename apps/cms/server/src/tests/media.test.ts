@@ -118,6 +118,7 @@ it('快照只导出当前公开版本的内容及其引用，管理端删除检�
 		body: oldImage.path,
 		cover: ref(cover),
 	});
+	f.tick(600_001);
 	await success(
 		contract.postSchema,
 		f.request('postUpdate', { params: { id: pub.id }, data: { body: `![图片](${body.path})` } }),
@@ -151,8 +152,18 @@ it('快照只导出当前公开版本的内容及其引用，管理端删除检�
 	await success(
 		contract.pageSchema,
 		f.request('pageUpdate', {
-			params: { key: 'about' },
-			data: { title: '关于我', body: `<img src="${pageBody.path}">` },
+			params: {
+				id:
+					(await success(contract.pageListResponseSchema, f.request('pageList'))).items[0]?.id ??
+					'',
+			},
+			data: {
+				slug: 'about',
+				showInNav: true,
+				sort: 0,
+				title: '关于我',
+				body: `<img src="${pageBody.path}">`,
+			},
 		}),
 	);
 	const auth = `Bearer ${(await f.token(['content:read'])).token}`;

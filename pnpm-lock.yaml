@@ -57,6 +57,9 @@ importers:
       '@bakablog/contract':
         specifier: workspace:*
         version: link:../../../packages/contract
+      '@bakablog/markdown':
+        specifier: workspace:*
+        version: link:../../../packages/markdown
       '@hono/node-server':
         specifier: ^2.1.11
         version: 2.1.11(hono@5.0.1)

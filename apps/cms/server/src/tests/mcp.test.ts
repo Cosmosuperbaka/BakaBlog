@@ -93,12 +93,49 @@ it('SDK 上传、建草稿、发布共用媒体和修订，快照只在发布后
 		}
 		const snapshot = () => success(c.exportSnapshotSchema, f.request('exportSnapshot'));
 		expect(await snapshot()).toMatchObject({ posts: [], media: [] });
+		expect(await call('get_writing_guide', {})).toEqual(
+			await success(c.writingGuideSchema, f.request('writingGuideGet')),
+		);
+		expect(await call('check_post', { id: post.id })).toEqual(
+			await success(c.postCheckSchema, f.request('postCheck', { params: { id: post.id } })),
+		);
+		expect(await call('list_media', { q: '图' })).toEqual({ items: [media], total: 1 });
+		const scheduled = c.postSchema.parse(
+			await call('schedule_post', { id: post.id, at: '2027-01-01T00:00:00Z' }),
+		);
+		expect(scheduled.status).toBe('scheduled');
 		await call('publish_post', { id: post.id });
 		expect(await snapshot()).toMatchObject({ posts: [{ id: post.id }], media: [media] });
 		expect(await call('get_post', { slug: post.slug })).toMatchObject({ id: post.id });
 		expect(await call('list_post_revisions', { id: post.id })).toMatchObject({
 			items: [{ author: '发文助手' }],
 		});
+		const note = c.noteSchema.parse(
+			await call('create_note', { body: '草稿短记', status: 'draft' }),
+		);
+		expect(
+			await call('update_note', {
+				id: note.id,
+				patch: { images: [{ mediaId: media.id, alt: '照片' }] },
+			}),
+		).toMatchObject({ images: [{ mediaId: media.id }] });
+		const album = c.albumSchema.parse(await call('create_album', { title: '相册' }));
+		expect(
+			await call('update_album', { id: album.id, patch: { description: '简介' } }),
+		).toMatchObject({ description: '简介' });
+		expect(await call('publish_album', { id: album.id })).toMatchObject({ status: 'published' });
+		expect(await call('list_albums', { status: 'published' })).toMatchObject({
+			total: 1,
+			items: [{ id: album.id }],
+		});
+		expect(await call('unpublish_album', { id: album.id })).toMatchObject({ status: 'draft' });
+		expect((await f.request('postDelete', { params: { id: post.id } })).status).toBe(204);
+		for (const ref of [{ id: post.id }, { slug: post.slug }]) {
+			expect(await client.callTool({ name: 'get_post', arguments: ref })).toMatchObject({
+				isError: true,
+				structuredContent: { error: { code: 'not_found' } },
+			});
+		}
 		expect(await call('get_site', {})).toMatchObject({
 			site: { title: '忘却之庭' },
 			stats: { pendingDeploy: true },

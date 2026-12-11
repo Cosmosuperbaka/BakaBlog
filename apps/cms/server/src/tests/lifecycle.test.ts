@@ -1,0 +1,213 @@
+import * as c from '@bakablog/contract';
+import { expect, it, vi } from 'vitest';
+import { draft, failure, fixture, success } from './fixture.ts';
+
+it('正文时间与修订只随标题正文改变，满十分钟仍合并，跨作者或超时另存', async () => {
+	const f = await fixture();
+	await f.login();
+	const post = await success(c.postSchema, f.request('postCreate', { data: draft }), 201);
+	const params = { id: post.id };
+	const update = (data: c.PostUpdate, auth?: string) =>
+		success(c.postSchema, f.request('postUpdate', { params, data, ...(auth && { auth }) }));
+	const history = async () =>
+		(await success(c.postRevisionListResponseSchema, f.request('postRevisionList', { params })))
+			.items;
+	const first = (await history())[0];
+	f.tick(600_000);
+	expect((await update({ canonicalUrl: 'https://example.com/original' })).contentUpdatedAt).toBe(
+		post.createdAt,
+	);
+	const next = await update({ body: '第二稿' });
+	expect(next.contentUpdatedAt).toBe(f.deps.now().toISOString());
+	expect(await history()).toEqual([{ ...first, body: '第二稿', createdAt: next.updatedAt }]);
+	f.tick(600_001);
+	const saved = await update({ title: '定稿' });
+	const auth = `Bearer ${(await f.token(['content:write'])).token}`;
+	f.tick(1);
+	await update({ body: '助手修订' }, auth);
+	const versions = await history();
+	expect(versions.map((v) => v.author)).toEqual(['发文助手', '管理界面', '管理界面']);
+	expect(versions[1]?.createdAt).toBe(saved.contentUpdatedAt);
+});
+
+it('发布过的地址在撤稿后继续保留，切回旧址、去重与二十条上限', async () => {
+	const f = await fixture();
+	await f.login();
+	const create = (slug: string) => f.request('postCreate', { data: { ...draft, slug } });
+	const p = await success(c.postSchema, create('draft-only'), 201);
+	const params = { id: p.id };
+	const rename = (slug: string) =>
+		success(c.postSchema, f.request('postUpdate', { params, data: { slug } }));
+	expect((await rename('first')).previousSlugs).toEqual([]);
+	await success(c.postSchema, f.request('postPublish', { params }));
+	await rename('second');
+	await success(c.postSchema, f.request('postUnpublish', { params }));
+	expect((await rename('first')).previousSlugs).toEqual(['second']);
+	await failure(create('second'), 409, 'conflict');
+	for (let i = 0; i <= 20; i++) await rename(`name-${i}`);
+	expect((await rename('name-5')).previousSlugs).toEqual(
+		Array.from({ length: 21 }, (_, i) => `name-${i}`).filter((s) => s !== 'name-5'),
+	);
+	await success(c.postSchema, create('first'), 201);
+});
+
+it('回收站隔离快照、普通列表、逐篇操作与标签，恢复草稿，永久删除释放地址和修订', async () => {
+	const f = await fixture();
+	await f.login();
+	const make = (slug: string) =>
+		f.request('postCreate', { data: { ...draft, slug, tags: ['旧文'] } });
+	const p = await success(c.postSchema, make('former'), 201),
+		params = { id: p.id };
+	const rev = (
+		await success(c.postRevisionListResponseSchema, f.request('postRevisionList', { params }))
+	).items[0];
+	if (!rev) throw new Error('缺少初始修订');
+	await success(c.postSchema, f.request('postPublish', { params }));
+	await success(c.postSchema, f.request('postUpdate', { params, data: { slug: 'current' } }));
+	expect((await f.request('postDelete', { params })).status).toBe(204);
+	expect((await success(c.exportSnapshotSchema, f.request('exportSnapshot'))).posts).toEqual([]);
+	expect((await success(c.postListResponseSchema, f.request('postList'))).total).toBe(0);
+	expect((await success(c.tagListResponseSchema, f.request('tagList'))).items).toEqual([]);
+	expect((await success(c.statsResponseSchema, f.request('stats'))).posts).toEqual({
+		draft: 0,
+		scheduled: 0,
+		published: 0,
+		trashed: 1,
+	});
+	for (const name of [
+		'postGet',
+		'postCheck',
+		'postRevisionList',
+		'postPublish',
+		'postUnpublish',
+		'postDelete',
+		'postUpdate',
+		'postRevisionRestore',
+		'postSchedule',
+	] as const)
+		await failure(
+			f.request(name, {
+				params: { ...params, revisionId: rev.id },
+				...(name === 'postSchedule'
+					? { data: { at: '2027-01-01T00:00:00Z' } }
+					: name === 'postUpdate'
+						? { data: {} }
+						: {}),
+			}),
+			404,
+			'not_found',
+		);
+	const trash = await success(c.postListResponseSchema, f.request('trashPostList'));
+	expect(trash.items[0]).toMatchObject({ id: p.id, deletedAt: f.deps.now().toISOString() });
+	for (const slug of ['former', 'current'])
+		expect((await failure(make(slug), 409, 'conflict')).message).toContain('回收站');
+	const other = await success(c.postSchema, make('other'), 201);
+	expect(
+		(
+			await failure(
+				f.request('postUpdate', { params: { id: other.id }, data: { slug: 'former' } }),
+				409,
+				'conflict',
+			)
+		).message,
+	).toContain('回收站');
+	expect((await success(c.postSchema, f.request('trashPostRestore', { params }))).status).toBe(
+		'draft',
+	);
+	await failure(f.request('trashPostPurge', { params }), 404, 'not_found');
+	expect((await f.request('postDelete', { params })).status).toBe(204);
+	expect((await f.request('trashPostPurge', { params })).status).toBe(204);
+	expect(f.db.prepare('SELECT count(*) AS n FROM revisions WHERE post_id=?').get(p.id)?.n).toBe(0);
+	await success(c.postSchema, make('former'), 201);
+});
+
+it('定时只在到点后发布，跨重启保留操作者，关机错过的时间在启动时补发', async () => {
+	const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async () => new Response());
+	const f = await fixture({ hookOrigins: ['https://hooks.example.com'] }, { fetch });
+	await f.login();
+	await success(
+		c.deploySettingsSchema,
+		f.request('deploySettingsUpdate', {
+			data: { autoDeploy: true, hookUrl: 'https://hooks.example.com/start' },
+		}),
+	);
+	const auth = `Bearer ${(await f.token(['content:publish'])).token}`;
+	const post = await success(c.postSchema, f.request('postCreate', { data: draft }), 201),
+		params = { id: post.id };
+	const at = new Date(+f.deps.now() + 60_000).toISOString();
+	const schedule = (at: string) => f.request('postSchedule', { params, auth, data: { at } });
+	await failure(schedule(f.deps.now().toISOString()), 400, 'invalid_input');
+	await failure(schedule('2020-01-01T00:00:00Z'), 400, 'invalid_input');
+	expect(await success(c.postSchema, schedule(at))).toMatchObject({
+		status: 'scheduled',
+		scheduledAt: at,
+		publishedAt: null,
+	});
+	const get = () => success(c.postSchema, f.request('postGet', { params }));
+	await f.advance(10_000);
+	await f.restart();
+	await f.advance(49_999);
+	expect((await get()).status).toBe('scheduled');
+	expect((await success(c.exportSnapshotSchema, f.request('exportSnapshot'))).posts).toEqual([]);
+	expect(fetch).toHaveBeenCalledTimes(0);
+	await f.advance(1);
+	await success(
+		c.noteSchema,
+		f.request('noteCreate', { data: { body: '同时发生的公开变更' } }),
+		201,
+	);
+	expect(await get()).toMatchObject({ status: 'published', publishedAt: at, scheduledAt: null });
+	await f.advance(1000);
+	expect((await success(c.deployListResponseSchema, f.request('deployList'))).items).toMatchObject([
+		{ actor: '管理界面', trigger: 'publish', ok: true },
+		{ actor: '发文助手', trigger: 'schedule', ok: true },
+	]);
+	await success(c.postSchema, f.request('postUnpublish', { params }));
+	await f.advance(1000);
+	await success(c.postSchema, schedule(new Date(+f.deps.now() + 30_000).toISOString()));
+	f.tick(60_000);
+	await f.restart();
+	expect(await get()).toMatchObject({ status: 'published', publishedAt: at, scheduledAt: null });
+	await f.advance(1000);
+	expect(
+		(await success(c.deployListResponseSchema, f.request('deployList'))).items[0],
+	).toMatchObject({ trigger: 'schedule', actor: '发文助手' });
+});
+
+it('撤回与移入回收站都取消定时，清理在启动和每日运行且保留未满三十天的文章', async () => {
+	const f = await fixture();
+	await f.login();
+	const make = async () => ({
+		id: (await success(c.postSchema, f.request('postCreate', { data: draft }), 201)).id,
+	});
+	const a = await make(),
+		b = await make();
+	const day = 86400000;
+	for (const params of [a, b])
+		await success(
+			c.postSchema,
+			f.request('postSchedule', {
+				params,
+				data: { at: new Date(+f.deps.now() + day).toISOString() },
+			}),
+		);
+	expect(await success(c.postSchema, f.request('postUnpublish', { params: a }))).toMatchObject({
+		status: 'draft',
+		scheduledAt: null,
+	});
+	expect((await f.request('postDelete', { params: b })).status).toBe(204);
+	await f.advance(day);
+	expect((await success(c.postSchema, f.request('postGet', { params: a }))).status).toBe('draft');
+	expect((await f.request('postDelete', { params: a })).status).toBe(204);
+	await f.advance(29 * day - 1);
+	await f.login();
+	const trash = async () =>
+		(await success(c.postListResponseSchema, f.request('trashPostList'))).items.map((p) => p.id);
+	expect(await trash()).toEqual([a.id, b.id]);
+	await f.advance(1);
+	expect(await trash()).toEqual([a.id]);
+	f.tick(day);
+	await f.restart();
+	expect(await trash()).toEqual([]);
+	expect(f.db.prepare('SELECT count(*) AS n FROM revisions').get()?.n).toBe(0);
+});

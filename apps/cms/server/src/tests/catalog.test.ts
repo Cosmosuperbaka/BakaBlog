@@ -1,0 +1,341 @@
+import * as c from '@bakablog/contract';
+import { syntaxGuide } from '@bakablog/markdown/guide';
+import { expect, it } from 'vitest';
+import { draft, failure, fixture, picture, success } from './fixture.ts';
+
+it('相册草稿和公开快照、独立地址、照片替换、撤回与自动部署', async () => {
+	const f = await fixture(
+		{ hookOrigins: ['https://example.com'] },
+		{ fetch: async () => new Response() },
+	);
+	await f.login();
+	await success(
+		c.deploySettingsSchema,
+		f.request('deploySettingsUpdate', {
+			data: { autoDeploy: true, hookUrl: 'https://example.com/hook' },
+		}),
+	);
+	const image = await success(c.mediaSchema, f.request('mediaUpload', { form: picture(1) }), 201);
+	const ref = { mediaId: image.id, alt: '山' },
+		photo = { ...ref, caption: '山顶' };
+	const add = (data: unknown) => f.request('albumCreate', { data });
+	const a = await success(
+		c.albumSchema,
+		add({ title: 'Sunrise', cover: ref, photos: [photo] }),
+		201,
+	);
+	const b = await success(c.albumSchema, add({ title: 'Sunrise' }), 201);
+	expect(a).toMatchObject({ slug: 'sunrise', status: 'draft', photos: [photo] });
+	expect(b.slug).not.toBe(a.slug);
+	await success(c.postSchema, f.request('postCreate', { data: { ...draft, slug: a.slug } }), 201);
+	await failure(add({ title: '重复', slug: a.slug }), 409, 'conflict');
+	const params = { id: a.id };
+	await failure(f.request('albumUpdate', { params, data: { slug: b.slug } }), 409, 'conflict');
+	for (const data of [
+		{ cover: { mediaId: 'missing', alt: '' } },
+		{ photos: [{ ...photo, mediaId: 'missing' }] },
+	])
+		await failure(f.request('albumUpdate', { params, data }), 400, 'invalid_input');
+	expect(await success(c.albumSchema, f.request('albumGet', { params }))).toEqual(a);
+	const snap = () => success(c.exportSnapshotSchema, f.request('exportSnapshot'));
+	expect(await snap()).toMatchObject({ albums: [], media: [] });
+	const published = await success(c.albumSchema, f.request('albumPublish', { params }));
+	await f.advance(1000);
+	expect((await success(c.deployListResponseSchema, f.request('deployList'))).items).toHaveLength(
+		1,
+	);
+	await success(
+		c.albumSchema,
+		f.request('albumUpdate', { params, data: { photos: [], description: '日出' } }),
+	);
+	expect(await snap()).toMatchObject({
+		albums: [{ id: a.id, photos: [], description: '日出' }],
+		media: [image],
+	});
+	const list = await success(
+		c.albumListResponseSchema,
+		f.request('albumList', { query: '?status=draft&limit=1' }),
+	);
+	expect(list).toEqual({ items: [b], total: 1 });
+	await success(c.albumSchema, f.request('albumUnpublish', { params }));
+	await f.advance(1000);
+	expect((await snap()).albums).toEqual([]);
+	expect((await success(c.albumSchema, f.request('albumPublish', { params }))).publishedAt).toBe(
+		published.publishedAt,
+	);
+	expect((await f.request('albumDelete', { params })).status).toBe(204);
+	await failure(f.request('albumGet', { params }), 404, 'not_found');
+});
+
+it('媒体删除保护覆盖相册封面、相册照片与页面正文，使用位置只列当前内容', async () => {
+	const f = await fixture();
+	await f.login();
+	const upload = (i: number) =>
+		success(c.mediaSchema, f.request('mediaUpload', { form: picture(i, `photo-${i}.gif`) }), 201);
+	const cover = await upload(1),
+		photo = await upload(2),
+		image = await upload(3),
+		unused = await upload(4);
+	const a = await success(
+		c.albumSchema,
+		f.request('albumCreate', {
+			data: {
+				title: '照片集',
+				cover: { mediaId: cover.id, alt: '' },
+				photos: [{ mediaId: photo.id, alt: '', caption: '' }],
+			},
+		}),
+		201,
+	);
+	const p = await success(
+		c.pageSchema,
+		f.request('pageCreate', {
+			data: {
+				title: '装备',
+				slug: 'gear',
+				body: `![图](${image.path})`,
+				sort: -1,
+				showInNav: false,
+			},
+		}),
+		201,
+	);
+	for (const [item, owner] of [
+		[cover, { kind: 'album', id: a.id, label: '照片集' }],
+		[photo, { kind: 'album', id: a.id, label: '照片集' }],
+		[image, { kind: 'page', id: p.id, label: '装备' }],
+	] as const) {
+		const params = { id: item.id };
+		await failure(f.request('mediaDelete', { params }), 409, 'conflict');
+		expect(
+			(await success(c.mediaUsageResponseSchema, f.request('mediaUsage', { params }))).items,
+		).toEqual([owner]);
+	}
+	expect(
+		(
+			await success(
+				c.mediaListResponseSchema,
+				f.request('mediaList', { query: '?q=PHOTO&usage=unused' }),
+			)
+		).items,
+	).toEqual([unused]);
+	const post = await success(
+		c.postSchema,
+		f.request('postCreate', { data: { ...draft, body: unused.path } }),
+		201,
+	);
+	f.tick(600_001);
+	await success(
+		c.postSchema,
+		f.request('postUpdate', { params: { id: post.id }, data: { body: '第二稿' } }),
+	);
+	const params = { id: unused.id };
+	expect(
+		(await success(c.mediaUsageResponseSchema, f.request('mediaUsage', { params }))).items,
+	).toEqual([]);
+	await failure(f.request('mediaDelete', { params }), 409, 'conflict');
+	expect(
+		(await success(c.mediaListResponseSchema, f.request('mediaList', { query: '?usage=unused' })))
+			.total,
+	).toBe(0);
+	await failure(f.request('mediaUsage', { params: { id: 'missing' } }), 404, 'not_found');
+	const ref = { mediaId: unused.id, alt: '照片' };
+	await success(
+		c.postSchema,
+		f.request('postUpdate', { params: { id: post.id }, data: { cover: ref } }),
+	);
+	expect((await f.request('postDelete', { params: { id: post.id } })).status).toBe(204);
+	const body = '🌸'.repeat(22);
+	const note = await success(
+		c.noteSchema,
+		f.request('noteCreate', { data: { body, images: [ref], status: 'draft' } }),
+		201,
+	);
+	const site = await success(c.siteSettingsSchema, f.request('siteSettingsGet'));
+	await success(
+		c.siteSettingsSchema,
+		f.request('siteSettingsUpdate', { data: { ...site, author: { ...site.author, avatar: ref } } }),
+	);
+	expect(
+		(await success(c.mediaUsageResponseSchema, f.request('mediaUsage', { params }))).items,
+	).toEqual([
+		{ kind: 'post', id: post.id, label: post.title },
+		{ kind: 'note', id: note.id, label: '🌸'.repeat(20) },
+		{ kind: 'settings', id: null, label: '站点设置' },
+	]);
+});
+
+it('作品与自定义页面按顺序导出，检查封面、页面地址与待部署标记', async () => {
+	const f = await fixture();
+	await f.login();
+	const image = await success(c.mediaSchema, f.request('mediaUpload', { form: picture(1) }), 201);
+	const data = {
+		name: '作品',
+		summary: '作品简介',
+		url: null,
+		repo: null,
+		cover: { mediaId: image.id, alt: '图' },
+		tags: ['工具'],
+		state: 'active',
+		year: 2026,
+		sort: 1,
+	} as const;
+	const add = (v: unknown) => f.request('projectCreate', { data: v });
+	await failure(add({ ...data, cover: { mediaId: 'missing', alt: '' } }), 400, 'invalid_input');
+	const a = await success(c.projectSchema, add(data), 201),
+		b = await success(c.projectSchema, add({ ...data, sort: 2 }), 201);
+	await success(
+		c.projectSchema,
+		f.request('projectUpdate', { params: { id: b.id }, data: { ...data, sort: -1, name: '置顶' } }),
+	);
+	expect(
+		(await success(c.projectListResponseSchema, f.request('projectList'))).items.map((p) => p.id),
+	).toEqual([b.id, a.id]);
+	expect(
+		(
+			await success(
+				c.mediaUsageResponseSchema,
+				f.request('mediaUsage', { params: { id: image.id } }),
+			)
+		).items,
+	).toEqual([
+		{ kind: 'project', id: a.id, label: '作品' },
+		{ kind: 'project', id: b.id, label: '置顶' },
+	]);
+	const page = { title: '此刻', slug: 'now', sort: -1, showInNav: false, body: '正文' };
+	const create = (data: unknown) => f.request('pageCreate', { data });
+	const p = await success(c.pageSchema, create(page), 201);
+	await failure(create(page), 409, 'conflict');
+	await failure(create({ ...page, slug: 'posts' }), 400, 'invalid_input');
+	await failure(
+		f.request('pageUpdate', { params: { id: p.id }, data: { ...page, slug: 'about' } }),
+		409,
+		'conflict',
+	);
+	const snap = await success(c.exportSnapshotSchema, f.request('exportSnapshot'));
+	expect(snap.pages.map((v) => v.slug)).toEqual(['now', 'about']);
+	expect(snap.projects.map((v) => v.id)).toEqual([b.id, a.id]);
+	expect(snap.media).toEqual([image]);
+	expect(await success(c.statsResponseSchema, f.request('stats'))).toMatchObject({
+		projects: 2,
+		pages: 2,
+		mediaBytes: image.size,
+		pendingDeploy: true,
+	});
+	for (const [name, id] of [
+		['projectDelete', a.id],
+		['pageDelete', p.id],
+	] as const)
+		expect((await f.request(name, { params: { id } })).status).toBe(204);
+});
+
+it('标签合并涵盖回收站，写作约定只存站长文本，标签与系列随内容变化', async () => {
+	const f = await fixture();
+	await f.login();
+	const initial = await success(c.writingGuideSchema, f.request('writingGuideGet'));
+	expect(initial).toEqual({
+		conventions: '',
+		syntax: syntaxGuide,
+		channels: c.channelSchema.options.map((key) => ({ key, ...c.channelNotes[key] })),
+		tags: [],
+		series: [],
+	});
+	const make = async (tags: string[], series: string) => ({
+		id: (
+			await success(
+				c.postSchema,
+				f.request('postCreate', { data: { ...draft, tags, series: { name: series, order: 1 } } }),
+				201,
+			)
+		).id,
+	});
+	const pub = await make(['原', '新'], '现有'),
+		trash = await make(['原'], '已删'),
+		scheduled = await make(['原'], '未来');
+	await make(['原', '原'], '现有');
+	await success(c.postSchema, f.request('postPublish', { params: pub }));
+	await success(
+		c.postSchema,
+		f.request('postSchedule', { params: scheduled, data: { at: '2027-01-01T00:00:00Z' } }),
+	);
+	expect((await f.request('postDelete', { params: trash })).status).toBe(204);
+	const before = f.db.prepare('SELECT generation FROM deploy_progress').get()?.generation;
+	const rename = (from: string, to: string) =>
+		success(c.tagRenameResponseSchema, f.request('tagRename', { data: { from, to } }));
+	expect(await rename('原', '新')).toEqual({ updated: 4 });
+	expect(await rename('新', '新')).toEqual({ updated: 0 });
+	expect(f.db.prepare('SELECT generation FROM deploy_progress').get()?.generation).toBe(
+		Number(before) + 1,
+	);
+	const guide = await success(
+		c.writingGuideSchema,
+		f.request('writingGuideUpdate', { data: { conventions: '先写草稿' } }),
+	);
+	expect(guide.tags).toEqual((await success(c.tagListResponseSchema, f.request('tagList'))).items);
+	expect(guide.tags).toEqual([{ tag: '新', count: 3 }]);
+	expect(guide.series).toEqual([{ name: '现有', count: 2 }]);
+	expect(
+		(await success(c.postSchema, f.request('trashPostRestore', { params: trash }))).tags,
+	).toEqual(['新']);
+	await f.restart();
+	expect((await success(c.writingGuideSchema, f.request('writingGuideGet'))).conventions).toBe(
+		'先写草稿',
+	);
+});
+
+it('发布前检查采用可链接文章和全库媒体，统计按站点时区跨年与近 371 天边界', async () => {
+	const f = await fixture();
+	await f.login();
+	const img = await success(c.mediaSchema, f.request('mediaUpload', { form: picture(1) }), 201);
+	const make = (slug: string, body: string) =>
+		success(c.postSchema, f.request('postCreate', { data: { ...draft, body, slug } }), 201);
+	const first = await make('public', '两字 one'),
+		params = { id: first.id };
+	await success(c.postSchema, f.request('postPublish', { params }));
+	await make('hidden', '隐');
+	const p = await make(
+		'self',
+		`[自己](/posts/self/) [有](/posts/public/) [草稿](/posts/hidden/) ![有](${img.path}) ![缺](/media/missing/p.png)`,
+	);
+	const check = await success(c.postCheckSchema, f.request('postCheck', { params: { id: p.id } }));
+	expect(
+		check.issues
+			.filter((i) => i.level === 'error')
+			.map((i) => i.code)
+			.sort(),
+	).toEqual(['link-broken', 'media-missing']);
+	expect(check.stats.images).toBe(2);
+	await success(
+		c.postSchema,
+		f.request('postUpdate', {
+			params: { id: p.id },
+			data: { body: `![](/media/missing/${'x'.repeat(700)})` },
+		}),
+	);
+	const long = await success(c.postCheckSchema, f.request('postCheck', { params: { id: p.id } }));
+	expect(long.issues.find((i) => i.code === 'media-missing')?.message.length).toBe(300);
+	const site = await success(c.siteSettingsSchema, f.request('siteSettingsGet'));
+	await success(
+		c.siteSettingsSchema,
+		f.request('siteSettingsUpdate', { data: { ...site, timezone: 'America/New_York' } }),
+	);
+	f.tick(6 * 3600_000);
+	await success(c.noteSchema, f.request('noteCreate', { data: { body: '新年' } }), 201);
+	const stats = () => success(c.statsResponseSchema, f.request('stats'));
+	expect(await stats()).toMatchObject({
+		words: 3,
+		days: [
+			{ date: '2025-12-31', posts: 1, notes: 0 },
+			{ date: '2026-01-01', posts: 0, notes: 1 },
+		],
+	});
+	await success(c.postSchema, f.request('postUpdate', { params, data: { body: '五个中文字' } }));
+	expect((await stats()).words).toBe(5);
+	f.tick(369 * 86400000);
+	await f.login();
+	expect((await stats()).days).toHaveLength(2);
+	f.tick(86400000);
+	expect((await stats()).days).toEqual([{ date: '2026-01-01', posts: 0, notes: 1 }]);
+	await success(c.postSchema, f.request('postUnpublish', { params }));
+	expect((await stats()).words).toBe(0);
+});

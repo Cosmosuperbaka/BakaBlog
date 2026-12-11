@@ -1,7 +1,6 @@
 import * as contract from '@bakablog/contract';
 import { expect, it } from 'vitest';
 import { z } from 'zod';
-import { createApp } from '../app.ts';
 import { draft, failure, fixture, success } from './fixture.ts';
 
 it('文章 slug 全局唯一，分页筛选与子串搜索保留过滤后总数', async () => {
@@ -39,7 +38,7 @@ it('文章 slug 全局唯一，分页筛选与子串搜索保留过滤后总数'
 		items: [{ tag: '日志', count: 2 }],
 	});
 });
-it('标题和正文每次修改留下署名修订，恢复同一版本也有记录且不可跨文章恢复', async () => {
+it('标题和正文修改留下署名修订，连续恢复合并且不可跨文章恢复', async () => {
 	const f = await fixture();
 	await f.login();
 	const post = await success(contract.postSchema, f.request('postCreate', { data: draft }), 201);
@@ -70,7 +69,7 @@ it('标题和正文每次修改留下署名修订，恢复同一版本也有记�
 		);
 		expect(restored).toMatchObject({ ...draft, summary: '摘要' });
 	}
-	expect((await revisions()).items).toHaveLength(4);
+	expect((await revisions()).items).toHaveLength(3);
 	const other = await success(contract.postSchema, f.request('postCreate', { data: draft }), 201);
 	await failure(
 		f.request('postRevisionRestore', { params: { ...restore, id: other.id } }),
@@ -78,6 +77,8 @@ it('标题和正文每次修改留下署名修订，恢复同一版本也有记�
 		'not_found',
 	);
 	expect((await f.request('postDelete', { params })).status).toBe(204);
+	await failure(f.request('postRevisionList', { params }), 404, 'not_found');
+	expect((await f.request('trashPostPurge', { params })).status).toBe(204);
 	expect(f.db.prepare('SELECT count(*) AS n FROM revisions WHERE post_id=?').get(post.id)?.n).toBe(
 		0,
 	);
@@ -142,14 +143,19 @@ it('首次发布时间保留，公开变更标记在最后一条内容撤回和�
 it('首次读取页面和站点设置有初值，重新装配保留修改与友链顺序', async () => {
 	const f = await fixture();
 	await f.login();
-	const params = { key: 'about' };
+	const about = (await success(contract.pageListResponseSchema, f.request('pageList'))).items[0];
+	if (!about) throw new Error('缺少关于页面');
+	const params = { id: about.id };
 	const page = await success(contract.pageSchema, f.request('pageGet', { params }));
 	expect(page.title).toBe('关于');
 	const site = await success(contract.siteSettingsSchema, f.request('siteSettingsGet'));
 	expect(site.title).toBe('忘却之庭');
 	await success(
 		contract.pageSchema,
-		f.request('pageUpdate', { params, data: { title: '关于我', body: '简介' } }),
+		f.request('pageUpdate', {
+			params,
+			data: { title: '关于我', body: '简介', slug: 'about', showInNav: true, sort: 0 },
+		}),
 	);
 	expect((await success(contract.statsResponseSchema, f.request('stats'))).pendingDeploy).toBe(
 		true,
@@ -158,7 +164,7 @@ it('首次读取页面和站点设置有初值，重新装配保留修改与友�
 		contract.siteSettingsSchema,
 		f.request('siteSettingsUpdate', { data: { ...site, subtitle: '一座花园' } }),
 	);
-	createApp(f.deps);
+	await f.restart();
 	expect((await success(contract.siteSettingsSchema, f.request('siteSettingsGet'))).subtitle).toBe(
 		'一座花园',
 	);

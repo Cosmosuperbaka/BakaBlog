@@ -15,7 +15,7 @@ it('文件库开启外键与 WAL，重新打开保留会话和媒体并清理中
 		const app = createApp({ ...f.deps, db, mediaDir });
 		expect(db.prepare('PRAGMA journal_mode').get()?.journal_mode).toBe('wal');
 		expect(db.prepare('PRAGMA foreign_keys').get()?.foreign_keys).toBe(1);
-		expect(db.prepare('PRAGMA user_version').get()?.user_version).toBe(2);
+		expect(db.prepare('PRAGMA user_version').get()?.user_version).toBe(3);
 		const login = await app.request('/api/auth/login', {
 			method: 'POST',
 			headers: { Origin: origin, 'Content-Type': 'application/json' },
@@ -63,6 +63,14 @@ it('第一轮数据库升级后保留待部署状态与原有内容', async () =
 				updatedAt: f.deps.now().toISOString(),
 			}),
 		);
+		db.prepare("INSERT INTO settings VALUES('site',?)").run(
+			JSON.stringify({
+				title: '旧站',
+				subtitle: '',
+				description: '',
+				author: { name: '博主', bio: '', avatar: null, links: [] },
+			}),
+		);
 		const app = createApp({ ...f.deps, db });
 		const login = await app.request('/api/auth/login', {
 			method: 'POST',
@@ -74,8 +82,8 @@ it('第一轮数据库升级后保留待部署状态与原有内容', async () =
 			pendingDeploy: true,
 			lastDeploy: null,
 		});
-		expect(await (await app.request('/api/pages/about', { headers })).json()).toMatchObject({
-			body: '原有正文',
+		expect(await (await app.request('/api/pages', { headers })).json()).toMatchObject({
+			items: [{ slug: 'about', body: '原有正文' }],
 		});
 	} finally {
 		db.close();

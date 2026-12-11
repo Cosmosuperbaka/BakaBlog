@@ -3,6 +3,7 @@ import type { ApiTokenCreate, RouteAccess } from '@bakablog/contract';
 import { apiTokenSchema } from '@bakablog/contract';
 import type { Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
+import { activity } from './activity.ts';
 import { transaction } from './db.ts';
 import type { Dependencies } from './deps.ts';
 import { ApiError, missing } from './errors.ts';
@@ -24,7 +25,8 @@ export function requireAccess(identity: Identity, access: RouteAccess) {
 		throw new ApiError('forbidden', '此令牌无权执行该操作');
 }
 
-export function authentication({ db, config, randomBytes, newId, now }: Dependencies) {
+export function authentication(deps: Dependencies) {
+	const { db, config, randomBytes, newId, now } = deps;
 	passwordParts(config.passwordHash);
 	const cookie = config.production ? '__Host-bakablog' : 'bakablog';
 	const cookieOptions = {
@@ -80,15 +82,21 @@ export function authentication({ db, config, randomBytes, newId, now }: Dependen
 			// 先占用一次尝试，避免并发密码校验绕过次数限制。单管理员共用一个窗口。
 			const attempt = transaction(db, () => {
 				db.prepare('DELETE FROM login_attempts WHERE attempted_at<=?').run(time - attemptWindow);
-				if (Number(db.prepare('SELECT count(*) AS n FROM login_attempts').get()?.n) >= 5)
-					throw new ApiError('rate_limited', '登录尝试过多，请稍后再试');
+				if (Number(db.prepare('SELECT count(*) AS n FROM login_attempts').get()?.n) >= 5) {
+					activity(deps, 'auth.login_failed', '未知');
+					return null;
+				}
 				return db.prepare('INSERT INTO login_attempts(attempted_at) VALUES(?)').run(time)
 					.lastInsertRowid;
 			});
-			if (!(await verifyPassword(password, config.passwordHash)))
+			if (attempt === null) throw new ApiError('rate_limited', '登录尝试过多，请稍后再试');
+			if (!(await verifyPassword(password, config.passwordHash))) {
+				transaction(db, () => activity(deps, 'auth.login_failed', '未知'));
 				throw new ApiError('unauthenticated', '密码错误');
+			}
 			const value = randomBytes(32).toString('base64url');
 			transaction(db, () => {
+				activity(deps, 'auth.login', '管理界面');
 				db.prepare('DELETE FROM login_attempts WHERE id<=?').run(attempt);
 				db.prepare('DELETE FROM sessions WHERE expires_at<=?').run(now().getTime());
 				db.prepare('INSERT INTO sessions VALUES(?,?)').run(
@@ -113,7 +121,7 @@ export function authentication({ db, config, randomBytes, newId, now }: Dependen
 					.map((row) => apiTokenSchema.parse(JSON.parse(String(row.data)))),
 			};
 		},
-		createToken(input: ApiTokenCreate) {
+		createToken(input: ApiTokenCreate, author: string) {
 			const token = `bb_${randomBytes(32).toString('base64url')}`;
 			const record = apiTokenSchema.parse({
 				...input,
@@ -128,9 +136,13 @@ export function authentication({ db, config, randomBytes, newId, now }: Dependen
 				digest(token),
 				JSON.stringify(record),
 			);
+			activity(deps, 'token.create', author, record.name, record.id);
 			return { token, record };
 		},
-		deleteToken(id: string) {
+		deleteToken(id: string, author: string) {
+			const row = db.prepare("SELECT data->>'name' AS name FROM tokens WHERE id=?").get(id);
+			if (!row) missing();
+			activity(deps, 'token.delete', author, String(row.name), id);
 			if (!db.prepare('DELETE FROM tokens WHERE id=?').run(id).changes) missing();
 		},
 	};

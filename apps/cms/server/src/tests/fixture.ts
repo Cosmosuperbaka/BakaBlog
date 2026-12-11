@@ -11,26 +11,31 @@ import { hashPassword } from '../password.ts';
 const password = '测试用密码';
 const hash = hashPassword(password);
 export const origin = 'https://example.com';
-const releases: (() => void)[] = [];
-afterEach(() => {
-	for (const release of releases.splice(0)) release();
+const releases: (() => Promise<void>)[] = [];
+afterEach(async () => {
+	for (const release of releases.splice(0)) await release();
 });
 
 export async function fixture(
 	overrides: Partial<Dependencies['config']> = {},
 	runtime: Partial<Pick<Dependencies, 'fetch' | 'schedule' | 'logger'>> = {},
 ) {
-	const db = new DatabaseSync(':memory:');
-	const mediaDir = mkdtempSync(join(tmpdir(), 'bakablog-'));
-	releases.push(() => {
-		db.close();
-		rmSync(mediaDir, { recursive: true, force: true });
-	});
+	const dir = mkdtempSync(join(tmpdir(), 'bakablog-'));
+	const mediaDir = join(dir, 'media');
+	const dbPath = join(dir, 'cms.sqlite');
+	let db = new DatabaseSync(dbPath);
 	let time = Date.parse('2026-01-01T00:00:00.000Z');
+	const timers = new Map<() => Promise<void>, number>();
 	let sequence = 0;
 	const deps: Dependencies = {
 		fetch: async () => {
 			throw new Error('测试未配置上游');
+		},
+		schedule: (action, delay) => {
+			timers.set(action, time + delay);
+			return () => {
+				timers.delete(action);
+			};
 		},
 		...runtime,
 		db,
@@ -40,7 +45,12 @@ export async function fixture(
 		now: () => new Date(time),
 		config: { passwordHash: await hash, origin, production: true, ...overrides },
 	};
-	const app = createApp(deps);
+	let app = createApp(deps);
+	releases.push(async () => {
+		await app.close();
+		db.close();
+		rmSync(dir, { recursive: true, force: true });
+	});
 	let cookie = '';
 	function request(
 		name: contract.RouteName,
@@ -86,9 +96,31 @@ export async function fixture(
 		);
 	}
 	return {
-		app,
+		get app() {
+			return app;
+		},
 		deps,
-		db,
+		get db() {
+			return db;
+		},
+		async restart() {
+			await app.close();
+			db.close();
+			db = new DatabaseSync(dbPath);
+			deps.db = db;
+			app = createApp(deps);
+		},
+		async advance(ms: number) {
+			const until = time + ms;
+			for (;;) {
+				const next = [...timers].sort((a, b) => a[1] - b[1])[0];
+				if (!next || next[1] > until) break;
+				timers.delete(next[0]);
+				time = Math.max(time, next[1]);
+				await next[0]();
+			}
+			time = until;
+		},
 		mediaDir,
 		request,
 		login,

@@ -1,6 +1,7 @@
 import type { DeployRecord, DeploySettings } from '@bakablog/contract';
+import { activity } from './activity.ts';
 import { type Documents, transaction } from './db.ts';
-import type { Dependencies } from './deps.ts';
+import { type Dependencies, timer } from './deps.ts';
 import { ApiError, invalid, report } from './errors.ts';
 
 export function deployments(deps: Dependencies, store: Documents) {
@@ -12,14 +13,8 @@ export function deployments(deps: Dependencies, store: Documents) {
 		if (!row) throw new Error('缺少部署进度');
 		return row;
 	}
-	const schedule =
-		deps.schedule ??
-		((action, delay) => {
-			const timer = setTimeout(action, delay);
-			return () => clearTimeout(timer);
-		});
+	const schedule = deps.schedule ?? timer;
 	const active = new Set<Promise<void>>();
-	let cancel: (() => void) | undefined;
 	let closing = false;
 	function target(value: string) {
 		const url = new URL(value);
@@ -63,6 +58,7 @@ export function deployments(deps: Dependencies, store: Documents) {
 		};
 		return transaction(db, () => {
 			store.deployRecords.insert(record.id, record);
+			activity(deps, 'deploy.trigger', actor, '前台部署', record.id);
 			if (ok) db.prepare('UPDATE deploy_progress SET deployed=max(deployed,?)').run(generation);
 			db.exec(
 				'DELETE FROM deploy_records WHERE rowid NOT IN (SELECT rowid FROM deploy_records ORDER BY rowid DESC LIMIT 100)',
@@ -70,15 +66,18 @@ export function deployments(deps: Dependencies, store: Documents) {
 			return record;
 		});
 	}
-	let pendingActor: string | undefined;
-	async function sendPending() {
-		const actor = pendingActor;
-		pendingActor = undefined;
-		cancel = undefined;
-		if (actor === undefined) return;
+	// 定时发布按设定人归并，避免同一秒里的普通编辑或另一位作者替换其部署署名。
+	const pending = new Map<
+		string | null,
+		{ actor: string; trigger: 'publish' | 'schedule'; cancel: () => void }
+	>();
+	async function sendPending(key: string | null) {
+		const request = pending.get(key);
+		if (!request) return;
+		pending.delete(key);
 		const job = (async () => {
 			const current = settings();
-			if (current.autoDeploy && current.hookUrl) await trigger(actor, 'publish');
+			if (current.autoDeploy && current.hookUrl) await trigger(request.actor, request.trigger);
 		})().catch((error) => report(deps, error, 'POST', '自动部署'));
 		active.add(job);
 		try {
@@ -87,22 +86,28 @@ export function deployments(deps: Dependencies, store: Documents) {
 			active.delete(job);
 		}
 	}
-	function enqueue(actor: string) {
+	function enqueue(actor: string, trigger: 'publish' | 'schedule') {
 		const current = settings();
 		if (closing || !current.autoDeploy || !current.hookUrl) return;
-		cancel?.();
-		pendingActor = actor;
-		cancel = schedule(sendPending, 1000);
+		const key = trigger === 'schedule' ? actor : null;
+		pending.get(key)?.cancel();
+		pending.set(key, { actor, trigger, cancel: schedule(() => sendPending(key), 1000) });
 	}
 	return {
 		settings,
 		trigger,
 		list: () => ({ items: store.deployRecords.list('ORDER BY rowid DESC') }),
-		update(input: DeploySettings) {
+		update(input: DeploySettings, author: string) {
 			if (input.hookUrl) target(input.hookUrl);
+			activity(deps, 'settings.update', author, '部署设置');
 			return store.deploySettings.update('deploy', input);
 		},
-		run<T>(actor: string, action: () => T, write = true) {
+		run<T>(
+			actor: string,
+			action: () => T,
+			write = true,
+			trigger: 'publish' | 'schedule' = 'publish',
+		) {
 			let changed = false;
 			const result = transaction(
 				db,
@@ -116,7 +121,7 @@ export function deployments(deps: Dependencies, store: Documents) {
 			);
 			if (changed) {
 				try {
-					enqueue(actor);
+					enqueue(actor, trigger);
 				} catch (error) {
 					report(deps, error, 'POST', '自动部署');
 				}
@@ -125,8 +130,10 @@ export function deployments(deps: Dependencies, store: Documents) {
 		},
 		async close() {
 			closing = true;
-			cancel?.();
-			await sendPending();
+			for (const [key, batch] of pending) {
+				batch.cancel();
+				await sendPending(key);
+			}
 			await Promise.all(active);
 		},
 	};

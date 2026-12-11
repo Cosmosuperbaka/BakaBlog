@@ -48,26 +48,36 @@ export function mcpEndpoint(
 		) => ToolResult | Promise<ToolResult>;
 	} = {
 		get_site: () => ({ site: store.settings.get('site'), stats: cms.stats() }),
-		list_posts: cms.listPosts,
+		get_writing_guide: cms.guide,
+		check_post: ({ id }) => cms.checkPost(id),
+		schedule_post: ({ id, at }, t) => cms.schedulePost(id, at, t.name),
+		list_posts: (q) => cms.listPosts(q),
 		get_post: (ref) =>
 			'id' in ref
-				? store.posts.get(ref.id)
-				: (store.posts.list('WHERE slug=?', ref.slug)[0] ?? missing()),
+				? cms.getPost(ref.id)
+				: (store.posts.list('WHERE slug=? AND deleted_at IS NULL', ref.slug)[0] ?? missing()),
 		list_tags: cms.tags,
 		create_post: (value, t) => cms.createPost(value, t.name),
 		update_post: (value, t) => cms.updatePost(value.id, value.patch, t.name),
 		list_post_revisions: (ref) => cms.listRevisions(ref.id),
-		publish_post: (ref) => cms.publishPost(ref.id, 'published'),
-		unpublish_post: (ref) => cms.publishPost(ref.id, 'draft'),
+		publish_post: (ref, t) => cms.publishPost(ref.id, 'published', t.name),
+		unpublish_post: (ref, t) => cms.publishPost(ref.id, 'draft', t.name),
 		list_notes: cms.listNotes,
 		create_note: cms.createNote,
-		upload_media: (value) => {
+		update_note: ({ id, patch }, t) => cms.updateNote(id, patch, t.name),
+		list_albums: cms.listAlbums,
+		create_album: (v, t) => cms.createAlbum(v, t.name),
+		update_album: ({ id, patch }, t) => cms.updateAlbum(id, patch, t.name),
+		publish_album: ({ id }, t) => cms.publishAlbum(id, 'published', t.name),
+		unpublish_album: ({ id }, t) => cms.publishAlbum(id, 'draft', t.name),
+		list_media: media.list,
+		upload_media: (value, t) => {
 			if (value.dataBase64.length > 4 * Math.ceil(media.limit / 3))
 				throw new ApiError('payload_too_large', '图片超过大小限制');
 			const data = Buffer.from(value.dataBase64, 'base64');
 			if (data.toString('base64') !== value.dataBase64)
 				invalid('dataBase64', '需要有效的 base64 编码');
-			return media.save(data, value.filename);
+			return media.save(data, value.filename, t.name);
 		},
 		list_deploys: deploy.list,
 		trigger_deploy: (_, t) => deploy.trigger(t.name, 'manual'),

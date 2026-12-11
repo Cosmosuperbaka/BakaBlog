@@ -11,6 +11,7 @@
 	},
 	"dependencies": {
 		"@bakablog/contract": "workspace:*",
+		"@bakablog/markdown": "workspace:*",
 		"@hono/node-server": "^2.1.11",
 		"@modelcontextprotocol/sdk": "^1.32.2",
 		"hono": "^5.0.1",

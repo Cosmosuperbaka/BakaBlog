@@ -10,14 +10,16 @@ import {
 } from 'node:fs';
 import { basename, join } from 'node:path';
 import { Readable } from 'node:stream';
-import { buildPath, type Media, mediaSchema } from '@bakablog/contract';
+import { buildPath, type Media, type mediaListQuerySchema, mediaSchema } from '@bakablog/contract';
 import type { Context } from 'hono';
 import { imageSize } from 'image-size';
+import type { z } from 'zod';
+import { activity } from './activity.ts';
 import { readBytes } from './body.ts';
 import { type Documents, transaction } from './db.ts';
 import type { Dependencies } from './deps.ts';
 import { ApiError, invalid, missing } from './errors.ts';
-import { mediaOwners } from './references.ts';
+import { mediaReferences } from './references.ts';
 
 function isAvif(bytes: Buffer) {
 	if (bytes.length < 16 || bytes.toString('latin1', 4, 8) !== 'ftyp') return false;
@@ -86,11 +88,18 @@ export function mediaFiles(deps: Dependencies, store: Documents) {
 		});
 	}
 	cleanup();
-	function save(data: Buffer, original: string) {
+	function save(data: Buffer, original: string, author: string) {
 		if (data.length > limit) throw new ApiError('payload_too_large', '图片超过大小限制');
 		const info = imageInfo(data);
 		const sha256 = createHash('sha256').update(data).digest('hex');
-		const [existing] = store.media.list('WHERE sha256=?', sha256);
+		function logged(record: Media) {
+			activity(deps, 'media.upload', author, record.filename, record.id);
+			return record;
+		}
+		const existing = transaction(db, () => {
+			const [record] = store.media.list('WHERE sha256=?', sha256);
+			return record && logged(record);
+		});
 		if (existing) return existing;
 		const id = deps.newId();
 		const path = filePath(id);
@@ -116,14 +125,14 @@ export function mediaFiles(deps: Dependencies, store: Documents) {
 					// 另一实例可能刚启动并已回收这个标记，此时重新登记。
 					if (!db.prepare('DELETE FROM file_cleanup WHERE id=?').run(id).changes) return;
 					const [duplicate] = store.media.list('WHERE sha256=?', sha256);
-					if (duplicate) return duplicate;
+					if (duplicate) return logged(duplicate);
 					const fd = openSync(path, 'wx');
 					try {
 						writeFileSync(fd, data);
 					} finally {
 						closeSync(fd);
 					}
-					return store.media.insert(id, record);
+					return logged(store.media.insert(id, record));
 				});
 				if (saved) return saved;
 			} catch (error) {
@@ -136,7 +145,30 @@ export function mediaFiles(deps: Dependencies, store: Documents) {
 	return {
 		save,
 		limit,
-		async upload(c: Context) {
+		usage(id: string) {
+			store.media.get(id);
+			return { items: mediaReferences(store).owners.get(id) ?? [] };
+		},
+		list(q: z.output<typeof mediaListQuerySchema>) {
+			const where = ["instr(lower(data->>'filename'),lower(?))>0"];
+			const args = [q.q ?? ''];
+			if (q.usage === 'unused') {
+				const { owners, historical } = mediaReferences(store);
+				where.push('id NOT IN (SELECT value FROM json_each(?))');
+				args.push(JSON.stringify([...new Set([...owners.keys(), ...historical])]));
+			}
+			const clause = `WHERE ${where.join(' AND ')}`;
+			return {
+				items: store.media.list(
+					`${clause} ORDER BY rowid DESC LIMIT ? OFFSET ?`,
+					...args,
+					q.limit,
+					q.offset,
+				),
+				total: store.media.count(clause, ...args),
+			};
+		},
+		async upload(c: Context, author: string) {
 			const type = c.req.header('Content-Type') ?? '';
 			if (!/^multipart\/form-data\s*;/i.test(type)) invalid('file', '需要 multipart 表单');
 			const bytes = await readBytes(c, limit + 64 * 1024);
@@ -151,13 +183,18 @@ export function mediaFiles(deps: Dependencies, store: Documents) {
 			if (!(file instanceof File) || others.length) return invalid('file', '请提供一个图片文件');
 			if (file.size > limit) throw new ApiError('payload_too_large', '图片超过大小限制');
 			const data = Buffer.from(await file.arrayBuffer());
-			return save(data, file.name);
+			return save(data, file.name, author);
 		},
-		remove(id: string) {
+		remove(id: string, author: string) {
 			transaction(db, () => {
-				store.media.get(id);
-				const owners = mediaOwners(store, id);
-				if (owners.length) throw new ApiError('conflict', `媒体正在被引用：${owners.join('、')}`);
+				const record = store.media.get(id);
+				const { owners, historical } = mediaReferences(store);
+				const labels = (owners.get(id) ?? []).map((o) =>
+					o.id ? `${o.label} (${o.id})` : '站点设置（作者头像）',
+				);
+				if (historical.has(id)) labels.push('文章历史修订');
+				if (labels.length) throw new ApiError('conflict', `媒体正在被引用：${labels.join('、')}`);
+				activity(deps, 'media.delete', author, record.filename, id);
 				store.media.remove(id);
 				db.prepare('INSERT INTO file_cleanup VALUES(?)').run(id);
 			});
