@@ -9,7 +9,8 @@ import type { TokenScope } from './entities.ts';
  * 令牌的两条界线：
  * - 不可恢复的删除只给登录会话。文章移入回收站可以恢复，所以令牌能做。
  * - 改动读者看得到的内容要有 content:publish。页面、作品、友链与标签改名没有草稿状态，写入一律要它；
- *   文章、短记与相册的写入只要 content:write，但对象已发布时（文章含移入回收站）服务端还要求 content:publish。
+ *   文章、短记与相册的写入只要 content:write，但对象不是草稿时（已发布，或文章已定时发布；含把文章移入回收站）
+ *   服务端还要求 content:publish：定时中的文章到点就会公开，改它等于改读者将要看到的内容。
  */
 export type RouteAccess = 'public' | 'session' | TokenScope;
 

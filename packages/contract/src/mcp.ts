@@ -38,6 +38,7 @@ const tool = <Input extends z.ZodType>(
 });
 
 const ref = z.strictObject({ id: idSchema });
+const revisionRef = z.strictObject({ id: idSchema, revisionId: idSchema });
 const empty = z.strictObject({});
 
 /** 上传图片的输入；MCP 走 JSON，所以文件内容用 base64，不接受让服务端代为抓取的地址。 */
@@ -84,7 +85,7 @@ export const mcpTools = {
 	),
 	update_post: tool(
 		'content:write',
-		'修改一篇文章，只传要改的字段。文章已发布时，修改会出现在前台，令牌还需要 content:publish。',
+		'修改一篇文章，只传要改的字段。文章已发布或已定时发布时，修改会出现在前台，令牌还需要 content:publish。',
 		z.strictObject({ id: idSchema, patch: postUpdateSchema }),
 	),
 	check_post: tool(
@@ -92,7 +93,17 @@ export const mcpTools = {
 		'发布前检查一篇文章：失效的图片与站内链接、缺少的摘要与替代文字、标题层级、标点用法等，并给出字数与预计阅读时间。error 级的问题应当改掉再发布。',
 		ref,
 	),
-	list_post_revisions: tool('content:read', '列出一篇文章的历史版本。', ref),
+	list_post_revisions: tool(
+		'content:read',
+		'列出一篇文章的历史版本，不带正文；要看某个版本的全文用 get_post_revision。',
+		ref,
+	),
+	get_post_revision: tool('content:read', '读取一篇文章某个历史版本的标题与正文。', revisionRef),
+	restore_post_revision: tool(
+		'content:write',
+		'把一篇文章的标题与正文恢复成某个历史版本，当前内容会留在历史版本里。文章已发布或已定时发布时，令牌还需要 content:publish。',
+		revisionRef,
+	),
 	publish_post: tool(
 		'content:publish',
 		'立即发布一篇草稿或定时中的文章。发布后若开启了自动部署，前台会随之重建。',

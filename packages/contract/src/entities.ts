@@ -145,13 +145,14 @@ export type PostUpdate = z.infer<typeof postUpdateSchema>;
 export const postScheduleSchema = z.strictObject({ at: timestampSchema });
 export type PostSchedule = z.infer<typeof postScheduleSchema>;
 
-/** 每篇文章最多保留这么多个历史版本，超出时丢掉最早的。 */
+/** 每篇文章最多保留这么多个历史版本，超出时丢掉最早的；最近一次发布时的那个版本不受此限，始终保留。 */
 export const REVISIONS_PER_POST = 200;
 
 /**
  * 文章保存后留下的历史版本。
  * 同一个操作者的连续保存合并成一个版本：从这个版本的第一次保存算起十分钟内都并入它，之后另起一个；
- * 换了操作者（管理界面与每个令牌各算一个，同名的令牌也分开算）或文章刚被发布，也另起一个，发布时的内容因此总能找回。
+ * 换了操作者（管理界面与每个令牌各算一个，同名的令牌也分开算）、文章刚被发布、或刚恢复过历史版本，也另起一个：
+ * 发布时的内容与恢复之前的内容因此都能找回。
  */
 export const postRevisionSchema = z.strictObject({
 	id: idSchema,
