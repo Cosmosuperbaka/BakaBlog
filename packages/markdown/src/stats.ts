@@ -1,9 +1,9 @@
 import type { TextStats } from '@bakablog/contract';
-import { sourceLines, stripInlineVerbatim } from './lines.ts';
+import { inlineLinks, inlineText, stripInlineVerbatim } from './inline.ts';
+import { sourceLines } from './lines.ts';
 
 const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu;
 const WORD = /[\p{L}\p{N}]+(?:['’.-][\p{L}\p{N}]+)*/gu;
-const IMAGE = /!\[([^\]]*)\]\([^)]*\)/g;
 
 /** 每分钟的阅读字数；中文读者读散文与技术文的常见速度都落在这附近。 */
 const WORDS_PER_MINUTE = 400;
@@ -18,12 +18,9 @@ export function measureText(markdown: string): TextStats {
 	for (const line of sourceLines(markdown)) {
 		if (line.verbatim) continue;
 		const source = stripInlineVerbatim(line.text);
-		images += source.match(IMAGE)?.length ?? 0;
-		const text = source
-			.replace(IMAGE, ' $1 ')
-			.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-			.replace(/<[^>]+>/g, ' ')
-			.replace(/https?:\/\/\S+/g, ' ');
+		const links = inlineLinks(source);
+		images += links.filter((link) => link.image).length;
+		const text = inlineText(source, links);
 		words += text.match(CJK)?.length ?? 0;
 		words += text.replace(CJK, ' ').match(WORD)?.length ?? 0;
 	}

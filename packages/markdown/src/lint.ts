@@ -1,5 +1,6 @@
 import type { LintIssue } from '@bakablog/contract';
-import { sourceLines, stripInlineVerbatim } from './lines.ts';
+import { inlineLinks, inlineText, stripInlineVerbatim } from './inline.ts';
+import { sourceLines } from './lines.ts';
 
 /** 要检查的文章；只取检查用得到的字段。 */
 export interface LintInput {
@@ -16,8 +17,6 @@ export interface LintContext {
 	postSlugs: ReadonlySet<string>;
 }
 
-const IMAGE = /!\[([^\]]*)\]\(\s*([^)\s]+)[^)]*\)/g;
-const LINK = /(?<!!)\[[^\]]*\]\(\s*([^)\s]+)[^)]*\)/g;
 const POST_LINK = /^\/posts\/([^/#?]+)\/?(?:[#?].*)?$/;
 const HALFWIDTH_BETWEEN_HAN = /(?<=\p{Script=Han})[,;:!?](?=\p{Script=Han})/u;
 const DOT_ELLIPSIS = /(?<=\p{Script=Han})\.{3,}|。{3,}/u;
@@ -79,8 +78,29 @@ export function lintPost(input: LintInput, context: LintContext): LintIssue[] {
 			lastLevel = level;
 		}
 
-		for (const [, alt = '', target = ''] of source.matchAll(IMAGE)) {
-			if (alt.trim() === '') {
+		const links = inlineLinks(source).filter((link) => link.target !== '');
+		for (const { image, label, target } of links) {
+			if (!image) {
+				const slug = POST_LINK.exec(target)?.[1];
+				if (slug !== undefined && !context.postSlugs.has(slug)) {
+					report(
+						'error',
+						'link-broken',
+						`站内链接指向的文章 ${quote(slug)} 不存在或尚未发布。`,
+						line.number,
+					);
+				}
+				if (target.startsWith('/media/') && !context.mediaPaths.has(mediaPath(target))) {
+					report(
+						'error',
+						'media-missing',
+						`链接的文件 ${quote(mediaPath(target))} 不在媒体库里。`,
+						line.number,
+					);
+				}
+				continue;
+			}
+			if (label.trim() === '') {
 				report(
 					'warning',
 					'image-alt-missing',
@@ -103,32 +123,8 @@ export function lintPost(input: LintInput, context: LintContext): LintIssue[] {
 			}
 		}
 
-		for (const [, target = ''] of source.matchAll(LINK)) {
-			const slug = POST_LINK.exec(target)?.[1];
-			if (slug !== undefined && !context.postSlugs.has(slug)) {
-				report(
-					'error',
-					'link-broken',
-					`站内链接指向的文章 ${quote(slug)} 不存在或尚未发布。`,
-					line.number,
-				);
-			}
-			if (target.startsWith('/media/') && !context.mediaPaths.has(mediaPath(target))) {
-				report(
-					'error',
-					'media-missing',
-					`链接的文件 ${quote(mediaPath(target))} 不在媒体库里。`,
-					line.number,
-				);
-			}
-		}
-
-		// 标点检查只看文字本身，先去掉图片、链接地址、标签与裸网址。
-		const text = source
-			.replace(IMAGE, ' ')
-			.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-			.replace(/<[^>]+>/g, ' ')
-			.replace(/https?:\/\/\S+/g, ' ');
+		// 标点检查只看文字本身：图片、链接地址、标签与裸网址都不算。
+		const text = inlineText(source, links);
 		const halfwidth = HALFWIDTH_BETWEEN_HAN.exec(text)?.[0];
 		if (halfwidth) {
 			report(

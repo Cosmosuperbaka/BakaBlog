@@ -40,11 +40,3 @@ export function sourceLines(markdown: string): SourceLine[] {
 	}
 	return lines;
 }
-
-/** 去掉一行里的行内代码与行内公式，留下要当作文字看待的部分。 */
-export function stripInlineVerbatim(text: string): string {
-	return text
-		.replace(/(`+)[^`]*?\1/g, ' ')
-		.replace(/\$\$[^$]*\$\$/g, ' ')
-		.replace(/(?<![\\$\w])\$(?!\s)[^$]*?(?<!\s)\$(?!\d)/g, ' ');
-}
