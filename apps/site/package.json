@@ -1,0 +1,42 @@
+{
+	"name": "@bakablog/site",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"sync": "node scripts/sync-content.ts",
+		"dev": "node scripts/sync-content.ts && astro dev",
+		"build": "node scripts/sync-content.ts && astro build && pagefind --site dist",
+		"preview": "astro preview",
+		"typecheck": "astro check",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"@astrojs/check": "^0.9.12",
+		"@astrojs/markdown-remark": "^7.4.0",
+		"@astrojs/rss": "^4.0.20",
+		"@astrojs/sitemap": "^3.7.7",
+		"@bakablog/contract": "workspace:*",
+		"@fontsource-variable/newsreader": "^5.3.1",
+		"@fontsource-variable/noto-serif-sc": "^5.3.2",
+		"@fontsource/maple-mono": "^5.3.1",
+		"@fontsource/noto-serif-sc": "^5.3.2",
+		"@resvg/resvg-js": "^2.6.2",
+		"astro": "^7.5.0",
+		"katex": "^0.19.1",
+		"lxgw-wenkai-webfont": "^1.7.0",
+		"pagefind": "^1.6.0",
+		"qrcode": "^1.5.4",
+		"rehype-katex": "^7.0.1",
+		"remark-math": "^6.0.0",
+		"satori": "^0.64.3",
+		"sharp": "^0.35.6",
+		"zod": "^4.6.7"
+	},
+	"devDependencies": {
+		"@types/node": "^26.6.12",
+		"@types/qrcode": "^1.5.6",
+		"typescript": "^6.0.3",
+		"vitest": "^5.1.2"
+	}
+}

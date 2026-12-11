@@ -1,0 +1,39 @@
+---
+import type { Post } from '@bakablog/contract';
+import { hanYear } from '../lib/format.ts';
+import { groupByYear } from '../lib/posts.ts';
+import IndexRow from './IndexRow.astro';
+
+interface Props {
+	posts: Post[];
+	/** 标题已在本页别处参与页面过渡的文章 slug。 */
+	unnamed?: string[];
+}
+const { unnamed = [] } = Astro.props;
+const groups = groupByYear(Astro.props.posts);
+---
+
+{
+	groups.length === 0 ? (
+		<p class="empty kai">这里还没有文章。</p>
+	) : (
+		groups.map((group) => (
+			<section>
+				<h2 class="year-heading">{hanYear(group.year)}</h2>
+				<ul>
+					{group.posts.map((post, index) => (
+						<IndexRow post={post} index={index} named={!unnamed.includes(post.slug)} />
+					))}
+				</ul>
+			</section>
+		))
+	)
+}
+
+<style>
+	.empty {
+		color: var(--ink-soft);
+		padding-block: 3rem;
+		font-size: var(--step-1);
+	}
+</style>
