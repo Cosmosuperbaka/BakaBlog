@@ -25,7 +25,12 @@ export function mcpEndpoint(
 	deploy: ReturnType<typeof deployments>,
 ) {
 	type Token = Extract<Identity, { kind: 'token' }>;
-	const tools = contract.mcpTools;
+	type ToolInputs = {
+		[Name in contract.McpToolName]: z.output<(typeof contract.mcpTools)[Name]['input']>;
+	};
+	const tools: {
+		[Name in contract.McpToolName]: contract.McpToolDef<z.ZodType<ToolInputs[Name]>>;
+	} = contract.mcpTools;
 	const names = Object.keys(tools) as contract.McpToolName[];
 	const definitions = names.map((name) => {
 		const schema = z.toJSONSchema(tools[name].input, { io: 'input' });
@@ -35,42 +40,42 @@ export function mcpEndpoint(
 			inputSchema: ToolSchema.shape.inputSchema.parse({ ...schema, type: 'object' }),
 		};
 	});
-	// 清单将输入类型擦除为 ZodType；只在按工具名完成运行时校验后收窄类型。
-	function operation<T, R extends Record<string, unknown> | Promise<Record<string, unknown>>>(
-		action: (input: T, token: Token) => R,
-	) {
-		return (input: unknown, token: Token) => action(input as T, token);
-	}
-	type Ref = { id: string };
-	const handlers = {
-		get_site: operation(() => ({ site: store.settings.get('site'), stats: cms.stats() })),
-		list_posts: operation(cms.listPosts),
-		get_post: operation((ref: Ref | { slug: string }) =>
+	type ToolResult = Record<string, unknown>;
+	const handlers: {
+		[Name in contract.McpToolName]: (
+			input: ToolInputs[Name],
+			token: Token,
+		) => ToolResult | Promise<ToolResult>;
+	} = {
+		get_site: () => ({ site: store.settings.get('site'), stats: cms.stats() }),
+		list_posts: cms.listPosts,
+		get_post: (ref) =>
 			'id' in ref
 				? store.posts.get(ref.id)
 				: (store.posts.list('WHERE slug=?', ref.slug)[0] ?? missing()),
-		),
-		list_tags: operation(cms.tags),
-		create_post: operation((value: contract.PostCreate, t) => cms.createPost(value, t.name)),
-		update_post: operation((value: Ref & { patch: contract.PostUpdate }, t) =>
-			cms.updatePost(value.id, value.patch, t.name),
-		),
-		list_post_revisions: operation((ref: Ref) => cms.listRevisions(ref.id)),
-		publish_post: operation((ref: Ref) => cms.publishPost(ref.id, 'published')),
-		unpublish_post: operation((ref: Ref) => cms.publishPost(ref.id, 'draft')),
-		list_notes: operation(cms.listNotes),
-		create_note: operation(cms.createNote),
-		upload_media: operation((value: z.output<typeof contract.mcpUploadMediaSchema>) => {
+		list_tags: cms.tags,
+		create_post: (value, t) => cms.createPost(value, t.name),
+		update_post: (value, t) => cms.updatePost(value.id, value.patch, t.name),
+		list_post_revisions: (ref) => cms.listRevisions(ref.id),
+		publish_post: (ref) => cms.publishPost(ref.id, 'published'),
+		unpublish_post: (ref) => cms.publishPost(ref.id, 'draft'),
+		list_notes: cms.listNotes,
+		create_note: cms.createNote,
+		upload_media: (value) => {
 			if (value.dataBase64.length > 4 * Math.ceil(media.limit / 3))
 				throw new ApiError('payload_too_large', '图片超过大小限制');
 			const data = Buffer.from(value.dataBase64, 'base64');
 			if (data.toString('base64') !== value.dataBase64)
 				invalid('dataBase64', '需要有效的 base64 编码');
 			return media.save(data, value.filename);
-		}),
-		list_deploys: operation(deploy.list),
-		trigger_deploy: operation((_, t) => deploy.trigger(t.name, 'manual')),
-	} satisfies Record<contract.McpToolName, unknown>;
+		},
+		list_deploys: deploy.list,
+		trigger_deploy: (_, t) => deploy.trigger(t.name, 'manual'),
+	};
+	function prepare<Name extends contract.McpToolName>(name: Name, raw: unknown, token: Token) {
+		const input: ToolInputs[Name] = parseInput(tools[name].input, raw);
+		return () => handlers[name](input, token);
+	}
 	return async (c: Context) => {
 		c.header('Cache-Control', 'no-store');
 		const token = auth.identity(c);
@@ -96,13 +101,13 @@ export function mcpEndpoint(
 				const name = names.find((key) => key === params.name);
 				if (!name) throw new ApiError('not_found', '找不到指定工具');
 				requireAccess(token, tools[name].scope);
-				const input = parseInput(tools[name].input, params.arguments ?? {});
+				const run = prepare(name, params.arguments ?? {}, token);
 				// 文件写入分阶段提交，网络请求也在数据库事务外等待。
 				result = await (name === 'upload_media' || name === 'trigger_deploy'
-					? handlers[name](input, token)
+					? run()
 					: deploy.run(
 							token.name,
-							() => handlers[name](input, token),
+							run,
 							!['content:read', 'site:deploy'].includes(tools[name].scope),
 						));
 			} catch (error) {

@@ -10,15 +10,19 @@ import {
 	type TokenScope,
 } from './entities.ts';
 
-export interface McpToolDef {
+export interface McpToolDef<Input extends z.ZodType = z.ZodType> {
 	/** 调用所需的令牌权限范围；令牌没有的工具不出现在工具列表里。 */
 	scope: TokenScope;
 	/** 给 Agent 看的用途说明。 */
 	description: string;
-	input: z.ZodType;
+	input: Input;
 }
 
-const tool = (scope: TokenScope, description: string, input: z.ZodType): McpToolDef => ({
+const tool = <Input extends z.ZodType>(
+	scope: TokenScope,
+	description: string,
+	input: Input,
+): McpToolDef<Input> => ({
 	scope,
 	description,
 	input,
