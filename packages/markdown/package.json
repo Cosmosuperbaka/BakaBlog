@@ -6,7 +6,8 @@
 	"exports": {
 		"./stats": "./src/stats.ts",
 		"./lint": "./src/lint.ts",
-		"./guide": "./src/guide.ts"
+		"./guide": "./src/guide.ts",
+		"./media": "./src/media.ts"
 	},
 	"scripts": {
 		"typecheck": "tsc -p tsconfig.json",
