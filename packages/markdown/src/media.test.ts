@@ -24,6 +24,17 @@ describe('正文里的媒体引用', () => {
 		expect(referencedMediaIds(body)).toEqual([]);
 	});
 
+	it('字符引用与反斜杠转义写出来的地址也算', () => {
+		const body = [
+			'![甲](&#47;media/a1/x.png)',
+			'![乙](&#x2F;media&sol;b2&#47;x.png)',
+			'![丙](\\/media\\/c3/x.png)',
+			'![丁](/&#109;edia/d4/x.png)',
+			'[戊]: &sol;media/e5_&lowbar;/x.png',
+		].join('\n');
+		expect(referencedMediaIds(body)).toEqual(['a1', 'b2', 'c3', 'd4', 'e5__']);
+	});
+
 	it('同一张图出现几次就返回几次', () => {
 		expect(referencedMediaIds('/media/a1/x.png /media/a1/x.png')).toEqual(['a1', 'a1']);
 	});
