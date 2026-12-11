@@ -1,0 +1,15 @@
+---
+import YearIndex from '../components/YearIndex.astro';
+import Base from '../layouts/Base.astro';
+import { byChannel, posts } from '../lib/posts.ts';
+---
+
+<Base title="归档" description="全部文章，按时间排列。">
+	<header class="page-head">
+		<h1>归档</h1>
+		<p>
+			一共 {posts.length} 篇，生活 {byChannel('life').length} 篇，技术 {byChannel('tech').length} 篇。
+		</p>
+	</header>
+	<YearIndex posts={posts} />
+</Base>

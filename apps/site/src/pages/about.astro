@@ -1,0 +1,59 @@
+---
+import { getEntry, render } from 'astro:content';
+import Base from '../layouts/Base.astro';
+import { resolveMedia, site } from '../lib/snapshot.ts';
+import '../styles/prose.css';
+
+const entry = await getEntry('pages', 'about');
+if (!entry) throw new Error('快照里没有「关于」页面');
+const { Content } = await render(entry);
+const avatar = site.author.avatar ? resolveMedia(site.author.avatar) : undefined;
+
+const jsonLd = [
+	{
+		'@context': 'https://schema.org',
+		'@type': 'ProfilePage',
+		mainEntity: {
+			'@type': 'Person',
+			name: site.author.name,
+			description: site.author.bio,
+			sameAs: site.author.links.map((link) => link.url),
+		},
+	},
+];
+---
+
+<Base title={entry.data.title} description={site.author.bio} jsonLd={jsonLd}>
+	<header class="page-head who">
+		{
+			avatar && (
+				<img src={avatar.path} alt={avatar.alt} width={avatar.width} height={avatar.height} />
+			)
+		}
+		<div>
+			<h1>{site.author.name}</h1>
+			<p>{site.author.bio}</p>
+		</div>
+	</header>
+	<div class="prose">
+		<Content />
+	</div>
+</Base>
+
+<style>
+	.who {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 1.5rem 2rem;
+	}
+	.who img {
+		width: 7rem;
+		height: 7rem;
+		border-radius: 50%;
+		object-fit: cover;
+	}
+	.who h1 {
+		font-size: var(--step-3);
+	}
+</style>

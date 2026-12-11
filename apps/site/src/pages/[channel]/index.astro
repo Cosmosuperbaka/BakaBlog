@@ -1,0 +1,100 @@
+---
+import type { Channel } from '@bakablog/contract';
+import PostFeature from '../../components/PostFeature.astro';
+import YearIndex from '../../components/YearIndex.astro';
+import Base from '../../layouts/Base.astro';
+import { byChannel, channels, seriesNames, seriesPath, seriesPosts } from '../../lib/posts.ts';
+
+export function getStaticPaths() {
+	return (Object.keys(channels) as Channel[]).map((channel) => ({ params: { channel } }));
+}
+
+const channel = Astro.params.channel as Channel;
+const info = channels[channel];
+const list = byChannel(channel);
+const series = seriesNames()
+	.map((name) => ({ name, posts: seriesPosts(name) }))
+	.filter((item) => item.posts[0]?.channel === channel);
+---
+
+<Base title={info.name} description={info.intro} channel={channel}>
+	<header class="page-head">
+		<h1>{info.name}</h1>
+		<p>{info.intro}</p>
+	</header>
+
+	{
+		channel === 'life' ? (
+			// 生活向以图文条目呈现，每篇都带摘要。
+			<section class="features">
+				{list.length === 0 && <p class="empty kai">这里还没有文章。</p>}
+				{list.map((post, index) => (
+					<PostFeature post={post} index={index} showChannel={false} />
+				))}
+			</section>
+		) : (
+			// 技术向先列系列，再按年份给出目录。
+			<>
+				{series.length > 0 && (
+					<section class="series" aria-labelledby="series-heading">
+						<h2 id="series-heading">系列</h2>
+						<ul>
+							{series.map((item) => (
+								<li>
+									<a href={seriesPath(item.name)}>
+										<strong>{item.name}</strong>
+										<span>{item.posts.length} 篇</span>
+									</a>
+								</li>
+							))}
+						</ul>
+					</section>
+				)}
+				<YearIndex posts={list} />
+			</>
+		)
+	}
+</Base>
+
+<style>
+	.features {
+		border-top: 1px solid var(--rule);
+	}
+	.empty {
+		color: var(--ink-soft);
+		padding-block: 3rem;
+		font-size: var(--step-1);
+	}
+	.series h2 {
+		font-size: var(--step--1);
+		font-weight: 400;
+		color: var(--ink-soft);
+		letter-spacing: 0.3em;
+		margin-bottom: 0.8rem;
+	}
+	.series ul {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.8rem;
+	}
+	.series a {
+		display: flex;
+		align-items: baseline;
+		gap: 0.8rem;
+		padding: 0.7rem 1.1rem;
+		border: 1px solid var(--rule);
+		border-radius: 8px;
+		text-decoration: none;
+		transition:
+			border-color var(--fast) ease,
+			translate var(--base) var(--ease-out);
+	}
+	.series a:hover {
+		border-color: var(--accent);
+		translate: 0 -2px;
+	}
+	.series span {
+		font-size: var(--step--1);
+		color: var(--ink-soft);
+	}
+</style>

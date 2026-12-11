@@ -1,0 +1,20 @@
+---
+import YearIndex from '../../components/YearIndex.astro';
+import Base from '../../layouts/Base.astro';
+import { posts, tagCounts } from '../../lib/posts.ts';
+
+export function getStaticPaths() {
+	return tagCounts().map(({ tag }) => ({ params: { tag } }));
+}
+
+const tag = Astro.params.tag as string;
+const list = posts.filter((post) => post.tags.includes(tag));
+---
+
+<Base title={`标签：${tag}`} description={`带有「${tag}」标签的 ${list.length} 篇文章。`}>
+	<header class="page-head">
+		<h1>{tag}</h1>
+		<p>{list.length} 篇文章带有这个标签。<a href="/tags/">看全部标签</a></p>
+	</header>
+	<YearIndex posts={list} />
+</Base>

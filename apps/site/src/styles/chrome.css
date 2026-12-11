@@ -91,6 +91,11 @@
 	.tool kbd {
 		display: none;
 	}
+	/* 窄屏内页：六个栏目要排在题签左侧的一行里。 */
+	.frame:not([data-home]) .site-nav {
+		gap: 0.2rem 0.85rem;
+		font-size: var(--step--1);
+	}
 }
 
 /* 日月图标：切到夜间时，遮罩圆滑入把日面咬成月牙，光芒收回。 */
