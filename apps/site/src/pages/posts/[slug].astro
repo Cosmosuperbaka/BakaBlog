@@ -109,7 +109,7 @@ const jsonLd = [
 			</p>
 			<h1 transition:name={`title-${post.slug}`} data-pagefind-meta="title">{post.title}</h1>
 			{post.summary && <p class="summary kai">{post.summary}</p>}
-			<p class="meta">
+			<p class="meta" data-pagefind-ignore>
 				<time datetime={date}>{post.channel === 'life' ? hanDate(date) : isoDate(date)}</time>
 				<span>约 {minutes} 分钟读完</span>
 			</p>
