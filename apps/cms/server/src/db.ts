@@ -1,0 +1,104 @@
+import { readFileSync } from 'node:fs';
+import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
+import {
+	friendSchema,
+	mediaSchema,
+	noteSchema,
+	pageSchema,
+	postRevisionSchema,
+	postSchema,
+	siteSettingsSchema,
+} from '@bakablog/contract';
+import type { z } from 'zod';
+import type { Dependencies } from './deps.ts';
+import { missing } from './errors.ts';
+
+export function transaction<T>(db: DatabaseSync, action: () => T, write = true): T {
+	db.exec(write ? 'BEGIN IMMEDIATE' : 'BEGIN');
+	try {
+		const result = action();
+		db.exec('COMMIT');
+		return result;
+	} catch (error) {
+		db.exec('ROLLBACK');
+		throw error;
+	}
+}
+
+export function initialize({ db, now }: Dependencies) {
+	db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;');
+	transaction(db, () => {
+		const version = Number(db.prepare('PRAGMA user_version').get()?.user_version);
+		if (version > 1) throw new Error('数据库版本高于当前服务');
+		if (version === 0) {
+			db.exec(readFileSync(new URL('./migrations/001-initial.sql', import.meta.url), 'utf8'));
+			const store = documents(db);
+			store.pages.insert('about', {
+				key: 'about',
+				title: '关于',
+				body: '',
+				updatedAt: now().toISOString(),
+			});
+			store.settings.insert('site', {
+				title: '忘却之庭',
+				subtitle: '',
+				description: '',
+				author: { name: '博主', bio: '', avatar: null, links: [] },
+			});
+			db.exec('PRAGMA user_version=1');
+		}
+	});
+}
+
+// 表名和查询片段只来自本模块和业务代码，所有请求值都以参数绑定。
+function collection<S extends z.ZodType>(db: DatabaseSync, table: string, schema: S) {
+	type Item = z.output<S>;
+	const decode = (data: unknown): Item => schema.parse(JSON.parse(String(data)));
+	return {
+		get(id: string): Item {
+			const row = db.prepare(`SELECT data FROM ${table} WHERE id=?`).get(id);
+			return row ? decode(row.data) : missing();
+		},
+		list(clause = '', ...params: SQLInputValue[]): Item[] {
+			return db
+				.prepare(`SELECT data FROM ${table} ${clause}`)
+				.all(...params)
+				.map((row) => decode(row.data));
+		},
+		count(clause = '', ...params: SQLInputValue[]) {
+			return Number(db.prepare(`SELECT count(*) AS n FROM ${table} ${clause}`).get(...params)?.n);
+		},
+		insert(id: string, item: Item) {
+			db.prepare(`INSERT INTO ${table}(id,data) VALUES(?,?)`).run(
+				id,
+				JSON.stringify(schema.parse(item)),
+			);
+			return item;
+		},
+		update(id: string, item: Item) {
+			if (
+				!db
+					.prepare(`UPDATE ${table} SET data=? WHERE id=?`)
+					.run(JSON.stringify(schema.parse(item)), id).changes
+			)
+				missing();
+			return item;
+		},
+		remove(id: string) {
+			if (!db.prepare(`DELETE FROM ${table} WHERE id=?`).run(id).changes) missing();
+		},
+	};
+}
+
+export function documents(db: DatabaseSync) {
+	return {
+		posts: collection(db, 'posts', postSchema),
+		notes: collection(db, 'notes', noteSchema),
+		revisions: collection(db, 'revisions', postRevisionSchema),
+		friends: collection(db, 'friends', friendSchema),
+		pages: collection(db, 'pages', pageSchema),
+		settings: collection(db, 'settings', siteSettingsSchema),
+		media: collection(db, 'media', mediaSchema),
+	};
+}
+export type Documents = ReturnType<typeof documents>;

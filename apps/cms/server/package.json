@@ -14,11 +14,11 @@
 		"@hono/node-server": "^2.1.11",
 		"@modelcontextprotocol/sdk": "^1.32.2",
 		"hono": "^5.0.1",
-		"image-size": "latest",
+		"image-size": "^2.3.0",
 		"zod": "^4.6.7"
 	},
 	"devDependencies": {
-		"@types/node": "latest",
+		"@types/node": "^26.6.12",
 		"vitest": "^5.1.2"
 	}
 }
