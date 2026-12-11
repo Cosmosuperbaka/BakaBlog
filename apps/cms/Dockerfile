@@ -6,6 +6,8 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN npm install --global "$(node -p "require('./package.json').packageManager")"
 COPY packages/contract/package.json packages/contract/
 
+COPY packages/markdown/package.json packages/markdown/
+
 FROM workspace AS admin-build
 COPY apps/cms/admin/package.json apps/cms/admin/
 COPY packages/design/package.json packages/design/
@@ -13,6 +15,7 @@ RUN pnpm --filter @bakablog/cms-admin... install --frozen-lockfile
 COPY tsconfig.base.json ./
 COPY apps/cms/admin/ apps/cms/admin/
 COPY packages/contract/src/ packages/contract/src/
+COPY packages/markdown/src/ packages/markdown/src/
 COPY packages/design/tokens.css packages/design/
 RUN pnpm --filter @bakablog/cms-admin build
 
@@ -26,6 +29,8 @@ ENV NODE_ENV=production \
     CMS_ADMIN_DIST=/app/admin
 COPY --from=production-dependencies /app/node_modules/ node_modules/
 COPY --from=production-dependencies /app/apps/cms/server/ apps/cms/server/
+COPY --from=production-dependencies /app/packages/markdown/ packages/markdown/
+COPY packages/markdown/src/ packages/markdown/src/
 COPY --from=production-dependencies /app/packages/contract/ packages/contract/
 COPY apps/cms/server/src/ apps/cms/server/src/
 COPY packages/contract/src/ packages/contract/src/

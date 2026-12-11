@@ -14,6 +14,8 @@
 !apps/cms/server/src/**
 !packages/contract/package.json
 !packages/contract/src/**
+!packages/markdown/package.json
+!packages/markdown/src/**
 !packages/design/package.json
 !packages/design/tokens.css
 **/node_modules
