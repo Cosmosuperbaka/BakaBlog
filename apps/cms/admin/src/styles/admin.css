@@ -1,0 +1,568 @@
+@import "@bakablog/design/tokens.css";
+
+/* 管理界面是工具：沿用前台的字体与配色，密度更高，动效只回应操作。 */
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+html {
+	font-size: 100%;
+	-webkit-text-size-adjust: 100%;
+	scrollbar-gutter: stable;
+}
+body {
+	margin: 0;
+	background: var(--paper);
+	color: var(--ink);
+	font-family: var(--serif);
+	line-height: 1.7;
+	-webkit-font-smoothing: antialiased;
+	text-rendering: optimizeLegibility;
+	min-height: 100dvh;
+}
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+figure {
+	margin: 0;
+}
+h1,
+h2,
+h3 {
+	font-weight: 700;
+	line-height: 1.35;
+}
+ul,
+ol {
+	padding: 0;
+	list-style: none;
+}
+img {
+	max-width: 100%;
+	display: block;
+}
+a {
+	color: inherit;
+	text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+	text-decoration-thickness: 1px;
+	text-underline-offset: 0.28em;
+	transition: color var(--fast) ease;
+}
+a:hover {
+	color: var(--accent);
+}
+button,
+input,
+textarea,
+select {
+	font: inherit;
+	color: inherit;
+}
+button {
+	background: none;
+	border: 0;
+	padding: 0;
+	cursor: pointer;
+}
+:focus-visible {
+	outline: 2px solid var(--tech);
+	outline-offset: 2px;
+	border-radius: 3px;
+}
+::selection {
+	background: color-mix(in srgb, var(--tech) 24%, transparent);
+}
+time,
+.num {
+	font-variant-numeric: tabular-nums;
+}
+.visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+.kai {
+	font-family: var(--kai);
+}
+.soft {
+	color: var(--ink-soft);
+}
+.small {
+	font-size: var(--step--1);
+}
+
+/* ── 页面骨架 ─────────────────────────────────────────── */
+.page {
+	max-width: 62rem;
+	animation: page-in 380ms var(--ease-out) both;
+}
+.page.narrow {
+	max-width: 44rem;
+}
+@keyframes page-in {
+	from {
+		opacity: 0;
+		translate: 0 0.6rem;
+	}
+}
+.page-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	gap: 0.6rem 1.5rem;
+	padding-bottom: 1.2rem;
+	margin-bottom: 1.6rem;
+	border-bottom: 1px solid var(--rule);
+}
+.page-head h1 {
+	font-size: var(--step-3);
+	font-weight: 900;
+	letter-spacing: 0.04em;
+}
+.page-head .lede {
+	color: var(--ink-soft);
+	font-family: var(--kai);
+	flex: 1 1 14rem;
+}
+.page-head .actions {
+	display: flex;
+	gap: 0.6rem;
+	margin-left: auto;
+}
+.section {
+	margin-top: 2.6rem;
+}
+.section > h2 {
+	font-size: var(--step-1);
+	margin-bottom: 0.9rem;
+}
+.section > .hint {
+	margin: -0.5rem 0 1rem;
+}
+.hint {
+	color: var(--ink-soft);
+	font-size: var(--step--1);
+	line-height: 1.7;
+}
+.empty {
+	padding: 3rem 1rem;
+	text-align: center;
+	color: var(--ink-soft);
+	font-family: var(--kai);
+	border: 1px dashed var(--rule);
+	border-radius: 8px;
+}
+.loading {
+	color: var(--ink-soft);
+	font-family: var(--kai);
+	padding: 2rem 0;
+	animation: breathe 1.4s ease-in-out infinite;
+}
+@keyframes breathe {
+	50% {
+		opacity: 0.45;
+	}
+}
+
+/* ── 按钮 ─────────────────────────────────────────────── */
+.btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.45em;
+	padding: 0.42rem 1.05rem;
+	border: 1px solid var(--rule);
+	border-radius: 6px;
+	background: var(--paper-raised);
+	text-decoration: none;
+	letter-spacing: 0.06em;
+	white-space: nowrap;
+	transition:
+		background-color var(--fast) ease,
+		border-color var(--fast) ease,
+		color var(--fast) ease,
+		scale var(--fast) var(--ease-out);
+}
+.btn:hover {
+	border-color: var(--ink);
+	color: var(--ink);
+}
+.btn:active {
+	scale: 0.96;
+}
+.btn:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+	scale: 1;
+}
+.btn.primary {
+	background: var(--ink);
+	border-color: var(--ink);
+	color: var(--paper);
+}
+.btn.primary:hover:not(:disabled) {
+	background: color-mix(in srgb, var(--ink) 86%, var(--paper));
+	color: var(--paper);
+}
+.btn.danger {
+	color: var(--life);
+}
+.btn.danger:hover {
+	border-color: var(--life);
+	color: var(--life);
+}
+.btn.danger.primary {
+	background: var(--life);
+	border-color: var(--life);
+	color: var(--paper);
+}
+.btn.quiet {
+	border-color: transparent;
+	background: none;
+	padding-inline: 0.5rem;
+	color: var(--ink-soft);
+}
+.btn.quiet:hover {
+	color: var(--ink);
+	background: var(--paper-sunk);
+	border-color: transparent;
+}
+.btn.small {
+	padding: 0.2rem 0.7rem;
+}
+
+/* ── 表单 ─────────────────────────────────────────────── */
+.field {
+	display: grid;
+	gap: 0.3rem;
+}
+.field > label,
+.field > .label {
+	font-size: var(--step--1);
+	color: var(--ink-soft);
+	letter-spacing: 0.08em;
+}
+.input {
+	width: 100%;
+	padding: 0.5rem 0.7rem;
+	border: 1px solid var(--rule);
+	border-radius: 6px;
+	background: var(--paper-raised);
+	transition:
+		border-color var(--fast) ease,
+		box-shadow var(--fast) ease;
+}
+.input::placeholder {
+	color: color-mix(in srgb, var(--ink-soft) 70%, transparent);
+}
+.input:hover {
+	border-color: var(--ink-soft);
+}
+.input:focus {
+	outline: 0;
+	border-color: var(--ink);
+	box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 12%, transparent);
+}
+textarea.input {
+	resize: vertical;
+	line-height: 1.8;
+	min-height: 5rem;
+}
+.input.mono {
+	font-family: var(--mono);
+	font-size: 0.86rem;
+}
+.form {
+	display: grid;
+	gap: 1.1rem;
+}
+.form-row {
+	display: grid;
+	gap: 1.1rem;
+	grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+}
+.form-actions {
+	display: flex;
+	align-items: center;
+	gap: 0.8rem;
+	margin-top: 0.4rem;
+}
+
+/* 复选与开关 */
+.check {
+	display: flex;
+	gap: 0.7rem;
+	align-items: flex-start;
+	cursor: pointer;
+}
+.check input {
+	appearance: none;
+	flex: none;
+	width: 1.1rem;
+	height: 1.1rem;
+	margin-top: 0.3rem;
+	border: 1px solid var(--ink-soft);
+	border-radius: 4px;
+	background: var(--paper-raised);
+	display: grid;
+	place-items: center;
+	cursor: pointer;
+	transition:
+		background-color var(--fast) ease,
+		border-color var(--fast) ease;
+}
+.check input::after {
+	content: "";
+	width: 0.55rem;
+	height: 0.3rem;
+	border: solid var(--paper);
+	border-width: 0 0 2px 2px;
+	rotate: -45deg;
+	translate: 0 -1px;
+	scale: 0;
+	transition: scale var(--fast) var(--ease-out);
+}
+.check input:checked {
+	background: var(--ink);
+	border-color: var(--ink);
+}
+.check input:checked::after {
+	scale: 1;
+}
+
+/* 分段选择 */
+.segmented {
+	display: inline-flex;
+	border: 1px solid var(--rule);
+	border-radius: 6px;
+	padding: 2px;
+	background: var(--paper-sunk);
+}
+.segmented button {
+	padding: 0.22rem 0.95rem;
+	border-radius: 4px;
+	color: var(--ink-soft);
+	letter-spacing: 0.08em;
+	transition:
+		background-color var(--fast) ease,
+		color var(--fast) ease;
+}
+.segmented button:hover {
+	color: var(--ink);
+}
+.segmented button[aria-pressed="true"] {
+	background: var(--paper-raised);
+	color: var(--accent);
+	box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 14%, transparent);
+}
+
+/* ── 目录式列表 ───────────────────────────────────────── */
+.rows {
+	border-top: 1px solid var(--rule);
+}
+.row {
+	display: flex;
+	align-items: baseline;
+	gap: 1rem;
+	padding: 0.8rem 0.4rem;
+	border-bottom: 1px solid var(--rule);
+	text-decoration: none;
+	transition:
+		background-color var(--fast) ease,
+		padding-left var(--base) var(--ease-out);
+}
+a.row:hover {
+	background: var(--paper-raised);
+	padding-left: 0.9rem;
+	color: inherit;
+}
+.row .grow {
+	flex: 1;
+	min-width: 0;
+}
+.row .title {
+	font-weight: 700;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.row .meta {
+	color: var(--ink-soft);
+	font-size: var(--step--1);
+	white-space: nowrap;
+}
+.row .tools {
+	display: flex;
+	gap: 0.3rem;
+	align-self: center;
+}
+
+.dot {
+	display: inline-block;
+	width: 0.5em;
+	height: 0.5em;
+	border-radius: 50%;
+	background: var(--accent);
+	flex: none;
+	translate: 0 -0.1em;
+}
+.badge {
+	display: inline-block;
+	font-size: var(--step--1);
+	letter-spacing: 0.1em;
+	padding: 0 0.55em;
+	border: 1px solid currentColor;
+	border-radius: 999px;
+	line-height: 1.6;
+	white-space: nowrap;
+}
+.badge.draft {
+	color: var(--ink-soft);
+	border-style: dashed;
+}
+.badge.published {
+	color: var(--tech);
+}
+.badge.bad {
+	color: var(--life);
+}
+
+/* ── 对话框 ───────────────────────────────────────────── */
+dialog.modal {
+	border: 1px solid var(--rule);
+	border-radius: 12px;
+	padding: 0;
+	background: var(--paper-raised);
+	color: var(--ink);
+	width: min(34rem, calc(100vw - 2rem));
+	max-height: 86dvh;
+	box-shadow: 0 24px 60px -24px color-mix(in srgb, var(--ink) 50%, transparent);
+}
+dialog.modal.wide {
+	width: min(52rem, calc(100vw - 2rem));
+}
+dialog.modal[open] {
+	animation: modal-in 320ms var(--ease-out) both;
+}
+dialog.modal::backdrop {
+	background: color-mix(in srgb, var(--paper-sunk) 80%, transparent);
+	backdrop-filter: blur(4px);
+	animation: fade-in 240ms ease both;
+}
+@keyframes modal-in {
+	from {
+		opacity: 0;
+		translate: 0 0.8rem;
+		scale: 0.97;
+	}
+}
+@keyframes fade-in {
+	from {
+		opacity: 0;
+	}
+}
+.modal-body {
+	padding: 1.5rem 1.6rem;
+	display: grid;
+	gap: 1rem;
+}
+.modal-body h2 {
+	font-size: var(--step-1);
+}
+.modal-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 0.6rem;
+	margin-top: 0.4rem;
+}
+
+/* ── 正文预览 ─────────────────────────────────────────── */
+.prose {
+	line-height: 1.9;
+	overflow-wrap: anywhere;
+}
+.prose > * + * {
+	margin-top: 1em;
+}
+.prose h1,
+.prose h2,
+.prose h3 {
+	margin-top: 1.8em;
+}
+.prose h2 {
+	font-size: var(--step-2);
+}
+.prose h3 {
+	font-size: var(--step-1);
+}
+.prose ul,
+.prose ol {
+	padding-left: 1.5em;
+}
+.prose ul {
+	list-style: disc;
+}
+.prose ol {
+	list-style: decimal;
+}
+.prose blockquote {
+	margin: 1em 0;
+	padding-left: 1em;
+	border-left: 2px solid var(--rule);
+	font-family: var(--kai);
+	color: var(--ink-soft);
+}
+.prose code {
+	font-family: var(--mono);
+	font-size: 0.86em;
+	background: var(--paper-sunk);
+	padding: 0.1em 0.35em;
+	border-radius: 4px;
+}
+.prose pre {
+	background: var(--paper-sunk);
+	padding: 0.9rem 1rem;
+	border-radius: 8px;
+	overflow-x: auto;
+	line-height: 1.6;
+}
+.prose pre code {
+	background: none;
+	padding: 0;
+}
+.prose img {
+	border-radius: 4px;
+}
+.prose table {
+	border-collapse: collapse;
+}
+.prose th,
+.prose td {
+	border-bottom: 1px solid var(--rule);
+	padding: 0.3em 0.8em;
+	text-align: left;
+}
+.prose hr {
+	border: 0;
+	border-top: 1px solid var(--rule);
+	margin: 2em 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 1ms !important;
+		animation-delay: 0ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 1ms !important;
+	}
+}
