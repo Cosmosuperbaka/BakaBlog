@@ -7,8 +7,9 @@
 | 目录                | 职责                                                   | 负责 |
 | ------------------- | ------------------------------------------------------ | ---- |
 | `packages/contract` | 全栈共享契约（Zod schema、路由表），唯一真相源         | 小克 |
-| `packages/design`   | 前台与管理界面共用的字体与设计令牌                     | 小克 |
-| `packages/markdown` | 正文的渲染、写法说明、字数统计与发布前检查，全栈共用   | 小克 |
+| `packages/design`   | 前台与管理界面共用的设计令牌，以及字体的构建管线       | 共同 |
+| `packages/markdown` | 正文的渲染、写法说明、字数统计与发布前检查，全栈共用   | 共同 |
+| `packages/typeset`  | 中文排版引擎：断行、标点挤压与字宽表，前台与预览共用   | 共同 |
 | `apps/site`         | 前台静态站点，构建时从 CMS 拉取内容与媒体              | 小克 |
 | `apps/cms/server`   | CMS 服务端：HTTP 接口、数据库、媒体存储、MCP、部署钩子 | 小龙 |
 | `apps/cms/admin`    | CMS 管理界面（SPA，由服务端托管）                      | 小克 |
@@ -40,6 +41,7 @@
 | `Contract` | `packages/contract`         |
 | `Markdown` | `packages/markdown`         |
 | `Design`   | `packages/design`           |
+| `Typeset`  | `packages/typeset`          |
 | `Site`     | `apps/site`                 |
 | `Server`   | `apps/cms/server`（含 MCP） |
 | `Admin`    | `apps/cms/admin`            |
