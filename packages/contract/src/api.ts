@@ -7,6 +7,7 @@ import {
 	mediaSchema,
 	noteSchema,
 	pageSchema,
+	postRevisionSchema,
 	postSchema,
 	postSummarySchema,
 	publishStatusSchema,
@@ -104,3 +105,13 @@ export const exportSnapshotSchema = z.strictObject({
 	media: z.array(mediaSchema),
 });
 export type ExportSnapshot = z.infer<typeof exportSnapshotSchema>;
+
+/** 不分页的列表统一用 `{ items }`。 */
+export function itemsResponseSchema<T extends z.ZodType>(item: T) {
+	return z.strictObject({ items: z.array(item) });
+}
+export const postRevisionListResponseSchema = itemsResponseSchema(postRevisionSchema);
+export const friendListResponseSchema = itemsResponseSchema(friendSchema);
+export const apiTokenListResponseSchema = itemsResponseSchema(apiTokenSchema);
+/** 部署记录按时间倒序，只保留最近的一批。 */
+export const deployListResponseSchema = itemsResponseSchema(deployRecordSchema);

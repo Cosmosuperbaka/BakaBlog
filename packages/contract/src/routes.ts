@@ -20,7 +20,10 @@ const route = (method: RouteDef['method'], path: string, access: RouteAccess): R
 	access,
 });
 
-/** HTTP 接口的唯一清单；服务端按它注册并鉴权，管理界面与前台按它发请求。 */
+/**
+ * HTTP 接口的唯一清单；服务端按它注册并鉴权，管理界面与前台按它发请求。
+ * 成功响应：新建返回 201 与新实体，删除返回 204 且无响应体，其余返回 200。
+ */
 export const routes = {
 	login: route('POST', '/api/auth/login', 'public'),
 	logout: route('POST', '/api/auth/logout', 'session'),
