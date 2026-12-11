@@ -204,6 +204,42 @@ it('令牌改已发布对象需要发布权限，草稿只需写入权限', asyn
 	expect((await f.request('postDelete', { params, auth: writer })).status).toBe(204);
 });
 
+it.each(['postUpdate', 'postRevisionRestore', 'postDelete'] as const)(
+	'定时文章的 %s 拒绝只有写权限的令牌',
+	async (name) => {
+		const f = await fixture();
+		await f.login();
+		const auth = `Bearer ${(await f.token(['content:write'])).token}`;
+		const { id } = await success(
+			contract.postSchema,
+			f.request('postCreate', { data: draft }),
+			201,
+		);
+		const { items } = await success(
+			contract.postRevisionListResponseSchema,
+			f.request('postRevisionList', { params: { id } }),
+		);
+		const params = { id, revisionId: items[0]?.id ?? '' };
+		await success(
+			contract.postSchema,
+			f.request('postUpdate', { params, auth, data: { body: '定时稿' } }),
+		);
+		const scheduled = await success(
+			contract.postSchema,
+			f.request('postSchedule', {
+				params,
+				data: { at: new Date(+f.deps.now() + 1000).toISOString() },
+			}),
+		);
+		await failure(
+			f.request(name, { params, auth, ...(name === 'postUpdate' && { data: { body: '改稿' } }) }),
+			403,
+			'forbidden',
+		);
+		expect(await success(contract.postSchema, f.request('postGet', { params }))).toEqual(scheduled);
+	},
+);
+
 it('不可恢复的删除只给会话，页面、作品、友链与标签写入受发布权限控制', async () => {
 	const f = await fixture();
 	await f.login();

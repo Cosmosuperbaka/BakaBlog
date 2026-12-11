@@ -76,7 +76,12 @@ export function deployments(deps: Dependencies, store: Documents) {
 	// 定时发布按设定人归并，避免同一秒里的普通编辑或另一位作者替换其部署署名。
 	const pending = new Map<
 		string | null,
-		{ actor: string; trigger: 'publish' | 'schedule'; cancel: () => void }
+		{
+			actor: string;
+			trigger: 'publish' | 'schedule';
+			recoveryPublication: number | undefined;
+			cancel: () => void;
+		}
 	>();
 	async function sendPending(key: string | null) {
 		const request = pending.get(key);
@@ -84,7 +89,13 @@ export function deployments(deps: Dependencies, store: Documents) {
 		pending.delete(key);
 		const job = (async () => {
 			const current = settings();
-			if (current.autoDeploy && current.hookUrl) await trigger(request.actor, request.trigger);
+			if (!current.autoDeploy || !current.hookUrl) return;
+			if (
+				request.recoveryPublication !== undefined &&
+				Number(progress().delivered_publication) >= request.recoveryPublication
+			)
+				return;
+			await trigger(request.actor, request.trigger);
 		})().catch((error) => report(deps, error, 'POST', '自动部署'));
 		active.add(job);
 		try {
@@ -93,16 +104,25 @@ export function deployments(deps: Dependencies, store: Documents) {
 			active.delete(job);
 		}
 	}
-	function enqueue(actor: string, trigger: 'publish' | 'schedule') {
+	function enqueue(actor: string, trigger: 'publish' | 'schedule', recoveryPublication?: number) {
 		const current = settings();
 		if (closing || !current.autoDeploy || !current.hookUrl) return;
 		const key = trigger === 'schedule' ? actor : null;
 		pending.get(key)?.cancel();
-		pending.set(key, { actor, trigger, cancel: schedule(() => sendPending(key), 1000) });
+		pending.set(key, {
+			actor,
+			trigger,
+			recoveryPublication,
+			cancel: schedule(() => sendPending(key), 1000),
+		});
 	}
 	const saved = progress();
 	if (Number(saved.published) > Number(saved.delivered_publication))
-		enqueue(String(saved.last_actor), saved.last_trigger === 'schedule' ? 'schedule' : 'publish');
+		enqueue(
+			String(saved.last_actor),
+			saved.last_trigger === 'schedule' ? 'schedule' : 'publish',
+			Number(saved.published),
+		);
 	return {
 		settings,
 		trigger,

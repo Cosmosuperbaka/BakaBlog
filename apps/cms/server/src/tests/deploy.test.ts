@@ -167,6 +167,26 @@ it('定时发布已提交但队列随进程丢失时，重启以设定人补发�
 	expect(upstream).toHaveBeenCalledTimes(1);
 });
 
+it.each([202, 503])('重启补发等待期间手动部署返回 %i，发送前复核送达进度', async (status) => {
+	const upstream = vi
+		.fn<typeof fetch>()
+		.mockResolvedValueOnce(new Response(null, { status }))
+		.mockResolvedValue(new Response());
+	const f = await fixture({ hookOrigins: [origin] }, { fetch: upstream });
+	await f.login();
+	await success(c.deploySettingsSchema, f.request('deploySettingsUpdate', { data: settings }));
+	await success(c.noteSchema, f.request('noteCreate', { data: { body: '公开短记' } }), 201);
+	await f.restart({ abrupt: true });
+	await f.advance(500);
+	await success(c.deployRecordSchema, f.request('deployTrigger'));
+	await f.advance(500);
+	expect(upstream).toHaveBeenCalledTimes(status === 202 ? 1 : 2);
+	const { items } = await success(c.deployListResponseSchema, f.request('deployList'));
+	expect(items.map((record) => record.trigger)).toEqual(
+		status === 202 ? ['manual'] : ['publish', 'manual'],
+	);
+});
+
 it('关闭自动部署时不补发，失败留待重启，只有手动重建的改动不会触发补发', async () => {
 	const upstream = vi
 		.fn<typeof fetch>()

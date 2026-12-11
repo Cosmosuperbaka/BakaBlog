@@ -305,7 +305,7 @@ it.each(['手动', '定时'])(
 	},
 );
 
-it('版本上限按篇裁掉最早的版本', async () => {
+it.each([false, true])('版本上限按篇裁剪，仅最近发布版本受保护（已发布 %s）', async (published) => {
 	const f = await fixture();
 	await f.login();
 	const create = () => success(c.postSchema, f.request('postCreate', { data: draft }), 201);
@@ -320,18 +320,25 @@ it('版本上限按篇裁掉最早的版本', async () => {
 			)
 		).items;
 	const original = (await history(a.id))[0];
+	const getOriginal = () =>
+		f.request('postRevisionGet', { params: { ...params, revisionId: original?.id ?? '' } });
+	if (published) await success(c.postSchema, f.request('postPublish', { params }));
 	for (let i = 1; i <= c.REVISIONS_PER_POST + 1; i++) {
 		f.tick(600_001);
 		await success(c.postSchema, f.request('postUpdate', { params, data: { title: `第${i}次` } }));
 	}
 	const revisions = await history(a.id);
-	expect(revisions).toHaveLength(c.REVISIONS_PER_POST);
-	expect(revisions.at(-1)?.title).toBe('第2次');
+	expect(revisions).toHaveLength(c.REVISIONS_PER_POST + Number(published));
+	expect(revisions[c.REVISIONS_PER_POST - 1]?.title).toBe('第2次');
 	expect(revisions[0]?.title).toBe(`第${c.REVISIONS_PER_POST + 1}次`);
-	await failure(
-		f.request('postRevisionGet', { params: { ...params, revisionId: original?.id ?? '' } }),
-		404,
-		'not_found',
-	);
+	if (published) {
+		expect(await success(c.postRevisionSchema, getOriginal())).toMatchObject({
+			title: draft.title,
+			body: draft.body,
+		});
+		await success(c.postSchema, f.request('postUnpublish', { params }));
+		await success(c.postSchema, f.request('postPublish', { params }));
+	}
+	await failure(getOriginal(), 404, 'not_found');
 	expect(await history(b.id)).toHaveLength(1);
 });

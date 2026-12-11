@@ -38,7 +38,7 @@ it('文章 slug 全局唯一，分页筛选与子串搜索保留过滤后总数'
 		items: [{ tag: '日志', count: 2 }],
 	});
 });
-it('标题和正文修改留下署名修订，恢复相同内容时保留原样且不可跨文章恢复', async () => {
+it('同一操作者恢复旧版会保留恢复前的全文，相同内容直接返回且不可跨文章恢复', async () => {
 	const f = await fixture();
 	await f.login();
 	const post = await success(contract.postSchema, f.request('postCreate', { data: draft }), 201);
@@ -47,30 +47,41 @@ it('标题和正文修改留下署名修订，恢复相同内容时保留原样�
 		success(contract.postRevisionListResponseSchema, f.request('postRevisionList', { params }));
 	const initial = (await revisions()).items[0];
 	expect(initial?.author).toBe('管理界面');
-	const auth = `Bearer ${(await f.token(['content:write'])).token}`;
+	const auth = `Bearer ${(await f.token(['content:write', 'content:publish'])).token}`;
 	await success(
 		contract.postSchema,
 		f.request('postUpdate', { params, auth, data: { summary: '摘要' } }),
 	);
 	expect((await revisions()).items).toHaveLength(1);
+	await success(contract.postSchema, f.request('postPublish', { params }));
 	await success(
 		contract.postSchema,
 		f.request('postUpdate', { params, auth, data: { title: '修改标题', body: '新正文' } }),
 	);
-	expect((await revisions()).items[0]?.author).toBe('发文助手');
+	const edited = (await revisions()).items[0];
+	expect(edited?.author).toBe('发文助手');
 	const restore = { id: post.id, revisionId: initial?.id ?? '' };
-	await success(contract.postSchema, f.request('postPublish', { params }));
-	for (let i = 0; i < 2; i++) {
-		f.tick();
-		const before = f.db.prepare('SELECT total_changes() AS n').get()?.n;
-		const restored = await success(
-			contract.postSchema,
-			f.request('postRevisionRestore', { params: restore }),
-		);
-		expect(restored).toMatchObject({ ...draft, summary: '摘要' });
-		if (i === 1) expect(f.db.prepare('SELECT total_changes() AS n').get()?.n).toBe(before);
-	}
+	f.tick();
+	const restored = await success(
+		contract.postSchema,
+		f.request('postRevisionRestore', { params: restore, auth }),
+	);
+	expect(restored).toMatchObject({ ...draft, summary: '摘要' });
+	expect(
+		await success(
+			contract.postRevisionSchema,
+			f.request('postRevisionGet', {
+				params: { ...params, revisionId: edited?.id ?? '' },
+			}),
+		),
+	).toMatchObject({ title: '修改标题', body: '新正文' });
 	expect((await revisions()).items).toHaveLength(3);
+	f.tick();
+	const before = f.db.prepare('SELECT total_changes() AS n').get()?.n;
+	expect(
+		await success(contract.postSchema, f.request('postRevisionRestore', { params: restore })),
+	).toEqual(restored);
+	expect(f.db.prepare('SELECT total_changes() AS n').get()?.n).toBe(before);
 	const other = await success(contract.postSchema, f.request('postCreate', { data: draft }), 201);
 	for (const name of ['postRevisionRestore', 'postRevisionGet'] as const)
 		await failure(f.request(name, { params: { ...restore, id: other.id } }), 404, 'not_found');

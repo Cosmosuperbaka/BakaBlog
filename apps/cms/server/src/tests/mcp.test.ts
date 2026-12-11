@@ -107,8 +107,18 @@ it('SDK 上传、建草稿、发布共用媒体和修订，快照只在发布后
 		await call('publish_post', { id: post.id });
 		expect(await snapshot()).toMatchObject({ posts: [{ id: post.id }], media: [media] });
 		expect(await call('get_post', { slug: post.slug })).toMatchObject({ id: post.id });
-		expect(await call('list_post_revisions', { id: post.id })).toMatchObject({
-			items: [{ author: '发文助手' }],
+		const history = c.postRevisionListResponseSchema.parse(
+			await call('list_post_revisions', { id: post.id }),
+		);
+		expect(history.items).toMatchObject([{ author: '发文助手' }]);
+		const revision = { id: post.id, revisionId: history.items[0]?.id ?? '' };
+		expect(await call('get_post_revision', revision)).toEqual(
+			await success(c.postRevisionSchema, f.request('postRevisionGet', { params: revision })),
+		);
+		await call('update_post', { id: post.id, patch: { title: '改后标题' } });
+		expect(await call('restore_post_revision', revision)).toMatchObject({
+			title: draft.title,
+			body: post.body,
 		});
 		const note = c.noteSchema.parse(
 			await call('create_note', { body: '草稿短记', status: 'draft' }),
@@ -145,7 +155,7 @@ it('SDK 上传、建草稿、发布共用媒体和修订，快照只在发布后
 	}
 });
 
-it('MCP 拒绝未知查询参数，编辑已发布文章、短记和相册时复查权限', async () => {
+it('MCP 拒绝未知查询参数，修改非草稿对象或恢复定时文章时复查权限', async () => {
 	const f = await fixture();
 	await f.login();
 	const writer = `Bearer ${(await f.token(['content:write'])).token}`;
@@ -160,6 +170,36 @@ it('MCP 拒绝未知查询参数，编辑已发布文章、短记和相册时复
 		allowed = await connect(f, { authorization: both });
 	try {
 		const post = await success(c.postSchema, f.request('postCreate', { data: draft }), 201);
+		const params = { id: post.id };
+		const { items } = await success(
+			c.postRevisionListResponseSchema,
+			f.request('postRevisionList', { params }),
+		);
+		await success(
+			c.postSchema,
+			f.request('postUpdate', { params, auth: writer, data: { body: '定时稿' } }),
+		);
+		await success(
+			c.postSchema,
+			f.request('postSchedule', { params, data: { at: '2027-01-01T00:00:00Z' } }),
+		);
+		const revision = { ...params, revisionId: items[0]?.id ?? '' };
+		for (const [name, args] of [
+			['update_post', { ...params, patch: { body: '越权修改' } }],
+			['restore_post_revision', revision],
+		] as const) {
+			expect(await limited.callTool({ name, arguments: args })).toMatchObject({
+				isError: true,
+				structuredContent: { error: { code: 'forbidden' } },
+			});
+		}
+		expect(
+			await allowed.callTool({ name: 'restore_post_revision', arguments: revision }),
+		).toMatchObject({
+			isError: false,
+			structuredContent: { status: 'scheduled', body: draft.body },
+		});
+		await success(c.postSchema, f.request('postUnpublish', { params }));
 		const note = await success(
 			c.noteSchema,
 			f.request('noteCreate', { data: { body: '草稿', status: 'draft' } }),

@@ -61,6 +61,8 @@ export function mcpEndpoint(
 		create_post: (value, t) => cms.createPost(value, t),
 		update_post: (value, t) => cms.updatePost(value.id, value.patch, t),
 		list_post_revisions: (ref) => cms.listRevisions(ref.id),
+		get_post_revision: ({ id, revisionId }) => cms.revisionById(id, revisionId),
+		restore_post_revision: ({ id, revisionId }, t) => cms.restore(id, revisionId, t),
 		publish_post: (ref, t) => cms.publishPost(ref.id, 'published', t.name),
 		unpublish_post: (ref, t) => cms.publishPost(ref.id, 'draft', t.name),
 		list_notes: cms.listNotes,

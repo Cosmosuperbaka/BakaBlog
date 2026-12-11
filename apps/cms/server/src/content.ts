@@ -73,10 +73,19 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 				owner.deleted_at ? '这个地址被回收站里的文章占用' : '文章地址已被使用',
 			);
 	}
-	function requirePublishedWrite(actor: Actor, item: Post | Note | Album) {
-		if (item.status === 'published') requireAccess(actor, 'content:publish');
+	function requireNonDraftWrite(actor: Actor, item: Post | Note | Album) {
+		if (item.status !== 'draft') requireAccess(actor, 'content:publish');
 	}
-	function revision(post: Post, actor: Actor, bodyChanged: boolean) {
+	function pruneRevisions(postId: string) {
+		// 最近一次发布的版本即使落在保留窗口外，也要留下。
+		db.prepare(`DELETE FROM revisions WHERE post_id=:postId AND rowid <=
+			(SELECT rowid FROM revisions WHERE post_id=:postId ORDER BY rowid DESC LIMIT 1 OFFSET :limit)
+			AND rowid IS NOT (SELECT max(rowid) FROM revisions WHERE post_id=:postId AND sealed=1)`).run({
+			postId,
+			limit: REVISIONS_PER_POST,
+		});
+	}
+	function revision(post: Post, actor: Actor, bodyChanged: boolean, restore = false) {
 		const key = actor.kind === 'token' ? `token:${actor.record.id}` : 'session';
 		const time = deps.now();
 		const last = db
@@ -86,6 +95,7 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 			.get(post.id);
 		const merge =
 			last &&
+			!restore &&
 			!last.sealed &&
 			last.actor_key === key &&
 			time.getTime() - Number(last.opened_at) <= 600_000;
@@ -112,12 +122,7 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 				key,
 				time.getTime(),
 			);
-			db.prepare(`DELETE FROM revisions WHERE post_id=? AND rowid <=
-				(SELECT rowid FROM revisions WHERE post_id=? ORDER BY rowid DESC LIMIT 1 OFFSET ?)`).run(
-				post.id,
-				post.id,
-				REVISIONS_PER_POST,
-			);
+			pruneRevisions(post.id);
 		}
 	}
 	function getRevision(postId: string, revisionId: string) {
@@ -125,7 +130,7 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 		return revision.postId === postId ? revision : missing();
 	}
 	function savePost(post: Post, input: PostUpdate, actor: Actor, restore = false) {
-		requirePublishedWrite(actor, post);
+		requireNonDraftWrite(actor, post);
 		if (input.slug && input.slug !== post.slug) checkSlug(input.slug, post.id);
 		checkMedia(store, input.cover, 'cover.mediaId');
 		const next = postSchema.parse({ ...post, ...input });
@@ -147,7 +152,7 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 				post.slug,
 			].slice(-PREVIOUS_SLUGS_LIMIT);
 		store.posts.update(post.id, next);
-		if (contentChanged) revision(next, actor, bodyChanged);
+		if (contentChanged) revision(next, actor, bodyChanged, restore);
 		if (next.status === 'published') changed();
 		return next;
 	}
@@ -336,7 +341,7 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 		},
 		deletePost(id: string, actor: Actor) {
 			const post = getPost(id);
-			requirePublishedWrite(actor, post);
+			requireNonDraftWrite(actor, post);
 			if (post.status === 'published') changed();
 			const time = now();
 			store.posts.update(id, {
@@ -369,9 +374,11 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 		publishPost(id: string, status: PublishStatus, author: string) {
 			const post = getPost(id);
 			if (post.status === status) return post;
-			if (status === 'published')
+			if (status === 'published') {
 				db.prepare(`UPDATE revisions SET sealed=1 WHERE rowid=(
 					SELECT rowid FROM revisions WHERE post_id=? ORDER BY rowid DESC LIMIT 1)`).run(id);
+				pruneRevisions(id);
+			}
 			activity(
 				deps,
 				status === 'published' ? 'post.publish' : 'post.unpublish',
@@ -442,7 +449,7 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 		},
 		updateNote(id: string, input: NoteUpdate, actor: Actor) {
 			const note = store.notes.get(id);
-			requirePublishedWrite(actor, note);
+			requireNonDraftWrite(actor, note);
 			for (const [i, ref] of (input.images ?? []).entries())
 				checkMedia(store, ref, `images.${i}.mediaId`);
 			const next = noteSchema.parse({ ...note, ...input });
@@ -492,7 +499,7 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 		},
 		updateAlbum(id: string, input: AlbumUpdate, actor: Actor) {
 			const album = store.albums.get(id);
-			requirePublishedWrite(actor, album);
+			requireNonDraftWrite(actor, album);
 			validateAlbum(input, id);
 			const next = albumSchema.parse({ ...album, ...input });
 			if (JSON.stringify(next) === JSON.stringify(album)) return album;

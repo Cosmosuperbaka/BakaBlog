@@ -206,13 +206,16 @@ it('快照只导出当前公开版本的内容及其引用，管理端删除检�
 	expect((await f.request('mediaDelete', { params: { id: unused.id } })).status).toBe(204);
 });
 
-it('引用式定义保护正文媒体，进入快照且从未使用列表排除，历史引用仍保护删除', async () => {
+it.each([
+	['引用式定义', (path: string) => `![山][山]\n\n[山]:${path}`],
+	['字符引用', (path: string) => `![图](&#47;${path.slice(1)})`],
+] as const)('%s保护正文媒体，进入快照且从未使用列表排除，历史引用仍保护删除', async (_, body) => {
 	const f = await fixture();
 	await f.login();
 	const image = await upload(f, 1);
 	const post = await success(
 		contract.postSchema,
-		f.request('postCreate', { data: { ...draft, body: `![山][山]\n\n[山]:${image.path}` } }),
+		f.request('postCreate', { data: { ...draft, body: body(image.path) } }),
 		201,
 	);
 	const params = { id: post.id },
