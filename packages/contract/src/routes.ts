@@ -5,6 +5,11 @@ import type { TokenScope } from './entities.ts';
  * - public：不需要身份。
  * - session：只有管理界面的登录会话可用，令牌一律拒绝。
  * - 其余是令牌权限范围；登录会话对它们全部放行。
+ *
+ * 令牌的两条界线：
+ * - 不可恢复的删除只给登录会话。文章移入回收站可以恢复，所以令牌能做。
+ * - 改动读者看得到的内容要有 content:publish。页面、作品、友链与标签改名没有草稿状态，写入一律要它；
+ *   文章、短记与相册的写入只要 content:write，但对象已发布时（文章含移入回收站）服务端还要求 content:publish。
  */
 export type RouteAccess = 'public' | 'session' | TokenScope;
 
@@ -41,7 +46,9 @@ export const routes = {
 	postSchedule: route('POST', '/api/posts/:id/schedule', 'content:publish'),
 	/** 发布前检查，返回问题清单与字数统计。 */
 	postCheck: route('GET', '/api/posts/:id/check', 'content:read'),
+	/** 历史版本列表，不带正文。 */
 	postRevisionList: route('GET', '/api/posts/:id/revisions', 'content:read'),
+	postRevisionGet: route('GET', '/api/posts/:id/revisions/:revisionId', 'content:read'),
 	postRevisionRestore: route(
 		'POST',
 		'/api/posts/:id/revisions/:revisionId/restore',
@@ -59,7 +66,7 @@ export const routes = {
 	/** 以 published 状态新建时还要求 content:publish。 */
 	noteCreate: route('POST', '/api/notes', 'content:write'),
 	noteUpdate: route('PATCH', '/api/notes/:id', 'content:write'),
-	noteDelete: route('DELETE', '/api/notes/:id', 'content:write'),
+	noteDelete: route('DELETE', '/api/notes/:id', 'session'),
 	notePublish: route('POST', '/api/notes/:id/publish', 'content:publish'),
 	noteUnpublish: route('POST', '/api/notes/:id/unpublish', 'content:publish'),
 
@@ -67,37 +74,37 @@ export const routes = {
 	albumCreate: route('POST', '/api/albums', 'content:write'),
 	albumGet: route('GET', '/api/albums/:id', 'content:read'),
 	albumUpdate: route('PATCH', '/api/albums/:id', 'content:write'),
-	albumDelete: route('DELETE', '/api/albums/:id', 'content:write'),
+	albumDelete: route('DELETE', '/api/albums/:id', 'session'),
 	albumPublish: route('POST', '/api/albums/:id/publish', 'content:publish'),
 	albumUnpublish: route('POST', '/api/albums/:id/unpublish', 'content:publish'),
 
 	projectList: route('GET', '/api/projects', 'content:read'),
-	projectCreate: route('POST', '/api/projects', 'content:write'),
-	projectUpdate: route('PUT', '/api/projects/:id', 'content:write'),
-	projectDelete: route('DELETE', '/api/projects/:id', 'content:write'),
+	projectCreate: route('POST', '/api/projects', 'content:publish'),
+	projectUpdate: route('PUT', '/api/projects/:id', 'content:publish'),
+	projectDelete: route('DELETE', '/api/projects/:id', 'session'),
 
 	tagList: route('GET', '/api/tags', 'content:read'),
-	tagRename: route('POST', '/api/tags/rename', 'content:write'),
+	tagRename: route('POST', '/api/tags/rename', 'content:publish'),
 
 	mediaList: route('GET', '/api/media', 'content:read'),
 	/** multipart/form-data，文件字段名为 file。 */
 	mediaUpload: route('POST', '/api/media', 'media:write'),
 	/** 仍被内容引用的媒体不能删除，返回 conflict。 */
-	mediaDelete: route('DELETE', '/api/media/:id', 'media:write'),
+	mediaDelete: route('DELETE', '/api/media/:id', 'session'),
 	mediaUsage: route('GET', '/api/media/:id/usage', 'content:read'),
 	/** 媒体文件本体；ID 不可猜测，所以不设身份要求。 */
 	mediaFile: route('GET', '/media/:id/:filename', 'public'),
 
 	friendList: route('GET', '/api/friends', 'content:read'),
-	friendCreate: route('POST', '/api/friends', 'content:write'),
-	friendUpdate: route('PUT', '/api/friends/:id', 'content:write'),
-	friendDelete: route('DELETE', '/api/friends/:id', 'content:write'),
+	friendCreate: route('POST', '/api/friends', 'content:publish'),
+	friendUpdate: route('PUT', '/api/friends/:id', 'content:publish'),
+	friendDelete: route('DELETE', '/api/friends/:id', 'session'),
 
 	pageList: route('GET', '/api/pages', 'content:read'),
-	pageCreate: route('POST', '/api/pages', 'content:write'),
+	pageCreate: route('POST', '/api/pages', 'content:publish'),
 	pageGet: route('GET', '/api/pages/:id', 'content:read'),
-	pageUpdate: route('PUT', '/api/pages/:id', 'content:write'),
-	pageDelete: route('DELETE', '/api/pages/:id', 'content:write'),
+	pageUpdate: route('PUT', '/api/pages/:id', 'content:publish'),
+	pageDelete: route('DELETE', '/api/pages/:id', 'session'),
 
 	siteSettingsGet: route('GET', '/api/settings/site', 'content:read'),
 	siteSettingsUpdate: route('PUT', '/api/settings/site', 'session'),

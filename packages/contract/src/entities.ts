@@ -69,6 +69,8 @@ export const mediaUsageSchema = z.strictObject({
 	id: idSchema.nullable(),
 	/** 给人看的称呼，例如文章标题。 */
 	label: z.string().max(120),
+	/** 所在的文章是否在回收站里；其他类型恒为 false。 */
+	trashed: z.boolean(),
 });
 export type MediaUsage = z.infer<typeof mediaUsageSchema>;
 
@@ -94,18 +96,23 @@ const postFields = {
 	canonicalUrl: z.url().nullable(),
 };
 
+/** 一篇文章最多记住这么多个旧地址，超出时丢掉最早的。 */
+export const PREVIOUS_SLUGS_LIMIT = 20;
+
 export const postSchema = z.strictObject({
 	id: idSchema,
 	...postFields,
 	status: postStatusSchema,
 	/** 定时发布的时间；只在 status 为 scheduled 时非空。 */
 	scheduledAt: timestampSchema.nullable(),
+	/** 设定这次定时的人（管理界面，或某个令牌的名字），与 scheduledAt 同时非空；到点发布与部署都记在此人名下。 */
+	scheduledBy: z.string().max(80).nullable(),
 	/** 首次发布的时间；撤回后保留，重新发布不改。 */
 	publishedAt: timestampSchema.nullable(),
 	/** 标题或正文最近一次改动的时间；前台据此显示「更新于」。 */
 	contentUpdatedAt: timestampSchema,
 	/** 发布后改过 slug 时，旧 slug 记在这里，前台为它们生成跳转页。 */
-	previousSlugs: z.array(slugSchema).max(20),
+	previousSlugs: z.array(slugSchema).max(PREVIOUS_SLUGS_LIMIT),
 	/** 移入回收站的时间；非空即在回收站里，不出现在普通列表与快照中。 */
 	deletedAt: timestampSchema.nullable(),
 	createdAt: timestampSchema,
@@ -138,9 +145,13 @@ export type PostUpdate = z.infer<typeof postUpdateSchema>;
 export const postScheduleSchema = z.strictObject({ at: timestampSchema });
 export type PostSchedule = z.infer<typeof postScheduleSchema>;
 
+/** 每篇文章最多保留这么多个历史版本，超出时丢掉最早的。 */
+export const REVISIONS_PER_POST = 200;
+
 /**
  * 文章保存后留下的历史版本。
- * 同一作者十分钟内的连续保存合并成一个版本，自动保存不会把历史刷满。
+ * 同一个操作者的连续保存合并成一个版本：从这个版本的第一次保存算起十分钟内都并入它，之后另起一个；
+ * 换了操作者（管理界面与每个令牌各算一个，同名的令牌也分开算）或文章刚被发布，也另起一个，发布时的内容因此总能找回。
  */
 export const postRevisionSchema = z.strictObject({
 	id: idSchema,
@@ -149,9 +160,16 @@ export const postRevisionSchema = z.strictObject({
 	body: postFields.body,
 	/** 这次保存来自谁：管理界面，或某个令牌的名字。 */
 	author: z.string().max(80),
+	/** 这个版本最后一次保存的时间。 */
 	createdAt: timestampSchema,
 });
 export type PostRevision = z.infer<typeof postRevisionSchema>;
+
+/** 历史版本列表里的一项：不带正文，带字数，正文按需另取。 */
+export const postRevisionSummarySchema = postRevisionSchema.omit({ body: true }).extend({
+	words: z.number().int().nonnegative(),
+});
+export type PostRevisionSummary = z.infer<typeof postRevisionSummarySchema>;
 
 /** 发布前检查发现的问题。error 应当改掉，warning 建议改，hint 仅供参考。 */
 export const lintIssueSchema = z.strictObject({

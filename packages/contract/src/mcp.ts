@@ -84,7 +84,7 @@ export const mcpTools = {
 	),
 	update_post: tool(
 		'content:write',
-		'修改一篇文章，只传要改的字段。对已发布的文章修改会在下次部署后出现在前台。',
+		'修改一篇文章，只传要改的字段。文章已发布时，修改会出现在前台，令牌还需要 content:publish。',
 		z.strictObject({ id: idSchema, patch: postUpdateSchema }),
 	),
 	check_post: tool(
@@ -116,7 +116,7 @@ export const mcpTools = {
 	),
 	update_note: tool(
 		'content:write',
-		'修改一条短记的文字或图片，只传要改的字段。',
+		'修改一条短记的文字或图片，只传要改的字段。短记已发布时，令牌还需要 content:publish。',
 		z.strictObject({ id: idSchema, patch: noteUpdateSchema }),
 	),
 	list_albums: tool('content:read', '列出相册及其中的照片。', albumListQuerySchema),
@@ -127,7 +127,7 @@ export const mcpTools = {
 	),
 	update_album: tool(
 		'content:write',
-		'修改一本相册，只传要改的字段。photos 是整体替换，增删照片时要传完整的列表。',
+		'修改一本相册，只传要改的字段。photos 是整体替换，增删照片时要传完整的列表。相册已发布时，令牌还需要 content:publish。',
 		z.strictObject({ id: idSchema, patch: albumUpdateSchema }),
 	),
 	publish_album: tool('content:publish', '发布一本相册。', ref),

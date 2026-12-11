@@ -86,6 +86,28 @@ describe('站点设置', () => {
 	});
 });
 
+describe('令牌的界线', () => {
+	it('不可恢复的删除只给登录会话，文章移入回收站除外', () => {
+		const deletes = Object.entries(routes).filter(([, def]) => def.method === 'DELETE');
+		expect(deletes.filter(([, def]) => def.access !== 'session').map(([name]) => name)).toEqual([
+			'postDelete',
+		]);
+	});
+
+	it('没有草稿状态的内容，写入都要发布权限', () => {
+		const names = [
+			'pageCreate',
+			'pageUpdate',
+			'projectCreate',
+			'projectUpdate',
+			'friendCreate',
+			'friendUpdate',
+			'tagRename',
+		] as const;
+		expect(names.map((name) => routes[name].access)).toEqual(names.map(() => 'content:publish'));
+	});
+});
+
 describe('MCP 工具', () => {
 	it('不向 Agent 开放删除类操作', () => {
 		expect(Object.keys(mcpTools).filter((name) => /delete|purge|trash/.test(name))).toEqual([]);

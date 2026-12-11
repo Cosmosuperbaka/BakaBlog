@@ -10,7 +10,7 @@ import {
 	mediaUsageSchema,
 	noteSchema,
 	pageSchema,
-	postRevisionSchema,
+	postRevisionSummarySchema,
 	postSchema,
 	postStatusSchema,
 	postSummarySchema,
@@ -191,7 +191,7 @@ export const exportSnapshotSchema = z.strictObject({
 });
 export type ExportSnapshot = z.infer<typeof exportSnapshotSchema>;
 
-export const postRevisionListResponseSchema = itemsResponseSchema(postRevisionSchema);
+export const postRevisionListResponseSchema = itemsResponseSchema(postRevisionSummarySchema);
 export const projectListResponseSchema = itemsResponseSchema(projectSchema);
 export const friendListResponseSchema = itemsResponseSchema(friendSchema);
 export const pageListResponseSchema = itemsResponseSchema(pageSchema);
