@@ -1,0 +1,138 @@
+import type { LintIssue } from '@bakablog/contract';
+import { sourceLines, stripInlineVerbatim } from './lines.ts';
+
+/** 要检查的文章；只取检查用得到的字段。 */
+export interface LintInput {
+	summary: string;
+	tags: readonly string[];
+	body: string;
+}
+
+/** 检查失效引用所需的站内现状。 */
+export interface LintContext {
+	/** 媒体库里全部文件的路径，形如 `/media/<id>/<filename>`。 */
+	mediaPaths: ReadonlySet<string>;
+	/** 可以被链接到的文章 slug，含正在检查的这一篇。 */
+	postSlugs: ReadonlySet<string>;
+}
+
+const IMAGE = /!\[([^\]]*)\]\(\s*([^)\s]+)[^)]*\)/g;
+const LINK = /(?<!!)\[[^\]]*\]\(\s*([^)\s]+)[^)]*\)/g;
+const POST_LINK = /^\/posts\/([^/#?]+)\/?(?:[#?].*)?$/;
+const HALFWIDTH_BETWEEN_HAN = /(?<=\p{Script=Han})[,;:!?](?=\p{Script=Han})/u;
+const DOT_ELLIPSIS = /(?<=\p{Script=Han})\.{3,}|。{3,}/u;
+
+/** 去掉地址里的查询与片段，剩下的才是媒体路径。 */
+function mediaPath(target: string): string {
+	return target.replace(/[#?].*$/, '');
+}
+
+/**
+ * 发布前检查。只报能确定的问题：失效的引用报 error，影响读者的缺漏报 warning，写法上的建议报 hint。
+ * 代码与公式里的内容不检查。
+ */
+export function lintPost(input: LintInput, context: LintContext): LintIssue[] {
+	const issues: LintIssue[] = [];
+	const report = (level: LintIssue['level'], code: string, message: string, line: number | null) =>
+		issues.push({ level, code, message, line });
+
+	if (input.body.trim() === '') report('error', 'body-empty', '正文是空的。', null);
+	if (input.summary.trim() === '') {
+		report('warning', 'summary-missing', '没有写摘要，列表与分享卡片会直接截取正文开头。', null);
+	}
+	if (input.tags.length === 0) {
+		report('hint', 'tags-missing', '没有标签，读者不容易从标签页找到这一篇。', null);
+	}
+
+	let lastLevel = 0;
+	for (const line of sourceLines(input.body)) {
+		if (line.verbatim) continue;
+		const source = stripInlineVerbatim(line.text);
+
+		const heading = /^ {0,3}(#{1,6})\s+\S/.exec(source)?.[1];
+		if (heading) {
+			const level = heading.length;
+			if (level === 1) {
+				report(
+					'warning',
+					'heading-h1',
+					'正文里用了一级标题，会和文章标题重复；章节请从二级标题起。',
+					line.number,
+				);
+			} else if (lastLevel > 0 && level > lastLevel + 1) {
+				report(
+					'hint',
+					'heading-skip',
+					`标题从 ${lastLevel} 级直接跳到了 ${level} 级。`,
+					line.number,
+				);
+			}
+			lastLevel = level;
+		}
+
+		for (const [, alt = '', target = ''] of source.matchAll(IMAGE)) {
+			if (alt.trim() === '') {
+				report(
+					'warning',
+					'image-alt-missing',
+					'图片没有替代文字，读屏软件读不到它，图片加载失败时也没有说明。',
+					line.number,
+				);
+			}
+			if (target.startsWith('/media/')) {
+				const path = mediaPath(target);
+				if (!context.mediaPaths.has(path)) {
+					report('error', 'media-missing', `图片 ${path} 不在媒体库里。`, line.number);
+				}
+			} else if (/^https?:\/\//.test(target)) {
+				report(
+					'warning',
+					'image-external',
+					'图片引用了站外地址，对方失效后图片会丢失；建议先上传到媒体库。',
+					line.number,
+				);
+			}
+		}
+
+		for (const [, target = ''] of source.matchAll(LINK)) {
+			const slug = POST_LINK.exec(target)?.[1];
+			if (slug !== undefined && !context.postSlugs.has(slug)) {
+				report(
+					'error',
+					'link-broken',
+					`站内链接指向的文章 ${slug} 不存在或尚未发布。`,
+					line.number,
+				);
+			}
+			if (target.startsWith('/media/') && !context.mediaPaths.has(mediaPath(target))) {
+				report(
+					'error',
+					'media-missing',
+					`链接的文件 ${mediaPath(target)} 不在媒体库里。`,
+					line.number,
+				);
+			}
+		}
+
+		// 标点检查只看文字本身，先去掉图片、链接地址、标签与裸网址。
+		const text = source
+			.replace(IMAGE, ' ')
+			.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+			.replace(/<[^>]+>/g, ' ')
+			.replace(/https?:\/\/\S+/g, ' ');
+		const halfwidth = HALFWIDTH_BETWEEN_HAN.exec(text)?.[0];
+		if (halfwidth) {
+			report(
+				'hint',
+				'punct-halfwidth',
+				`汉字之间用了半角的「${halfwidth}」，建议改成全角标点。`,
+				line.number,
+			);
+		}
+		if (DOT_ELLIPSIS.test(text)) {
+			report('hint', 'punct-ellipsis', '省略号建议写成「……」。', line.number);
+		}
+	}
+
+	return issues;
+}

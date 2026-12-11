@@ -172,6 +172,16 @@ importers:
         specifier: ^1.7.0
         version: 1.7.0
 
+  packages/markdown:
+    dependencies:
+      '@bakablog/contract':
+        specifier: workspace:*
+        version: link:../contract
+    devDependencies:
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.2(@types/node@26.6.12)(yaml@2.9.1))
+
 packages:
 
   '@astrojs/astro2tsx@0.1.6':
