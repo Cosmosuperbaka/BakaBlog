@@ -24,3 +24,14 @@ export const UNBREAKABLE_PAIR = '—…';
 
 /** 字体里默认按比例宽设计、开启 `fwid` 特性后才是一个字宽的字符。在中文语境里按全宽处理。 */
 export const FULL_WIDTH_BY_FEATURE = '“”‘’·';
+
+/** 大陆横排的连接号、分隔号，宽度取字体原值。 */
+export const CONNECTOR = '–～／';
+export const ASCII_POINT = ',.;:!?';
+export const ASCII_CLOSING = ')]}%';
+export const ASCII_NO_START = ASCII_POINT + ASCII_CLOSING;
+export const ASCII_NO_END = '([{$¥';
+export const NUMBER_SUFFIX = '%％‰°℃℉';
+export const NUMBER_SIGN = '+-−±＋－';
+export const NUMBER_SEPARATOR = '.,．，';
+export const WORD_BREAK_AFTER = '/.-_?&=#';
