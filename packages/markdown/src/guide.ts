@@ -90,11 +90,14 @@ const lines = compose(paragraph);
 
 视频在读者点击后才加载。
 
+不认识的指令按原文显示。
+
 ## 站内文章卡片
 
 一段里只写一个指向站内文章的链接（\`[标题](/posts/slug/)\`），会显示成带摘要的卡片。
 
 ## HTML
 
-只保留 \`kbd\`、\`sub\`、\`sup\`、\`abbr\`、\`mark\`、\`del\`、\`ins\`、\`br\`、\`details\` 与 \`summary\`，其余标签和全部脚本会被清除。
+允许的标签有 \`kbd\`、\`sub\`、\`sup\`、\`abbr\`、\`mark\`、\`del\`、\`ins\`、\`br\`、\`details\` 和 \`summary\`。其他标签按原文显示。HTML 注释会被移除。
+只保留 \`abbr\` 的 \`title\` 和 \`details\` 的 \`open\` 属性。折叠块前面要空一行。块级标签只在块级位置生效，写在段落或行内标记里会按原文显示。
 `;

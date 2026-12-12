@@ -4,12 +4,13 @@ import type { Element, ElementContent, Root } from 'hast';
 import { h } from 'hastscript';
 import rehypeStringify from 'rehype-stringify';
 import { unified } from 'unified';
-import { visit } from 'unist-util-visit';
-import { isTag } from './inline.ts';
-import { decorateLink, images, postcard } from './media.ts';
+import { cjkBoundary, graphemes, isTag } from './inline.ts';
+import { decorateLink, external, images, postcard, siteHostname } from './media.ts';
 import { parse, type Slot } from './parse.ts';
 import type { Features, Heading, RenderContext, RenderOptions, RenderResult } from './types.ts';
 import { createVerbatim } from './verbatim.ts';
+
+export { limits } from './budget.ts';
 
 export type {
 	Features,
@@ -22,7 +23,17 @@ export type {
 	ResolvedImage,
 } from './types.ts';
 
-const writer = unified().use(rehypeStringify).freeze();
+const writer = unified()
+	.use(rehypeStringify, { characterReferences: { useNamedReferences: true } })
+	.freeze();
+function serialize(tree: Root) {
+	const html = writer.stringify(tree).replaceAll('\r', '&#13;');
+	// HTML5 会归一化字面的回车，并忽略 pre 开标签后的首个换行。
+	if (!html.includes('<pre') || !html.includes('>\n')) return html;
+	return html.replace(/<[\w:-]+(?:\s+[\w:-]+(?:="[^"]*")?)*>\n?/g, (tag) =>
+		/^<pre[\s>]/.test(tag) && tag.endsWith('\n') ? `${tag}\n` : tag,
+	);
+}
 const blocks = new Set(
 	'aside blockquote details div figcaption figure h1 h2 h3 h4 h5 h6 hr li ol p pre section summary table td th tr ul'.split(
 		' ',
@@ -43,15 +54,14 @@ function sourceLines(parent: Root | Element, inherited?: number) {
 	}
 }
 
-function footnotes(tree: Root, slugger: GithubSlugger) {
-	let section: Element | undefined;
-	visit(tree, 'element', (node) => {
-		if (node.tagName === 'section' && node.properties.dataFootnotes !== undefined) {
-			section = node;
-			return false;
-		}
-	});
-	if (!section) return false;
+function footnotes(tree: Root) {
+	const section = tree.children.find(
+		(node) =>
+			node.type === 'element' &&
+			node.tagName === 'section' &&
+			node.properties.dataFootnotes !== undefined,
+	);
+	if (section?.type !== 'element') return;
 	section.properties.className = ['md-footnotes'];
 	const ids = new Map<string, string>();
 	const list = section.children.find((node) => isTag(node, 'ol'));
@@ -59,25 +69,23 @@ function footnotes(tree: Root, slugger: GithubSlugger) {
 		for (const li of list.children)
 			if (isTag(li, 'li')) ids.set(String(li.properties.id), `fn-${ids.size + 1}`);
 	}
-	visit(tree, 'element', (node) => {
+	const rewrite = (id: string) => {
+		const match = /^(fn|fnref)-(\d+)(-\d+)?$/.exec(id);
+		if (!match) return id;
+		const to = ids.get(`fn-${match[2]}`);
+		return to ? to.replace('fn-', `${match[1]}-`) + (match[3] ?? '') : id;
+	};
+	return (node: Element) => {
 		const props = node.properties;
-		const rewrite = (id: string) => {
-			const match = /^(fn|fnref)-(\d+)(-\d+)?$/.exec(id);
-			if (!match) return id;
-			const to = ids.get(`fn-${match[2]}`);
-			return to ? to.replace('fn-', `${match[1]}-`) + (match[3] ?? '') : id;
-		};
-		if (typeof props.id === 'string') {
-			props.id = rewrite(props.id);
-			slugger.slug(props.id);
-		}
+		if (typeof props.id === 'string')
+			props.id = props.id === 'footnote-label' ? 'fn-label' : rewrite(props.id);
+		if (props.dataFootnoteRef !== undefined) props.ariaDescribedBy = ['fn-label'];
 		if (
 			(props.dataFootnoteRef !== undefined || props.dataFootnoteBackref !== undefined) &&
 			typeof props.href === 'string'
 		)
 			props.href = `#${rewrite(props.href.slice(1))}`;
-	});
-	return true;
+	};
 }
 
 function headingText(node: ElementContent, slots: Slot[]): string {
@@ -98,26 +106,31 @@ export function createRenderer(options: RenderOptions = {}) {
 	const verbatim = createVerbatim(options.themes);
 	return {
 		async render(markdown: string, context: RenderContext = {}): Promise<RenderResult> {
-			const { tree, slots } = parse(markdown);
+			const { tree, slots, hasFootnotes } = parse(markdown);
 			const headings: Heading[] = [];
 			const slugger = new GithubSlugger();
+			const rewriteFootnote = hasFootnotes ? footnotes(tree) : undefined;
 			const features: Features = {
 				code: false,
 				math: false,
 				mermaid: false,
 				video: false,
 				spoiler: false,
-				footnotes: footnotes(tree, slugger),
+				footnotes: !!rewriteFootnote,
 				gallery: false,
 				table: false,
 			};
 			const media = images();
+			const hostname = siteHostname(context.siteHost);
 			const pending: Promise<void>[] = [];
 			function decorate(node: Element): Element {
+				rewriteFootnote?.(node);
 				const { tagName, properties: p } = node;
-				if (/^h[1-6]$/.test(tagName) && p.id !== 'footnote-label') {
+				if (/^h[1-6]$/.test(tagName) && p.id !== 'fn-label') {
 					const label = headingText(node, slots);
-					const id = slugger.slug(slug(label) || 'section');
+					const base = slug(label) || 'section';
+					let id = slugger.slug(base);
+					if (/^(?:ui|fn|fnref)-/.test(id)) id = slugger.slug(`section-${id}`);
 					p.id = id;
 					const depth = Number(tagName.slice(1));
 					if (depth === 2 || depth === 3 || depth === 4) headings.push({ depth, id, text: label });
@@ -141,7 +154,7 @@ export function createRenderer(options: RenderOptions = {}) {
 				let result = node;
 				switch (tagName) {
 					case 'a':
-						decorateLink(node, context);
+						decorateLink(node, hostname);
 						break;
 					case 'img':
 						media.inline(node, context);
@@ -187,9 +200,15 @@ export function createRenderer(options: RenderOptions = {}) {
 					}
 					case 'span':
 						if (hasClass(node, 'md-spoiler')) features.spoiler = true;
+						if (hasClass(node, 'md-literal')) p.style = 'white-space: pre-wrap';
 						break;
 					case 'figure':
-						if (hasClass(node, 'md-video')) features.video = true;
+						if (hasClass(node, 'md-video')) {
+							features.video = true;
+							const link = node.children[0];
+							if (isTag(link, 'a'))
+								Object.assign(link.properties, { ...external, rel: [...external.rel] });
+						}
 						break;
 				}
 				if (result !== node && node.position) result.position = node.position;
@@ -200,7 +219,7 @@ export function createRenderer(options: RenderOptions = {}) {
 			await Promise.all(pending);
 			if (options.sourceLines) sourceLines(tree);
 			await options.transform?.(tree);
-			return { html: writer.stringify(tree), headings, features };
+			return { html: serialize(tree), headings, features };
 		},
 	};
 }
@@ -208,8 +227,14 @@ export function createRenderer(options: RenderOptions = {}) {
 export function excerpt(markdown: string, max: number): string {
 	const limit = Math.floor(max);
 	if (!(limit > 0)) return '';
-	const { tree } = parse(markdown);
-	const parts: string[] = [];
+	const { tree } = parse(markdown, true);
+	const blocksText: string[] = [];
+	let parts: string[] = [];
+	function boundary() {
+		const value = parts.join('').replace(/\s+/gu, ' ').trim();
+		if (value) blocksText.push(value);
+		parts = [];
+	}
 	function collect(node: ElementContent) {
 		if (node.type === 'text') {
 			parts.push(node.value);
@@ -219,7 +244,7 @@ export function excerpt(markdown: string, max: number): string {
 		const { tagName, properties } = node;
 		if (
 			/^h[1-6]$/.test(tagName) ||
-			['section', 'table', 'img', 'rt', 'rp'].includes(tagName) ||
+			['pre', 'section', 'table', 'img', 'rt', 'rp'].includes(tagName) ||
 			properties.dataSlot !== undefined ||
 			properties.dataFootnoteRef !== undefined ||
 			hasClass(node, 'md-spoiler') ||
@@ -227,24 +252,33 @@ export function excerpt(markdown: string, max: number): string {
 		)
 			return;
 		const separate = blocks.has(tagName) || tagName === 'br' || hasClass(node, 'md-line');
-		if (separate) parts.push(' ');
+		if (separate) boundary();
 		for (const child of node.children) collect(child);
-		if (separate) parts.push(' ');
+		if (separate) boundary();
 	}
 	for (const node of tree.children)
 		if (node.type === 'element' || node.type === 'text') collect(node);
-	const chars = Array.from(parts.join('').replace(/\s+/gu, ' ').trim());
-	if (chars.length <= limit) return chars.join('');
-	const prefix = chars
-		.slice(0, limit - 1)
-		.join('')
-		.trimEnd();
-	let end = prefix.length;
-	for (let i = end - 1; i >= 0; i--) {
-		if (/[。！？；，、.!?;,]/.test(prefix.charAt(i))) {
-			end = i + 1;
-			break;
+	boundary();
+	let previousCjk = false;
+	const joined = blocksText
+		.map((value, i) => {
+			const segments = graphemes.segment(value);
+			const space = i > 0 && !previousCjk && !cjkBoundary(segments.containing(0)?.segment, false);
+			previousCjk = cjkBoundary(segments.containing(value.length - 1)?.segment, false);
+			return space ? ` ${value}` : value;
+		})
+		.join('');
+	let count = 0;
+	let cut = 0;
+	let lastStop = 0;
+	for (const { index, segment } of graphemes.segment(joined)) {
+		if (count === limit - 1) cut = index;
+		if (count === limit) {
+			const prefix = joined.slice(0, lastStop || cut).trimEnd();
+			return prefix.endsWith('…') ? prefix : `${prefix}…`;
 		}
+		if (++count < limit && /^[…。！？；，、.!?;,]/u.test(segment))
+			lastStop = index + segment.length;
 	}
-	return `${prefix.slice(0, end)}…`;
+	return joined;
 }

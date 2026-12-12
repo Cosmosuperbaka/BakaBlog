@@ -9,7 +9,7 @@ export interface MediaInfo {
 
 export interface ResolvedImage {
 	src: string;
-	srcset?: string;
+	sources?: readonly { src: string; width: number }[];
 	sizes?: string;
 	width?: number;
 	height?: number;
@@ -35,7 +35,7 @@ export interface RenderContext {
 
 export interface RenderOptions {
 	sourceLines?: boolean;
-	/** 受信任的排版钩子，直接操作最终输出的树。 */
+	/** 目录与特性已在此之前采集。排版钩子可直接操作最终输出的树，不得改动标题的 id。 */
 	transform?: (tree: Root) => void | Promise<void>;
 	themes?: { light: ThemeRegistration; dark: ThemeRegistration };
 }

@@ -1,0 +1,38 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`正文进入预览 DOM 前的边界 > 代码围栏 1`] = `
+"<figure class="md-code" data-lang="js" data-lines="1" data-title="x&quot; onload=&quot;fixture <img>"><figcaption class="md-code-head"><span class="md-code-title">x" onload="fixture &lt;img></span><span class="md-code-lang">js</span></figcaption><pre class="shiki" style="--shiki-light:#393a34;--shiki-dark:#dbd7caee;--shiki-light-bg:#ffffff;--shiki-dark-bg:#121212" tabindex="0"><code><span class="line" data-highlight=""><span style="--shiki-light:#AB5959;--shiki-dark:#CB7676">const</span><span style="--shiki-light:#B07D48;--shiki-dark:#BD976A"> text</span><span style="--shiki-light:#999999;--shiki-dark:#666666"> =</span><span style="--shiki-light:#B5695977;--shiki-dark:#C98A7D77"> "</span><span style="--shiki-light:#B56959;--shiki-dark:#C98A7D">&lt;script></span><span style="--shiki-light:#B5695977;--shiki-dark:#C98A7D77">"</span><span style="--shiki-light:#999999;--shiki-dark:#666666">;</span></span></code></pre></figure>
+<figure class="md-mermaid"><pre class="md-mermaid-source">&lt;img onerror=fixture></pre></figure>"
+`;
+
+exports[`正文进入预览 DOM 前的边界 > 伪造渲染结果 1`] = `"<p>&lt;span class="md-spoiler" data-slot="0">文字&lt;/span>&lt;a id="fn-1" href="/x">卡&lt;/a>&lt;div class="md-code">码&lt;/div></p>"`;
+
+exports[`正文进入预览 DOM 前的边界 > 公式 1`] = `"<p><span class="md-math-inline" data-error="">\\href{javascript:fixture}{文字}</span> <span class="md-math-inline" data-error="">\\htmlClass{fake}{x}</span> <span class="md-math-inline" data-error="">\\htmlStyle{color:red}{x}</span> <span class="md-math-inline"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mstyle mathcolor="#cc0000"><mtext>\\includegraphics</mtext></mstyle></mrow><annotation encoding="application/x-tex">\\includegraphics{https://example.com/a.png}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord text" style="color:#cc0000;"><span class="mord" style="color:#cc0000;">\\includegraphics</span></span></span></span></span></span></p>"`;
+
+exports[`正文进入预览 DOM 前的边界 > 其他活动元素 1`] = `"&lt;style>规则&lt;/style>&lt;iframe>页&lt;/iframe>&lt;object>物&lt;/object>&lt;embed>&lt;form>表&lt;/form>&lt;link>&lt;meta>&lt;base>"`;
+
+exports[`正文进入预览 DOM 前的边界 > 图片协议及属性边界 1`] = `"<p><img alt="坏图" loading="lazy" decoding="async" class="md-inline-image"> <img src="/pic.jpg" alt="图 &quot; onload=&quot;fixture <kbd>" loading="lazy" decoding="async" class="md-inline-image"> <a href="/ok" title="&quot; onclick=&quot;fixture <script>">字</a></p>"`;
+
+exports[`正文进入预览 DOM 前的边界 > 定义及自动链接 1`] = `"<p>引 <img alt="图" loading="lazy" decoding="async" class="md-inline-image"> javascript:fixture vbscript:fixture data:text/plain,fixture</p>"`;
+
+exports[`正文进入预览 DOM 前的边界 > 指令 1`] = `
+"<p>::youtube{id="x\\" onload=fixture"}</p>
+<p>::bilibili{id=BV1xx411c7mD onclick=fixture}</p>
+<p>:bad[&lt;script>字&lt;/script>]{onclick=fixture}</p>"
+`;
+
+exports[`正文进入预览 DOM 前的边界 > 提示块 1`] = `"<aside class="md-callout" data-kind="tip"><p class="md-callout-title">&lt;img onerror=fixture> <kbd>键</kbd></p><div class="md-callout-body"><p>正文</p></div></aside>"`;
+
+exports[`正文进入预览 DOM 前的边界 > 标签和属性 1`] = `
+"&lt;script>审稿标记&lt;/script>
+<p><kbd>键</kbd>&lt;img src=x onerror=fixture>&lt;input type=text>&lt;svg>&lt;title>图&lt;/title>&lt;/svg>&lt;math>式&lt;/math></p>
+"
+`;
+
+exports[`正文进入预览 DOM 前的边界 > 派生图地址 1`] = `"<figure class="md-figure" data-size="normal"><img src="/cover.png" alt="图" loading="lazy" decoding="async" srcset="/small.png 320w"></figure>"`;
+
+exports[`正文进入预览 DOM 前的边界 > 白名单属性 1`] = `"<details open class="md-details"><summary>点开</summary><div class="md-details-body"><abbr title="缩写">词</abbr><sub>下</sub><sup>上</sup><mark>亮</mark><ins>增</ins><del>删</del><br></div></details>"`;
+
+exports[`正文进入预览 DOM 前的边界 > 行内与实体协议 1`] = `"<p>甲 乙 丙 丁 空</p>"`;
+
+exports[`正文进入预览 DOM 前的边界 > 行内标记 1`] = `"<p><span class="md-spoiler" tabindex="0"><kbd>剧透</kbd>&lt;svg>图&lt;/svg></span> <ruby>&lt;script>字&lt;/script><rp>（</rp><rt><abbr title="音">音</abbr></rt><rp>）</rp></ruby></p>"`;

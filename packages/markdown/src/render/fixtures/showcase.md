@@ -20,6 +20,8 @@
 
 手记里也有小图 ![潮位记号](/media/demo-sign/sign.png)，它只占一行中的一小块。
 
+猜猜下一班船几点到。答案在 ||https://example.com/timetable||。
+
 > 你可以等一班船，也可以等河水自己回来。
 > —— _摆渡人的笔记_，[河港卷](/notes/harbor/)
 
@@ -37,7 +39,7 @@
 
 传感器把读数写进队列，字段形如 key:value。有疑问可看[采集说明](https://example.com/manual)、[这一节](#记录潮位)，或[写信](mailto:reader@example.com)。协议里的 :reading[raw] 原样抄在这里。
 
-```ts title="src/tide.ts" {2,4-6}
+```ts title="记录 \"潮位\".ts" {2,4-6}
 const marks = [12, 18, 17];
 const latest = marks.at(-1);
 
@@ -62,9 +64,7 @@ function format(level: number) {
 
 调试时按行查看 `marks.at(-1)`。记录之间的平均间隔为 $\Delta t$，采样均值写成
 
-$$
-\bar h = \frac{1}{n}\sum_{i=1}^n h_i .
-$$
+$$\bar h = \frac{1}{n}\sum_{i=1}^n h_i .$$
 
 ```mermaid
 flowchart LR

@@ -1,6 +1,7 @@
 import type { ElementContent as Child, Element, Text } from 'hast';
 import { h } from 'hastscript';
 import type { Literal } from 'mdast';
+import { htmlFlow } from 'micromark-core-commonmark';
 import type { Data, Processor } from 'unified';
 
 declare module 'mdast' {
@@ -52,36 +53,101 @@ const rejectedDirective: Construct = {
 		}
 	},
 };
-const delimiter: Construct = {
-	tokenize(effects, ok, no) {
-		let first: number | null;
-		return start;
-		function start(code: number | null) {
-			first = code;
-			effects.enter(tokenType);
-			effects.consume(code);
-			if (code === 123 || code === 125) {
-				effects.exit(tokenType);
-				return ok;
+export function remarkMarks(this: Processor, source: string) {
+	const openSpoilers = new WeakSet<object>();
+	const delimiter: Construct = {
+		tokenize(effects, ok, no) {
+			const context = this;
+			let first: number | null;
+			return start;
+			function start(code: number | null) {
+				first = code;
+				effects.enter(tokenType);
+				effects.consume(code);
+				if (code === 123 || code === 125) {
+					effects.exit(tokenType);
+					return ok;
+				}
+				return next;
 			}
-			return next;
-		}
-		function next(code: number | null) {
-			if (code === first) effects.consume(code);
-			else if (first === 61) return no(code);
-			effects.exit(tokenType);
-			return code === first ? ok : ok(code);
-		}
-	},
-};
+			function next(code: number | null) {
+				if (code === first) effects.consume(code);
+				else if (first === 61) return no(code);
+				const token = effects.exit(tokenType);
+				if (first === 124 && code === first) {
+					const before = source[token.start.offset - 1] ?? ' ';
+					const after = source[token.end.offset] ?? ' ';
+					if (openSpoilers.has(context) && !/\s/u.test(before)) openSpoilers.delete(context);
+					else if (!/\s/u.test(after)) openSpoilers.add(context);
+				}
+				return code === first ? ok : ok(code);
+			}
+		},
+	};
 
-// 在分词时识别定界符，转义、实体、代码和公式中的同形字符都只会成为普通内容。
-export function remarkMarks(this: Processor) {
+	// GFM 的裸地址会吃掉路径里的竖线。只在遮罩内把闭合符前的合法网址交给其链接处理器，
+	// 闭合符和后续文字留给正常分词，保留后续强调、实体和其他行内写法。
+	const prefix = /(?:https?:\/\/|www\.)(?:\\[^\s]|[^\s|\\<>]|\|(?!\|))+(?=\|\|)/iy;
+	const spoilerLink: Construct = {
+		tokenize(effects, ok, no) {
+			if (!openSpoilers.has(this)) return no;
+			const start = this.now().offset;
+			prefix.lastIndex = start;
+			const value = prefix.exec(source)?.[0];
+			if (!value) return no;
+			const www = /^www\./i.test(value);
+			try {
+				new URL(www ? `http://${value}` : value);
+			} catch {
+				return no;
+			}
+			const end = start + value.length;
+			const context = this;
+			const kind = (www ? 'literalAutolinkWww' : 'literalAutolinkHttp') as TokenType;
+			const link = 'literalAutolink' as TokenType;
+			return (code) => {
+				effects.enter(link);
+				effects.enter(kind);
+				return consume(code);
+			};
+			function consume(code: number | null): ReturnType<typeof ok> {
+				if (context.now().offset === end) {
+					effects.exit(kind);
+					effects.exit(link);
+					return ok(code);
+				}
+				effects.consume(code);
+				return consume;
+			}
+		},
+	};
 	const data = this.data();
 	data.micromarkExtensions ??= [];
 	data.micromarkExtensions.push({
-		flow: { 58: rejectedDirective },
-		text: { 61: delimiter, 123: delimiter, 124: delimiter, 125: delimiter },
+		disable: { null: ['htmlFlow'] },
+		flow: {
+			58: rejectedDirective,
+			60: {
+				...htmlFlow,
+				name: 'gardenHtmlFlow',
+				tokenize(effects, ok, no) {
+					const tag = /<\/?(?:details|summary)(?=[\t\n\r />])/iy;
+					tag.lastIndex = this.now().offset;
+					if (this.interrupt && tag.test(source)) return no;
+					return htmlFlow.tokenize.call(this, effects, ok, no);
+				},
+			},
+		},
+		text: {
+			72: spoilerLink,
+			104: spoilerLink,
+			87: spoilerLink,
+			119: spoilerLink,
+			61: delimiter,
+			123: delimiter,
+			124: delimiter,
+			125: delimiter,
+		},
 	});
 	data.fromMarkdownExtensions ??= [];
 	data.fromMarkdownExtensions.push({
@@ -175,8 +241,15 @@ export function resolveMarks(children: Child[]): Child[] {
 	return build(0, children.length);
 }
 
+export const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 const cjk =
-	/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303f\uff01-\uff60\u2014\u2018-\u201d\u2026]/u;
+	/(?=[\p{L}\p{N}])[\p{Script_Extensions=Han}\p{Script_Extensions=Hiragana}\p{Script_Extensions=Katakana}\p{Script_Extensions=Hangul}]|(?=[\u3000-\u303f\uff01-\uff60])[\p{P}\p{S}]/u;
+
+// 只看边界字素的基字符。软换行还接受写法说明中点名的标点。
+export function cjkBoundary(cluster: string | undefined, soft: boolean) {
+	const base = /[^\p{M}]/u.exec(cluster ?? '')?.[0] ?? '';
+	return cjk.test(base) || (soft && /[・·‧—‘’“”…]/u.test(base));
+}
 
 // 把格式跨行的部分也分到各行，诗行和引文出处都需要保留原有的行内结构。
 export function splitLines(children: Child[]): Child[][] {
@@ -209,27 +282,39 @@ export function foldLines(children: Child[]) {
 	const leaves: Array<Text | string> = [];
 	function collect(nodes: Child[]) {
 		for (const node of nodes) {
-			if (node.type === 'text') leaves.push(node);
-			else if (node.type === 'element' && node.children.length && node.tagName !== 'code')
+			if (node.type === 'text') {
+				if (node.value) leaves.push(node);
+			} else if (
+				node.type === 'element' &&
+				!['br', 'img'].includes(node.tagName) &&
+				node.properties.dataSlot === undefined &&
+				node.tagName !== 'code' &&
+				String(node.properties.className) !== 'md-literal'
+			)
 				collect(node.children);
+			else if (isTag(node, 'code') && node.children[0]?.type === 'text')
+				leaves.push(node.children[0].value);
 			else if (node.type !== 'raw') leaves.push(' ');
 		}
 	}
 	collect(children);
-	const value = (leaf: Text | string | undefined) =>
-		typeof leaf === 'string' ? leaf : (leaf?.value ?? '');
-	for (const [i, leaf] of leaves.entries()) {
-		if (typeof leaf === 'string' || !/[\n\r]/.test(leaf.value)) continue;
-		leaf.value = leaf.value.replace(/\r\n?|\n/g, (match: string, offset: number, input: string) => {
-			const left = offset
-				? input.slice(Math.max(0, offset - 2), offset)
-				: value(leaves[i - 1]).slice(-2);
-			const right =
-				input.slice(offset + match.length, offset + match.length + 2) ||
-				value(leaves[i + 1]).slice(0, 2);
-			return cjk.test(Array.from(left).at(-1) ?? '') && cjk.test(Array.from(right)[0] ?? '')
+	if (!leaves.some((leaf) => typeof leaf !== 'string' && /[\r\n]/.test(leaf.value))) return;
+	const values = leaves.map((leaf) => (typeof leaf === 'string' ? leaf : leaf.value));
+	const segments = graphemes.segment(values.join(''));
+	let start = 0;
+	for (const leaf of leaves) {
+		if (typeof leaf === 'string') {
+			start += leaf.length;
+			continue;
+		}
+		const original = leaf.value;
+		leaf.value = original.replace(/\r\n?|\n/g, (match, offset: number) => {
+			const index = start + offset;
+			return cjkBoundary(segments.containing(index - 1)?.segment, true) &&
+				cjkBoundary(segments.containing(index + match.length)?.segment, true)
 				? ''
 				: ' ';
 		});
+		start += original.length;
 	}
 }

@@ -11,14 +11,30 @@ const escapeText = (value: string) =>
 	value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
 // 按完整标签取词，属性引号内的尖括号也属于这个标签。无法识别的尖括号按文字处理。
-export function filterRaw(value: string) {
+export function filterRaw(value: string, inline: boolean) {
 	const tokens =
 		/<!--[\s\S]*?(?:-->|$)|<\/?([a-zA-Z][\w:-]*)(?=[\t\n\f\r />])(?:[^<>"']|"[^"]*"|'[^']*')*>|</g;
 	return value.replace(tokens, (tag: string, name?: string) => {
 		if (tag.startsWith('<!--')) return '';
-		return name && allowed.has(name.toLowerCase()) && validTag.test(tag) ? tag : escapeText(tag);
+		const normalized = name?.toLowerCase();
+		return normalized &&
+			allowed.has(normalized) &&
+			!(inline && (normalized === 'details' || normalized === 'summary')) &&
+			validTag.test(tag)
+			? tag
+			: escapeText(tag);
 	});
 }
+
+const linkAttributes: NonNullable<Options['attributes']>[string] = [
+	'href',
+	'title',
+	'ariaLabel',
+	'ariaDescribedBy',
+	'dataFootnoteBackref',
+	'dataFootnoteRef',
+	['id', /^fnref-/],
+];
 
 const schema: Options = {
 	tagNames: [
@@ -43,6 +59,8 @@ const schema: Options = {
 		'li',
 		'ol',
 		'p',
+		'pre',
+		'md-link',
 		'rp',
 		'rt',
 		'ruby',
@@ -60,15 +78,8 @@ const schema: Options = {
 	attributes: {
 		abbr: ['title'],
 		details: ['open'],
-		a: [
-			'href',
-			'title',
-			'ariaLabel',
-			'ariaDescribedBy',
-			'dataFootnoteBackref',
-			'dataFootnoteRef',
-			['id', /^fnref-/],
-		],
+		a: linkAttributes,
+		'md-link': linkAttributes,
 		h2: [['id', 'footnote-label']],
 		li: [
 			['id', /^fn-/],
@@ -87,9 +98,13 @@ const schema: Options = {
 		th: [['align', 'left', 'center', 'right']],
 		aside: [['className', 'md-callout'], 'dataKind'],
 		figure: [['className', 'md-video', 'md-quote'], 'dataProvider', 'dataId'],
-		span: [['className', 'md-line', 'md-spoiler'], ['tabIndex', 0], 'dataSlot'],
+		span: [['className', 'md-line', 'md-spoiler', 'md-literal'], ['tabIndex', 0], 'dataSlot'],
 		div: [['className', 'md-callout-body', 'md-poem'], 'dataSlot'],
 		p: [['className', 'md-callout-title']],
+		pre: [
+			['className', 'md-plain'],
+			['dataReason', 'table'],
+		],
 	},
 	clobber: [],
 	protocols: { href: ['http', 'https', 'mailto'], src: ['http', 'https'] },
@@ -103,6 +118,6 @@ export function clean(tree: Root, hasRaw: boolean, file: VFile) {
 	return sanitize(hasRaw ? parseRaw(tree, file) : tree);
 }
 
-export function parseFormula(html: string) {
+export function parseFragment(html: string) {
 	return parseRaw({ type: 'root', children: [{ type: 'raw', value: html }] }, new VFile()).children;
 }

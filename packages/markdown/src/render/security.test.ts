@@ -1,9 +1,9 @@
 import { toString as plainText } from 'hast-util-to-string';
+import { visit } from 'unist-util-visit';
 import { describe, expect, it } from 'vitest';
-import { createRenderer } from './index.ts';
-import { elements, fragment, only } from './test-tree.ts';
+import { checkedRenderer, elements, fragment, only } from './test-tree.ts';
 
-const { render } = createRenderer();
+const { render } = checkedRenderer();
 const corpus = [
 	[
 		'标签和属性',
@@ -50,7 +50,33 @@ const corpus = [
 		'伪造渲染结果',
 		'<span class="md-spoiler" data-slot="0">文字</span><a id="fn-1" href="/x">卡</a><div class="md-code">码</div>',
 	],
+	['派生图地址', '![图](/media/id/photo.jpg)'],
 ] as const;
+
+const classes: Record<string, string[]> = {
+	p: ['md-callout-title'],
+	details: ['md-details'],
+	div: ['md-details-body', 'md-callout-body'],
+	img: ['md-inline-image'],
+	aside: ['md-callout'],
+	figure: ['md-figure', 'md-mermaid', 'md-code'],
+	pre: ['md-mermaid-source', 'shiki'],
+	figcaption: ['md-code-head'],
+	span: [
+		'md-spoiler',
+		'line',
+		'md-code-lang',
+		'md-code-title',
+		'md-math-inline',
+		'katex',
+		'katex-html',
+		'katex-base',
+		'mord,text',
+		'mord',
+		'katex-strut',
+		'katex-mathml',
+	],
+};
 
 const attributes: Record<string, string[]> = {
 	p: ['className'],
@@ -66,7 +92,7 @@ const attributes: Record<string, string[]> = {
 	del: [],
 	br: [],
 	a: ['href', 'title', 'rel', 'target', 'dataExternal'],
-	img: ['src', 'alt', 'className', 'loading', 'decoding'],
+	img: ['src', 'srcSet', 'alt', 'className', 'loading', 'decoding'],
 	ruby: [],
 	rt: [],
 	rp: [],
@@ -88,17 +114,47 @@ const attributes: Record<string, string[]> = {
 };
 describe('正文进入预览 DOM 前的边界', () => {
 	it.each(corpus)('%s', async (_, source) => {
-		const tree = fragment((await render(source)).html);
+		const result = await render(source, {
+			resolveImage: () => ({
+				src: '/cover.png',
+				sources: [
+					{ src: '/small.png', width: 320 },
+					{ src: 'ftp://example.com/x', width: 640 },
+				],
+			}),
+		});
+		const tree = fragment(result.html);
+		expect(result.html).toMatchSnapshot();
+		visit(tree, (node) => {
+			expect(['root', 'element', 'text']).toContain(node.type);
+		});
 		for (const el of elements(tree)) {
 			expect(Object.hasOwn(attributes, el.tagName), el.tagName).toBe(true);
 			for (const [key, value] of Object.entries(el.properties)) {
 				expect(attributes[el.tagName], el.tagName).toContain(key);
-				if (key === 'className') expect(String(value)).not.toContain('fake');
-				if (key === 'style') expect(String(value)).not.toContain('color:red');
-				if (key === 'href' || key === 'src') {
+				if (key === 'className') expect(classes[el.tagName]).toContain(String(value));
+				if (key === 'style') {
+					const shiki = /^(?:--shiki-(?:light|dark)(?:-bg)?:#[\da-f]{6,8};?)+$/i;
+					if (el.tagName === 'pre' || String(value).startsWith('--shiki'))
+						expect(String(value)).toMatch(shiki);
+					else expect(['color:#cc0000;', 'height:1em;vertical-align:-0.25em;']).toContain(value);
+				}
+				if (key === 'href') {
 					const url = new URL(String(value), 'https://example.com/');
 					expect(['http:', 'https:', 'mailto:']).toContain(url.protocol);
 				}
+				if (key === 'src')
+					expect(['https:', 'http:']).toContain(
+						new URL(String(value), 'https://example.com/').protocol,
+					);
+				if (key === 'srcSet')
+					for (const candidate of String(value).split(', ')) {
+						const parts = /^(\S+) ([1-9]\d*)w$/.exec(candidate);
+						expect(parts).not.toBeNull();
+						expect(['https:', 'http:']).toContain(
+							new URL(String(parts?.[1]), 'https://example.com/').protocol,
+						);
+					}
 			}
 		}
 		expect(plainText(tree)).not.toContain('注释保密');

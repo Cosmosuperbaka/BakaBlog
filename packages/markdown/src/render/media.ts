@@ -1,10 +1,17 @@
 import type { Element } from 'hast';
 import { h } from 'hastscript';
+import { limits } from './budget.ts';
 import { isTag } from './inline.ts';
 import type { RenderContext } from './types.ts';
 
 export function webUrl(value: unknown, mail = false) {
-	if (typeof value !== 'string' || !value.trim()) return;
+	if (
+		typeof value !== 'string' ||
+		!value.trim() ||
+		/\p{Cc}/u.test(value) ||
+		/^https?:(?!\/\/)/i.test(value.trim())
+	)
+		return;
 	try {
 		const url = new URL(value, 'https://example.com/');
 		if (
@@ -16,24 +23,40 @@ export function webUrl(value: unknown, mail = false) {
 	} catch {}
 }
 
-export function decorateLink(link: Element, context: RenderContext) {
+export function siteHostname(host: string | undefined) {
+	if (host) {
+		try {
+			return new URL(`https://${host}`).hostname;
+		} catch {}
+	}
+}
+
+export const external = { target: '_blank', rel: ['noopener', 'noreferrer'], dataExternal: '' };
+
+export function decorateLink(link: Element, hostname: string | undefined) {
 	const href = link.properties.href;
 	const url = webUrl(href, true);
 	if (!url || typeof href !== 'string') {
 		delete link.properties.href;
 		return;
 	}
-	if (
-		/^(?:https?:|[/\\]{2})/i.test(href.trim()) &&
-		url.hostname &&
-		url.hostname !== context.siteHost?.toLowerCase()
-	) {
-		Object.assign(link.properties, {
-			target: '_blank',
-			rel: ['noopener', 'noreferrer'],
-			dataExternal: '',
-		});
+	if (/^(?:https?:|[/\\]{2})/i.test(href.trim()) && url.hostname && url.hostname !== hostname) {
+		Object.assign(link.properties, { ...external, rel: [...external.rel] });
 	}
+}
+
+const positive = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0;
+const imageUrl = (src: unknown) =>
+	typeof src === 'string' && !src.trimStart().startsWith('#') && !!webUrl(src);
+
+function placeholder(value: string) {
+	if (/^#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i.test(value)) return value;
+	if (
+		value.length <= limits.placeholderChars &&
+		(value.length - value.indexOf(',') - 1) % 4 === 0 &&
+		/^data:image\/(?:webp|png|jpeg|avif);base64,[a-zA-Z0-9+/]+={0,2}$/.test(value)
+	)
+		return `url("${value}")`;
 }
 
 function imageInfo(img: Element, context: RenderContext) {
@@ -45,7 +68,7 @@ function imageInfo(img: Element, context: RenderContext) {
 	const src = typeof props.src === 'string' ? props.src : '';
 	const size = /#(wide|full)$/.exec(src)?.[1] ?? 'normal';
 	const url = src.replace(/#(?:wide|full)$/, '');
-	if (webUrl(url) && !url.startsWith('#')) props.src = url;
+	if (imageUrl(url)) props.src = url;
 	else delete props.src;
 	if (/^\/media\/[^/?#]+\/[^/?#]+/.test(url)) {
 		const path = url.split(/[?#]/, 1)[0] as string;
@@ -57,16 +80,35 @@ function imageInfo(img: Element, context: RenderContext) {
 		}
 		const info = context.media?.get(key);
 		const resolved = context.resolveImage?.(key, info);
-		const width = resolved?.width ?? info?.width;
-		const height = resolved?.height ?? info?.height;
-		if (width && Number.isFinite(width) && width > 0) props.width = width;
-		if (height && Number.isFinite(height) && height > 0) props.height = height;
+		const width = positive(resolved?.width) ? resolved.width : info?.width;
+		const height = positive(resolved?.height) ? resolved.height : info?.height;
+		if (positive(width)) props.width = width;
+		if (positive(height)) props.height = height;
 		if (resolved) {
-			if (webUrl(resolved.src)) props.src = resolved.src;
-			if (resolved.srcset) props.srcSet = resolved.srcset;
-			if (resolved.sizes) props.sizes = resolved.sizes;
-			if (resolved.full && webUrl(resolved.full)) props.dataFull = resolved.full;
-			if (resolved.placeholder) props.style = `--placeholder: ${resolved.placeholder}`;
+			if (imageUrl(resolved.src)) props.src = resolved.src;
+			// 空白和逗号是 srcset 的分隔符，不能让一个候选引入另一个地址。
+			const candidates = Array.isArray(resolved.sources)
+				? resolved.sources.filter(
+						(s) =>
+							s &&
+							imageUrl(s.src) &&
+							!/[,\s]/u.test(s.src) &&
+							Number.isInteger(s.width) &&
+							s.width > 0,
+					)
+				: [];
+			if (candidates.length) {
+				props.srcSet = candidates.map((s) => `${s.src} ${BigInt(s.width)}w`).join(', ');
+				if (
+					typeof resolved.sizes === 'string' &&
+					resolved.sizes.length <= limits.imageSizesChars &&
+					/^[a-z\d\s(),.%:+*/<>=-]+$/i.test(resolved.sizes)
+				)
+					props.sizes = resolved.sizes;
+			}
+			if (resolved.full && imageUrl(resolved.full)) props.dataFull = resolved.full;
+			const css = typeof resolved.placeholder === 'string' && placeholder(resolved.placeholder);
+			if (css) props.style = `--placeholder: ${css}`;
 		}
 	}
 	return { size, caption };
@@ -98,10 +140,14 @@ export function images() {
 			const figures = items.map(({ child, img }) => {
 				delete img.properties.className;
 				const { size, caption } = metadata.get(img) as ReturnType<typeof imageInfo>;
-				const figure = h('figure.md-figure', { dataSize: size }, child);
+				const figure = h(
+					'figure.md-figure',
+					{ dataSize: items.length === 1 || size !== 'normal' ? size : undefined },
+					child,
+				);
 				if (img.position) figure.position = img.position;
 				const { width, height } = img.properties;
-				if (items.length > 1 && typeof width === 'number' && typeof height === 'number')
+				if (items.length > 1 && positive(width) && positive(height) && positive(width / height))
 					figure.properties.style = `--ratio: ${width / height}`;
 				if (caption) figure.children.push(h('figcaption', caption));
 				return figure;

@@ -2,7 +2,8 @@ import type { Element } from 'hast';
 import { h } from 'hastscript';
 import type { Code } from 'mdast';
 import type { HighlighterCore } from 'shiki/core';
-import { parseFormula } from './html.ts';
+import { limits } from './budget.ts';
+import { parseFragment } from './html.ts';
 import { isTag, text } from './inline.ts';
 import type { Slot } from './parse.ts';
 import type { RenderOptions } from './types.ts';
@@ -54,7 +55,15 @@ function metadata(meta: string, lines: number) {
 	for (const match of meta.matchAll(
 		/(?:^|\s)(?:title="((?:\\.|[^"\\])*)"|\{([\d,\s-]+)\})(?=\s|$)/g,
 	)) {
-		if (match[1] !== undefined) title = match[1].replace(/\\(["\\])/g, '$1');
+		if (match[1] !== undefined)
+			title = match[1].replace(
+				/\\([!-/:-@[-\x60{-~])|&(?:#x[\da-f]+|#\d+|[a-z][\da-z]*);/gi,
+				(raw, escaped?: string) => {
+					if (escaped) return escaped;
+					const node = parseFragment(raw)[0];
+					return node?.type === 'text' ? node.value : raw;
+				},
+			);
 		else
 			for (const part of (match[2] ?? '').split(',')) {
 				const range = /^(\d+)(?:-(\d+))?$/.exec(part.trim());
@@ -101,32 +110,54 @@ async function formula(slot: Exclude<Slot, Code>) {
 			trust: false,
 			throwOnError: true,
 			strict: 'error',
+			maxSize: limits.mathSize,
+			maxExpand: limits.mathExpand,
 		});
-		for (const child of parseFormula(html))
+		const children = parseFragment(html);
+		const stack = children.slice();
+		while (stack.length) {
+			const node = stack.pop();
+			if (node?.type !== 'element') continue;
+			if (typeof node.properties.style === 'string') {
+				for (const match of node.properties.style.matchAll(
+					/([+-]?(?:\d*\.\d+|\d+)(?:e[+-]?\d+)?)em\b/gi,
+				))
+					if (Math.abs(Number(match[1])) > limits.mathEm) return failed();
+			}
+			for (const child of node.children) stack.push(child);
+		}
+		for (const child of children)
 			if (child.type === 'element' || child.type === 'text') wrapper.children.push(child);
 	} catch (error) {
 		if (!(error instanceof katex.default.ParseError)) throw error;
-		wrapper.properties.dataError = '';
-		wrapper.children = [text(slot.value)];
+		return failed();
 	}
 	return wrapper;
+	function failed() {
+		wrapper.properties.dataError = '';
+		wrapper.children = [text(slot.value)];
+		return wrapper;
+	}
 }
 
 export function createVerbatim(themes: RenderOptions['themes']) {
 	let engine: Promise<HighlighterCore> | undefined;
 	const loaded = new Map<Language, Promise<void>>();
-	const cache = new Map<string, Promise<Element>>();
+	const cache = new Map<string, { result: Promise<Element>; chars: number }>();
+	let chars = 0;
+	function evict(key: string) {
+		chars -= cache.get(key)?.chars ?? 0;
+		cache.delete(key);
+	}
 	async function code(node: Code) {
 		const label = node.lang?.toLowerCase() ?? '';
 		const lang = language(label);
 		if (label === 'mermaid') return h('figure.md-mermaid', h('pre.md-mermaid-source', node.value));
 		const lines = node.value.split(/\r\n?|\n/);
-		const meta = /^(?:title="|\{)/.test(label)
-			? [node.lang, node.meta].filter(Boolean).join(' ')
-			: (node.meta ?? '');
+		const meta = node.meta ?? '';
 		const { title, changes } = metadata(meta, lines.length);
 		let pre: Element;
-		if (lang) {
+		if (lang && lines.length <= limits.codeLines && node.value.length <= limits.codeChars) {
 			engine ??= highlighter(themes).catch((error) => {
 				engine = undefined;
 				throw error;
@@ -200,16 +231,25 @@ export function createVerbatim(themes: RenderOptions['themes']) {
 		const key = JSON.stringify(
 			slot.type === 'code' ? ['code', slot.lang, slot.meta, slot.value] : [slot.type, slot.value],
 		);
-		let result = cache.get(key);
-		if (result) cache.delete(key);
-		else
-			result = (slot.type === 'code' ? code(slot) : formula(slot)).catch((error) => {
-				if (cache.get(key) === result) cache.delete(key);
+		let entry = cache.get(key);
+		if (entry) cache.delete(key);
+		else {
+			const result = (slot.type === 'code' ? code(slot) : formula(slot)).catch((error) => {
+				if (cache.get(key)?.result === result) evict(key);
 				throw error;
 			});
-		cache.set(key, result);
-		if (cache.size > 128) cache.delete(cache.keys().next().value as string);
+			entry = {
+				result,
+				chars:
+					slot.value.length +
+					(slot.type === 'code' ? (slot.meta?.length ?? 0) + (slot.lang?.length ?? 0) : 0),
+			};
+			chars += entry.chars;
+		}
+		cache.set(key, entry);
+		while (cache.size > limits.cacheEntries || chars > limits.cacheChars)
+			evict(cache.keys().next().value as string);
 		// 排版钩子可能原地改动任意层的子节点，缓存树不能直接交出去。
-		return structuredClone(await result);
+		return structuredClone(await entry.result);
 	};
 }

@@ -1,5 +1,8 @@
+import { visit } from 'unist-util-visit';
 import { expect, it, vi } from 'vitest';
+import { limits } from './budget.ts';
 import { createRenderer } from './index.ts';
+import { createVerbatim } from './verbatim.ts';
 
 const count = vi.hoisted(() => ({ engine: 0, highlight: 0, module: 0, formula: 0 }));
 vi.mock('shiki/core', async (original) => {
@@ -19,6 +22,7 @@ vi.mock('shiki/core', async (original) => {
 		},
 	};
 });
+
 vi.mock('katex', async (original) => {
 	count.module++;
 	const katex = await original<typeof import('katex')>();
@@ -38,7 +42,10 @@ it('按需载入、复用并发结果，键区分内容和标注，排版钩子�
 	let dirty = false;
 	const { render } = createRenderer({
 		transform(tree) {
-			if (dirty) for (const node of tree.children) if (node.type === 'element') node.children = [];
+			if (dirty)
+				visit(tree, 'text', (node) => {
+					node.value = '改过的深层文字';
+				});
 		},
 	});
 	await render('普通段落\n\n~~~不认识\n原文\n~~~\n\n~~~mermaid\nA\n~~~');
@@ -58,4 +65,24 @@ it('按需载入、复用并发结果，键区分内容和标注，排版钩子�
 	const old = count.formula;
 	await render(source);
 	expect(count.formula).toBe(old + 1);
+});
+
+it.each(['条数', '字符'] as const)('缓存预算 %s', async (kind) => {
+	const get = createVerbatim(undefined);
+	const probe = { type: 'math', value: 'x' } as const;
+	await get(probe);
+	if (kind === '条数') {
+		for (let i = 1; i < limits.cacheEntries; i++) await get({ type: 'code', value: String(i) });
+	} else await get({ type: 'code', value: 'a'.repeat(limits.cacheChars - 1) });
+	let before = count.formula;
+	await get(probe);
+	expect(count.formula).toBe(before);
+	// 再次放入同样的填充项，使探针回到队首，增加一个字符或一项便会淘汰它。
+	if (kind === '条数') {
+		for (let i = 1; i < limits.cacheEntries; i++) await get({ type: 'code', value: String(i) });
+	} else await get({ type: 'code', value: 'a'.repeat(limits.cacheChars - 1) });
+	await get({ type: 'code', value: 'b' });
+	before = count.formula;
+	await get(probe);
+	expect(count.formula).toBe(before + 1);
 });

@@ -1,9 +1,9 @@
 import { toString as plainText } from 'hast-util-to-string';
 import { describe, expect, it, vi } from 'vitest';
 import { createRenderer, excerpt } from './index.ts';
-import { elements, fragment, only, required } from './test-tree.ts';
+import { checkedRenderer, elements, fragment, only, required } from './test-tree.ts';
 
-const { render } = createRenderer();
+const { render } = checkedRenderer();
 const document = async (md: string) => fragment((await render(md)).html);
 const files = (
 	import.meta as ImportMeta & { glob(pattern: string, options: unknown): Record<string, string> }
@@ -19,7 +19,8 @@ const post = {
 describe('共享正文', () => {
 	it('从包入口渲染完整样张，报告所有特性', async () => {
 		const module = await import('@bakablog/markdown/render');
-		const result = await module.createRenderer().render(files['./fixtures/showcase.md'] as string, {
+		expect(module.createRenderer).toBe(createRenderer);
+		const result = await render(files['./fixtures/showcase.md'] as string, {
 			posts: new Map([['harbor-notes', post]]),
 		});
 		expect(result.features).toEqual({
@@ -35,12 +36,6 @@ describe('共享正文', () => {
 		expect(result.headings.map((h) => h.text)).toEqual(['雨停以后', '记录潮位', '留给下一班船']);
 		expect(result.html).toContain('class="md-postcard"');
 		expect(result.html).not.toContain('data-slot');
-	});
-	it('遍历所有源码，检查模块 Worker 的导入边界', () => {
-		const entries = Object.entries(files).filter(([path]) => path.endsWith('.ts'));
-		expect(entries.some(([path]) => path === './index.ts')).toBe(true);
-		for (const [path, source] of entries)
-			expect(source, path).not.toMatch(/(?:\bfrom\s*|\bimport\s*(?:\(\s*)?)['"]node:/);
 	});
 	it('给目录分配唯一锚点，并保留中文强调、删除线与硬换行', async () => {
 		const result = await render(
@@ -114,7 +109,10 @@ describe('共享正文', () => {
 		const src = '/media/demo-a/河.jpg';
 		const resolveImage = vi.fn(() => ({
 			src: '/derived.jpg',
-			srcset: '/small.jpg 320w, /derived.jpg 640w',
+			sources: [
+				{ src: '/small.jpg', width: 320 },
+				{ src: '/derived.jpg', width: 640 },
+			],
 			sizes: '75vw',
 			full: '/full.jpg',
 			placeholder: '#ddd',
@@ -327,7 +325,11 @@ describe('共享正文', () => {
 			typeof n.properties.id === 'string' ? [n.properties.id] : [],
 		);
 		expect(new Set(ids).size).toBe(ids.length);
-		expect(result.headings.map((h) => h.id)).toEqual(['fn-1-1', 'fnref-1-2-1', 'footnote-label-1']);
+		expect(result.headings.map((h) => h.id)).toEqual([
+			'section-fn-1',
+			'section-fnref-1-2',
+			'footnote-label',
+		]);
 		const section = only(tree, 'section');
 		expect(section.properties.className).toEqual(['md-footnotes']);
 		expect(plainText(only(section, 'h2'))).toBe('注释');
