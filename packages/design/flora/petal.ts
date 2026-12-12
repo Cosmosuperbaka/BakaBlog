@@ -53,7 +53,7 @@ export function petalOutline(f: PetalForm, rng?: Rng): Pt[] {
 			const t = u / L;
 			if (t < from) return [u, v];
 			const k = (t - from) / (1 - from);
-			const out = i % 2 === 0 ? 1 : -0.6;
+			const out = i % 2 === 0 ? 1 : -1;
 			const amp = depth * k * out * rng.range(0.5, 1.2);
 			const nx = u - cu;
 			const l = Math.hypot(nx, v) || 1;

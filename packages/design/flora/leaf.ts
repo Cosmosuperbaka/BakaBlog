@@ -7,7 +7,7 @@ import type { Rng } from '../seed.ts';
 import { strokes } from './flower.ts';
 import { blob, type Pt, taper } from './geom.ts';
 import type { ColorKey } from './paint.ts';
-import type { Shape } from './scene.ts';
+import { radius, type Shape } from './scene.ts';
 
 export interface LeafForm {
 	length: number;
@@ -150,16 +150,113 @@ export function leafShapes(f: LeafForm, p: LeafPaint, rng?: Rng): { shapes: Shap
 		}
 		shapes.push({ path: strokes(lines), role: 'vein', color: veinColor, w: w * 0.45 });
 	}
-	let r = 0;
-	for (const s of shapes) {
-		const b = s.path.bounds();
-		r = Math.max(
-			r,
-			Math.hypot(b.x0, b.y0),
-			Math.hypot(b.x1, b.y1),
-			Math.hypot(b.x0, b.y1),
-			Math.hypot(b.x1, b.y0),
-		);
+	return { shapes, r: radius(shapes) };
+}
+
+/** 一个裂片：方向（弧度，相对叶轴，负值在上侧）、长、宽。 */
+export interface Lobe {
+	angle: number;
+	length: number;
+	width: number;
+}
+
+export interface PalmateForm {
+	/** 从一侧到另一侧依次排列的裂片。 */
+	lobes: Lobe[];
+	/** 裂片之间凹进去的深浅：缺口离叶基的距离，按最短裂片的比例。 */
+	sinus: number;
+	/** 裂片尖的形：pointed 尖（牡丹、芙蓉、菊），round 圆钝。 */
+	tips?: 'pointed' | 'round';
+	stalk?: number;
+}
+
+/** 掌状或三裂的叶：牡丹的小叶、芙蓉叶、菊叶都由几个裂片拼成。叶柄在原点，叶轴沿 +x。 */
+export function palmateOutline(f: PalmateForm, rng?: Rng): Pt[] {
+	const pts: Pt[] = [[0, 0]];
+	const minLen = Math.min(...f.lobes.map((l) => l.length));
+	f.lobes.forEach((lobe, i) => {
+		const dir: Pt = [Math.cos(lobe.angle), Math.sin(lobe.angle)];
+		const n: Pt = [-dir[1], dir[0]];
+		const at = (t: number, side: number): Pt => [
+			dir[0] * lobe.length * t + n[0] * side * lobe.width * 0.5,
+			dir[1] * lobe.length * t + n[1] * side * lobe.width * 0.5,
+		];
+		const j = rng ? rng.range(0.92, 1.08) : 1;
+		if (i === 0) pts.push(at(0.28, -0.75));
+		pts.push(at(0.6 * j, -1), at(f.tips === 'round' ? 0.97 : 0.9, -0.38));
+		pts.push(at(1.02 * j, 0));
+		pts.push(at(f.tips === 'round' ? 0.97 : 0.9, 0.38), at(0.6 * j, 1));
+		const next = f.lobes[i + 1];
+		if (next) {
+			const mid = (lobe.angle + next.angle) / 2;
+			const d = minLen * f.sinus;
+			pts.push([Math.cos(mid) * d, Math.sin(mid) * d]);
+		} else pts.push(at(0.28, 0.75));
+	});
+	return pts;
+}
+
+export function palmateShapes(
+	f: PalmateForm,
+	p: LeafPaint,
+	rng?: Rng,
+): { shapes: Shape[]; r: number } {
+	const w = p.w ?? 0.9;
+	const outline = palmateOutline(f, rng);
+	const shapes: Shape[] = [];
+	const stalk = f.stalk ?? 0;
+	const span = Math.max(...f.lobes.map((l) => l.width));
+	if (stalk > 0) {
+		shapes.push({
+			path: taper(
+				[
+					[-stalk, 0],
+					[span * 0.05, 0],
+				],
+				[span * 0.07, span * 0.05],
+				{ tip: 0.5 },
+			),
+			role: 'body',
+			color: p.stalk ?? 'leaf-deep',
+		});
 	}
-	return { shapes, r };
+	shapes.push({
+		path: blob(outline, f.tips === 'round' ? 0.9 : 0.6),
+		role: 'body',
+		color: p.back ? 'leaf-back' : 'leaf',
+		edge: 'leaf-edge',
+		w,
+	});
+	if (p.halfTint && !p.back) {
+		// 分染：每个裂片沿主脉的一侧染深，像阴阳叶的一半。
+		for (const lobe of f.lobes) {
+			const dir: Pt = [Math.cos(lobe.angle), Math.sin(lobe.angle)];
+			const n: Pt = [-dir[1], dir[0]];
+			const at = (t: number, side: number): Pt => [
+				dir[0] * lobe.length * t + n[0] * side * lobe.width * 0.5,
+				dir[1] * lobe.length * t + n[1] * side * lobe.width * 0.5,
+			];
+			shapes.push({
+				path: blob(
+					[at(0.08, 0), at(0.45, -0.62), at(0.85, -0.2), at(0.9, 0), at(0.45, -0.05)],
+					0.8,
+				),
+				role: 'tint',
+				color: 'leaf-deep',
+			});
+		}
+	}
+	const veinColor: ColorKey = p.back ? 'leaf-deep' : 'vein';
+	shapes.push({
+		path: strokes(
+			f.lobes.map((lobe) => [
+				[0, 0],
+				[Math.cos(lobe.angle) * lobe.length * 0.85, Math.sin(lobe.angle) * lobe.length * 0.85],
+			]),
+		),
+		role: 'vein',
+		color: veinColor,
+		w: w * 0.6,
+	});
+	return { shapes, r: radius(shapes) };
 }

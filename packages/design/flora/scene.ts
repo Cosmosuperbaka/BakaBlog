@@ -24,6 +24,8 @@ export interface Shape {
 	edge?: ColorKey;
 	/** 线宽：body 的勾边或 vein 的线。不给时按所属元素的种类取默认值。 */
 	w?: number;
+	/** 只对 tint 有效：半透的色层叠在本色上，分染的过渡更柔。 */
+	opacity?: number;
 }
 
 export type ItemKind = 'branch' | 'leaf' | 'flower' | 'bud';
@@ -34,6 +36,25 @@ export interface Def {
 	shapes: Shape[];
 	r: number;
 }
+
+/** 一组形离原点最远处的估计（按各形外包框的四角），给 Def 的 r 用。 */
+export function radius(shapes: readonly Shape[]): number {
+	let r = 0;
+	for (const shape of shapes) {
+		const b = shape.path.bounds();
+		r = Math.max(
+			r,
+			Math.hypot(b.x0, b.y0),
+			Math.hypot(b.x1, b.y1),
+			Math.hypot(b.x0, b.y1),
+			Math.hypot(b.x1, b.y0),
+		);
+	}
+	return r;
+}
+
+/** 把一组形做成可复用的 Def。key 在同一幅图里要唯一。 */
+export const makeDef = (key: string, shapes: Shape[]): Def => ({ key, shapes, r: radius(shapes) });
 
 export interface Placement {
 	def: Def;
@@ -54,7 +75,8 @@ export interface Item {
 	/** 画的先后：小的在下。同一层里按加入的先后。 */
 	z: number;
 	shapes?: Shape[];
-	use?: Placement;
+	/** 复用的形，可以有几处（复叶的几片小叶）。 */
+	uses?: Placement[];
 }
 
 export interface RenderOptions {
@@ -91,7 +113,7 @@ export class Scene {
 		const box = emptyBox();
 		for (const item of this.items) {
 			for (const shape of item.shapes ?? []) mergeBox(box, shape.path.bounds());
-			if (item.use) growBox(box, item.use.at, item.use.def.r * (item.use.scale ?? 1));
+			for (const u of item.uses ?? []) growBox(box, u.at, u.def.r * (u.scale ?? 1));
 		}
 		return box;
 	}
@@ -111,8 +133,8 @@ export class Scene {
 					...(shape.w === undefined ? {} : { w: shape.w * s }),
 				}));
 			}
-			if (item.use)
-				item.use = { ...item.use, at: f(item.use.at), scale: (item.use.scale ?? 1) * s };
+			if (item.uses)
+				item.uses = item.uses.map((u) => ({ ...u, at: f(u.at), scale: (u.scale ?? 1) * s }));
 		}
 	}
 
@@ -122,7 +144,7 @@ export class Scene {
 			item.origin = f(item.origin);
 			if (item.shapes)
 				item.shapes = item.shapes.map((shape) => ({ ...shape, path: shape.path.map(f) }));
-			if (item.use) item.use = { ...item.use, at: f(item.use.at) };
+			if (item.uses) item.uses = item.uses.map((u) => ({ ...u, at: f(u.at) }));
 		}
 	}
 }
@@ -171,7 +193,10 @@ const kindClass: Record<ItemKind, string> = {
 /** 一个形写出来的样子：路径与它的颜色、线宽属性。属性相同的相邻几个形可以共用一个 g。 */
 interface Painted {
 	d: string;
-	attrs: string;
+	/** 填色的属性，例如 fill="…"。 */
+	fill: string;
+	/** 描线的属性；不描线时为空。 */
+	stroke: string;
 }
 
 function paintShape(shape: Shape, kind: ItemKind, o: RenderOptions, k = 1): Painted | null {
@@ -179,51 +204,68 @@ function paintShape(shape: Shape, kind: ItemKind, o: RenderOptions, k = 1): Pain
 	const d = k === 1 ? shape.path.d() : shape.path.map(([x, y]) => [x * k, y * k]).d(0);
 	const c = (key: ColorKey) => paint(key, o.colors);
 	const w = (shape.w ?? defaultLine[kind]) * k;
-	const line = (color: string, width: number) =>
-		`fill="none" stroke="${color}" stroke-width="${num(width, 2)}"`;
+	const stroke = (color: string, width: number) =>
+		`stroke="${color}" stroke-width="${num(width, 2)}"`;
 	if (o.mode === 'color') {
 		switch (shape.role) {
 			case 'body':
 				return {
 					d,
-					attrs: shape.edge
-						? `fill="${c(shape.color)}" stroke="${c(shape.edge)}" stroke-width="${num(w * 0.55, 2)}"`
-						: `fill="${c(shape.color)}"`,
+					fill: `fill="${c(shape.color)}"`,
+					stroke: shape.edge ? stroke(c(shape.edge), w * 0.55) : '',
 				};
 			case 'tint':
-				return { d, attrs: `fill="${c(shape.color)}"` };
+				return {
+					d,
+					fill:
+						shape.opacity === undefined
+							? `fill="${c(shape.color)}"`
+							: `fill="${c(shape.color)}" fill-opacity="${num(shape.opacity, 2)}"`,
+					stroke: '',
+				};
 			case 'vein':
 			case 'dot':
-				return { d, attrs: line(c(shape.color), w) };
+				return { d, fill: 'fill="none"', stroke: stroke(c(shape.color), w) };
 		}
 	}
 	const lw = w * (o.lineScale ?? 1);
 	switch (shape.role) {
 		case 'body':
-			return {
-				d,
-				attrs: `fill="${c('ground')}" stroke="${c('line')}" stroke-width="${num(lw, 2)}"`,
-			};
+			return { d, fill: `fill="${c('ground')}"`, stroke: stroke(c('line'), lw) };
 		case 'tint':
 			return null;
 		case 'vein':
-			return { d, attrs: line(c('line'), lw * 0.75) };
+			return { d, fill: 'fill="none"', stroke: stroke(c('line'), lw * 0.75) };
 		case 'dot':
-			return { d, attrs: line(c('line'), w) };
+			return { d, fill: 'fill="none"', stroke: stroke(c('line'), w) };
 	}
 }
 
 /**
- * 写出一串形。属性相同的相邻几个形包进同一个 g，只写一次属性；
- * 各自仍是独立的 path，所以前面的瓣照样盖住后面瓣的勾线。
+ * 写出一串形，尽量少重复属性：最常见的描线属性提到外层的 g 上，各形只写与它不同的部分；
+ * 属性完全相同的相邻几个形再合进一个 g。各形仍是独立的 path，前面的瓣照样盖住后面瓣的勾线。
  */
 function shapesSvg(shapes: readonly Shape[], kind: ItemKind, o: RenderOptions, k = 1): string {
 	const painted = shapes.map((shape) => paintShape(shape, kind, o, k)).filter((p) => p !== null);
+	const counts = new Map<string, number>();
+	for (const p of painted) counts.set(p.stroke, (counts.get(p.stroke) ?? 0) + 1);
+	let common = '';
+	let most = 0;
+	for (const [stroke, n] of counts) {
+		if (n > most) {
+			common = stroke;
+			most = n;
+		}
+	}
+	// 外层描线只在能省字的时候提出来：至少三个形共用。
+	if (most < 3) common = '';
+	const own = (p: Painted) =>
+		p.stroke === common ? p.fill : p.stroke ? `${p.fill} ${p.stroke}` : `${p.fill} stroke="none"`;
 	let out = '';
 	for (let i = 0; i < painted.length; ) {
-		const attrs = (painted[i] as Painted).attrs;
+		const attrs = own(painted[i] as Painted);
 		let j = i;
-		while (j < painted.length && (painted[j] as Painted).attrs === attrs) j++;
+		while (j < painted.length && own(painted[j] as Painted) === attrs) j++;
 		if (j - i === 1) out += `<path d="${(painted[i] as Painted).d}" ${attrs}/>`;
 		else {
 			out += `<g ${attrs}>${painted
@@ -233,7 +275,7 @@ function shapesSvg(shapes: readonly Shape[], kind: ItemKind, o: RenderOptions, k
 		}
 		i = j;
 	}
-	return out;
+	return common ? `<g ${common}>${out}</g>` : out;
 }
 
 /** defs 里坐标放大的倍数，见 paintShape。 */
@@ -283,7 +325,7 @@ export function render(scene: Scene, o: RenderOptions): Rendered {
 	};
 	const body = (item: Item) => {
 		let out = shapesSvg(item.shapes ?? [], item.kind, o);
-		if (item.use) out += useSvg(item.use, idOf(item.use.def));
+		for (const u of item.uses ?? []) out += useSvg(u, idOf(u.def));
 		return out;
 	};
 
@@ -317,7 +359,8 @@ export function render(scene: Scene, o: RenderOptions): Rendered {
 
 	let defsSvg = groupDefs;
 	for (const [def, id] of defs) {
-		const kind = scene.items.find((item) => item.use?.def === def)?.kind ?? 'flower';
+		const kind =
+			scene.items.find((item) => item.uses?.some((u) => u.def === def))?.kind ?? 'flower';
 		defsSvg += `<g id="${id}">${shapesSvg(def.shapes, kind, o, DEF_K)}</g>`;
 	}
 
@@ -327,7 +370,8 @@ export function render(scene: Scene, o: RenderOptions): Rendered {
 	const svg =
 		`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"${cls} stroke-linecap="round" stroke-linejoin="round" ${a11y}` +
 		(defsSvg ? `<defs>${defsSvg}</defs>` : '') +
-		(animate
+		// 没有枝（单朵）时不必整枝摆动，省掉这一层。
+		(animate && scene.items.some((item) => item.kind === 'branch')
 			? `<g class="fl-all" style="transform-origin:${num(o.anchor[0])}px ${num(o.anchor[1])}px">${out}</g>`
 			: out) +
 		'</svg>';

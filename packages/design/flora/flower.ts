@@ -17,7 +17,7 @@ import {
 	signedArea,
 	type View,
 } from './petal.ts';
-import type { Shape } from './scene.ts';
+import { radius, type Shape } from './scene.ts';
 
 export interface RingColors {
 	body: ColorKey;
@@ -42,7 +42,8 @@ export interface Ring {
 	/** 每瓣在方位、长短、仰角上的随机差异，0 到 1。 */
 	jitter?: number;
 	colors: RingColors;
-	tint?: { region: 'root' | 'tip'; amount: number };
+	/** 分染：从哪头染、染多远；opacity 小于 1 时色层半透，边缘看着不那么硬。 */
+	tint?: { region: 'root' | 'tip'; amount: number; opacity?: number };
 	veins?: number;
 	w?: number;
 }
@@ -132,9 +133,10 @@ function ringLayers(ring: Ring, view: View, rng: Rng): Layer[] {
 		const outline = outlineUv.map((uv) => place(uv).p);
 		const back = Math.sign(signedArea(outline)) !== Math.sign(signedArea(outlineUv));
 		const c = ring.colors;
+		const ruffled = form.tip === 'ruffle' || form.tip === 'fringe';
 		const shapes: Shape[] = [
 			{
-				path: blob(outline, 0.9),
+				path: blob(outline, ruffled ? 0.55 : 0.9),
 				role: 'body',
 				color: back && c.back ? c.back : c.body,
 				...(c.edge ? { edge: c.edge } : {}),
@@ -143,7 +145,12 @@ function ringLayers(ring: Ring, view: View, rng: Rng): Layer[] {
 		];
 		if (ring.tint && c.tint && !back) {
 			const tint = petalTint(form, ring.tint.region, ring.tint.amount).map((uv) => place(uv).p);
-			shapes.push({ path: blob(tint, 0.9), role: 'tint', color: c.tint });
+			shapes.push({
+				path: blob(tint, 0.9),
+				role: 'tint',
+				color: c.tint,
+				...(ring.tint.opacity === undefined ? {} : { opacity: ring.tint.opacity }),
+			});
 		}
 		if (ring.veins && !back) {
 			const veins = petalVeins(form, ring.veins).map((line) => line.map((uv) => place(uv).p));
@@ -227,16 +234,5 @@ export function buildFlower(spec: FlowerSpec, view: View, rng: Rng): Built {
 	if (spec.stamens) layers.push(stamenLayer(spec.stamens, view, rng));
 	layers.sort((a, b) => a.depth - b.depth);
 	const shapes = layers.flatMap((layer) => layer.shapes);
-	let r = 0;
-	for (const shape of shapes) {
-		const b = shape.path.bounds();
-		r = Math.max(
-			r,
-			Math.hypot(b.x0, b.y0),
-			Math.hypot(b.x1, b.y1),
-			Math.hypot(b.x0, b.y1),
-			Math.hypot(b.x1, b.y0),
-		);
-	}
-	return { shapes, r };
+	return { shapes, r: radius(shapes) };
 }

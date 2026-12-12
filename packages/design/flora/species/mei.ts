@@ -15,6 +15,7 @@ import {
 	walk,
 	widths,
 } from '../branch.ts';
+import { pearl } from '../bud.ts';
 import { buildFlower, type FlowerSpec, strokes } from '../flower.ts';
 import { add, angleOf, blob, deg, dist, norm, type Pt, perp, polar, sub, taper } from '../geom.ts';
 import { type ColorKey, type Hue, hueKey } from '../paint.ts';
@@ -104,56 +105,6 @@ function budSpec(v: Mei, size: number, w: number, open: number): FlowerSpec {
 			},
 		],
 	};
-}
-
-/** 含苞的一粒：圆珠一样的瓣团，一道瓣缝，底下托着三片萼。轴朝上（-y），花托在原点。 */
-function pearl(v: Mei, size: number, w: number): Shape[] {
-	const r = size * 0.4;
-	const ball: Pt[] = [];
-	for (let i = 0; i < 8; i++) {
-		const a = (i / 8) * Math.PI * 2;
-		const s = Math.sin(a);
-		ball.push([Math.cos(a) * r * 0.94, -r * 1.05 + s * r * (s < 0 ? 1.1 : 0.98)]);
-	}
-	const shapes: Shape[] = [
-		{ path: blob(ball), role: 'body', color: v.hue, edge: hueKey(v.hue, 'edge'), w },
-		{
-			path: blob([
-				[-r * 0.7, -r * 0.5],
-				[0, -r * 0.05],
-				[r * 0.7, -r * 0.5],
-				[0, -r * 0.75],
-			]),
-			role: 'tint',
-			color: hueKey(v.hue, 'deep'),
-		},
-		{
-			path: strokes([
-				[
-					[-r * 0.55, -r * 0.35],
-					[-r * 0.2, -r * 1.35],
-					[r * 0.35, -r * 1.95],
-				],
-			]),
-			role: 'vein',
-			color: hueKey(v.hue, 'edge'),
-			w: w * 0.6,
-		},
-	];
-	for (const x of [-0.55, 0.55, 0]) {
-		shapes.push({
-			path: blob([
-				[x * r - r * 0.34, r * 0.05],
-				[x * r * 1.25, -r * 0.62],
-				[x * r + r * 0.34, r * 0.05],
-				[x * r * 0.6, r * 0.3],
-			]),
-			role: 'body',
-			color: v.calyx,
-			w,
-		});
-	}
-	return shapes;
 }
 
 function def(key: string, spec: FlowerSpec, view: View, rng: Rng): Def {
@@ -290,13 +241,15 @@ function blossom(
 			step: 100 + i,
 			origin: site.p,
 			z: 2,
-			use: {
-				def,
-				at: site.p,
-				rot: front ? rng.range(-0.6, 0.6) : site.out + Math.PI / 2,
-				scale,
-				flip: rng.chance(0.5),
-			},
+			uses: [
+				{
+					def,
+					at: site.p,
+					rot: front ? rng.range(-0.6, 0.6) : site.out + Math.PI / 2,
+					scale,
+					flip: rng.chance(0.5),
+				},
+			],
 		});
 	});
 }
@@ -304,7 +257,18 @@ function blossom(
 /** 一套花：正面的大花、侧转的花、花苞。lite 给小枝用，只要正面的花与圆苞，体积小一半。 */
 function blooms(v: Mei, size: number, w: number, stamens: number, rng: Rng, lite = false): Blooms {
 	const front = def('f0', flowerSpec(v, size * 1.1, w, stamens), { tilt: 0.18, turn: 0 }, rng);
-	const pearlBud: Def = { key: 'b0', shapes: pearl(v, size, w), r: size * 0.9 };
+	const pearlBud: Def = {
+		key: 'b0',
+		shapes: pearl({
+			r: size * 0.4,
+			body: v.hue,
+			edge: hueKey(v.hue, 'edge'),
+			tint: hueKey(v.hue, 'deep'),
+			calyx: v.calyx,
+			w,
+		}),
+		r: size * 0.9,
+	};
 	if (lite) return { front, turned: [], buds: [pearlBud] };
 	const turned = def('f1', flowerSpec(v, size, w, stamens), { tilt: 0.95, turn: 0 }, rng);
 	return {
@@ -516,11 +480,13 @@ function bloom(ctx: Ctx, v: Mei): Pt {
 		step: 0,
 		origin: [16, 16],
 		z: 0,
-		use: {
-			def: { key: 'f', shapes: built.shapes, r: built.r },
-			at: [16, 16],
-			rot: ctx.rng.range(-0.6, 0.6),
-		},
+		uses: [
+			{
+				def: { key: 'f', shapes: built.shapes, r: built.r },
+				at: [16, 16],
+				rot: ctx.rng.range(-0.6, 0.6),
+			},
+		],
 	});
 	return [16, 16];
 }
