@@ -544,7 +544,8 @@
  * 日间矿物色直接当字色偏淡，向墨色压一点。 */
 .prose .md-callout {
 	--prose-kind: var(--ink-soft);
-	--prose-shape: circle(50%);
+	/* 说明是一道短横；危险的八角在小字号下和圆分不清，所以圆不给说明用。 */
+	--prose-shape: inset(34% 0);
 	padding: calc(var(--prose-line) / 2) 1em;
 	background: color-mix(in oklab, var(--prose-kind) 7%, var(--chalk));
 	box-shadow: inset 0 1px 0 color-mix(in oklab, var(--prose-kind) 70%, transparent);
