@@ -1,0 +1,113 @@
+/* 正文样张的外壳：砂地上一张胡粉纸，和真实的文章页一致。只给样张用。 */
+body {
+	padding-inline: 0;
+}
+.sheet-bar {
+	padding-inline: var(--s-6);
+}
+
+.paper {
+	--prose-bleed: calc(var(--fs-body) * 6);
+	box-sizing: border-box;
+	inline-size: min(100%, calc(var(--measure) + var(--prose-bleed) * 2));
+	margin-inline: auto;
+	padding: var(--s-9) var(--prose-bleed);
+	font-size: var(--fs-body);
+	background: var(--chalk);
+	box-shadow: var(--shadow-sheet);
+}
+.paper + .paper {
+	margin-block-start: var(--s-7);
+}
+.paper .prose {
+	margin-inline: auto;
+}
+
+/* 文章题头在真实页面里是屏风，这里只留标题与一行信息，方便对照标题层级。 */
+.post-head {
+	max-inline-size: var(--measure);
+	margin: 0 auto var(--s-8);
+}
+.post-head h1 {
+	margin: 0;
+	color: var(--ink);
+	font-family: var(--f-display);
+	font-size: var(--fs-5);
+	font-weight: var(--w-display);
+	line-height: 1.25;
+}
+.post-head p {
+	margin: var(--s-4) 0 0;
+	color: var(--ink-soft);
+	font-family: var(--f-kai);
+	font-size: var(--fs-0);
+	font-weight: var(--w-kai);
+}
+
+.label {
+	margin: 0 0 var(--s-4);
+	color: var(--ink-soft);
+	font-family: var(--f-kai);
+	font-size: var(--fs--1);
+}
+
+/* 「着重」的四种做法并排比较。 */
+.compare {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--s-6) var(--s-7);
+	max-inline-size: 52rem;
+	margin-inline: auto;
+}
+.compare .prose {
+	max-inline-size: none;
+}
+.compare h3 {
+	margin: 0 0 var(--s-3);
+	color: var(--ink-soft);
+	font-family: var(--f-kai);
+	font-size: var(--fs-0);
+	font-weight: var(--w-kai);
+}
+.strong-gilt strong {
+	text-emphasis: none;
+	background: linear-gradient(
+		transparent 58%,
+		light-dark(
+				color-mix(in oklab, var(--leaf) 60%, transparent),
+				color-mix(in oklab, var(--leaf-hi) 32%, transparent)
+			)
+			58%
+	);
+}
+.strong-color strong {
+	color: var(--cinnabar);
+	text-emphasis: none;
+}
+.strong-kai strong {
+	font-family: var(--f-kai);
+	font-weight: 500;
+	text-emphasis: none;
+}
+
+@media (width < 40rem) {
+	body {
+		padding: 0 0 var(--s-6);
+	}
+	.sheet-bar {
+		padding-inline: var(--s-4);
+	}
+	.paper {
+		--prose-bleed: var(--gutter);
+		padding-block: var(--s-7);
+	}
+	.post-head h1 {
+		font-size: var(--fs-4);
+	}
+	.compare {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+.compare-paper {
+	inline-size: min(100%, 60rem);
+}
