@@ -16,8 +16,8 @@ import {
 	widths,
 } from '../branch.ts';
 import { pearl } from '../bud.ts';
-import { buildFlower, type FlowerSpec, strokes } from '../flower.ts';
-import { add, angleOf, blob, deg, dist, norm, type Pt, perp, polar, sub, taper } from '../geom.ts';
+import { buildFlower, type FlowerSpec } from '../flower.ts';
+import { add, angleOf, deg, dist, norm, type Pt, perp, polar, sub, taper } from '../geom.ts';
 import { type ColorKey, type Hue, hueKey } from '../paint.ts';
 import type { View } from '../petal.ts';
 import type { Def, Scene, Shape } from '../scene.ts';
