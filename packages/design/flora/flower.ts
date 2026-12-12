@@ -43,7 +43,7 @@ export interface Ring {
 	jitter?: number;
 	colors: RingColors;
 	/** 分染：从哪头染、染多远；opacity 小于 1 时色层半透，边缘看着不那么硬。 */
-	tint?: { region: 'root' | 'tip'; amount: number; opacity?: number };
+	tint?: { region: 'root' | 'tip'; amount: number; opacity?: number; back?: boolean };
 	veins?: number;
 	w?: number;
 }
@@ -143,7 +143,7 @@ function ringLayers(ring: Ring, view: View, rng: Rng): Layer[] {
 				...(ring.w === undefined ? {} : { w: ring.w }),
 			},
 		];
-		if (ring.tint && c.tint && !back) {
+		if (ring.tint && c.tint && (!back || ring.tint.back)) {
 			const tint = petalTint(form, ring.tint.region, ring.tint.amount).map((uv) => place(uv).p);
 			shapes.push({
 				path: blob(tint, 0.9),

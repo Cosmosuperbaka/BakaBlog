@@ -37,12 +37,14 @@ export function petalOutline(f: PetalForm, rng?: Rng): Pt[] {
 	const n = f.points ?? (f.tip === 'ruffle' || f.tip === 'fringe' ? 14 : 3);
 	const L = f.length;
 	const right: Pt[] = [];
+	// 尖瓣的两侧早一点收住，瓣尖单独一点，曲线才收成干净的尖，不起钩。
+	const end = f.tip === 'point' ? 0.9 : 0.97;
 	for (let i = 0; i <= n; i++) {
-		const t = (i / n) * 0.97;
+		const t = (i / n) * end;
 		right.push([t * L, halfWidth(f, t)]);
 	}
 	const left = right.map(([u, v]) => [u, -v] as Pt).reverse();
-	const tipU = f.tip === 'notch' ? L * 0.9 : f.tip === 'point' ? L * 1.04 : L;
+	const tipU = f.tip === 'notch' ? L * 0.9 : f.tip === 'point' ? L * 1.03 : L;
 	let pts: Pt[] = [...right, [tipU, 0], ...left];
 	if ((f.tip === 'ruffle' || f.tip === 'fringe') && rng) {
 		// 齿沿外法向起伏：只在瓣的上半截，越近瓣尖越深。
@@ -85,12 +87,12 @@ export function petalTint(f: PetalForm, region: 'root' | 'tip', amount: number):
 	const from = 1 - amount;
 	for (let i = 0; i <= n; i++) {
 		const t = from + (i / n) * (0.97 - from);
-		pts.push([t * L, halfWidth(f, t) * 0.9]);
+		pts.push([t * L, halfWidth(f, t) * 0.82]);
 	}
 	pts.push([L * (f.tip === 'point' ? 1.0 : 0.97), 0]);
 	for (let i = n; i >= 0; i--) {
 		const t = from + (i / n) * (0.97 - from);
-		pts.push([t * L, -halfWidth(f, t) * 0.9]);
+		pts.push([t * L, -halfWidth(f, t) * 0.82]);
 	}
 	pts.push([(from + 0.1) * L, 0]);
 	return pts;
