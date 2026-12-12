@@ -81,6 +81,7 @@ export const seriesRefSchema = z.strictObject({
 });
 
 const postFields = {
+	commentsEnabled: z.boolean(),
 	slug: slugSchema,
 	title: z.string().trim().min(1).max(120),
 	/** 列表、搜索结果与分享卡片上的摘要。 */
@@ -134,6 +135,7 @@ export const postCreateSchema = z.strictObject({
 	series: postFields.series.optional(),
 	cover: postFields.cover.optional(),
 	pinned: postFields.pinned.optional(),
+	commentsEnabled: postFields.commentsEnabled.optional(),
 	canonicalUrl: postFields.canonicalUrl.optional(),
 });
 export type PostCreate = z.infer<typeof postCreateSchema>;
@@ -381,6 +383,8 @@ export const licenseSchema = z.enum([
 export type License = z.infer<typeof licenseSchema>;
 
 export const siteSettingsSchema = z.strictObject({
+	commentsEnabled: z.boolean(),
+	guestbookEnabled: z.boolean(),
 	title: z.string().trim().min(1).max(40),
 	subtitle: z.string().trim().max(80),
 	/** 首页的 meta description，也是分享卡片的默认文案。 */
@@ -448,6 +452,8 @@ export type DeployRecord = z.infer<typeof deployRecordSchema>;
 
 /** 令牌权限范围；MCP 工具与 HTTP 接口用同一套。 */
 export const tokenScopeSchema = z.enum([
+	'comments:read',
+	'comments:write',
 	'content:read',
 	'content:write',
 	'content:publish',
@@ -477,6 +483,9 @@ export type ApiTokenCreate = z.infer<typeof apiTokenCreateSchema>;
 
 /** 操作记录里的动作，写作「对象.动作」。 */
 export const activityActionSchema = z.enum([
+	'comment.moderate',
+	'comment.delete',
+	'comment.reply',
 	'auth.login',
 	'auth.login_failed',
 	'post.create',

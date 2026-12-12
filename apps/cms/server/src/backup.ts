@@ -136,6 +136,7 @@ export function backupDownload(
 				for (const table of [
 					'posts',
 					'revisions',
+					'comments',
 					'notes',
 					'albums',
 					'projects',

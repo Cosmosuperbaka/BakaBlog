@@ -64,6 +64,8 @@ describe('独立页面的地址', () => {
 
 describe('站点设置', () => {
 	const settings = {
+		commentsEnabled: true,
+		guestbookEnabled: true,
 		title: '忘却之庭',
 		subtitle: '',
 		description: '',
@@ -87,11 +89,12 @@ describe('站点设置', () => {
 });
 
 describe('令牌的界线', () => {
-	it('不可恢复的删除只给登录会话，文章移入回收站除外', () => {
+	it('只有可恢复的文章删除允许令牌调用', () => {
 		const deletes = Object.entries(routes).filter(([, def]) => def.method === 'DELETE');
 		expect(deletes.filter(([, def]) => def.access !== 'session').map(([name]) => name)).toEqual([
 			'postDelete',
 		]);
+		expect(routes.commentBatchDelete.access).toBe('session');
 	});
 
 	it('没有草稿状态的内容，写入都要发布权限', () => {
@@ -109,7 +112,7 @@ describe('令牌的界线', () => {
 });
 
 describe('MCP 工具', () => {
-	it('不向 Agent 开放删除类操作', () => {
+	it('工具清单不提供永久删除', () => {
 		expect(Object.keys(mcpTools).filter((name) => /delete|purge|trash/.test(name))).toEqual([]);
 	});
 });

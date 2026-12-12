@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, it } from 'vitest';
 import { documents, initialize } from '../db.ts';
@@ -31,14 +32,46 @@ it('新库初始化默认内容，重开保留站长删除关于页的决定', (
 	}
 });
 
+it('版本一升级保留文章与站点数据，补齐开关，重复启动保留关闭决定', () => {
+	const db = new DatabaseSync(':memory:');
+	try {
+		db.exec(readFileSync(new URL('../migrations/001-initial.sql', import.meta.url), 'utf8'));
+		db.exec('PRAGMA user_version=1');
+		db.prepare('INSERT INTO posts(id,data) VALUES(?,?)').run(
+			'old',
+			JSON.stringify({ title: '旧文章', slug: 'old' }),
+		);
+		db.prepare('INSERT INTO settings(id,data) VALUES(?,?)').run(
+			'site',
+			JSON.stringify({ title: '旧站点' }),
+		);
+		const deps = { db, now: () => new Date(0), newId: () => 'unused' };
+		initialize(deps);
+		expect(db.prepare('PRAGMA user_version').get()?.user_version).toBe(2);
+		const site = () =>
+			JSON.parse(String(db.prepare("SELECT data FROM settings WHERE id='site'").get()?.data));
+		expect(site()).toEqual({ title: '旧站点', commentsEnabled: true, guestbookEnabled: true });
+		expect(JSON.parse(String(db.prepare('SELECT data FROM posts').get()?.data))).toEqual({
+			title: '旧文章',
+			slug: 'old',
+			commentsEnabled: true,
+		});
+		db.exec("UPDATE settings SET data=json_set(data,'$.commentsEnabled',json('false'))");
+		initialize(deps);
+		expect(site().commentsEnabled).toBe(false);
+	} finally {
+		db.close();
+	}
+});
+
 it('数据库版本高于当前服务时拒绝启动', () => {
 	const db = new DatabaseSync(':memory:');
 	try {
-		db.exec('PRAGMA user_version=2');
+		db.exec('PRAGMA user_version=3');
 		expect(() => initialize({ db, now: () => new Date(), newId: () => 'id' })).toThrow(
 			'数据库版本高于当前服务',
 		);
-		expect(db.prepare('PRAGMA user_version').get()?.user_version).toBe(2);
+		expect(db.prepare('PRAGMA user_version').get()?.user_version).toBe(3);
 		expect(db.prepare('SELECT name FROM sqlite_master').all()).toEqual([]);
 	} finally {
 		db.close();

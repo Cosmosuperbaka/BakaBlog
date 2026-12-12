@@ -115,6 +115,13 @@ it('每种实际变更都有记录，失败登录匿名，失败写入随事务�
 	await unchanged('deploySettingsUpdate', { data: { autoDeploy: false, hookUrl } });
 	await ok('deployTrigger', {});
 	await ok('tokenDelete', { params: { id: token.record.id } });
+	await ok('commentSubmit', { data: { postId: null, nickname: '读者', body: '正文标记' } });
+	const comment = (await success(c.commentListResponseSchema, f.request('commentList'))).items[0];
+	if (!comment) throw new Error('缺少待读留言');
+	const target = { id: comment.id };
+	await ok('commentStatus', { params: target, data: { status: 'approved' } });
+	await ok('commentReply', { params: target, data: { body: '正文标记' } });
+	await ok('commentDelete', { params: target });
 	const backup = await f.request('backupDownload');
 	await backup.arrayBuffer();
 	const list = (query = '') =>

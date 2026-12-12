@@ -73,6 +73,12 @@ it('备份可解包、固定读取时刻、包含回收站和历史，凭据及�
 		c.writingGuideSchema,
 		f.request('writingGuideUpdate', { data: { conventions: '写作约定' } }),
 	);
+	await success(
+		c.commentReceivedSchema,
+		f.request('commentSubmit', { data: { nickname: '读者', body: '备份留言', postId: null } }),
+	);
+	const { items: comments } = await success(c.commentListResponseSchema, f.request('commentList'));
+	const hash = f.db.prepare('SELECT source_hash FROM comments').get()?.source_hash;
 	const body = '一段正文\n---\n第二行';
 	const post = await success(
 		c.postSchema,
@@ -165,6 +171,7 @@ it('备份可解包、固定读取时刻、包含回收站和历史，凭据及�
 			'conventions',
 			'posts',
 			'revisions',
+			'comments',
 			'notes',
 			'albums',
 			'projects',
@@ -173,6 +180,8 @@ it('备份可解包、固定读取时刻、包含回收站和历史，凭据及�
 			'media',
 		].sort(),
 	);
+	expect(content.comments).toEqual(comments);
+	expect(files.get('content.json')?.toString()).not.toContain(String(hash));
 	expect(content).toMatchObject({
 		conventions: '写作约定',
 		posts: [{ id: post.id, deletedAt: f.deps.now().toISOString() }],

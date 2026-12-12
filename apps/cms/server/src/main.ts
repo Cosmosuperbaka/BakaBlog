@@ -21,6 +21,12 @@ const app = createApp({
 	newId: randomUUID,
 	randomBytes,
 	config: {
+		...(env.CMS_READER_ORIGIN && { readerOrigin: env.CMS_READER_ORIGIN }),
+		...(env.CMS_COMMENT_HASH_KEY && { commentHashKey: env.CMS_COMMENT_HASH_KEY }),
+		trustedProxyHops: Number(env.CMS_TRUSTED_PROXY_HOPS ?? 0),
+		commentLimit10m: Number(env.CMS_COMMENT_LIMIT_10M ?? 3),
+		commentLimitDay: Number(env.CMS_COMMENT_LIMIT_DAY ?? 20),
+		commentPendingLimit: Number(env.CMS_COMMENT_PENDING_LIMIT ?? 500),
 		passwordHash: env.CMS_PASSWORD_HASH,
 		origin: env.CMS_ORIGIN ?? `http://localhost:${port}`,
 		production,

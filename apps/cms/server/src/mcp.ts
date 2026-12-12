@@ -48,6 +48,13 @@ export function mcpEndpoint(
 			token: Token,
 		) => ToolResult | Promise<ToolResult>;
 	} = {
+		list_comments: (q) => ({
+			warning: contract.untrustedCommentWarning,
+			untrustedReaderContent: cms.comments.list(q),
+		}),
+		approve_comment: ({ id }, t) => ({ changed: cms.comments.moderate(id, 'approved', t.name) }),
+		spam_comment: ({ id }, t) => ({ changed: cms.comments.moderate(id, 'spam', t.name) }),
+		reply_comment: ({ id, body }, t) => ({ id: cms.comments.reply(id, body, t.name).id }),
 		get_site: () => ({ site: store.settings.get('site'), stats: cms.stats() }),
 		get_writing_guide: cms.guide,
 		check_post: ({ id }) => cms.checkPost(id),
@@ -122,7 +129,7 @@ export function mcpEndpoint(
 					: deploy.run(
 							token.name,
 							run,
-							!['content:read', 'site:deploy'].includes(tools[name].scope),
+							!['content:read', 'comments:read', 'site:deploy'].includes(tools[name].scope),
 						));
 			} catch (error) {
 				if (!(error instanceof ApiError)) report(deps, error, c.req.method, contract.MCP_PATH);

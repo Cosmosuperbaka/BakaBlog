@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { adminCommentSchema, commentStatusSchema, publicCommentSchema } from './comments.ts';
 import {
 	activitySchema,
 	albumSchema,
@@ -6,6 +7,7 @@ import {
 	channelSchema,
 	deployRecordSchema,
 	friendSchema,
+	idSchema,
 	mediaSchema,
 	mediaUsageSchema,
 	noteSchema,
@@ -58,6 +60,17 @@ export function listResponseSchema<T extends z.ZodType>(item: T) {
 export function itemsResponseSchema<T extends z.ZodType>(item: T) {
 	return z.strictObject({ items: z.array(item) });
 }
+
+export const commentListQuerySchema = z
+	.strictObject({
+		...pagingQuery,
+		status: commentStatusSchema.optional(),
+		postId: idSchema.optional(),
+		guestbook: z.literal('true').optional(),
+	})
+	.refine((v) => !(v.postId && v.guestbook), '文章与留言板筛选互斥');
+export type CommentListQuery = z.infer<typeof commentListQuerySchema>;
+export const commentListResponseSchema = listResponseSchema(adminCommentSchema);
 
 export const postListQuerySchema = z.strictObject({
 	...pagingQuery,
@@ -181,7 +194,8 @@ export const writingGuideInputSchema = z.strictObject({
 export const exportSnapshotSchema = z.strictObject({
 	generatedAt: timestampSchema,
 	site: siteSettingsSchema,
-	posts: z.array(postSchema),
+	posts: z.array(postSchema.extend({ comments: z.array(publicCommentSchema) })),
+	guestbookComments: z.array(publicCommentSchema),
 	notes: z.array(noteSchema),
 	albums: z.array(albumSchema),
 	projects: z.array(projectSchema),

@@ -44,6 +44,8 @@ export const scopeNotes: Record<TokenScope, { name: string; note: string }> = {
 		name: '写入内容',
 		note: '新建、修改、删除文章和短记。已发布的内容也能改和删。',
 	},
+	'comments:read': { name: '读取留言', note: '读取留言审核列表与待审核数量。' },
+	'comments:write': { name: '审核留言', note: '批准、标记垃圾或以站主身份回复。' },
 	'content:publish': { name: '发布与撤回', note: '把草稿发布到前台，或把已发布的内容撤回。' },
 	'media:write': { name: '上传图片', note: '上传和删除媒体库里的图片。' },
 	'site:deploy': { name: '触发部署', note: '查看部署记录，手动触发前台重建。' },
