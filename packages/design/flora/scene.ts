@@ -77,6 +77,8 @@ export interface Item {
 	shapes?: Shape[];
 	/** 复用的形，可以有几处（复叶的几片小叶）。 */
 	uses?: Placement[];
+	/** 入画的那根：切口本就压在画框边上，量越界时不算它。 */
+	entry?: boolean;
 }
 
 export interface RenderOptions {
@@ -109,9 +111,11 @@ export class Scene {
 	}
 
 	/** 整幅画的外包框（复用的元素按外接圆估计）。 */
-	bounds(): Box {
+	/** 全部元素的外包框；skipEntry 时不算入画的那根。 */
+	bounds(skipEntry = false): Box {
 		const box = emptyBox();
 		for (const item of this.items) {
+			if (skipEntry && item.entry) continue;
 			for (const shape of item.shapes ?? []) mergeBox(box, shape.path.bounds());
 			for (const u of item.uses ?? []) growBox(box, u.at, u.def.r * (u.scale ?? 1));
 		}
@@ -152,8 +156,13 @@ export class Scene {
 /**
  * 把整幅画收进画框：以入画点为中心缩小到不出框，再沿入画的那条边平移。
  * 入画点在左边缘时可以上下移，在下边缘时可以左右移，在角上时只缩放；这样入画的一端始终贴着画框。
+ * 返回的 spill 是入画那条边上越界的量，为 0 才算收好。
  */
-export function fitFrame(scene: Scene, anchor: Pt, margin: number): { scale: number; anchor: Pt } {
+export function fitFrame(
+	scene: Scene,
+	anchor: Pt,
+	margin: number,
+): { scale: number; anchor: Pt; spill: number } {
 	const { width: W, height: H } = scene;
 	const onLeft = anchor[0] <= 0.01;
 	const onBottom = anchor[1] >= H - 0.01;
@@ -180,7 +189,10 @@ export function fitFrame(scene: Scene, anchor: Pt, margin: number): { scale: num
 		else if (box.x1 > W - margin) dx = W - margin - box.x1;
 	}
 	if (dx || dy) scene.translate(dx, dy);
-	return { scale: s, anchor: [anchor[0] + dx, anchor[1] + dy] };
+	// 入画那条边上缩放管不到：除了入画的那根，别的元素越过这条边多少，交给调用方换一路随机重长。
+	const rest = scene.bounds(true);
+	const spill = Math.max(0, onLeft ? -rest.x0 : 0) + Math.max(0, onBottom ? rest.y1 - H : 0);
+	return { scale: s, anchor: [anchor[0] + dx, anchor[1] + dy], spill };
 }
 
 const kindClass: Record<ItemKind, string> = {

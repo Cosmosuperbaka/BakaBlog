@@ -5,7 +5,19 @@
 
 import type { Rng } from '../seed.ts';
 import { dots } from './flower.ts';
-import { add, along, angleOf, dist, norm, type Pt, perp, polar, sub, taper } from './geom.ts';
+import {
+	add,
+	along,
+	angleOf,
+	dist,
+	norm,
+	type Path,
+	type Pt,
+	perp,
+	polar,
+	sub,
+	taper,
+} from './geom.ts';
 import type { ColorKey } from './paint.ts';
 import type { Item, Scene, Shape } from './scene.ts';
 
@@ -106,12 +118,11 @@ export function drawLimb(scene: Scene, l: Limb, o: DrawLimbOptions): Item {
 		tip: o.tip ?? 1.2,
 	});
 	const frame = o.entry;
-	if (frame) {
-		path = path.map(([x, y]) => [
-			Math.min(frame.W, Math.max(0, x)),
-			Math.min(frame.H, Math.max(0, y)),
-		]);
-	}
+	const clamp = (p: Path) =>
+		frame
+			? p.map(([x, y]) => [Math.min(frame.W, Math.max(0, x)), Math.min(frame.H, Math.max(0, y))])
+			: p;
+	path = clamp(path);
 	return scene.add({
 		kind: 'branch',
 		step: l.step,
@@ -119,8 +130,10 @@ export function drawLimb(scene: Scene, l: Limb, o: DrawLimbOptions): Item {
 		z: o.z ?? 0,
 		shapes: [
 			{ path, role: 'body', color: o.color, ...(o.w === undefined ? {} : { w: o.w }) },
-			...(o.extra ?? []),
+			// 苔点、刺也一样压回框里。
+			...(o.extra ?? []).map((shape) => ({ ...shape, path: clamp(shape.path) })),
 		],
+		...(frame ? { entry: true } : {}),
 	});
 }
 

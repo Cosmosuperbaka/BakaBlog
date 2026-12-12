@@ -78,10 +78,12 @@ export function flora(options: FloraOptions): Flora {
 	const { lineScale, margin } = formatLine[format];
 	const draw = entry.draw;
 	const base = root.fork(`${format}\u0000${format === 'spray' ? aspect : ''}`);
-	// 枝势是随机长出来的，偶尔会长得太开、收进画框后缩得太小。那就换一路随机重长，
-	// 取缩得最少的一次；试的次数与每次的种子都是定的，结果仍然只由输入决定。
-	let best: { scene: Scene; anchor: Pt; scale: number } | undefined;
-	for (let attempt = 0; attempt < 4; attempt++) {
+	// 枝势是随机长出来的，偶尔会长得太开、收进画框后缩得太小，或者有枝叶越过入画的那条边。
+	// 那就换一路随机重长：先要不越界，再取缩得最少的一次。试的次数与每次的种子都是定的，结果仍然只由输入决定。
+	let best: { scene: Scene; anchor: Pt; scale: number; spill: number } | undefined;
+	const better = (a: { scale: number; spill: number }, b: { scale: number; spill: number }) =>
+		a.spill < b.spill - 1e-6 || (Math.abs(a.spill - b.spill) <= 1e-6 && a.scale > b.scale);
+	for (let attempt = 0; attempt < 8; attempt++) {
 		const scene = new Scene(W, H);
 		const ctx: Ctx = {
 			scene,
@@ -92,8 +94,8 @@ export function flora(options: FloraOptions): Flora {
 			H,
 		};
 		const fitted = fitFrame(scene, draw[format](ctx, variety), margin);
-		if (!best || fitted.scale > best.scale) best = { scene, ...fitted };
-		if (fitted.scale > 0.92) break;
+		if (!best || better(fitted, best)) best = { scene, ...fitted };
+		if (fitted.spill === 0 && fitted.scale > 0.92) break;
 	}
 	if (!best) throw new Error('折枝花没有画出来');
 	const { scene, anchor } = best;
