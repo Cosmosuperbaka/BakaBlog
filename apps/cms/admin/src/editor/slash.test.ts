@@ -19,6 +19,13 @@ describe('斜杠菜单筛选', () => {
 		expect(ids('bg')[0]).toBe('table');
 		expect(ids('gs')[0]).toBe('math');
 		expect(ids('jiaozhu')[0]).toBe('footnote');
+		expect(ids('fn')[0]).toBe('footnote');
+	});
+
+	it('常见的叫法也能找到', () => {
+		expect(ids('警告')[0]).toBe('callout-warning');
+		expect(ids('jg')[0]).toBe('callout-warning');
+		expect(ids('注释')[0]).toBe('footnote');
 	});
 
 	it('大小写不敏感，完全匹配别名排在只是开头相同的前面', () => {

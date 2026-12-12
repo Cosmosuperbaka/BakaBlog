@@ -744,6 +744,10 @@ const toolEntries = $derived.by((): ToolEntry[] => {
 		box-shadow: none;
 		animation: focus-in var(--t-2) var(--ease-out);
 	}
+	/* 专注时只留文字：行号与检查标记都收起来，退出专注再看。 */
+	.editor.focus :global(.cm-gutters) {
+		display: none;
+	}
 	.bar {
 		position: relative;
 		flex: none;

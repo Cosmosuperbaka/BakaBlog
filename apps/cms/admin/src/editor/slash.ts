@@ -128,10 +128,10 @@ export const slashItems: readonly SlashItem[] = [
 		template: '---\n',
 		block: true,
 	},
-	callout('NOTE', '说明', '补充说明', ['sm', 'shuoming']),
+	callout('NOTE', '说明', '补充说明', ['sm', 'shuoming', '备注']),
 	callout('TIP', '技巧', '一个小窍门', ['jq', 'jiqiao']),
 	callout('IMPORTANT', '要点', '别漏看的地方', ['yd', 'yaodian']),
-	callout('WARNING', '注意', '可能出问题的地方', ['zy', 'zhuyi']),
+	callout('WARNING', '注意', '可能出问题的地方', ['zy', 'zhuyi', '警告', 'jg', 'jinggao']),
 	callout('CAUTION', '危险', '会造成损失的操作', ['wx', 'weixian']),
 	{
 		id: 'image',
@@ -173,7 +173,7 @@ export const slashItems: readonly SlashItem[] = [
 		label: '脚注',
 		hint: '注释写在这里',
 		group: '插入',
-		keys: ['footnote', 'note', 'jz', 'jiaozhu'],
+		keys: ['footnote', 'fn', 'jz', 'jiaozhu', '注释', 'zs'],
 		template: '[^n]: ⟨注释内容⟩',
 	},
 	{
