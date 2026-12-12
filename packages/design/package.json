@@ -4,6 +4,7 @@
 	"private": true,
 	"type": "module",
 	"exports": {
+		"./code-theme": "./code-theme.ts",
 		"./flora": "./flora/index.ts",
 		"./flora.css": "./flora/flora.css",
 		"./fonts": "./fonts/index.ts",
