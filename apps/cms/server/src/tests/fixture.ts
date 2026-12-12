@@ -10,6 +10,8 @@ import { hashPassword } from '../password.ts';
 
 const password = '测试用密码';
 const hash = hashPassword(password);
+export const readerOrigin = 'https://blog.example.com';
+export const commentHashKey = '09'.repeat(32);
 export const origin = 'https://example.com';
 const releases: (() => Promise<void>)[] = [];
 afterEach(async () => {
@@ -43,7 +45,14 @@ export async function fixture(
 		newId: () => `id-${++sequence}`,
 		randomBytes: (n) => Buffer.alloc(n, ++sequence),
 		now: () => new Date(time),
-		config: { passwordHash: await hash, origin, production: true, ...overrides },
+		config: {
+			passwordHash: await hash,
+			origin,
+			readerOrigin,
+			commentHashKey,
+			production: true,
+			...overrides,
+		},
 	};
 	let app = createApp(deps);
 	releases.push(async () => {
@@ -61,6 +70,8 @@ export async function fixture(
 			auth?: string;
 			origin?: string | null;
 			query?: string;
+			peer?: string;
+			forwarded?: string;
 		} = {},
 	) {
 		const method = contract.routes[name].method;
@@ -71,14 +82,17 @@ export async function fixture(
 			else headers.set('Cookie', credential);
 		}
 		if (options.origin !== null && method !== 'GET')
-			headers.set('Origin', options.origin ?? origin);
+			headers.set('Origin', options.origin ?? (name === 'commentSubmit' ? readerOrigin : origin));
+		if (options.forwarded) headers.set('X-Forwarded-For', options.forwarded);
 		const init: RequestInit = { method, headers };
 		if (options.data !== undefined) {
 			headers.set('Content-Type', 'application/json');
 			init.body = JSON.stringify(options.data);
 		}
 		if (options.form) init.body = options.form;
-		return app.request(contract.buildPath(name, options.params) + (options.query ?? ''), init);
+		return app.request(contract.buildPath(name, options.params) + (options.query ?? ''), init, {
+			incoming: { socket: { remoteAddress: options.peer ?? '192.0.2.1' } },
+		});
 	}
 	async function login() {
 		const response = await request('login', { data: { password } });

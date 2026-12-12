@@ -18,6 +18,12 @@ export interface Dependencies {
 		error: (event: { method: string; path: string; location: string; cause: string }) => void;
 	};
 	config: {
+		readerOrigin?: string;
+		commentHashKey?: string;
+		trustedProxyHops?: number;
+		commentLimit10m?: number;
+		commentLimitDay?: number;
+		commentPendingLimit?: number;
 		staticDir?: string;
 		hookOrigins?: readonly string[];
 		passwordHash: string;

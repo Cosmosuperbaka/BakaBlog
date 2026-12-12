@@ -35,6 +35,7 @@ import { measureText } from '@bakablog/markdown/stats';
 import type { z } from 'zod';
 import { activity } from './activity.ts';
 import { type Actor, requireAccess } from './auth.ts';
+import { comments } from './comments.ts';
 import type { Documents } from './db.ts';
 import type { Dependencies } from './deps.ts';
 import { ApiError, invalid, missing } from './errors.ts';
@@ -54,6 +55,7 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 			Number(publication),
 		);
 	}
+	const discussion = comments(deps, store, changed);
 	function getPost(id: string, trashed = false) {
 		const post = store.posts.get(id);
 		return Boolean(post.deletedAt) === trashed ? post : missing();
@@ -259,6 +261,7 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 			throw new ApiError('conflict', '页面地址已被使用');
 	}
 	return {
+		comments: discussion,
 		listPosts,
 		getPost,
 		tags,
@@ -317,6 +320,7 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 				tags: input.tags ?? [],
 				series: input.series ?? null,
 				cover: input.cover ?? null,
+				commentsEnabled: input.commentsEnabled ?? true,
 				pinned: input.pinned ?? false,
 				id: newId(),
 				slug,
@@ -613,7 +617,8 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 			return {
 				generatedAt: now(),
 				site,
-				posts,
+				posts: posts.map((post) => ({ ...post, comments: discussion.approved(post.id) })),
+				guestbookComments: discussion.approved(null),
 				notes,
 				pages,
 				albums,

@@ -11,11 +11,12 @@ import type { TokenScope } from './entities.ts';
  * - 改动读者看得到的内容要有 content:publish。页面、作品、友链与标签改名没有草稿状态，写入一律要它；
  *   文章、短记与相册的写入只要 content:write，但对象不是草稿时（已发布，或文章已定时发布；含把文章移入回收站）
  *   服务端还要求 content:publish：定时中的文章到点就会公开，改它等于改读者将要看到的内容。
+ *   留言的批准与站主回复由 comments:write 单独授权。
  */
 export type RouteAccess = 'public' | 'session' | TokenScope;
 
 export interface RouteDef {
-	method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+	method: 'OPTIONS' | 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 	path: string;
 	access: RouteAccess;
 }
@@ -28,9 +29,20 @@ const route = (method: RouteDef['method'], path: string, access: RouteAccess): R
 
 /**
  * HTTP 接口的唯一清单；服务端按它注册并鉴权，管理界面与前台按它发请求。
- * 成功响应：新建返回 201 与新实体，删除返回 204 且无响应体，其余返回 200。
+ * 成功响应：新建返回 201 与新实体，删除通常返回 204，留言删除返回 200 与实际删除数量。
  */
 export const routes = {
+	commentSubmit: route('POST', '/api/public/comments', 'public'),
+	commentPreflight: route('OPTIONS', '/api/public/comments', 'public'),
+	commentList: route('GET', '/api/comments', 'comments:read'),
+	commentPendingCount: route('GET', '/api/comments/pending-count', 'comments:read'),
+	commentStatus: route('PATCH', '/api/comments/:id', 'comments:write'),
+	commentDelete: route('DELETE', '/api/comments/:id', 'session'),
+	commentReply: route('POST', '/api/comments/:id/reply', 'comments:write'),
+	commentSourceSpam: route('POST', '/api/comments/:id/spam-source', 'comments:write'),
+	commentBatchApprove: route('POST', '/api/comments/batch-approve', 'comments:write'),
+	commentBatchDelete: route('POST', '/api/comments/batch-delete', 'session'),
+
 	login: route('POST', '/api/auth/login', 'public'),
 	logout: route('POST', '/api/auth/logout', 'session'),
 	session: route('GET', '/api/auth/session', 'public'),

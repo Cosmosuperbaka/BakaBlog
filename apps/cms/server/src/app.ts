@@ -5,8 +5,9 @@ import { z } from 'zod';
 import { authenticated, authentication, type Identity, requireAccess } from './auth.ts';
 import { backupDownload, cleanupBackups } from './backup.ts';
 import { noQuery, query, readBytes } from './body.ts';
+import { clientAddress } from './client-address.ts';
 import { content } from './content.ts';
-import { documents, initialize } from './db.ts';
+import { documents, initialize, transaction } from './db.ts';
 import { deployments } from './deploy.ts';
 import type { Dependencies } from './deps.ts';
 import {
@@ -32,15 +33,16 @@ interface Call {
 	author: string;
 }
 type Decoder<T> = (c: Context) => T | Promise<T>;
-function body<S extends z.ZodType>(schema: S): Decoder<z.output<S>> {
+const jsonType = /^application\/json(?:[ \t]*;[ \t]*charset=(?:utf-8|"utf-8"))?$/i;
+const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+function body<S extends z.ZodType>(schema: S, limit = 3 * 1024 * 1024): Decoder<z.output<S>> {
 	return async (c) => {
-		if (c.req.header('Content-Type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json')
-			invalid('$', '需要 JSON 请求体');
+		if (!jsonType.test(c.req.header('Content-Type') ?? '')) invalid('$', '需要 JSON 请求体');
 		// 允许契约最大正文按 JSON 的六字节转义形式传输。
-		const bytes = await readBytes(c, 3 * 1024 * 1024);
+		const bytes = await readBytes(c, limit);
 		let value: unknown;
 		try {
-			value = JSON.parse(bytes.toString('utf8'));
+			value = JSON.parse(utf8.decode(bytes));
 		} catch {
 			return invalid('$', '请求体不是有效的 JSON');
 		}
@@ -86,7 +88,68 @@ export function createApp(deps: Dependencies) {
 			);
 		};
 	}
+	const { comments } = cms;
+	const accepted = contract.commentReceivedSchema.parse({ message: '已收到，等待审核' });
 	const handlers = {
+		commentSubmit: async ({ c }: Call) => {
+			const input = await body(contract.commentSubmissionEnvelopeSchema, 32 * 1024)(c);
+			if (!input.subject) {
+				const submission = parseInput(contract.commentSubmitSchema, input);
+				const address = clientAddress(c, deps.config.trustedProxyHops ?? 0);
+				transaction(deps.db, () => comments.submit(submission, address));
+			}
+			return c.json(accepted);
+		},
+		commentPreflight: ({ c }: Call) => {
+			if (
+				c.req.header('Access-Control-Request-Method') !== 'POST' ||
+				c.req
+					.header('Access-Control-Request-Headers')
+					?.split(',')
+					.some((h) => h.trim().toLowerCase() !== 'content-type')
+			)
+				throw new ApiError('forbidden', '只允许 JSON 留言提交');
+			c.header('Access-Control-Allow-Methods', 'POST');
+			c.header('Access-Control-Allow-Headers', 'Content-Type');
+			return c.body(null, 204);
+		},
+		commentList: endpoint(
+			paging(contract.commentListQuerySchema),
+			contract.commentListResponseSchema,
+			comments.list,
+		),
+		commentPendingCount: endpoint(empty, contract.commentCountSchema, () => ({
+			count: comments.pending(),
+		})),
+		commentStatus: endpoint(
+			body(contract.commentStatusInputSchema),
+			null,
+			({ status }, { id, author }) => comments.moderate(id, status, author),
+		),
+		commentDelete: endpoint(empty, contract.commentCountSchema, (_, { id, author }) =>
+			comments.remove([id], author),
+		),
+		commentReply: endpoint(
+			body(contract.commentReplySchema),
+			contract.adminCommentSchema,
+			({ body }, { id, author }) => comments.reply(id, body, author),
+			201,
+		),
+		commentSourceSpam: endpoint(empty, contract.commentCountSchema, (_, { id, author }) =>
+			comments.spamSource(id, author),
+		),
+		commentBatchApprove: endpoint(
+			body(contract.commentBatchSchema),
+			contract.commentCountSchema,
+			({ ids }, { author }) => ({
+				count: [...new Set(ids)].filter((id) => comments.moderate(id, 'approved', author)).length,
+			}),
+		),
+		commentBatchDelete: endpoint(
+			body(contract.commentBatchSchema),
+			contract.commentCountSchema,
+			({ ids }, { author }) => comments.remove(ids, author),
+		),
 		login: async ({ c }: Call) => {
 			const { password } = await body(contract.loginRequestSchema)(c);
 			return c.json(contract.sessionResponseSchema.parse(await auth.login(c, password)));
@@ -304,12 +367,24 @@ export function createApp(deps: Dependencies) {
 		const { method, path, access } = contract.routes[name];
 		app.on(method, path, async (c) => {
 			if (name !== 'mediaFile') c.header('Cache-Control', 'no-store');
+			if (name === 'commentSubmit' || name === 'commentPreflight') {
+				c.header(
+					'Vary',
+					name === 'commentPreflight'
+						? 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers'
+						: 'Origin',
+				);
+				if (!deps.config.readerOrigin || c.req.header('Origin') !== deps.config.readerOrigin)
+					throw new ApiError('forbidden', '不允许的读者来源');
+				c.header('Access-Control-Allow-Origin', deps.config.readerOrigin);
+			}
 			const identity: Identity = access === 'public' ? { kind: 'guest' } : auth.identity(c);
 			requireAccess(identity, access);
 			if (name === 'login' || (method !== 'GET' && identity.kind === 'session'))
 				auth.verifyOrigin(c);
 			if (
 				![
+					'commentList',
 					'postList',
 					'noteList',
 					'mediaList',

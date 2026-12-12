@@ -4,6 +4,7 @@
 	"private": true,
 	"type": "module",
 	"exports": {
+		".": "./src/index.ts",
 		"./font": "./src/font.ts",
 		"./punctuation": "./src/punctuation.ts"
 	},
@@ -12,6 +13,8 @@
 		"test": "vitest run"
 	},
 	"devDependencies": {
+		"esbuild": "^0.28.2",
+		"happy-dom": "^21.0.4",
 		"typescript": "^7.0.2",
 		"vitest": "^5.1.2"
 	}
