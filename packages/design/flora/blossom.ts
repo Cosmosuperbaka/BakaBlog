@@ -70,6 +70,8 @@ export interface BlossomOptions {
 	z?: number;
 	/** 花的出场次序从这里起算，排在叶之后。 */
 	step?: number;
+	/** 枝梢上没分到花的，补一个花苞，免得枝头光秃秃一根针。杏用。 */
+	tipBuds?: boolean;
 }
 
 /**
@@ -112,6 +114,16 @@ export function blossom(
 		picks.push({ site, def, scale, front: def === b.front });
 		if (asBud) buds++;
 		else open++;
+	}
+	if (o.tipBuds) {
+		for (const site of sites) {
+			if (!site.tip || picks.some((q) => q.site === site)) continue;
+			const def = rng.pick(b.buds);
+			const scale = rng.range(0.75, 0.95);
+			if (!free(site.p, def.r * scale)) continue;
+			placed.push({ p: site.p, r: def.r * scale });
+			picks.push({ site, def, scale, front: false });
+		}
 	}
 	picks.sort((a, c) => dist(a.site.p, o.anchor) - dist(c.site.p, o.anchor));
 	const step = o.step ?? 100;
