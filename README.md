@@ -54,4 +54,4 @@ pnpm dev:site        # 只看前台：没配 CMS 时用仓库里的示例内容
 
 ## 开发
 
-目录职责、提交规范与红线见 `AGENTS.md`，视觉与动效的约束见 `apps/site/DESIGN.md`。提交前跑 `pnpm verify`。
+目录职责、提交规范与红线见 `AGENTS.md`，视觉与动效的约束见 `packages/design/DESIGN.md`。提交前跑 `pnpm verify`。
