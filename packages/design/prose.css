@@ -1,0 +1,31 @@
+/*
+ * 正文样式：文章、独立页面与管理界面的预览共用。
+ * 用法：正文容器加 .prose，并在同一个元素上用 data-channel 标明栏目（life 或 tech）。
+ * 这里是排版引擎没有接管时的原生基线；引擎接管后字号、行高与版心保持不变。
+ */
+
+.prose {
+	max-inline-size: var(--measure);
+	color: var(--ink);
+	font-family: var(--f-body);
+	font-size: var(--fs-body);
+	font-weight: var(--w-body);
+	line-height: var(--lh-body);
+	line-break: strict;
+	overflow-wrap: break-word;
+	text-align: justify;
+}
+
+.prose p {
+	margin: 0;
+}
+
+.prose > * + * {
+	margin-block-start: 1em;
+}
+
+/* 生活向：段首缩进两字，段间不空行。 */
+.prose[data-channel="life"] > p + p {
+	margin-block-start: 0;
+	text-indent: 2em;
+}
