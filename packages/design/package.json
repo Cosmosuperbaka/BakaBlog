@@ -4,21 +4,25 @@
 	"private": true,
 	"type": "module",
 	"exports": {
+		"./flora": "./flora/index.ts",
+		"./flora.css": "./flora/flora.css",
 		"./fonts": "./fonts/index.ts",
+		"./patterns": "./patterns/index.ts",
+		"./patterns.css": "./patterns/patterns.css",
+		"./prose.css": "./prose.css",
 		"./tokens.css": "./tokens.css"
 	},
 	"scripts": {
 		"typecheck": "tsc -p tsconfig.json",
-		"test": "vitest run"
+		"test": "vitest run",
+		"sheets": "node sheets/all.ts",
+		"sheets:serve": "node sheets/serve.ts"
 	},
 	"dependencies": {
-		"@bakablog/typeset": "workspace:*",
-		"@fontsource-variable/newsreader": "^5.3.1",
-		"@fontsource-variable/noto-serif-sc": "^5.3.2",
-		"@fontsource/maple-mono": "^5.3.1",
-		"lxgw-wenkai-webfont": "^1.7.0"
+		"@bakablog/typeset": "workspace:*"
 	},
 	"devDependencies": {
+		"@bakablog/markdown": "workspace:*",
 		"@types/fontkit": "^2.0.9",
 		"fontkit": "^3.0.0",
 		"fontverter": "^2.1.0",
