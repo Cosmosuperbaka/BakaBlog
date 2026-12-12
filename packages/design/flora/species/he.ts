@@ -7,7 +7,7 @@
 import type { Rng } from '../../seed.ts';
 import { drawLimb, limb, walk, widths } from '../branch.ts';
 import { buildFlower, dots, type FlowerSpec, type Ring, strokes } from '../flower.ts';
-import { add, angleOf, blob, dist, lerp, type Pt, polar, sub } from '../geom.ts';
+import { add, angleOf, blob, dist, type Pt, polar, sub } from '../geom.ts';
 import type { ColorKey } from '../paint.ts';
 import { project, type View } from '../petal.ts';
 import { makeDef, type Scene, type Shape } from '../scene.ts';
