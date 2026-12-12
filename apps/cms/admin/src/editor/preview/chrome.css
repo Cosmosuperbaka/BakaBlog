@@ -1,0 +1,22 @@
+/* 预览影子树里的外框：只管版心在纸上的位置，正文样式全部交给 prose.css。 */
+
+.page {
+	box-sizing: border-box;
+	padding: var(--s-6) var(--s-6) 40vh;
+}
+
+.prose {
+	margin-inline: auto;
+}
+
+/* 预览比前台窄，媒体至少不能撑破纸面。 */
+.prose :is(img, video, iframe, svg) {
+	max-inline-size: 100%;
+	block-size: auto;
+}
+
+@media (width < 40rem) {
+	.page {
+		padding-inline: var(--s-4);
+	}
+}
