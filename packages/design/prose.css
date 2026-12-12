@@ -296,7 +296,7 @@
 		transparent 52%,
 		light-dark(
 				color-mix(in oklab, var(--leaf) 55%, transparent),
-				color-mix(in oklab, var(--leaf-hi) 30%, transparent)
+				color-mix(in oklab, var(--leaf-hi) 40%, transparent)
 			)
 			52%
 	);
@@ -1216,6 +1216,12 @@
 @media print {
 	.prose {
 		--prose-line: calc(10.5pt * 1.75);
+		/* 屏幕上的字号按 rem 定，纸上按五号字重新配一套，标题与正文的比例不变。 */
+		--prose-h2: 15pt;
+		--prose-h3: 12.5pt;
+		--prose-h4: 10.5pt;
+		--prose-small: 9pt;
+		--prose-code: 9pt;
 		--prose-gold: var(--line-strong);
 		max-inline-size: none;
 		color-scheme: light;
@@ -1224,6 +1230,13 @@
 	}
 	.prose > * {
 		max-inline-size: none;
+	}
+	/* 纸上没有可以伸出去的留白，宽图、通栏图与成组的图都收回版心。 */
+	.prose > :is(.md-figure[data-size], .md-gallery) {
+		margin-inline: 0;
+	}
+	.prose > .md-figure[data-size="full"] figcaption {
+		padding-inline: 0;
 	}
 	.prose :is(h2, h3, h4) {
 		break-after: avoid;
