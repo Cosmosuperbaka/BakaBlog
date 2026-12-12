@@ -748,6 +748,14 @@ const toolEntries = $derived.by((): ToolEntry[] => {
 	.editor.focus :global(.cm-gutters) {
 		display: none;
 	}
+	/* 手机上一行本来就只放得下十几个字，行号让给正文；检查标记留着。 */
+	.editor.narrow :global(.cm-lineNumbers) {
+		/* CodeMirror 的基础主题给每条槽都写了 display: flex !important。 */
+		display: none !important;
+	}
+	.editor.narrow :global(.cm-line) {
+		padding-inline-start: var(--s-1);
+	}
 	.bar {
 		position: relative;
 		flex: none;
