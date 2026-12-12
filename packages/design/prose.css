@@ -388,7 +388,8 @@
 	position: relative;
 	isolation: isolate;
 	padding-inline: 0.5em;
-	color: var(--chalk-hi);
+	/* 夜里朱砂提亮成浅色，数字改用墨地色才看得清。 */
+	color: light-dark(var(--chalk-hi), var(--chalk-lo));
 	font-family: var(--f-serif);
 	font-size: 0.625em;
 	font-weight: var(--w-serif);
@@ -695,7 +696,10 @@
 .prose .md-table tbody td {
 	border-block-end: 1px solid var(--line);
 }
-/* 列多时表格宁可横滑，也不把文字列挤成一字一行。 */
+/* 列多时表格宁可横滑，也不把文字列挤成一字一行：中文只在标点处折行，短语不从中间断开。 */
+.prose .md-table td {
+	word-break: keep-all;
+}
 .prose .md-table td:not([data-align]),
 .prose .md-table td[data-align="left"] {
 	min-inline-size: 5em;
