@@ -8,6 +8,8 @@
 	color-scheme: light dark;
 	/* 不合成粗体与斜体：合成会改变字宽，排版引擎的断行就不准了。 */
 	font-synthesis: none;
+	/* 日间为 0，夜间为 1：可以放进 calc()，让纹样随昼夜换位置或开合。 */
+	--night: 0;
 
 	/* ── 颜料（日间 / 夜间）────────────────────────────── */
 	/* 箔：日间是金，夜间是氧化后的银。屏风的地、题头、金笺。 */
@@ -127,10 +129,21 @@
 :root[data-theme="light"] {
 	color-scheme: light;
 }
+/*
+ * 夜间有两种进入方式：手动选了夜间，或没有手动选择而系统是深色。
+ * 颜色靠 light-dark() 自动跟随；下面成对出现的两段规则管其余的量，取值必须保持一致。
+ */
 :root[data-theme="dark"] {
 	color-scheme: dark;
+	--night: 1;
 	/* 亮字在暗底上显粗，各减一档。 */
 	--w-serif: 300;
+}
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme]) {
+		--night: 1;
+		--w-serif: 300;
+	}
 }
 
 /* 低密度屏：细笔画日间会发虚，楷体与大标题各加一档，正文默认改用楷体。 */
@@ -147,6 +160,13 @@
 		--w-serif: 400;
 		--w-kai: 400;
 		--w-display: 300;
+	}
+	@media (prefers-color-scheme: dark) {
+		:root:not([data-theme]) {
+			--w-serif: 400;
+			--w-kai: 400;
+			--w-display: 300;
+		}
 	}
 }
 
