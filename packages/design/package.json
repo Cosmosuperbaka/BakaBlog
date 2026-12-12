@@ -2,13 +2,29 @@
 	"name": "@bakablog/design",
 	"version": "0.0.0",
 	"private": true,
+	"type": "module",
 	"exports": {
+		"./fonts": "./fonts/index.ts",
 		"./tokens.css": "./tokens.css"
 	},
+	"scripts": {
+		"typecheck": "tsc -p tsconfig.json",
+		"test": "vitest run"
+	},
 	"dependencies": {
+		"@bakablog/typeset": "workspace:*",
 		"@fontsource-variable/newsreader": "^5.3.1",
 		"@fontsource-variable/noto-serif-sc": "^5.3.2",
 		"@fontsource/maple-mono": "^5.3.1",
 		"lxgw-wenkai-webfont": "^1.7.0"
+	},
+	"devDependencies": {
+		"@types/fontkit": "^2.0.9",
+		"fontkit": "^3.0.0",
+		"fontverter": "^2.1.0",
+		"harfbuzzjs": "^1.6.4",
+		"subset-font": "^2.10.0",
+		"typescript": "^7.0.2",
+		"vitest": "^5.1.2"
 	}
 }
