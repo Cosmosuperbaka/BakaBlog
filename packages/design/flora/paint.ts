@@ -4,7 +4,7 @@
  */
 
 /** 花色的色系。每个色系有三层：base 是瓣的本色，deep 是分染的深色，edge 是勾勒的线。 */
-export const hues = ['white', 'pink', 'crimson', 'purple', 'yellow'] as const;
+export const hues = ['white', 'pink', 'crimson', 'vermilion', 'purple', 'yellow'] as const;
 export type Hue = (typeof hues)[number];
 
 const hueKeys = hues.flatMap((h) => [h, `${h}-deep`, `${h}-edge`] as const);
@@ -47,6 +47,9 @@ const day: FloraPalette = {
 	crimson: '#b8323a',
 	'crimson-deep': '#82192a',
 	'crimson-edge': '#5a0f18',
+	vermilion: '#e8603a',
+	'vermilion-deep': '#c13c22',
+	'vermilion-edge': '#7a2314',
 	purple: '#9a5688',
 	'purple-deep': '#62285a',
 	'purple-edge': '#3e1638',
@@ -79,6 +82,9 @@ const night: FloraPalette = {
 	crimson: '#ab4448',
 	'crimson-deep': '#7a2731',
 	'crimson-edge': '#e6a49c',
+	vermilion: '#c9603f',
+	'vermilion-deep': '#9c3f2b',
+	'vermilion-edge': '#f2b8a0',
 	purple: '#8c5a86',
 	'purple-deep': '#5e3459',
 	'purple-edge': '#d2abca',
