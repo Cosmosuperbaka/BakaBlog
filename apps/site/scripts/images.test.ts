@@ -1,14 +1,24 @@
 import { mkdtempSync, readFileSync, rmSync, statSync, unlinkSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import { crc32 } from 'node:zlib';
 import sharp from 'sharp';
-import { afterAll, expect, it } from 'vitest';
-import { digest } from './files.ts';
-import { deriveImage } from './images.ts';
+import { afterAll, expect, it, vi } from 'vitest';
+import { srcset } from '../src/data/images.ts';
+import { digest, save } from './files.ts';
+import { deriveImage, publishImages } from './images.ts';
 
 const directory = mkdtempSync(join(tmpdir(), 'site-variants-'));
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
+
+vi.mock(import('./files.ts'), async (original) => ({
+	...(await original()),
+	get cache() {
+		return directory;
+	},
+	get output() {
+		return join(directory, 'public');
+	},
+}));
 
 function example(background: string) {
 	return sharp({ create: { width: 720, height: 360, channels: 3, background } })
@@ -95,12 +105,56 @@ it('小竖图先按方向纠正尺寸，再按实际像素收尾', async () => {
 	expect(asset).toMatchObject({ width: 120, height: 180, variants: [{ width: 120, height: 180 }] });
 });
 
-it('构建解码时在读取像素前拒绝超过共享上限的图片', async () => {
-	const bytes = await sharp({ create: { width: 2, height: 3, channels: 3, background: 'red' } })
+it.each([
+	[480, 437],
+	[500, 455],
+])(
+	'宽 %i 的长截图按实际尺寸合并档位，双格式与 srcset 一致',
+	async (width, actual) => {
+		const bytes = await sharp({ create: { width, height: 18000, channels: 3, background: 'red' } })
+			.png()
+			.toBuffer();
+		const { asset } = await deriveImage(bytes, directory, false);
+		const size = { width: actual, height: 16383 };
+		expect(asset).toMatchObject({ ...size, variants: [size] });
+		const [variant] = asset.variants;
+		if (!variant) throw new Error('未生成派生图');
+		for (const format of ['avif', 'webp'] as const) {
+			const src = variant[format];
+			expect(src.endsWith(`-${actual}.${format}`)).toBe(true);
+			expect(srcset(asset, format)).toBe(`${src} ${actual}w`);
+			const output = readFileSync(join(directory, basename(src)));
+			expect(await sharp(output).metadata()).toMatchObject(size);
+		}
+	},
+	20000,
+);
+
+it.each([
+	['超限', 8001, 8000],
+	['损坏', 2, 3],
+] as const)('构建拒绝%s媒体时报告快照中的标识、文件名和尺寸', async (kind, width, height) => {
+	const bytes = await sharp({ create: { width, height, channels: 3, background: 'black' } })
+		.toColourspace('b-w')
 		.png()
 		.toBuffer();
-	bytes.writeUInt32BE(8001, 16);
-	bytes.writeUInt32BE(8000, 20);
-	bytes.writeUInt32BE(crc32(bytes.subarray(12, 29)), 29);
-	await expect(deriveImage(bytes, directory, false)).rejects.toThrow(/pixel limit/);
+	const data = kind === '损坏' ? bytes.subarray(0, 42) : bytes;
+	const id = 'legacy';
+	const filename = '旧图.png';
+	save(join(directory, 'examples', id, filename), data);
+	const item = {
+		id,
+		filename,
+		width,
+		height,
+		size: data.length,
+		mime: 'image/png' as const,
+		sha256: digest(data),
+		path: `/media/${id}/${filename}`,
+		createdAt: '2026-01-01T00:00:00Z',
+	};
+	await expect(publishImages({ albums: [], media: [item] })).rejects.toMatchObject({
+		message: expect.stringContaining(`${id}（${filename}，${width} × ${height}）`),
+		cause: expect.any(Error),
+	});
 });
