@@ -39,7 +39,12 @@ function selected(element: HTMLElement) {
 export function controller(
 	options: TypesetterOptions,
 	layout: Layout,
-	capabilities: { supported: boolean; full: ReadonlySet<string>; justify: boolean },
+	capabilities: {
+		supported: boolean;
+		full: ReadonlySet<string>;
+		justify: boolean;
+		wrapAdjust: boolean;
+	},
 ): Typesetter {
 	const noop = () => {};
 	if (!capabilities.supported)
@@ -124,7 +129,14 @@ export function controller(
 		for (const { element, state, plan, changes } of plans) {
 			reset([element]);
 			if (!changes) continue;
-			state.undo = write(element, plan, state.source.nodes, changes, generation);
+			state.undo = write(
+				element,
+				plan,
+				state.source.nodes,
+				changes,
+				generation,
+				capabilities.wrapAdjust,
+			);
 			cache.set(element, state);
 		}
 		const failed = plans.filter(

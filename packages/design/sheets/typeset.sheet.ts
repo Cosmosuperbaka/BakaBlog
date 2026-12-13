@@ -58,6 +58,9 @@ const samples = [
 		'wide',
 		'相册翻到第32页，夹着一张褪了色的车票。背面有两行铅笔字：“渡口往北，沿着石阶走到尽头。”后来我照着走了一遍，石阶还在，尽头多了一家修表铺，橱窗里每块表指的时间都不一样。',
 	],
+	['断点后的强调', 'emphasis', '书的最后一页只写着再<em>见</em>。'],
+	['断点后的链接', 'link', '旧照片里还有那条小船<a href="#caption">，见图 3</a>。'],
+	['数字旁的断点', 'boundary', '上车以后记得坐到第3站。'],
 ] as const;
 
 const css = `
@@ -81,6 +84,8 @@ figcaption { font:0.875rem var(--f-kai); color:var(--ink-soft); margin-block-end
 #caption .copy { max-width:18em; font-size:16px; color:var(--ink-soft) }
 #narrow .copy { max-width:10em }
 #wide .copy { max-width:46em }
+#emphasis .copy, #link .copy { max-width:10.25em }
+#boundary .copy { max-width:10em }
 code,kbd,samp { font:0.88em var(--f-mono); background:var(--chalk-lo); padding:0.08em 0.25em }
 sup { line-height:0 }
 .md-math-inline { display:inline-block; padding-inline:0.3em; color:var(--ultramarine) }

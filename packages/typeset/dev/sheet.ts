@@ -14,14 +14,29 @@ interface Result {
 	overflow: number;
 	fallback: boolean;
 	unchanged: boolean;
+	aligned: boolean;
 }
 
 const layout = browserLayout();
 const capabilities = await probe(sampleFonts, layout);
-const { failures, full, softBreak, forcedBreak, justify } = capabilities;
+const { failures, full, softBreak, forcedBreak, justify, wrapAdjust } = capabilities;
 const elements = [...document.querySelectorAll<HTMLElement>('.engine')];
 const originals = new Map(elements.map((element) => [element, element.textContent]));
 const results = new Map<HTMLElement, Result>();
+
+// 多出的断点可能只把数字移到上一行，总行数不变。校样时逐个核对软断点两侧的文字。
+function cutsAligned(element: HTMLElement, float?: Element) {
+	const before = document.createRange();
+	before.selectNodeContents(element);
+	if (float) before.setStartAfter(float);
+	const after = before.cloneRange();
+	for (const cut of element.querySelectorAll('.bt-cut')) {
+		before.setEndBefore(cut);
+		after.setStartAfter(cut);
+		if (before.getBoundingClientRect().bottom > after.getBoundingClientRect().top) return false;
+	}
+	return true;
+}
 
 function measure(element: HTMLElement, leading: number, float?: Element) {
 	const rights = lineRights(element, leading, float);
@@ -32,6 +47,7 @@ function measure(element: HTMLElement, leading: number, float?: Element) {
 		rightDelta: rights.map((right) => Number((right - box.right).toFixed(3))),
 		overflow: element.scrollWidth - element.clientWidth,
 		unchanged: element.textContent === originals.get(element),
+		aligned: cutsAligned(element, float),
 	};
 }
 
@@ -70,9 +86,10 @@ function verify() {
 		};
 		const output = element.closest('section')?.querySelector('output');
 		if (output) {
-			output.toggleAttribute('data-fail', row.fallback);
+			output.toggleAttribute('data-fail', row.fallback || !row.aligned);
+			const note = row.fallback ? ' · 已退回' : row.aligned ? '' : ' · 断点偏移';
 			output.textContent = row.planned
-				? `计划 ${row.planned} 行 · 实排 ${row.actual} 行${row.fallback ? ' · 已退回' : ''}`
+				? `计划 ${row.planned} 行 · 实排 ${row.actual} 行${note}`
 				: '未接管';
 			output.title = `逐行右缘偏差（px）：${row.rightDelta.join('、')}`;
 		}
@@ -84,9 +101,9 @@ function verify() {
 		status.textContent = engine.supported
 			? `接管 ${count} / ${rows.length} 段 · ${justify ? '两端对齐' : '无伸展'}`
 			: '启动自检未通过，保留原生排版';
-		status.toggleAttribute('data-fail', count !== rows.length);
+		status.toggleAttribute('data-fail', count !== rows.length || rows.some((row) => !row.aligned));
 		status.title = [
-			`软断 ${softBreak}，强断 ${forcedBreak}，汉字两端对齐 ${justify}`,
+			`软断 ${softBreak}，强断 ${forcedBreak}，汉字两端对齐 ${justify}，挤压单字允许换行 ${wrapAdjust}`,
 			...failures,
 		].join('；');
 	}
@@ -96,6 +113,7 @@ function verify() {
 			softBreak,
 			forcedBreak,
 			justify,
+			wrapAdjust,
 			failures,
 			fullWidth: [...full],
 			rows,

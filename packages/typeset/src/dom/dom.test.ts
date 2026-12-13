@@ -58,7 +58,12 @@ function fixture() {
 		measure,
 		check,
 		read,
-		engine: controller({ fonts }, layout, { full, supported: true, justify: true }),
+		engine: controller({ fonts }, layout, {
+			full,
+			supported: true,
+			justify: true,
+			wrapAdjust: false,
+		}),
 	};
 }
 
@@ -101,7 +106,7 @@ describe('启动自检', () => {
 			[0x5929, 1, 32],
 		],
 	};
-	async function launch(fail = '') {
+	async function launch(fail = '', missed = false) {
 		const { layout } = fixture();
 		const load = vi.fn(async () =>
 			fail === '缺字族' ? [] : [{ status: fail === '未加载' ? 'loading' : 'loaded' }],
@@ -121,10 +126,23 @@ describe('启动自检', () => {
 						return { width: fail === '均排' ? 128 : 144, height: 48 };
 					if (element.textContent === '天') return { width: 32, height: 48 };
 					if (has('cut')) expect(element.querySelector('span.bt-cut:empty')).toBeTruthy();
+					const kai = element.getAttribute('style')?.includes('Kai');
+					if (has('adjust') && has('cut')) {
+						const cut = element.querySelector('.bt-cut');
+						expect(cut?.nextSibling?.textContent).toBe('天');
+						expect(cut?.nextElementSibling?.classList.contains('bt-adjust')).toBe(true);
+						expect(element.getAttribute('style')).toContain('168px');
+						const broken = element.matches('.bt-wrap') ? fail === '仍漏断' : missed;
+						return { width: 168, height: !kai && broken ? 48 : 96 };
+					}
+					if (element.matches('.bt-wrap')) {
+						expect(element.querySelector('.bt-adjust')?.textContent).toBe('天');
+						return { width: 168, height: kai && fail === '多断' ? 96 : 48 };
+					}
 					if (has('full')) {
 						expect(element.querySelector('span')?.textContent).toBe('“');
 						return {
-							width: element.getAttribute('style')?.includes('Kai') ? 16 : 32.25,
+							width: kai ? 16 : 32.25,
 							height: 48,
 						};
 					}
@@ -144,9 +162,28 @@ describe('启动自检', () => {
 			softBreak: true,
 			forcedBreak: true,
 			justify: true,
+			wrapAdjust: false,
 			full: new Set(['Serif']),
 			failures: [],
 		});
+	});
+	it.each([
+		[false, '', false],
+		[false, '多断', false],
+		[true, '', true],
+		[true, '多断', false],
+		[true, '仍漏断', false],
+	] as const)('挤压单字开关：漏断 %s，试开后 %s，预期 %s', async (missed, fail, enabled) => {
+		const result = await launch(fail, missed);
+		expect(result).toMatchObject({ supported: true, wrapAdjust: enabled, failures: [] });
+		const { layout } = fixture();
+		const engine = controller({ fonts }, layout, result);
+		const p = paragraph('甲<em>乙</em>丙丁戊己');
+		const original = p.outerHTML;
+		engine.typeset([p]);
+		expect(p.classList.contains('bt-wrap')).toBe(enabled);
+		engine.reset([p]);
+		expect(p.outerHTML).toBe(original);
 	});
 	it('缺少原生字素切分器时启动退回', async () => {
 		vi.stubGlobal('Intl', {});
@@ -294,6 +331,7 @@ describe('托管', () => {
 		expect(rule?.textContent).toBe('');
 		events.width(near, 48);
 		expect(rule?.textContent).toContain('white-space:normal');
+		expect(rule?.textContent).toContain('--bt-wrap:initial');
 		expect(rule?.textContent).not.toContain(`"${old}"`);
 		expect(near.dataset.bt).toBe(old);
 		events.frame();
@@ -493,7 +531,12 @@ describe('原生排版', () => {
 	});
 	it('启动失败时三个方法都不操作页面', () => {
 		const { layout } = fixture();
-		const engine = controller({ fonts }, layout, { full, supported: false, justify: true });
+		const engine = controller({ fonts }, layout, {
+			full,
+			supported: false,
+			justify: true,
+			wrapAdjust: false,
+		});
 		const element = paragraph();
 		const html = document.documentElement.innerHTML;
 		expect(engine.supported).toBe(false);
@@ -544,7 +587,7 @@ describe('写回与复原', () => {
 		];
 		const changes = edits(plan);
 		if (!changes) throw new Error();
-		const undo = write(element, plan, source.nodes, changes, '1');
+		const undo = write(element, plan, source.nodes, changes, '1', true);
 		expect(element.textContent).toBe(before);
 		expect([...element.querySelectorAll('.bt-adjust')].map((node) => node.textContent)).toEqual([
 			'“',
@@ -554,6 +597,9 @@ describe('写回与复原', () => {
 		]);
 		expect(element.querySelector('.bt-full.bt-start')?.getAttribute('style')).toBeNull();
 		expect(element.querySelector('.bt-end')?.textContent).toBe('”');
+		expect([...element.querySelectorAll('.bt-space')].map((node) => node.textContent)).toEqual([
+			' ',
+		]);
 		expect(element.querySelector('span.bt-cut:empty')?.nextSibling?.textContent).toBe('乙');
 		expect(element.querySelector('.bt-break')?.textContent).toBe('');
 		expect(

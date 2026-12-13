@@ -44,10 +44,12 @@ export function write(
 	nodes: ChildNode[],
 	changes: Edit[],
 	generation: string,
+	wrapAdjust: boolean,
 ) {
 	const undo: (() => void)[] = [];
 	const classes = element.getAttribute('class');
 	element.classList.add('bt-set');
+	if (wrapAdjust) element.classList.add('bt-wrap');
 	element.dataset.bt = generation;
 	function split(node: Text, offset: number) {
 		const tail = node.splitText(offset);
@@ -70,7 +72,9 @@ export function write(
 			else if (left) span.style.setProperty('--bt-left', `${left}px`);
 			if (right === -piece.size / 2) span.classList.add('bt-end');
 			else if (right) span.style.setProperty('--bt-gap', `${right}px`);
-			span.append(split(node, offset));
+			const text = split(node, offset);
+			if (/\s/u.test(text.data)) span.classList.add('bt-space');
+			span.append(text);
 			node.after(span);
 			undo.push(() => span.remove());
 		}
@@ -87,6 +91,7 @@ export function write(
 	return () => {
 		for (const restore of undo.reverse()) restore();
 		element.classList.remove('bt-set');
+		if (wrapAdjust) element.classList.remove('bt-wrap');
 		if (classes === null && !element.className) element.removeAttribute('class');
 		else if (classes !== null && classes.trim().split(/\s+/u).join(' ') === element.className)
 			element.className = classes;

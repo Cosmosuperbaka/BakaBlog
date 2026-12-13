@@ -11,6 +11,7 @@ export async function probe(fonts: Fonts, layout: Pick<Layout, 'style' | 'box'>)
 		softBreak: false,
 		forcedBreak: false,
 		justify: false,
+		wrapAdjust: false,
 		full,
 		failures,
 	};
@@ -24,7 +25,9 @@ export async function probe(fonts: Fonts, layout: Pick<Layout, 'style' | 'box'>)
 	let softCount = 0,
 		forcedCount = 0,
 		chinese = 0,
-		justified = 0;
+		justified = 0,
+		missed = 0,
+		safe = 0;
 	const checks: (() => void)[] = [];
 	const loads: (() => Promise<void>)[] = [];
 	try {
@@ -75,9 +78,21 @@ export async function probe(fonts: Fonts, layout: Pick<Layout, 'style' | 'box'>)
 				chinese++;
 				const expected = width(han) + 16;
 				const block = sample(`<span>${han}</span>${cut}${han}`, `${expected}px`);
+				// 余量能放下断点后的一个字，放不下紧随的半宽字。另用无断点的长行排除额外折行。
+				const char = han.charAt(0);
+				const size = `${width(han) + width(char) * 1.25}px`;
+				const text = `${han}${cut}${char}<span class="bt-adjust bt-end">${char}</span>${han.slice(1)}`;
+				const adjacent = sample(text, size);
+				const wrapped = sample(text, size);
+				const boundary = sample(`${han}<span class="bt-adjust">${char}</span>${han}`, size);
+				boundary.style.overflowWrap = 'anywhere';
+				wrapped.classList.add('bt-wrap');
+				boundary.classList.add('bt-wrap');
 				checks.push(() => {
 					const first = block.firstElementChild;
 					if (first && layout.box(block).height === 96 && near(first, expected)) justified++;
+					if (layout.box(adjacent).height === 48) missed++;
+					if (layout.box(boundary).height === 48 && layout.box(wrapped).height === 96) safe++;
 				});
 			}
 			const left = sample(`${letter}<span class="bt-adjust bt-start">${letter}</span>${letter}`);
@@ -101,6 +116,7 @@ export async function probe(fonts: Fonts, layout: Pick<Layout, 'style' | 'box'>)
 		result.softBreak = loads.length > 0 && softCount === loads.length;
 		result.forcedBreak = loads.length > 0 && forcedCount === loads.length;
 		result.justify = chinese > 0 && justified === chinese;
+		result.wrapAdjust = missed > 0 && safe === chinese;
 		result.supported = result.softBreak && result.forcedBreak && !failures.length;
 	} catch {
 		failures.push('字体或测量不可用');
