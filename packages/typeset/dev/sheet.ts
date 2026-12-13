@@ -8,6 +8,7 @@ declare const sampleFonts: Fonts;
 interface Result {
 	id: string;
 	planned: number;
+	atomWidths: number[];
 	actual: number;
 	rightDelta: number[];
 	justify: boolean[];
@@ -19,7 +20,7 @@ interface Result {
 
 const layout = browserLayout();
 const capabilities = await probe(sampleFonts, layout);
-const { failures, full, softBreak, forcedBreak, justify, wrapAdjust } = capabilities;
+const { failures, full, softBreak, forcedBreak, justify, spaceCut } = capabilities;
 const elements = [...document.querySelectorAll<HTMLElement>('.engine')];
 const originals = new Map(elements.map((element) => [element, element.textContent]));
 const results = new Map<HTMLElement, Result>();
@@ -38,8 +39,13 @@ function cutsAligned(element: HTMLElement, float?: Element) {
 	return true;
 }
 
-function measure(element: HTMLElement, leading: number, float?: Element) {
-	const rights = lineRights(element, leading, float);
+function measure(
+	element: HTMLElement,
+	leading: number,
+	float?: Element,
+	atoms?: readonly Element[],
+) {
+	const rights = lineRights(element, leading, float, atoms);
 	const box = element.getBoundingClientRect();
 	return {
 		id: element.closest('section')?.id ?? '',
@@ -55,11 +61,12 @@ const engine = controller(
 	{ fonts: sampleFonts },
 	{
 		...layout,
-		check(element, plan, leading, float) {
-			const ok = layout.check(element, plan, leading, float);
+		check(element, plan, leading, float, atoms) {
+			const ok = layout.check(element, plan, leading, float, atoms);
 			results.set(element, {
-				...measure(element, leading, float),
+				...measure(element, leading, float, atoms),
 				planned: plan.lines.length,
+				atomWidths: plan.fragments.flatMap((part) => (part.kind === 'atom' ? [part.width] : [])),
 				justify: plan.lines.map((line) => line.break === 'soft' && line.slots > 0),
 				fallback: !ok,
 			});
@@ -81,6 +88,7 @@ function verify() {
 				element.querySelector('.md-dropcap') ?? undefined,
 			),
 			planned: 0,
+			atomWidths: [],
 			justify: [],
 			fallback: true,
 		};
@@ -103,17 +111,18 @@ function verify() {
 			: '启动自检未通过，保留原生排版';
 		status.toggleAttribute('data-fail', count !== rows.length || rows.some((row) => !row.aligned));
 		status.title = [
-			`软断 ${softBreak}，强断 ${forcedBreak}，汉字两端对齐 ${justify}，挤压单字允许换行 ${wrapAdjust}`,
+			`软断 ${softBreak}，强断 ${forcedBreak}，汉字两端对齐 ${justify}，软断点加词距 ${spaceCut}`,
 			...failures,
 		].join('；');
 	}
 	Object.assign(window, {
 		typesetReport: {
+			viewport: window.innerWidth,
 			supported: engine.supported,
 			softBreak,
 			forcedBreak,
 			justify,
-			wrapAdjust,
+			spaceCut,
 			failures,
 			fullWidth: [...full],
 			rows,

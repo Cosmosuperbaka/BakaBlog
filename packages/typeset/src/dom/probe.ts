@@ -3,6 +3,7 @@ import { hasSegmenter } from '../grapheme.ts';
 import { probeGroups, probeHan, probeQuote } from '../probe-text.ts';
 import type { Layout } from './layout.ts';
 import type { Fonts } from './read.ts';
+import { cutSpacing } from './write.ts';
 
 export async function probe(
 	fonts: Fonts,
@@ -16,7 +17,7 @@ export async function probe(
 		softBreak: false,
 		forcedBreak: false,
 		justify: false,
-		wrapAdjust: false,
+		spaceCut: false,
 		full,
 		failures,
 	};
@@ -84,21 +85,32 @@ export async function probe(
 				chinese++;
 				const expected = width(han) + 16;
 				const block = sample(`<span>${han}</span>${cut}${han}`, `${expected}px`);
-				// 余量能放下断点后的一个字，放不下紧随的半宽字。另用无断点的长行排除额外折行。
+				// 余量能放下一个字，放不下紧随的行内元素。另测断点后直接接独立行内盒。
 				const char = han.charAt(0);
-				const size = `${width(han) + width(char) * 1.25}px`;
-				const text = `${han}${cut}${char}<span class="bt-adjust bt-end">${char}</span>${han.slice(1)}`;
-				const adjacent = sample(text, size);
-				const wrapped = sample(text, size);
-				const boundary = sample(`${han}<span class="bt-adjust">${char}</span>${han}`, size);
-				boundary.style.overflowWrap = 'anywhere';
-				wrapped.classList.add('bt-wrap');
-				boundary.classList.add('bt-wrap');
+				const slack = width(char) * 1.25;
+				const size = `${width(han) + slack}px`;
+				const trials = [
+					`${char}<span>${char}</span>`,
+					`<span style="display:inline-block">${han}</span>`,
+				].map((tail) => {
+					const text = `${han}${cut}${tail}`;
+					const plain = sample(text, size);
+					const spaced = sample(text, size);
+					const marker = spaced.querySelector<HTMLElement>('.bt-cut');
+					if (marker) marker.style.wordSpacing = cutSpacing(slack);
+					return { plain, spaced };
+				});
 				checks.push(() => {
 					const first = block.firstElementChild;
 					if (first && layout.box(block).height === 96 && near(first, expected)) justified++;
-					if (layout.box(adjacent).height === 48) missed++;
-					if (layout.box(boundary).height === 48 && layout.box(wrapped).height === 96) safe++;
+					if (trials.some(({ plain }) => layout.box(plain).height === 48)) missed++;
+					if (
+						trials.every(
+							({ spaced }) =>
+								layout.box(spaced).height === 96 && spaced.scrollWidth <= spaced.clientWidth,
+						)
+					)
+						safe++;
 				});
 			}
 			const left = sample(`${letter}<span class="bt-adjust bt-start">${letter}</span>${letter}`);
@@ -122,7 +134,7 @@ export async function probe(
 		result.softBreak = loads.length > 0 && softCount === loads.length;
 		result.forcedBreak = loads.length > 0 && forcedCount === loads.length;
 		result.justify = chinese > 0 && justified === chinese;
-		result.wrapAdjust = missed > 0 && safe === chinese;
+		result.spaceCut = missed > 0 && safe === chinese;
 		result.supported = result.softBreak && result.forcedBreak && !failures.length;
 	} catch {
 		failures.push('字体或测量不可用');

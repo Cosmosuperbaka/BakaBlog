@@ -1,9 +1,11 @@
 import { readFile } from 'node:fs/promises';
+import { createRenderer } from '@bakablog/markdown/render';
 import { bundle } from '../../typeset/dev/bundle.ts';
 import { measureFace } from '../fonts/assets.ts';
 import { ensureSources, faces } from '../fonts/index.ts';
 import { defaultCache } from '../fonts/sources.ts';
 import { groupTables } from '../fonts/widths.ts';
+import { katexStyles } from './page.ts';
 
 const samples = [
 	[
@@ -61,6 +63,14 @@ const samples = [
 	['断点后的强调', 'emphasis', '书的最后一页只写着再<em>见</em>。'],
 	['断点后的链接', 'link', '旧照片里还有那条小船<a href="#caption">，见图 3</a>。'],
 	['数字旁的断点', 'boundary', '上车以后记得坐到第3站。'],
+	['强调结尾', 'end-em', '书的最后一页只写着再<em>见</em>'],
+	['链接结尾', 'end-link', '旧照片里还有那条小船<a href="#caption">，见图 3</a>'],
+	['代码结尾', 'end-code', '书的最后一页只写着再<code>见</code>'],
+	[
+		'首字旁的满行',
+		'dropcap',
+		'<span class="md-dropcap">台</span>风过境的第三天，雨终于停了。我坐早上 6:10 的头班车去海边，车上除了司机只有我一个人。司机把收音机拧得很小，播的是天气预报，说今天“多云转晴，海上仍有大浪”，然后是一段很老的歌。',
+	],
 ] as const;
 
 const css = `
@@ -85,11 +95,17 @@ figcaption { font:0.875rem var(--f-kai); color:var(--ink-soft); margin-block-end
 #narrow .copy { max-width:10em }
 #wide .copy { max-width:46em }
 #emphasis .copy, #link .copy { max-width:10.25em }
+/* 让首行余量在一个字宽的两侧变化，覆盖下一个字刚好能放下和放不下的情况。 */
+#end-em .copy, #end-link .copy, #end-code .copy { max-width:min(10.25em, 9.75em + 0.5vw) }
 #boundary .copy { max-width:10em }
 code,kbd,samp { font:0.88em var(--f-mono); background:var(--chalk-lo); padding:0.08em 0.25em }
 sup { line-height:0 }
-.md-math-inline { display:inline-block; padding-inline:0.3em; color:var(--ultramarine) }
+#math .md-math-inline { display:inline-block; padding-inline:0.3em; color:var(--ultramarine) }
+#katex .copy { max-width:27em }
+#katex .katex { font-size:1.1em }
 .md-dropcap { float:left; text-align:center; width:54px; line-height:54px; font-size:38px; margin:8px 18px 0 0; background:var(--leaf) }
+#dropcap .copy { max-width:36em }
+#dropcap .md-dropcap { width:52.2px; line-height:52.2px; margin:8.1px 19.8px 0 0 }
 @media(max-width:52rem) { .spread { grid-template-columns:minmax(0,1fr) } h2 { flex-wrap:wrap } }
 `;
 
@@ -103,7 +119,13 @@ export default async function typesetSheet() {
 		new URL(import.meta.resolve('@bakablog/typeset/typeset.css')),
 		'utf8',
 	);
-	const body = samples
+	// 与示例文章相同的公式和版心。原生排版时公式跨行，接管后应按一个原子计宽、计行。
+	const { html } = await createRenderer().render(
+		'先试一个笨办法，给每行剩下的空白记一笔账：$\\sum_i (w-w_i)^2$。末行不算。平方的作用是让一行特别松比两行都有点松更难看，算法就会倾向于把空白摊开。',
+	);
+	const formula = html.match(/^<p>(.+)<\/p>$/su)?.[1];
+	if (!formula) throw new Error('行内公式样文应只有一个段落');
+	const body = [...samples, ['行内求和公式', 'katex', formula] as const]
 		.map(([title, id, html], index) => {
 			const balance = id === 'title' || id === 'caption' ? ' data-typeset="balance"' : '';
 			const columns = ['原生', '引擎']
@@ -117,6 +139,7 @@ export default async function typesetSheet() {
 		.join('\n');
 	return {
 		name: 'typeset',
+		styles: [await katexStyles()],
 		title: '中文排版校样',
 		body: `<nav><a href="?face=serif">新致宋</a><a href="?face=kai">文楷</a><span id="status">正在核对字体与行宽…</span></nav><main>${body}</main>`,
 		css: css + styles,

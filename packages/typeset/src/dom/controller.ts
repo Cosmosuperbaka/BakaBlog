@@ -45,7 +45,7 @@ export function controller(
 		supported: boolean;
 		full: ReadonlySet<string>;
 		justify: boolean;
-		wrapAdjust: boolean;
+		spaceCut: boolean;
 	},
 ): Typesetter {
 	const noop = () => {};
@@ -125,25 +125,19 @@ export function controller(
 				});
 			const plan = planParagraph(prepared, { widths, mode: source.mode });
 			const state: State = { source, prepared, width };
-			return { element, state, plan, leading, changes: edits(plan) };
+			const changes = edits(plan, capabilities.spaceCut, source.float ? widths.length - 1 : 0);
+			return { element, state, plan, leading, changes };
 		});
 		reset(discard);
 		for (const { element, state, plan, changes } of plans) {
 			reset([element]);
 			if (!changes) continue;
-			state.undo = write(
-				element,
-				plan,
-				state.source.nodes,
-				changes,
-				generation,
-				capabilities.wrapAdjust,
-			);
+			state.undo = write(element, plan, state.source.nodes, changes, generation);
 			cache.set(element, state);
 		}
 		const failed = plans.filter(
 			({ element, state, plan, leading }) =>
-				state.undo && !layout.check(element, plan, leading, state.source.float),
+				state.undo && !layout.check(element, plan, leading, state.source.float, state.source.atoms),
 		);
 		for (const { element, state } of failed) {
 			state.undo?.();

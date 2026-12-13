@@ -9,7 +9,7 @@
  * 所以样张要通过这个服务打开，不能直接双击文件。
  * 地址后面加 `?theme=dark` 看夜间，加 `?face=kai` 或 `?face=system` 换正文字体。
  */
-import { mkdir, writeFile } from 'node:fs/promises';
+import { access, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { buildFullFonts } from '../fonts/index.ts';
 import { escapeXml } from '../svg.ts';
@@ -34,6 +34,12 @@ export type SheetModule = { default: () => Sheet | Sheet[] | Promise<Sheet | She
 
 export const designDir = join(import.meta.dirname, '..');
 export const outDir = join(designDir, 'dist/sheets');
+
+export async function katexStyles() {
+	const path = 'node_modules/@bakablog/markdown/node_modules/katex/dist/katex.min.css';
+	await access(join(designDir, path));
+	return path;
+}
 
 const shell = `
 html { background: var(--sand); color: var(--ink); }

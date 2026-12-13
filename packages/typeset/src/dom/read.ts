@@ -6,6 +6,7 @@ export type Fonts = Readonly<Record<string, FontTable>>;
 export interface Source {
 	fragments: Fragment[];
 	nodes: ChildNode[];
+	atoms: Element[];
 	float?: Element;
 	mode: 'balance' | 'justify';
 	wordEnds?: Position[];
@@ -100,6 +101,7 @@ export function readSource(
 	const source: Source = {
 		fragments,
 		nodes,
+		atoms: [],
 		mode: element.dataset.typeset === 'balance' ? 'balance' : 'justify',
 	};
 	let text = '';
@@ -160,8 +162,9 @@ export function readSource(
 					child.display !== 'inline' ||
 					node.matches('img,svg,video,canvas,math,ruby,.md-math-inline')
 				) {
-					const width = layout.box(node).width + start + end;
+					const width = layout.atomWidth(node) + start + end;
 					if (width < 0 || !Number.isFinite(width)) return false;
+					source.atoms.push(node);
 					add(node, { kind: 'atom', width, attachPrevious });
 					continue;
 				}

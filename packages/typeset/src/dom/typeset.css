@@ -22,14 +22,6 @@
 		letter-spacing: var(--bt-spacing, var(--bt-gap, normal));
 		margin-inline-start: var(--bt-margin, var(--bt-left, 0));
 	}
-	.bt-set.bt-wrap {
-		--bt-wrap: normal;
-	}
-	.bt-adjust:not(.bt-space) {
-		white-space: var(--bt-wrap, inherit);
-		/* 行尾只差零点几像素时，继承的 anywhere 也能把单个句号挤到下一行。 */
-		overflow-wrap: var(--bt-wrap, inherit);
-	}
 	.bt-start {
 		--bt-left: -0.5em;
 	}

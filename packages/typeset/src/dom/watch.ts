@@ -92,7 +92,7 @@ export function watch(
 		}
 		if (!changed) return;
 		const stale = `[data-bt^="${prefix}"]:not([data-bt="${prefix}${++version}"])`;
-		rule.textContent = `@media screen {${stale}{white-space:normal;text-align:revert;text-spacing-trim:normal;text-autospace:normal;--bt-cut:none;--bt-spacing:normal;--bt-margin:0;--bt-variant:normal;--bt-marker:none;--bt-wrap:initial}}`;
+		rule.textContent = `@media screen {${stale}{white-space:normal;text-align:revert;text-spacing-trim:normal;text-autospace:normal;--bt-cut:none;--bt-spacing:normal;--bt-margin:0;--bt-variant:normal;--bt-marker:none}}`;
 		for (const element of managed.keys()) enqueue(element);
 		schedule();
 	});

@@ -2,13 +2,13 @@
  * 正文样张：一篇生活向、一篇技术向的完整文章，外加一张「全部写法」。改 prose.css 之后看这几张。
  * 样文在 prose/ 下，用渲染器渲染成真实的 HTML；首字与标题锚点由页面负责，这里用 transform 钩子补上。
  */
-import { access, readFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { PostCard, RenderOptions } from '@bakablog/markdown/render';
 import { createRenderer } from '@bakablog/markdown/render';
 import { dark, light } from '../code-theme.ts';
 import { escapeXml } from '../svg.ts';
-import { designDir, type Sheet } from './page.ts';
+import { katexStyles, type Sheet } from './page.ts';
 import { writeMedia } from './prose/media.ts';
 
 type Root = Parameters<NonNullable<RenderOptions['transform']>>[0];
@@ -92,12 +92,6 @@ function dropcap(tree: Root) {
 		properties: { className: ['md-dropcap'] },
 		children: [{ type: 'text', value: parts.slice(0, count).join('') }],
 	});
-}
-
-async function katexStyles() {
-	const path = 'node_modules/@bakablog/markdown/node_modules/katex/dist/katex.min.css';
-	await access(join(designDir, path));
-	return path;
 }
 
 export default async function prose(): Promise<Sheet[]> {

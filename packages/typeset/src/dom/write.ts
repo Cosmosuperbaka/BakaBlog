@@ -1,14 +1,21 @@
 import type { Plan, Position } from '../model.ts';
 
+// 把软断点的空格撑到行尾，折行后仍会被收掉。浮动盒旁若超宽，浏览器可能把整行
+// 移到盒下方，故在余量内留出与字宽探针相同的取整误差。
+export function cutSpacing(slack: number, besideFloat = false) {
+	return `${besideFloat ? Math.max(0, slack - 0.25) : Math.ceil(slack) + 1}px`;
+}
+
 interface Edit extends Position {
 	stop: number;
 	left: number;
 	right: number;
 	full: boolean;
 	cut?: 'soft' | 'forced';
+	spacing?: string;
 }
 
-export function edits(plan: Plan) {
+export function edits(plan: Plan, spaceCut: boolean, floatLines: number) {
 	const changes = new Map<string, Edit>();
 	const at = (start: Position, stop = 0) => {
 		const key = `${start.fragment}:${start.offset}`;
@@ -20,8 +27,13 @@ export function edits(plan: Plan) {
 		edit.stop = Math.max(edit.stop, stop);
 		return edit;
 	};
-	for (const line of plan.lines) {
-		if (line.break === 'soft' || line.break === 'forced') at(line.end).cut = line.break;
+	for (const [index, line] of plan.lines.entries()) {
+		if (line.break === 'soft' || line.break === 'forced') {
+			const edit = at(line.end);
+			edit.cut = line.break;
+			if (spaceCut && line.break === 'soft')
+				edit.spacing = cutSpacing(line.slack, index < floatLines);
+		}
 		for (const { start, end, kind, side, delta } of line.adjustments) {
 			const last = end.offset ? end.fragment : end.fragment - 1;
 			const anchor =
@@ -44,12 +56,10 @@ export function write(
 	nodes: ChildNode[],
 	changes: Edit[],
 	generation: string,
-	wrapAdjust: boolean,
 ) {
 	const undo: (() => void)[] = [];
 	const classes = element.getAttribute('class');
 	element.classList.add('bt-set');
-	if (wrapAdjust) element.classList.add('bt-wrap');
 	element.dataset.bt = generation;
 	function split(node: Text, offset: number) {
 		const tail = node.splitText(offset);
@@ -59,7 +69,7 @@ export function write(
 		});
 		return tail;
 	}
-	for (const { fragment, offset, stop, left, right, full, cut } of changes) {
+	for (const { fragment, offset, stop, left, right, full, cut, spacing } of changes) {
 		const node = nodes[fragment];
 		const piece = plan.fragments[fragment];
 		if (!node) continue;
@@ -73,7 +83,6 @@ export function write(
 			if (right === -piece.size / 2) span.classList.add('bt-end');
 			else if (right) span.style.setProperty('--bt-gap', `${right}px`);
 			const text = split(node, offset);
-			if (/\s/u.test(text.data)) span.classList.add('bt-space');
 			span.append(text);
 			node.after(span);
 			undo.push(() => span.remove());
@@ -81,6 +90,7 @@ export function write(
 		if (cut) {
 			const marker = element.ownerDocument.createElement('span');
 			marker.className = cut === 'soft' ? 'bt-cut' : 'bt-break';
+			if (spacing) marker.style.wordSpacing = spacing;
 			if (offset && node instanceof Text) {
 				if (offset < node.length) split(node, offset);
 				node.after(marker);
@@ -91,7 +101,6 @@ export function write(
 	return () => {
 		for (const restore of undo.reverse()) restore();
 		element.classList.remove('bt-set');
-		if (wrapAdjust) element.classList.remove('bt-wrap');
 		if (classes === null && !element.className) element.removeAttribute('class');
 		else if (classes !== null && classes.trim().split(/\s+/u).join(' ') === element.className)
 			element.className = classes;
