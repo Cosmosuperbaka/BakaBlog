@@ -1,32 +1,114 @@
-import type { Media } from '@bakablog/contract';
-import { api } from './api.ts';
+import type { Media, MediaUsage } from '@bakablog/contract';
+import { ApiError, type Client } from './api.ts';
+import { PagedList, Task } from './state.svelte.ts';
 
-/** 媒体记录的本地索引：封面、头像、短记配图只存 ID，显示缩略图时从这里查路径。 */
-export const mediaIndex = $state<{ items: Media[]; loaded: boolean }>({ items: [], loaded: false });
+export class Upload {
+	readonly file: File;
+	readonly controller = new AbortController();
+	status = $state<'queued' | 'uploading' | 'done' | 'cancelled' | 'failed'>('queued');
+	progress = $state(0);
+	media = $state.raw<Media | null>(null);
+	error = $state.raw<ApiError | null>(null);
+	constructor(file: File) {
+		this.file = file;
+	}
+	cancel() {
+		if (this.status !== 'queued' && this.status !== 'uploading') return;
+		this.status = 'cancelled';
+		this.controller.abort();
+	}
+}
 
-let loading: Promise<void> | null = null;
-
-export function loadMedia(force = false): Promise<void> {
-	if (loading && !force) return loading;
-	loading = (async () => {
-		const items: Media[] = [];
+export function uploadQueue(upload: Client['mediaUpload'], refresh: () => void) {
+	let items = $state<Upload[]>([]);
+	let running: Promise<void> | null = null;
+	async function drain() {
 		for (;;) {
-			const page = await api.media({ limit: 100, offset: items.length });
-			items.push(...page.items);
-			if (page.items.length === 0 || items.length >= page.total) break;
+			const item = items.find((entry) => entry.status === 'queued');
+			if (!item) break;
+			item.status = 'uploading';
+			const { signal } = item.controller;
+			try {
+				const media = await upload(item.file, {
+					signal,
+					progress: (value) => {
+						if (!signal.aborted) item.progress = value;
+					},
+				});
+				if (signal.aborted) continue;
+				item.media = media;
+				item.status = 'done';
+				item.progress = 1;
+				refresh();
+			} catch (error) {
+				if (signal.aborted) continue;
+				item.status = 'failed';
+				item.error = error instanceof ApiError ? error : new ApiError(0, 'network', '上传失败');
+			}
 		}
-		mediaIndex.items = items;
-		mediaIndex.loaded = true;
-	})();
-	return loading;
+		running = null;
+	}
+	return {
+		get items() {
+			return items;
+		},
+		enqueue(files: Iterable<File>) {
+			const added = Array.from(files, (file) => new Upload(file));
+			if (added.length === 0) return;
+			items.push(...added);
+			running ??= drain();
+			return running;
+		},
+		clear() {
+			items = items.filter((item) => item.status === 'uploading' || item.status === 'queued');
+		},
+		dispose() {
+			for (const item of items) item.cancel();
+		},
+	};
 }
 
-export const findMedia = (id: string) => mediaIndex.items.find((item) => item.id === id);
-
-export async function uploadMedia(file: File): Promise<Media> {
-	const media = await api.uploadMedia(file);
-	if (!findMedia(media.id)) mediaIndex.items.unshift(media);
-	return media;
+export function mediaLibrary(api: Client) {
+	const list = new PagedList(api.mediaList);
+	const usage = new Task();
+	const action = new Task();
+	const queue = uploadQueue(api.mediaUpload, () => {
+		void list.load(0);
+	});
+	let selected = $state<string | null>(null);
+	let references = $state.raw<MediaUsage[]>([]);
+	function inspect(id: string) {
+		selected = id;
+		references = [];
+		return usage.latest(
+			() => api.mediaUsage(id),
+			({ items }) => {
+				references = items;
+			},
+		);
+	}
+	return {
+		list,
+		usage,
+		action,
+		queue,
+		inspect,
+		get selected() {
+			return selected;
+		},
+		get references() {
+			return references;
+		},
+		remove: (id: string) =>
+			action.run(async () => {
+				try {
+					await api.mediaDelete(id);
+				} catch (error) {
+					if (error instanceof ApiError && error.code === 'conflict') await inspect(id);
+					throw error;
+				}
+				if (selected === id) selected = null;
+				await list.load();
+			}),
+	};
 }
-
-export const imageTypes = 'image/png,image/jpeg,image/webp,image/avif,image/gif';

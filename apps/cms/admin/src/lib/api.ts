@@ -1,136 +1,294 @@
-import * as k from '@bakablog/contract';
-import type { z } from 'zod';
-import { session } from './state.svelte.ts';
+import * as contract from '@bakablog/contract';
+import { z } from 'zod';
 
+type Code = contract.ErrorCode | 'network' | 'cancelled' | 'invalid_response';
 export class ApiError extends Error {
-	readonly code: k.ErrorCode | 'network';
+	readonly status: number;
+	readonly code: Code;
 	readonly fields: Record<string, string>;
-	constructor(code: k.ErrorCode | 'network', message: string, fields: Record<string, string> = {}) {
+
+	constructor(status: number, code: Code, message: string, fields: Record<string, string> = {}) {
 		super(message);
+		this.name = 'ApiError';
+		this.status = status;
 		this.code = code;
 		this.fields = fields;
 	}
 }
 
-interface Options {
+function validate<Output>(schema: z.ZodType<Output>, data: unknown): Output {
+	const result = schema.safeParse(data);
+	if (result.success) return result.data;
+	const fields: Record<string, string> = Object.create(null);
+	for (const issue of result.error.issues) {
+		if (issue.code === 'unrecognized_keys') {
+			for (const key of issue.keys) fields[[...issue.path, key].join('.')] = '未知字段';
+		} else fields[issue.path.join('.') || '$'] = issue.message;
+	}
+	throw new ApiError(0, 'invalid_input', '请检查输入', fields);
+}
+
+export type Transport = (path: string, init: RequestInit) => Promise<Response>;
+export interface UploadOptions {
+	signal?: AbortSignal;
+	progress?: (fraction: number) => void;
+}
+
+function uploadWithProgress(progress: (fraction: number) => void): Transport {
+	return (path, { method, body, signal }) =>
+		new Promise((resolve, reject) => {
+			const xhr = new XMLHttpRequest();
+			const abort = () => xhr.abort();
+			xhr.open(method ?? contract.routes.mediaUpload.method, path);
+			xhr.upload.onprogress = (event) => {
+				if (event.lengthComputable && event.total > 0) progress(event.loaded / event.total);
+			};
+			xhr.onload = () =>
+				resolve(new Response(xhr.status === 204 ? null : xhr.responseText, { status: xhr.status }));
+			xhr.onerror = xhr.onabort = xhr.ontimeout = reject;
+			xhr.onloadend = () => signal?.removeEventListener('abort', abort);
+			signal?.addEventListener('abort', abort, { once: true });
+			xhr.send(body as FormData);
+		});
+}
+
+interface RequestOptions {
 	params?: Record<string, string>;
-	query?: Record<string, string | number | undefined>;
-	json?: unknown;
-	form?: FormData;
+	query?: Record<string, unknown>;
+	init?: RequestInit;
+	transport?: Transport;
 }
 
-async function send(name: k.RouteName, options: Options): Promise<Response> {
-	const { method } = k.routes[name];
-	const url = new URL(k.buildPath(name, options.params), location.origin);
-	for (const [key, value] of Object.entries(options.query ?? {}))
-		if (value !== undefined && value !== '') url.searchParams.set(key, String(value));
-	const init: RequestInit = { method, credentials: 'same-origin' };
-	if (options.json !== undefined) {
-		init.headers = { 'Content-Type': 'application/json' };
-		init.body = JSON.stringify(options.json);
-	} else if (options.form) init.body = options.form;
-
-	let response: Response;
-	try {
-		response = await fetch(url, init);
-	} catch {
-		throw new ApiError('network', '连不上服务端，检查网络后再试。');
+export function createClient(options: { fetch?: Transport; onExpired?: () => void } = {}) {
+	const transport = options.fetch ?? fetch;
+	async function request<Output>(
+		name: contract.RouteName,
+		response: z.ZodType<Output>,
+		opts: RequestOptions = {},
+	): Promise<Output> {
+		const { method, access } = contract.routes[name];
+		const query = new URLSearchParams();
+		for (const [key, value] of Object.entries(opts.query ?? {})) {
+			if (value !== undefined) query.set(key, String(value));
+		}
+		const path = contract.buildPath(name, opts.params) + (query.size ? `?${query}` : '');
+		const init: RequestInit = { method, credentials: 'same-origin', ...opts.init };
+		try {
+			init.signal?.throwIfAborted();
+			const result = await (opts.transport ?? transport)(path, init);
+			const { status } = result;
+			if (status === 401 && access !== 'public') options.onExpired?.();
+			const invalid = new ApiError(status, 'invalid_response', `响应不符合契约（${status}）`);
+			let data: unknown;
+			if (result.ok && (name === 'mediaFile' || name === 'backupDownload')) {
+				const mime = result.headers.get('content-type')?.split(';')[0];
+				if (
+					name === 'backupDownload'
+						? mime !== 'application/zip'
+						: !contract.mediaMimeSchema.safeParse(mime).success
+				)
+					throw invalid;
+				data = await result.blob();
+			} else if (status !== 204) {
+				const text = await result.text();
+				try {
+					data = JSON.parse(text);
+				} catch {
+					throw invalid;
+				}
+			}
+			if (!result.ok) {
+				const problem = contract.errorResponseSchema.safeParse(data);
+				if (!problem.success) throw invalid;
+				const { code, message, fields } = problem.data.error;
+				throw new ApiError(status, code, message, fields);
+			}
+			const parsed = response.safeParse(data);
+			if (!parsed.success) throw invalid;
+			return parsed.data;
+		} catch (error) {
+			if (error instanceof ApiError) throw error;
+			if (init.signal?.aborted) throw new ApiError(0, 'cancelled', '已取消');
+			throw new ApiError(0, 'network', '网络请求失败');
+		}
 	}
-	if (response.ok) return response;
-
-	const parsed = k.errorResponseSchema.safeParse(await response.json().catch(() => null));
-	const error = parsed.success
-		? new ApiError(parsed.data.error.code, parsed.data.error.message, parsed.data.error.fields)
-		: new ApiError('internal', `服务端返回了 ${response.status}。`);
-	// 会话过期时回到登录页；登录接口自己的失败由登录页处理。
-	if (error.code === 'unauthenticated' && name !== 'login') session.authenticated = false;
-	throw error;
-}
-
-async function call<S extends z.ZodType>(
-	name: k.RouteName,
-	schema: S,
-	options: Options = {},
-): Promise<z.output<S>> {
-	const response = await send(name, options);
-	return schema.parse(await response.json());
-}
-
-const id = (value: string) => ({ params: { id: value } });
-
-export const api = {
-	session: () => call('session', k.sessionResponseSchema),
-	login: (password: string) => call('login', k.sessionResponseSchema, { json: { password } }),
-	logout: () => call('logout', k.sessionResponseSchema),
-
-	stats: () => call('stats', k.statsResponseSchema),
-
-	posts: (query: Partial<k.PostListQuery>) => call('postList', k.postListResponseSchema, { query }),
-	post: (postId: string) => call('postGet', k.postSchema, id(postId)),
-	createPost: (input: k.PostCreate) => call('postCreate', k.postSchema, { json: input }),
-	updatePost: (postId: string, patch: k.PostUpdate) =>
-		call('postUpdate', k.postSchema, { ...id(postId), json: patch }),
-	deletePost: (postId: string) => send('postDelete', id(postId)),
-	publishPost: (postId: string) => call('postPublish', k.postSchema, id(postId)),
-	unpublishPost: (postId: string) => call('postUnpublish', k.postSchema, id(postId)),
-	revisions: (postId: string) =>
-		call('postRevisionList', k.postRevisionListResponseSchema, id(postId)),
-	restoreRevision: (postId: string, revisionId: string) =>
-		call('postRevisionRestore', k.postSchema, { params: { id: postId, revisionId } }),
-	tags: () => call('tagList', k.tagListResponseSchema),
-
-	notes: (query: { limit?: number; offset?: number; status?: k.PublishStatus }) =>
-		call('noteList', k.noteListResponseSchema, { query }),
-	createNote: (input: k.NoteCreate) => call('noteCreate', k.noteSchema, { json: input }),
-	updateNote: (noteId: string, patch: k.NoteUpdate) =>
-		call('noteUpdate', k.noteSchema, { ...id(noteId), json: patch }),
-	deleteNote: (noteId: string) => send('noteDelete', id(noteId)),
-	publishNote: (noteId: string) => call('notePublish', k.noteSchema, id(noteId)),
-	unpublishNote: (noteId: string) => call('noteUnpublish', k.noteSchema, id(noteId)),
-
-	media: (query: { limit?: number; offset?: number }) =>
-		call('mediaList', k.mediaListResponseSchema, { query }),
-	uploadMedia: (file: File) => {
-		const form = new FormData();
-		form.set('file', file);
-		return call('mediaUpload', k.mediaSchema, { form });
-	},
-	deleteMedia: (mediaId: string) => send('mediaDelete', id(mediaId)),
-
-	friends: () => call('friendList', k.friendListResponseSchema),
-	createFriend: (input: k.FriendInput) => call('friendCreate', k.friendSchema, { json: input }),
-	updateFriend: (friendId: string, input: k.FriendInput) =>
-		call('friendUpdate', k.friendSchema, { ...id(friendId), json: input }),
-	deleteFriend: (friendId: string) => send('friendDelete', id(friendId)),
-
-	page: (key: k.PageKey) => call('pageGet', k.pageSchema, { params: { key } }),
-	updatePage: (key: k.PageKey, input: k.PageInput) =>
-		call('pageUpdate', k.pageSchema, { params: { key }, json: input }),
-
-	site: () => call('siteSettingsGet', k.siteSettingsSchema),
-	updateSite: (input: k.SiteSettings) =>
-		call('siteSettingsUpdate', k.siteSettingsSchema, { json: input }),
-
-	deploySettings: () => call('deploySettingsGet', k.deploySettingsSchema),
-	updateDeploySettings: (input: k.DeploySettings) =>
-		call('deploySettingsUpdate', k.deploySettingsSchema, { json: input }),
-	deploys: () => call('deployList', k.deployListResponseSchema),
-	deploy: () => call('deployTrigger', k.deployRecordSchema),
-
-	tokens: () => call('tokenList', k.apiTokenListResponseSchema),
-	createToken: (input: k.ApiTokenCreate) =>
-		call('tokenCreate', k.apiTokenCreatedSchema, { json: input }),
-	deleteToken: (tokenId: string) => send('tokenDelete', id(tokenId)),
-};
-
-/** 把任意异常变成一句能给人看的话。 */
-export function describe(error: unknown): string {
-	if (error instanceof ApiError) {
-		const detail = Object.entries(error.fields)
-			.map(([field, problem]) => `${field}：${problem}`)
-			.join('；');
-		return detail ? `${error.message}（${detail}）` : error.message;
+	function read<Output>(name: contract.RouteName, response: z.ZodType<Output>) {
+		return () => request(name, response);
 	}
-	console.error(error);
-	return '出了点意外，刷新页面后再试。';
+	function one<Output>(name: contract.RouteName, response: z.ZodType<Output>) {
+		return (id: string) => request(name, response, { params: { id } });
+	}
+	function list<Query extends Record<string, unknown>, Output>(
+		name: contract.RouteName,
+		schema: z.ZodType<Query>,
+		response: z.ZodType<Output>,
+	) {
+		return async (query: Partial<Query> = {}) =>
+			request(name, response, { query: validate(schema, query) });
+	}
+	function json(schema: z.ZodType, data: unknown) {
+		return {
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify(validate(schema, data)),
+		};
+	}
+	function write<Input extends z.ZodType, Output>(
+		name: contract.RouteName,
+		schema: Input,
+		response: z.ZodType<Output>,
+	) {
+		return async (data: z.input<Input>) => request(name, response, { init: json(schema, data) });
+	}
+	function change<Input extends z.ZodType, Output>(
+		name: contract.RouteName,
+		schema: Input,
+		response: z.ZodType<Output>,
+	) {
+		return async (id: string, data: z.input<Input>) =>
+			request(name, response, { params: { id }, init: json(schema, data) });
+	}
+	const empty = z.void();
+	const binary = z.instanceof(Blob);
+	return {
+		login: write('login', contract.loginRequestSchema, contract.sessionResponseSchema),
+		logout: read('logout', contract.sessionResponseSchema),
+		session: read('session', contract.sessionResponseSchema),
+		commentSubmit: write(
+			'commentSubmit',
+			contract.commentSubmitSchema,
+			contract.commentReceivedSchema,
+		),
+		commentPreflight: () =>
+			request('commentPreflight', empty, {
+				init: {
+					headers: {
+						'Access-Control-Request-Method': contract.routes.commentSubmit.method,
+						'Access-Control-Request-Headers': 'content-type',
+					},
+				},
+			}),
+		commentList: list(
+			'commentList',
+			contract.commentListQuerySchema,
+			contract.commentListResponseSchema,
+		),
+		commentPendingCount: read('commentPendingCount', contract.commentCountSchema),
+		commentStatus: change('commentStatus', contract.commentStatusInputSchema, empty),
+		commentDelete: one('commentDelete', contract.commentCountSchema),
+		commentReply: change('commentReply', contract.commentReplySchema, contract.adminCommentSchema),
+		commentSourceSpam: one('commentSourceSpam', contract.commentCountSchema),
+		commentBatchApprove: write(
+			'commentBatchApprove',
+			contract.commentBatchSchema,
+			contract.commentCountSchema,
+		),
+		commentBatchDelete: write(
+			'commentBatchDelete',
+			contract.commentBatchSchema,
+			contract.commentCountSchema,
+		),
+		postList: list('postList', contract.postListQuerySchema, contract.postListResponseSchema),
+		postCreate: write('postCreate', contract.postCreateSchema, contract.postSchema),
+		postGet: one('postGet', contract.postSchema),
+		postUpdate: change('postUpdate', contract.postUpdateSchema, contract.postSchema),
+		postDelete: one('postDelete', empty),
+		postPublish: one('postPublish', contract.postSchema),
+		postUnpublish: one('postUnpublish', contract.postSchema),
+		postSchedule: change('postSchedule', contract.postScheduleSchema, contract.postSchema),
+		postCheck: one('postCheck', contract.postCheckSchema),
+		postRevisionList: one('postRevisionList', contract.postRevisionListResponseSchema),
+		postRevisionGet: (id: string, revisionId: string) =>
+			request('postRevisionGet', contract.postRevisionSchema, { params: { id, revisionId } }),
+		postRevisionRestore: (id: string, revisionId: string) =>
+			request('postRevisionRestore', contract.postSchema, { params: { id, revisionId } }),
+		trashPostList: list(
+			'trashPostList',
+			contract.postListQuerySchema,
+			contract.postListResponseSchema,
+		),
+		trashPostRestore: one('trashPostRestore', contract.postSchema),
+		trashPostPurge: one('trashPostPurge', empty),
+		noteList: list('noteList', contract.noteListQuerySchema, contract.noteListResponseSchema),
+		noteCreate: write('noteCreate', contract.noteCreateSchema, contract.noteSchema),
+		noteUpdate: change('noteUpdate', contract.noteUpdateSchema, contract.noteSchema),
+		noteDelete: one('noteDelete', empty),
+		notePublish: one('notePublish', contract.noteSchema),
+		noteUnpublish: one('noteUnpublish', contract.noteSchema),
+		albumList: list('albumList', contract.albumListQuerySchema, contract.albumListResponseSchema),
+		albumCreate: write('albumCreate', contract.albumCreateSchema, contract.albumSchema),
+		albumGet: one('albumGet', contract.albumSchema),
+		albumUpdate: change('albumUpdate', contract.albumUpdateSchema, contract.albumSchema),
+		albumDelete: one('albumDelete', empty),
+		albumPublish: one('albumPublish', contract.albumSchema),
+		albumUnpublish: one('albumUnpublish', contract.albumSchema),
+		projectList: read('projectList', contract.projectListResponseSchema),
+		projectCreate: write('projectCreate', contract.projectInputSchema, contract.projectSchema),
+		projectUpdate: change('projectUpdate', contract.projectInputSchema, contract.projectSchema),
+		projectDelete: one('projectDelete', empty),
+		friendList: read('friendList', contract.friendListResponseSchema),
+		friendCreate: write('friendCreate', contract.friendInputSchema, contract.friendSchema),
+		friendUpdate: change('friendUpdate', contract.friendInputSchema, contract.friendSchema),
+		friendDelete: one('friendDelete', empty),
+		pageList: read('pageList', contract.pageListResponseSchema),
+		pageCreate: write('pageCreate', contract.pageInputSchema, contract.pageSchema),
+		pageGet: one('pageGet', contract.pageSchema),
+		pageUpdate: change('pageUpdate', contract.pageInputSchema, contract.pageSchema),
+		pageDelete: one('pageDelete', empty),
+		tagList: read('tagList', contract.tagListResponseSchema),
+		tagRename: write(
+			'tagRename',
+			contract.tagRenameRequestSchema,
+			contract.tagRenameResponseSchema,
+		),
+		mediaList: list('mediaList', contract.mediaListQuerySchema, contract.mediaListResponseSchema),
+		mediaUsage: one('mediaUsage', contract.mediaUsageResponseSchema),
+		mediaDelete: one('mediaDelete', empty),
+		mediaFile: (id: string, filename: string) =>
+			request('mediaFile', binary, { params: { id, filename } }),
+		mediaUpload(file: File, { signal, progress }: UploadOptions = {}) {
+			const body = new FormData();
+			body.set('file', file);
+			return request('mediaUpload', contract.mediaSchema, {
+				init: { body, signal: signal ?? null },
+				transport: progress && !options.fetch ? uploadWithProgress(progress) : transport,
+			});
+		},
+		siteSettingsGet: read('siteSettingsGet', contract.siteSettingsSchema),
+		siteSettingsUpdate: write(
+			'siteSettingsUpdate',
+			contract.siteSettingsSchema,
+			contract.siteSettingsSchema,
+		),
+		deploySettingsGet: read('deploySettingsGet', contract.deploySettingsSchema),
+		deploySettingsUpdate: write(
+			'deploySettingsUpdate',
+			contract.deploySettingsSchema,
+			contract.deploySettingsSchema,
+		),
+		writingGuideGet: read('writingGuideGet', contract.writingGuideSchema),
+		writingGuideUpdate: write(
+			'writingGuideUpdate',
+			contract.writingGuideInputSchema,
+			contract.writingGuideSchema,
+		),
+		tokenList: read('tokenList', contract.apiTokenListResponseSchema),
+		tokenCreate: write(
+			'tokenCreate',
+			contract.apiTokenCreateSchema,
+			contract.apiTokenCreatedSchema,
+		),
+		tokenDelete: one('tokenDelete', empty),
+		deployList: read('deployList', contract.deployListResponseSchema),
+		deployTrigger: read('deployTrigger', contract.deployRecordSchema),
+		activityList: list(
+			'activityList',
+			contract.activityListQuerySchema,
+			contract.activityListResponseSchema,
+		),
+		backupDownload: read('backupDownload', binary),
+		stats: read('stats', contract.statsResponseSchema),
+		exportSnapshot: read('exportSnapshot', contract.exportSnapshotSchema),
+	} satisfies Record<contract.RouteName, unknown>;
 }
+
+export type Client = ReturnType<typeof createClient>;

@@ -1,197 +1,46 @@
 <script lang="ts">
-import type { Media } from '@bakablog/contract';
+import { mediaMimeSchema } from '@bakablog/contract';
 import { onMount } from 'svelte';
-import { flip } from 'svelte/animate';
-import { scale } from 'svelte/transition';
-import { ApiError, api, describe } from '../lib/api.ts';
-import { formatBytes, formatDate } from '../lib/format.ts';
-import { imageTypes, loadMedia, mediaIndex, uploadMedia } from '../lib/media.svelte.ts';
-import { confirm, toast } from '../lib/state.svelte.ts';
+import Feedback from '../components/Feedback.svelte';
+import Pager from '../components/Pager.svelte';
+import { api } from '../lib/app.ts';
+import { mediaLibrary } from '../lib/media.svelte.ts';
 
-let uploading = $state(0);
-let dragging = $state(false);
-let selected = $state<Media | null>(null);
-let dialog = $state<HTMLDialogElement>();
-
+const model = mediaLibrary(api);
+const { list, queue } = model;
 onMount(() => {
-	loadMedia(true).catch((error) => toast(describe(error), 'error'));
+	void list.load();
+	return queue.dispose;
 });
-
-async function uploadAll(files: Iterable<File>) {
-	for (const file of files) {
-		uploading++;
-		try {
-			await uploadMedia(file);
-		} catch (error) {
-			toast(`${file.name}：${describe(error)}`, 'error');
-		} finally {
-			uploading--;
-		}
-	}
-}
-function onInput(event: Event) {
-	const input = event.currentTarget as HTMLInputElement;
-	uploadAll([...(input.files ?? [])]);
-	input.value = '';
-}
-function onDrop(event: DragEvent) {
-	event.preventDefault();
-	dragging = false;
-	uploadAll([...(event.dataTransfer?.files ?? [])]);
-}
-
-function open(media: Media) {
-	selected = media;
-	dialog?.showModal();
-}
-async function copy(text: string, what: string) {
-	await navigator.clipboard.writeText(text);
-	toast(`已复制${what}。`);
-}
-async function remove(media: Media) {
-	dialog?.close();
-	const ok = await confirm({
-		title: '删除这张图片？',
-		body: `${media.filename} 会从媒体库里删除，无法恢复。`,
-		action: '删除',
-		danger: true,
-	});
-	if (!ok) return;
-	try {
-		await api.deleteMedia(media.id);
-		mediaIndex.items = mediaIndex.items.filter((item) => item.id !== media.id);
-	} catch (error) {
-		toast(
-			error instanceof ApiError && error.code === 'conflict'
-				? '还有文章、短记或历史版本在用这张图，先把引用去掉再删。'
-				: describe(error),
-			'error',
-		);
-	}
-}
 </script>
 
-<div
-	class="page"
-	role="region"
-	aria-label="媒体库"
-	ondragover={(event) => {
-		event.preventDefault();
-		dragging = true;
-	}}
-	ondragleave={(event) => {
-		if (event.currentTarget === event.target) dragging = false;
-	}}
-	ondrop={onDrop}
->
-	<header class="page-head">
-		<h1>媒体</h1>
-		<p class="lede">{mediaIndex.loaded ? `${mediaIndex.items.length} 张图片` : ''}</p>
-		<div class="actions">
-			<label class="btn primary">
-				{uploading ? `正在上传（剩 ${uploading} 张）…` : '上传图片'}
-				<input class="visually-hidden" type="file" accept={imageTypes} multiple onchange={onInput} />
-			</label>
-		</div>
-	</header>
-
-	<div class="drop" class:dragging>
-		{#if !mediaIndex.loaded}
-			<p class="loading">正在读取…</p>
-		{:else if mediaIndex.items.length === 0}
-			<p class="empty">媒体库还是空的。把图片拖到这里，或者点右上角上传。</p>
-		{:else}
-			<ul class="grid">
-				{#each mediaIndex.items as media (media.id)}
-					<li animate:flip={{ duration: 280 }} in:scale={{ duration: 260, start: 0.9 }}>
-						<button onclick={() => open(media)}>
-							<img src={media.path} alt={media.filename} loading="lazy" />
-							<span class="name small">{media.filename}</span>
-						</button>
-					</li>
-				{/each}
-			</ul>
-		{/if}
-	</div>
-</div>
-
-<dialog class="modal wide" bind:this={dialog}>
-	{#if selected}
-		{@const media = selected}
-		<div class="modal-body detail">
-			<img src={media.path} alt={media.filename} />
-			<div class="info">
-				<h2>{media.filename}</h2>
-				<p class="soft small num">
-					{media.width} × {media.height}　{formatBytes(media.size)}　{formatDate(media.createdAt)}
-				</p>
-				<input class="input mono" readonly value={media.path} aria-label="图片路径" onfocus={(event) => event.currentTarget.select()} />
-				<div class="modal-actions">
-					<button class="btn" onclick={() => copy(`![](${media.path})`, ' Markdown')}>复制 Markdown</button>
-					<button class="btn" onclick={() => copy(media.path, '路径')}>复制路径</button>
-					<button class="btn danger" onclick={() => remove(media)}>删除</button>
-					<button class="btn quiet" onclick={() => dialog?.close()}>关闭</button>
-				</div>
-			</div>
-		</div>
+<label>上传<input type="file" multiple name="file" accept={mediaMimeSchema.options.join(',')} onchange={({ currentTarget }) => {
+	if (currentTarget.files) void queue.enqueue(currentTarget.files);
+	currentTarget.value = '';
+}} /></label>
+{#each queue.items as item (item)}
+	<p>{item.file.name} {item.status} <progress value={item.progress}></progress>
+		{#if item.status === 'queued' || item.status === 'uploading'}<button onclick={() => item.cancel()}>取消</button>{/if}
+		{item.media?.path ?? ''} {item.error?.fields.file ?? item.error?.message ?? ''}
+	</p>
+{/each}
+<button onclick={queue.clear}>清理已结束任务</button>
+<form onsubmit={(event) => { event.preventDefault(); void list.apply(); }}>
+	<label>文件名<input name="q" bind:value={list.filters.q} /></label>
+	<label>引用<select name="usage" bind:value={list.filters.usage}><option value={undefined}>全部</option><option value="unused">未引用</option></select></label>
+	<button>筛选</button>
+</form>
+<Pager {list} />
+<Feedback task={model.action} />
+<Feedback task={model.usage} />
+{#each list.items as item (item.id)}
+	<p><a href={item.path} target="_blank" rel="noreferrer">{item.filename}</a> {item.id} {item.path} {item.width} × {item.height} {item.size} 字节
+		<button onclick={() => model.inspect(item.id)}>查看引用</button>
+		<button disabled={model.action.busy} onclick={() => confirm('删除媒体？') && model.remove(item.id)}>删除</button>
+	</p>
+	{#if model.selected === item.id && !model.usage.busy && !model.usage.error}
+		{#each model.references as reference}
+			<p>{reference.kind} {reference.label} {reference.id ?? ''} {reference.trashed ? '（回收站）' : ''}</p>
+		{:else}<p>当前内容未引用，历史修订仍可能引用。</p>{/each}
 	{/if}
-</dialog>
-
-<style>
-	.drop {
-		border-radius: 10px;
-		outline: 2px dashed transparent;
-		outline-offset: 8px;
-		transition: outline-color var(--fast) ease;
-		min-height: 40dvh;
-	}
-	.drop.dragging {
-		outline-color: var(--tech);
-	}
-	.grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
-		gap: 1rem;
-	}
-	.grid button {
-		display: grid;
-		gap: 0.3rem;
-		width: 100%;
-		text-align: left;
-	}
-	.grid img {
-		width: 100%;
-		aspect-ratio: 1;
-		object-fit: cover;
-		border-radius: 6px;
-		background: var(--paper-sunk);
-		transition:
-			scale var(--base) var(--ease-out),
-			box-shadow var(--base) ease;
-	}
-	.grid button:hover img {
-		scale: 1.03;
-		box-shadow: 0 10px 24px -14px color-mix(in srgb, var(--ink) 60%, transparent);
-	}
-	.name {
-		color: var(--ink-soft);
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.detail img {
-		max-height: 50dvh;
-		margin-inline: auto;
-		border-radius: 6px;
-	}
-	.info {
-		display: grid;
-		gap: 0.6rem;
-	}
-	.info h2 {
-		overflow-wrap: anywhere;
-	}
-	.modal-actions {
-		flex-wrap: wrap;
-	}
-</style>
+{/each}
