@@ -3,7 +3,7 @@ import Masthead from '../../components/post/Masthead.astro';
 import Sheet from '../../components/post/Sheet.astro';
 import { absolute, getData } from '../../data/index.ts';
 import Page from '../../layouts/Page.astro';
-import early from '../../scripts/post/early.js?url';
+import early from '../../scripts/post/early.js?url&no-inline';
 
 export function getStaticPaths() {
 	const { posts, redirects } = getData();

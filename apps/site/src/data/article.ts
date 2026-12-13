@@ -4,12 +4,17 @@
  */
 import type { Channel } from '@bakablog/contract';
 import { drawnMonths } from '@bakablog/design/flora';
-import type { Element, ElementContent, Root, RootContent } from 'hast';
 import { fromHtml } from 'hast-util-from-html';
 import { toHtml } from 'hast-util-to-html';
 import type { SiteData } from './views.ts';
 
 export type PostView = ReturnType<SiteData['post']>;
+
+// 站点没有直接依赖 hast 的类型包，从解析器的返回值推出节点类型。
+type Root = ReturnType<typeof fromHtml>;
+type RootContent = Root['children'][number];
+type Element = Extract<RootContent, { type: 'element' }>;
+type ElementContent = Element['children'][number];
 
 const graphemes = new Intl.Segmenter('zh', { granularity: 'grapheme' });
 const isElement = (node: RootContent | ElementContent | undefined): node is Element =>

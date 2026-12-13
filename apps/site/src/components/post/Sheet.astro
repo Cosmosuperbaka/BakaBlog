@@ -160,6 +160,10 @@ const cover = post.cover && !post.body.html.includes(post.cover.src) ? post.cove
 		.ui-sheet-rail {
 			display: contents;
 		}
+		/* 设置随目录收进窄条里，左页边那一份不再显示。 */
+		.ui-sheet-rail > :global(.ui-settings) {
+			display: none;
+		}
 	}
 	/* 窄屏：只剩正文一栏，边注退回文末注释。 */
 	@media (width < 64rem) {
@@ -167,6 +171,7 @@ const cover = post.cover && !post.body.html.includes(post.cover.src) ? post.cove
 			grid-template-columns: [main] minmax(0, var(--measure));
 			inline-size: 100%;
 			margin-block-start: calc(var(--s-6) * -1);
+			padding-block-start: var(--s-6);
 			padding-inline: var(--gutter);
 			border-radius: 0;
 		}

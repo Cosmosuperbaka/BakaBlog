@@ -19,7 +19,8 @@
 		overflow: visible;
 	}
 	.ui-moon-lit {
-		fill: var(--leaf);
+		/* 夜里银箔太暗，月面改用亮面。 */
+		fill: light-dark(var(--leaf), var(--leaf-hi));
 	}
 	.ui-moon-shade {
 		fill: var(--ui-moon-shade, var(--chalk));

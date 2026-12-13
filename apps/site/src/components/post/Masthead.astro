@@ -248,9 +248,9 @@ const words = new Intl.NumberFormat('zh-CN').format(post.words);
 			inset-block: var(--s-4) auto;
 			inline-size: clamp(11rem, 52vw, 16rem);
 		}
+		/* 窄屏上流水会压到字，只留花。 */
 		.ui-mast-water {
-			inset-inline-end: -2.5rem;
-			inline-size: 9rem;
+			display: none;
 		}
 		.ui-mast-label {
 			margin-block-end: var(--s-4);
