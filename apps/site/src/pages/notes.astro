@@ -1,17 +1,196 @@
 ---
+import PageHead from '../components/PageHead.astro';
 import Picture from '../components/Picture.astro';
+import { han, hanDate, hanNumber } from '../data/dates.ts';
 import { getData, urls } from '../data/index.ts';
 import Page from '../layouts/Page.astro';
 
-const { notes } = getData();
+/*
+ * 短记：按月挂一根金竿，每条短记是竿上垂下的一张短册，字竖排，从右往左读，新的在最右。
+ * 竿随短册折行：每张短册头上各有一截竿，折到下一行时竿也跟着断开。
+ * 配图不进竖排，装成一张小相片垫在短册脚下，点开是原图（没有脚本也能看）。
+ */
+const { notes, site } = getData();
+const tints = ['', 'pt-tanzaku--malachite', 'pt-tanzaku--cinnabar'];
+const monthOf = new Intl.DateTimeFormat('en-US', {
+	timeZone: site.timezone,
+	year: 'numeric',
+	month: 'numeric',
+});
+const groups = Array.from(
+	Map.groupBy(notes, (note) => monthOf.format(new Date(note.publishedAt))),
+	([key, items]) => {
+		const [month, year] = key.split('/').map(Number) as [number, number];
+		return { key, year, month, items };
+	},
+);
 ---
 <Page url={urls.notes} math={notes.some((note) => note.body.features.math)}>
-	<section data-pagefind-body>
-		<h1>短记</h1>
-		{notes.map((note) => <article data-font="kai">
-			<time datetime={note.publishedAt}>{note.publishedAt}</time>
-			<div set:html={note.body.html} />
-			{note.images.map((image) => <Picture image={image} />)}
-		</article>)}
-	</section>
+	<PageHead title="短记" kicker={`${notes.length} 条`} note="随手记下的几句，长的写成文章。" />
+	<div class="ui-pagebody ui-notes-page" data-pagefind-body>
+		{notes.length === 0 && <p class="ui-empty" data-font="kai">还没有短记。随手记下的几句话会挂在这里。</p>}
+		{groups.map((group, groupIndex) => (
+			<section class="ui-rod" aria-labelledby={`ui-rod-${group.key.replace('/', '-')}`}>
+				<h2 class="ui-rod__head" id={`ui-rod-${group.key.replace('/', '-')}`} data-font="kai">
+					{han(group.year)}年{hanNumber(group.month)}月
+				</h2>
+				<ol class="ui-rod__slips" role="list">
+					{group.items.map((note, index) => (
+						<li class="ui-rod__item">
+							<article class={`pt-tanzaku ui-slip ${tints[(index + groupIndex) % tints.length]}`} data-font="kai">
+								<time datetime={note.publishedAt}>{hanDate(note.publishedAt, site.timezone)}</time>
+								<div class="ui-slip__body" set:html={note.body.html} />
+							</article>
+							{note.images.map((image) => (
+								<a class="ui-snap" href={image.src}>
+									<Picture image={image} sizes="10rem" />
+								</a>
+							))}
+						</li>
+					))}
+				</ol>
+			</section>
+		))}
+	</div>
 </Page>
+
+<style>
+	.ui-notes-page {
+		max-inline-size: 70rem;
+	}
+	.ui-rod + .ui-rod {
+		margin-block-start: var(--s-8);
+	}
+	.ui-rod__head {
+		margin: 0 0 var(--s-3);
+		color: var(--ink-soft);
+		font-family: var(--f-kai);
+		font-weight: var(--w-kai);
+		font-size: var(--fs-1);
+		letter-spacing: 0.2em;
+		text-align: center;
+	}
+	.ui-rod__slips {
+		display: flex;
+		flex-flow: row-reverse wrap;
+		justify-content: center;
+		align-items: flex-start;
+		row-gap: var(--s-7);
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	/* 每张短册头上一截金竿，左右各探出半个间距，相邻的几截连成一根。 */
+	.ui-rod__item {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: var(--s-4);
+		padding-inline: clamp(0.6rem, 2vw, 1.6rem);
+	}
+	.ui-rod__item::before {
+		content: "";
+		position: absolute;
+		inset: 0 0 auto;
+		block-size: 3px;
+		background: linear-gradient(180deg, var(--leaf-hi), var(--leaf-deep));
+	}
+	.ui-rod__item:first-child::before {
+		inset-inline-end: 25%;
+		border-radius: 0 2px 2px 0;
+	}
+	.ui-rod__item:last-child::before {
+		inset-inline-start: 25%;
+		border-radius: 2px 0 0 2px;
+	}
+	.ui-rod__item:only-child::before {
+		inset-inline: 15%;
+	}
+	/* 高定死、宽随字数长，竖排里尺寸一律用物理方向写。偶数张垂得低一点。 */
+	.ui-slip.pt-tanzaku {
+		width: auto;
+		min-width: 4.5rem;
+		height: 21rem;
+		min-height: 0;
+		padding: 2.6rem 1rem 1.25rem;
+		font-size: var(--fs-1);
+		line-height: 1.9;
+	}
+	.ui-rod__item:nth-child(even) .ui-slip {
+		margin-top: calc(var(--pt-tanzaku-cord) + 1.5rem);
+	}
+	.ui-slip time {
+		display: block;
+		margin-block-end: var(--s-3);
+		color: var(--cinnabar);
+		font-size: var(--fs--1);
+		letter-spacing: 0.2em;
+	}
+	.ui-slip__body :global(p) {
+		margin: 0;
+	}
+	.ui-slip__body :global(p + p) {
+		margin-block-start: 0.5em;
+	}
+	.ui-slip__body :global(code) {
+		font-family: var(--f-mono);
+		font-size: 0.9em;
+		color: var(--ultramarine);
+	}
+	.ui-slip__body :global(a) {
+		color: var(--link);
+	}
+	.ui-slip__body :global(pre) {
+		writing-mode: horizontal-tb;
+		max-block-size: 100%;
+		overflow: auto;
+	}
+	/* 配图：白边的小相片，微微歪着垫在短册脚下。 */
+	.ui-snap {
+		display: block;
+		inline-size: 8.5rem;
+		padding: 0.4rem 0.4rem 1.2rem;
+		background: var(--chalk-hi);
+		box-shadow:
+			0 0 0 1px var(--line),
+			var(--shadow-sheet);
+		rotate: -2deg;
+		transition:
+			rotate var(--t-2) var(--ease-out),
+			translate var(--t-2) var(--ease-out);
+	}
+	.ui-rod__item:nth-child(even) .ui-snap {
+		rotate: 2deg;
+	}
+	.ui-snap:hover {
+		rotate: 0deg;
+		translate: 0 -3px;
+	}
+	.ui-snap:focus-visible {
+		outline: 2px solid var(--focus);
+		outline-offset: 3px;
+	}
+	.ui-snap :global(img) {
+		display: block;
+		inline-size: 100%;
+		block-size: auto;
+		aspect-ratio: 1;
+		object-fit: cover;
+	}
+	@media (width < 40rem) {
+		.ui-slip.pt-tanzaku {
+			height: 17rem;
+			font-size: var(--fs-0);
+		}
+		.ui-snap {
+			inline-size: 6.5rem;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.ui-snap,
+		.ui-rod__item:nth-child(even) .ui-snap {
+			rotate: none;
+		}
+	}
+</style>

@@ -31,7 +31,7 @@ a.ui-label:focus-visible {
 		inset 0 0 0 5px color-mix(in oklab, var(--ui-label-frame) 55%, transparent);
 }
 .ui-label--gold {
-	--ui-label-frame: var(--leaf-deep);
+	--ui-label-frame: light-dark(var(--leaf-deep), var(--leaf-hi));
 	color: var(--ink);
 }
 .ui-label--tech {
@@ -197,6 +197,14 @@ a.ui-label:focus-visible {
 		max-inline-size: calc(100% - var(--ph-flower));
 		margin-block-end: var(--s-4);
 	}
+	/* 没有题签时让题目自己占住花旁的位置，按语从花下开始。 */
+	.ui-pagehead--flowered:not(:has(.ui-pagehead__label)) .ui-pagehead__title {
+		display: flex;
+		align-items: center;
+		min-block-size: var(--ph-flower);
+		max-inline-size: calc(100% - var(--ph-flower));
+		margin-block: 0 var(--s-4);
+	}
 }
 
 /* 题头下面的正文区：卡片与列表放在砂地上，宽度和首页的区块一致。 */
@@ -223,4 +231,23 @@ a.ui-label:focus-visible {
 	font-weight: var(--w-kai);
 	font-size: var(--fs-1);
 	border-block: 1px dashed var(--line);
+}
+
+/* 素笺：自定义页、致谢、留言板的正文摊在这张纸上，和文章的纸面同一种做法，只是没有页边。 */
+.ui-paper {
+	position: relative;
+	box-sizing: border-box;
+	max-inline-size: 52rem;
+	margin-inline: auto;
+	padding: clamp(var(--s-6), 5vw, var(--s-8)) clamp(var(--s-5), 5vw, var(--s-8)) var(--s-8);
+	background: var(--chalk);
+	border-radius: var(--r-sheet);
+	box-shadow: var(--shadow-sheet);
+}
+.ui-paper::before {
+	content: "";
+	position: absolute;
+	inset: 0.6rem;
+	border: 1px solid var(--line);
+	pointer-events: none;
 }
