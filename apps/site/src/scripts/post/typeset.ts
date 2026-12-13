@@ -1,14 +1,16 @@
 import type { FontTable } from '@bakablog/typeset/font';
 
-/** 交给引擎排的块：正文段落、列表项、引文、图注、边注，以及题头的标题（均衡模式）。 */
+/**
+ * 交给引擎排的块：正文段落、列表项、引文、图注，以及题头的标题（均衡模式）。
+ * 边注的段落是行内的（注号与正文接排），代码块的块头只有语言名，都不交给引擎。
+ */
 const selector = [
 	'.ui-mast-title',
 	'.ui-prose > p',
 	'.ui-prose li > p',
 	'.ui-prose li:not(:has(> p, > ul, > ol))',
 	'.ui-prose blockquote p',
-	'.ui-prose figcaption',
-	'.ui-sidenote > p',
+	'.ui-prose figcaption:not(.md-code-head)',
 ].join(',');
 
 /** 字体管线按字宽组出表，这里换成页面上的字体族名；某一组这页没用到字就不交给引擎。 */
