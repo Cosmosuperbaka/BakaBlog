@@ -237,7 +237,13 @@ function measureWords(a: Section, m: Metrics) {
 		for (let s = i; s < end; ) {
 			const font = a.style[s]!;
 			let e = s + 1;
-			while (e < end && a.style[e]!.font.id === font.font.id && a.style[e]!.size === font.size) e++;
+			while (
+				e < end &&
+				a.rule[e] !== '分隔符' &&
+				a.style[e]!.font.id === font.font.id &&
+				a.style[e]!.size === font.size
+			)
+				e++;
 			let w = 0;
 			for (let j = s; j < e; j++) {
 				a.width[j] = a.full[j] ? font.size : m.table(a.text[j]!, font);
@@ -257,7 +263,7 @@ function measureWords(a: Section, m: Metrics) {
 				const measure = (from: number, to: number) =>
 					m.measure(word.slice(offsets[from - start], offsets[to - start]), font);
 				w = measure(s, e);
-				// 前缀和保留整词实测宽度；沿分隔符或紧急断点截取时，另测实际子串。
+				// 前缀和保留词段实测宽度；只有紧急拆词才另测子串。
 				const unit = w / (e - s);
 				const run = { start: s, end: e, unit, measure };
 				for (let j = s; j < e; j++) {
@@ -387,8 +393,8 @@ export function readParagraph(fragments: readonly Fragment[], options: PrepareOp
 		if (a.after.length) a.after[a.after.length - 1]! += edge;
 		else glyph('\ufffc', a.begin, limit, K.atom, undefined);
 		if (a.text.some(ambiguous)) quotes(a);
-		measureWords(a, metrics);
 		boundaries(a);
+		measureWords(a, metrics);
 		sections.push(a);
 		a = new Section();
 		a.begin = limit;
