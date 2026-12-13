@@ -10,6 +10,7 @@ import { he } from './species/he.ts';
 import { ju } from './species/ju.ts';
 import { mei } from './species/mei.ts';
 import { mudan } from './species/mudan.ts';
+import { shiliu } from './species/shiliu.ts';
 import { tao } from './species/tao.ts';
 import { xing } from './species/xing.ts';
 
@@ -54,7 +55,7 @@ export const table: readonly Entry[] = [
 	{ month: 2, name: '杏', draw: as(xing) },
 	{ month: 3, name: '桃', draw: as(tao) },
 	{ month: 4, name: '牡丹', draw: as(mudan) },
-	{ month: 5, name: '石榴' },
+	{ month: 5, name: '石榴', draw: as(shiliu) },
 	{ month: 6, name: '荷', draw: as(he) },
 	{ month: 7, name: '蜀葵' },
 	{ month: 8, name: '桂' },
