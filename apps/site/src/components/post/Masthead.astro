@@ -46,10 +46,10 @@ const names = transitionNames(post.id);
 	<div class="ui-head-text">
 		<p class="ui-head-label">
 			<a class="ui-head-channel" href={urls.channel(post.channel)}>{life ? '生活' : '技术'}</a>
-			<span class="ui-head-season">{life ? `${monthNames[post.flower.month - 1]} · ${flower.name}` : `${flower.name} · 金泥`}</span>
+			<span class="ui-head-season" data-font="kai">{life ? `${monthNames[post.flower.month - 1]} · ${flower.name}` : `${flower.name} · 金泥`}</span>
 		</p>
 		<h1 class="ui-head-title" data-typeset="balance" style={`view-transition-name:${names.title}`}>{post.title}</h1>
-		{post.summary && <p class="ui-head-summary">{post.summary}</p>}
+		{post.summary && <p class="ui-head-summary" data-font="kai">{post.summary}</p>}
 		<p class="ui-head-meta">
 			<time datetime={post.publishedAt}>{date}</time>
 			{revised && <span>修订于 <time datetime={post.contentUpdatedAt}>{revised}</time></span>}
@@ -136,7 +136,6 @@ const names = transitionNames(post.id);
 		gap: 1rem;
 		margin: 0 0 1.25rem;
 		color: var(--mast-soft);
-		font-family: var(--f-kai);
 		font-size: var(--fs--1);
 	}
 	.ui-head-channel {
@@ -185,7 +184,6 @@ const names = transitionNames(post.id);
 		max-inline-size: 30em;
 		margin: 1rem 0 0;
 		color: var(--mast-soft);
-		font-family: var(--f-kai);
 		font-size: var(--fs-1);
 		line-height: 1.8;
 	}

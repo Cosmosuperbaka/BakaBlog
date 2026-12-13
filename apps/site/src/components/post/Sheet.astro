@@ -11,7 +11,6 @@ import Settings from './Settings.astro';
 import Toc from './Toc.astro';
 import '@bakablog/design/prose.css';
 import '@bakablog/typeset/typeset.css';
-import 'katex/dist/katex.min.css';
 
 interface Props {
 	post: PostView;
@@ -136,6 +135,7 @@ const cover = post.cover && !post.body.html.includes(post.cover.src) ? post.cove
 			border-radius: 50%;
 			color: light-dark(var(--chalk-hi), var(--chalk-lo));
 			font-family: var(--f-serif);
+			font-weight: var(--w-serif);
 			font-size: 0.75em;
 			line-height: 1;
 			vertical-align: 0.1em;

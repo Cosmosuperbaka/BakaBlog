@@ -21,18 +21,18 @@ const collection = series.find((group) => group.name === post.series?.name);
 ---
 <footer class="ui-end" data-pagefind-ignore>
 	<div class="ui-colophon">
-		<p><span>{site.author.name}</span> 记于 <time datetime={post.publishedAt}>{date}</time></p>
+		<p data-font="kai"><span>{site.author.name}</span> 记于 <time datetime={post.publishedAt}>{date}</time></p>
 		<span class="pt-seal pt-seal--tall ui-colophon-seal" aria-hidden="true" data-stamp>庭主</span>
 	</div>
 
 	<div class="ui-share" data-share hidden>
 		<button type="button" data-copy>复制链接</button>
 		<button type="button" data-native hidden>分享到…</button>
-		<span class="ui-share-status" role="status" data-status></span>
+		<span class="ui-share-status" data-font="kai" role="status" data-status></span>
 	</div>
 
 	{collection && <nav class="ui-series" aria-label={`系列：${collection.name}`}>
-		<h2 class="ui-end-head"><a href={collection.url}>{collection.name}</a><small>共 {collection.count} 篇</small></h2>
+		<h2 class="ui-end-head"><a href={collection.url}>{collection.name}</a><small data-font="kai">共 {collection.count} 篇</small></h2>
 		<ol>
 			{collection.posts.map((item) => <li>
 				{item.id === post.id
@@ -72,7 +72,6 @@ const collection = series.find((group) => group.name === post.series?.name);
 		justify-content: flex-end;
 		gap: var(--s-4);
 		color: var(--ink-soft);
-		font-family: var(--f-kai);
 	}
 	.ui-colophon p {
 		margin: 0;
@@ -113,7 +112,6 @@ const collection = series.find((group) => group.name === post.series?.name);
 	}
 	.ui-share-status {
 		color: var(--ok);
-		font-family: var(--f-kai);
 		font-size: var(--fs--1);
 	}
 	.ui-share-status[data-error] {
@@ -137,7 +135,6 @@ const collection = series.find((group) => group.name === post.series?.name);
 	}
 	.ui-end-head small {
 		color: var(--ink-soft);
-		font-family: var(--f-kai);
 		font-size: var(--fs--1);
 	}
 	/* 系列：一卷目录，序号是金线圈出的数字，当前这篇压一片箔。 */

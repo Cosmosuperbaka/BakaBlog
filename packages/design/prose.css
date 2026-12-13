@@ -170,6 +170,7 @@
 	margin-inline-start: 0.3em;
 	color: var(--prose-gold);
 	font-family: var(--f-serif);
+	font-weight: var(--w-serif);
 	text-decoration: none;
 	opacity: 0;
 	transition: opacity var(--t-1);
@@ -1168,6 +1169,7 @@
 .prose [data-footnote-backref]::after {
 	content: "↑";
 	font-family: var(--f-serif);
+	font-weight: var(--w-serif);
 	font-size: var(--prose-small);
 }
 .prose [data-footnote-ref]:target,

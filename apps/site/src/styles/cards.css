@@ -295,6 +295,7 @@
 }
 .ui-card--tech .ui-card__meta {
 	font-family: var(--f-mono);
+	font-weight: var(--w-kai);
 	letter-spacing: 0.04em;
 }
 .ui-card--tech .ui-card__summary {

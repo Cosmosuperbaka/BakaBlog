@@ -20,21 +20,21 @@ const bloom = drawFlower({
 }).svg;
 ---
 <nav class="ui-toc" aria-label="目录" data-pagefind-ignore data-toc>
-	<p class="ui-toc-head">
+	<p class="ui-toc-head" data-font="kai">
 		<Moon />
 		<span class="ui-toc-bloom" aria-hidden="true" set:html={bloom} />
 		<span>目录</span>
 	</p>
 	{headings.length > 0 ? <ol>
 		{headings.map((heading) => <li data-depth={heading.depth}><a href={`#${heading.id}`}>{heading.text}</a></li>)}
-	</ol> : <p class="ui-toc-empty">这篇没有分节，一口气读完吧。</p>}
+	</ol> : <p class="ui-toc-empty" data-font="kai">这篇没有分节，一口气读完吧。</p>}
 </nav>
 
 <details class="ui-tocbar" data-pagefind-ignore data-toc>
 	<summary>
 		<Moon />
 		<span class="ui-tocbar-now" data-toc-now>{headings.length > 0 ? '目录' : post.title}</span>
-		<span class="ui-tocbar-hint">展开</span>
+		<span class="ui-tocbar-hint" data-font="kai">展开</span>
 	</summary>
 	<nav aria-label="目录（窄屏）">
 		{headings.length > 0 && <ol>
@@ -62,7 +62,6 @@ const bloom = drawFlower({
 		gap: var(--s-3);
 		margin: 0 0 var(--s-4);
 		color: var(--ink);
-		font-family: var(--f-kai);
 		font-size: var(--fs-0);
 		letter-spacing: 0.2em;
 	}
@@ -129,7 +128,6 @@ const bloom = drawFlower({
 	}
 	.ui-toc-empty {
 		margin: 0;
-		font-family: var(--f-kai);
 	}
 
 	/* 窄条：贴在屏幕下沿，点开向上展开。 */
@@ -178,7 +176,6 @@ const bloom = drawFlower({
 		}
 		.ui-tocbar-hint {
 			color: var(--ink-soft);
-			font-family: var(--f-kai);
 		}
 		.ui-tocbar[open] .ui-tocbar-hint {
 			color: var(--link);

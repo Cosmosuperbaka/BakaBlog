@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { channelSchema, exportSnapshotSchema } from '@bakablog/contract';
+import { probeText } from '@bakablog/typeset';
+import { advanceOf } from '@bakablog/typeset/font';
 import { XMLParser } from 'fast-xml-parser';
 import { fromHtml } from 'hast-util-from-html';
 import sharp from 'sharp';
@@ -30,6 +32,7 @@ const paths = [
 	urls.friends,
 	urls.guestbook,
 	urls.search,
+	urls.credits,
 	urls.notFound,
 	...channelSchema.options.map(urls.channel),
 	...snapshot.posts.map((post) => urls.post(post.slug)),
@@ -44,7 +47,21 @@ for (const url of paths) {
 	assert.match(html, /<link rel="canonical"/u, url);
 	assert.match(html, /property="og:image"/u, url);
 	const tree = fromHtml(html);
+	const styles: string[] = [];
+	let math = false;
+	let prose = false;
 	visit(tree, 'element', ({ tagName, properties }) => {
+		if (Array.isArray(properties.className)) {
+			const names = properties.className;
+			math ||= names.includes('md-math') || names.includes('md-math-inline');
+			prose ||= names.includes('prose');
+		}
+		if (
+			tagName === 'link' &&
+			Array.isArray(properties.rel) &&
+			properties.rel.includes('stylesheet')
+		)
+			styles.push(read(String(properties.href)));
 		// 内联脚本只允许结构化数据与首帧前定昼夜的那一段（data-early，只读本机偏好）。
 		if (tagName === 'script' && !properties.src && properties.dataEarly === undefined)
 			assert.equal(properties.type, 'application/ld+json', url);
@@ -64,11 +81,36 @@ for (const url of paths) {
 			}
 		}
 	});
+	for (const match of html.matchAll(/<style\b[^>]*>(.*?)<\/style>/gsu)) styles.push(match[1] ?? '');
+	const mathStyles = styles.filter((style) => /KaTeX_|\.katex-html/u.test(style));
+	assert.equal(mathStyles.length, math ? 1 : 0, `${url} 的公式样式与正文不匹配`);
+	for (const style of mathStyles) {
+		assert.match(style, /\.katex-html/u, url);
+		assert.match(style, /KaTeX_Main/u, url);
+		assert.doesNotMatch(style, /data:/iu, url);
+		for (const [, path] of style.matchAll(/url\(["']?([^"')]+)["']?\)/gu))
+			assert.ok(path?.startsWith('/') && existsSync(builtFile(path)), path);
+	}
 	const css = read(urls.fontStyle(url));
 	assert.ok(css.includes('ascent-override'), url);
+	for (const weight of [300, 400])
+		assert.ok(
+			css.includes(`font-family: "Baka Serif Display";\n  font-weight: ${weight};`),
+			`${url} 缺少标题宋体 ${weight}`,
+		);
 	for (const [, path] of css.matchAll(/url\("([^"]+)"\)/gu))
 		assert.ok(path && existsSync(builtFile(path)), path);
-	assert.ok(JSON.parse(read(urls.tables(url))).serif.advances.length, url);
+	const tables = JSON.parse(read(urls.tables(url)));
+	for (const group of ['serif', 'kai']) {
+		if (group === 'kai' && !prose && !tables.kai.advances.length) continue;
+		for (const weight of group === 'serif' ? [300, 400] : [400, 500])
+			assert.ok(css.includes(`/fonts/${group}-${weight}.`), `${url} 缺少 ${group} ${weight}`);
+		for (const char of probeText)
+			assert.ok(
+				advanceOf(tables[group], char.charCodeAt(0)),
+				`${url} ${group} 自检字宽缺少 ${char}`,
+			);
+	}
 }
 for (const { from, to } of data.redirects) {
 	assert.ok(read(from).includes(`href="${absolute(to, data.origin)}"`), from);

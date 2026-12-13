@@ -28,7 +28,7 @@ type Entry = Floor | Floor['replies'][number];
 const entries = (floor: Floor) => [floor as Entry, ...floor.replies];
 ---
 <section class="ui-talk" id="ui-talk" aria-labelledby="ui-talk-head" data-pagefind-ignore>
-	<h2 class="ui-talk-head" id="ui-talk-head">留言<small>{count > 0 ? `${count} 条` : '还没有人留言'}</small></h2>
+	<h2 class="ui-talk-head" id="ui-talk-head">留言<small data-font="kai">{count > 0 ? `${count} 条` : '还没有人留言'}</small></h2>
 
 	{discussion.floors.length > 0 && <ol class="ui-floors">
 		{discussion.floors.map((floor) => <li class="ui-floor" id={`ui-floor-${floor.floor}`}>
@@ -47,11 +47,11 @@ const entries = (floor: Floor) => [floor as Entry, ...floor.replies];
 		</li>)}
 	</ol>}
 
-	{!discussion.enabled && <p class="ui-talk-state">这篇文章已经关闭留言。</p>}
-	{discussion.enabled && !discussion.canSubmit && <p class="ui-talk-state">留言服务还没有接上，暂时不能在这里留言。</p>}
-	{discussion.canSubmit && <p class="ui-talk-state" data-talk-noscript>留言要用到脚本，当前浏览器没有运行脚本。</p>}
+	{!discussion.enabled && <p class="ui-talk-state" data-font="kai">这篇文章已经关闭留言。</p>}
+	{discussion.enabled && !discussion.canSubmit && <p class="ui-talk-state" data-font="kai">留言服务还没有接上，暂时不能在这里留言。</p>}
+	{discussion.canSubmit && <p class="ui-talk-state" data-font="kai" data-talk-noscript>留言要用到脚本，当前浏览器没有运行脚本。</p>}
 	{discussion.canSubmit && <form class="ui-talk-form" data-talk data-endpoint={discussion.endpoint} data-post={postId ?? ''} novalidate hidden>
-		<p class="ui-talk-replying" data-replying hidden>
+		<p class="ui-talk-replying" data-font="kai" data-replying hidden>
 			<span data-replying-text></span>
 			<button type="button" data-reply-cancel>不回复了</button>
 		</p>
@@ -78,7 +78,7 @@ const entries = (floor: Floor) => [floor as Entry, ...floor.replies];
 		</label>
 		<div class="ui-talk-actions">
 			<button type="submit" class="pt-seal pt-seal--wide ui-talk-send" data-send>送出</button>
-			<p class="ui-talk-status" role="status" data-talk-status>留言经站主看过后才会出现在这里。</p>
+			<p class="ui-talk-status" data-font="kai" role="status" data-talk-status>留言经站主看过后才会出现在这里。</p>
 		</div>
 	</form>}
 </section>
@@ -101,7 +101,6 @@ const entries = (floor: Floor) => [floor as Entry, ...floor.replies];
 	}
 	.ui-talk-head small {
 		color: var(--ink-soft);
-		font-family: var(--f-kai);
 		font-size: var(--fs--1);
 	}
 	.ui-floors {
@@ -198,7 +197,6 @@ const entries = (floor: Floor) => [floor as Entry, ...floor.replies];
 		margin: 0;
 		padding: var(--s-4) var(--s-5);
 		color: var(--ink-soft);
-		font-family: var(--f-kai);
 		background: var(--chalk-lo);
 		box-shadow: inset 2px 0 0 var(--leaf-deep);
 	}
@@ -276,7 +274,6 @@ const entries = (floor: Floor) => [floor as Entry, ...floor.replies];
 		gap: var(--s-3);
 		margin: 0;
 		color: var(--ink);
-		font-family: var(--f-kai);
 	}
 	.ui-talk-replying[hidden] {
 		display: none;
@@ -311,7 +308,6 @@ const entries = (floor: Floor) => [floor as Entry, ...floor.replies];
 		min-inline-size: 12rem;
 		margin: 0;
 		color: var(--ink-soft);
-		font-family: var(--f-kai);
 		font-size: var(--fs--1);
 	}
 	.ui-talk-status[data-tone="ok"] {

@@ -134,6 +134,35 @@ describe.skipIf(missing.length > 0)('真实字体', () => {
 				expect(dstFont.face.referenceTable(t)?.length ?? 0).toBe(0);
 		}
 	});
+	test('标题两档保留新致宋原版轮廓，与同字重的屏幕版分开缓存', async () => {
+		const outDir = await mkdtemp(join(tmpdir(), 'baka-display-'));
+		try {
+			const serif = { family: 'Baka Serif', text: '忘却之庭' } as const;
+			const { files } = await buildSubsets({
+				outDir,
+				publicPath: '/fonts/',
+				subsets: [
+					{ ...serif, id: '原版', weight: 300 },
+					{ ...serif, id: '屏幕版', weight: 400 },
+					{ ...serif, id: '标题', weight: 400, sourceWeight: 300, as: 'Baka Serif Display' },
+				],
+			});
+			const outlines = [];
+			for (const file of files) {
+				const bytes = await readFile(join(outDir, basename(file.url)));
+				const face = new hb.Face(new hb.Blob(await fontverter.convert(bytes, 'sfnt')));
+				const glyf = face.referenceTable('glyf');
+				if (!glyf) throw Error('缺少字形轮廓');
+				outlines.push(digest(Buffer.from(glyf)));
+				expect(Buffer.from(face.referenceTable('OS/2') ?? []).readUInt16BE(4)).toBe(file.weight);
+			}
+			expect(files[2]?.rule).toContain('font-weight: 400;');
+			expect(outlines[2]).toBe(outlines[0]);
+			expect(outlines[2]).not.toBe(outlines[1]);
+		} finally {
+			await rm(outDir, { recursive: true, force: true });
+		}
+	});
 	test('命名子集回读、公共用字与样文、缺字、规则、地址复用和逐字节复现', async () => {
 		const root = await mkdtemp(join(tmpdir(), 'baka-site-'));
 		try {

@@ -39,7 +39,15 @@ async function loadFonts() {
  */
 export async function startTypeset(root: HTMLElement) {
 	const { createTypesetter } = await import('@bakablog/typeset/dom');
-	const engine = await createTypesetter({ fonts: await loadFonts() });
+	const fonts = await loadFonts();
+	const tokens = getComputedStyle(document.documentElement);
+	const engine = await createTypesetter({
+		fonts,
+		probeWeights: {
+			'Baka Serif': Number(tokens.getPropertyValue('--w-serif')) || 400,
+			'Baka Kai': Number(tokens.getPropertyValue('--w-kai')) || 400,
+		},
+	});
 	const prose = root.querySelector<HTMLElement>('.ui-prose');
 	if (!engine.supported || !prose) return { supported: false, restart() {} };
 	prose.dataset.typeset = '';

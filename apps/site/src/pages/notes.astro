@@ -5,7 +5,7 @@ import Page from '../layouts/Page.astro';
 
 const { notes } = getData();
 ---
-<Page url={urls.notes}>
+<Page url={urls.notes} math={notes.some((note) => note.body.features.math)}>
 	<section data-pagefind-body>
 		<h1>短记</h1>
 		{notes.map((note) => <article data-font="kai">

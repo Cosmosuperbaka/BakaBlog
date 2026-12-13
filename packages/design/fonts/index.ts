@@ -24,6 +24,8 @@ export type SubsetSpec = {
 	/** 调用方自定的标识，原样带回结果。 */
 	id: string;
 	weight: Weight;
+	/** 指定同族的源字面。输出字重只改元数据和 CSS，保留源字形。 */
+	sourceWeight?: Weight;
 	/** CSS 族名，默认使用源字面的角色族名。 */
 	as?: string;
 } & (
@@ -62,8 +64,9 @@ export async function buildSubsets(
 }> {
 	const cacheDir = options.cacheDir ?? defaultCache;
 	const requests = options.subsets.map((spec) => {
-		const face = faces.find((f) => f.family === spec.family && f.weight === spec.weight);
-		if (!face) throw new Error(`子集 ${spec.id} 的源字面不存在：${spec.family} ${spec.weight}`);
+		const sourceWeight = spec.sourceWeight ?? spec.weight;
+		const face = faces.find((f) => f.family === spec.family && f.weight === sourceWeight);
+		if (!face) throw new Error(`子集 ${spec.id} 的源字面不存在：${spec.family} ${sourceWeight}`);
 		return { spec, face, chars: points(spec.text ?? '') };
 	});
 	const measured = new Map<Face, FontTable>();
@@ -85,7 +88,7 @@ export async function buildSubsets(
 				holes[face.widthGroup].add(cp);
 			}
 		}
-		const prepared = await prepareFace(face, cacheDir, chars);
+		const prepared = await prepareFace({ ...face, weight: spec.weight }, cacheDir, chars);
 		const [asset] = prepared.assets;
 		if (!asset) throw new Error(`子集 ${spec.id} 缺少字体产物`);
 		files.push({

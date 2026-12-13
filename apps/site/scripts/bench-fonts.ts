@@ -19,6 +19,8 @@ for (const post of data.posts) {
 		全站: bytes(all),
 		逐页: bytes(single),
 		共享加增量: bytes(split),
-		分片: Object.fromEntries(split.files.map(({ id, bytes }) => [id, bytes])),
+		分片: Object.fromEntries(
+			split.files.map(({ id, weight, bytes }) => [`${id}-${weight}`, bytes]),
+		),
 	});
 }

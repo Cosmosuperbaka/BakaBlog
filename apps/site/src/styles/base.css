@@ -86,6 +86,7 @@ button {
 }
 
 .ui-sr {
+	font-weight: inherit;
 	position: absolute;
 	inline-size: 1px;
 	block-size: 1px;

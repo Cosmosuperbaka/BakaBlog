@@ -30,9 +30,9 @@ const date = life
 <a class="ui-card flora-host" href={post.url} rel={rel} data-channel={post.channel}>
 	<span class="ui-card-art" aria-hidden="true" set:html={sprig} />
 	<span class="ui-card-text">
-		{label && <span class="ui-card-label">{label}</span>}
+		{label && <span class="ui-card-label" data-font="kai">{label}</span>}
 		<span class="ui-card-title">{post.title}</span>
-		{summary && <span class="ui-card-summary">{post.summary}</span>}
+		{summary && <span class="ui-card-summary" data-font="kai">{post.summary}</span>}
 		<time datetime={post.publishedAt}>{date}</time>
 	</span>
 </a>
@@ -84,7 +84,6 @@ const date = life
 	}
 	.ui-card-label {
 		color: var(--ink-soft);
-		font-family: var(--f-kai);
 		font-size: var(--fs--1);
 	}
 	.ui-card-title {
@@ -99,7 +98,6 @@ const date = life
 		-webkit-box-orient: vertical;
 		-webkit-line-clamp: 2;
 		color: var(--ink-soft);
-		font-family: var(--f-kai);
 		font-size: var(--fs--1);
 		line-height: 1.7;
 	}

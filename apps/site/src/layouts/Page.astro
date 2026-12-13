@@ -4,12 +4,14 @@ import '@bakablog/design/flora.css';
 import '../styles/base.css';
 import '../styles/shell.css';
 import '../styles/foot.css';
+import mathStyle from 'katex/dist/katex.min.css?url';
 import Footer from '../components/shell/Footer.astro';
 import Masthead from '../components/shell/Masthead.astro';
 import { buildHead, getData, jsonLd, urls } from '../data/index.ts';
 
 interface Props {
 	url: string;
+	math?: boolean;
 }
 const data = getData();
 const { site } = data;
@@ -22,7 +24,30 @@ const feeds = [undefined, ...data.channels.map(({ key }) => key)];
  * 只读本机存的偏好，不发请求；存储不可用（隐私模式等）时就跟随系统、用默认排法。
  * 键名都在 bakablog. 下，昼夜开关（scripts/shell.ts）与阅读设置（scripts/post/reading.ts）读写同样的键。
  */
-const early = `(()=>{const d=document.documentElement;d.classList.add('js');try{const l=localStorage,t=l.getItem('bakablog.theme'),f=l.getItem('bakablog.face'),s=l.getItem('bakablog.size');if(t==='light'||t==='dark')d.dataset.theme=t;if(/^(serif|kai|ipa|system)$/.test(f))d.dataset.face=f;if(s==='s'||s==='l')d.dataset.size=s;if(sessionStorage.getItem('bakablog.intro'))d.dataset.intro='seen'}catch{}})()`;
+// 构建后 data-early 里才有各片的地址。按 tokens.css 的密度与昼夜规则选一片，
+// 纯界面页始终用宋体；正文选本机字体时不预加载。
+const early = `(()=>{
+const d=document.documentElement;
+d.classList.add('js');
+try{
+	const l=localStorage,t=l.getItem('bakablog.theme'),f=l.getItem('bakablog.face'),s=l.getItem('bakablog.size');
+	if(t==='light'||t==='dark')d.dataset.theme=t;
+	if(/^(serif|kai|ipa|system)$/.test(f))d.dataset.face=f;
+	if(s==='s'||s==='l')d.dataset.size=s;
+	if(sessionStorage.getItem('bakablog.intro'))d.dataset.intro='seen';
+}catch{}
+const raw=document.currentScript.dataset.early;
+if(!raw)return;
+const fonts=JSON.parse(raw),{theme,face}=d.dataset;
+const low=matchMedia('(resolution < 1.5dppx)').matches;
+const dark=theme?theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;
+const family=fonts.kai400?(face||(low?'kai':'serif')):'serif';
+const weight=family==='kai'?(low&&!dark?500:400):(!low&&dark?300:400);
+const href=fonts[family+weight];
+if(href)document.head.append(Object.assign(document.createElement('link'),{
+	rel:'preload',as:'font',type:'font/woff2',crossOrigin:'anonymous',href
+}));
+})()`;
 ---
 <!doctype html>
 <html lang="zh-CN">
@@ -52,6 +77,7 @@ const early = `(()=>{const d=document.documentElement;d.classList.add('js');try{
 		<script is:inline type="application/ld+json" set:html={jsonLd(head.structured)} />
 		<link rel="stylesheet" href={urls.tokens} />
 		<link rel="stylesheet" href={urls.fontStyle(url)} />
+		{Astro.props.math && <link rel="stylesheet" href={mathStyle} />}
 		<meta name="font-tables" content={urls.tables(url)} />
 		<slot name="head" />
 	</head>

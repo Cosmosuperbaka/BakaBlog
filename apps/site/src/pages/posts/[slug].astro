@@ -27,7 +27,7 @@ const post = redirect ? null : data.post(slug);
 	</head>
 	<body><a href={redirect.to}>{redirect.title}</a></body>
 </html>}
-{post && <Page url={post.url}>
+{post && <Page url={post.url} math={post.body.features.math}>
 	<article class="ui-post" data-channel={post.channel} data-pagefind-body>
 		<Masthead post={post} />
 		<Sheet post={post} />
