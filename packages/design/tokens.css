@@ -181,11 +181,35 @@
 	--f-body: var(--f-system);
 	--w-body: 400;
 }
+/* 宋体原版：新致宋由 IPA 字体改出，许可要求读者能换回原始字体。只认本机装有的，不下载。 */
+@font-face {
+	font-family: "Baka IPA";
+	src: local("IPAmjMincho"), local("IPAexMincho");
+}
+:root[data-face="ipa"] {
+	--f-body: "Baka IPA", var(--f-system);
+	--w-body: 400;
+}
 
 @media (width < 40rem) {
 	:root {
 		--fs-body: 1.0625rem;
 		--lh-body: 1.85;
+	}
+}
+/* 阅读设置里的字号：小一档、大一档，窄屏上各自收一点。 */
+:root[data-size="s"] {
+	--fs-body: 1rem;
+}
+:root[data-size="l"] {
+	--fs-body: 1.25rem;
+}
+@media (width < 40rem) {
+	:root[data-size="s"] {
+		--fs-body: 0.96875rem;
+	}
+	:root[data-size="l"] {
+		--fs-body: 1.1875rem;
 	}
 }
 

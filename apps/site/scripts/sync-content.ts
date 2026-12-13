@@ -1,6 +1,7 @@
 import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { buildPath, exportSnapshotSchema } from '@bakablog/contract';
+import { dark, light } from '@bakablog/design/code-theme';
 import { buildFixture } from '../fixtures/build.ts';
 import { publications } from '../src/data/publications.ts';
 import { prepareContent } from '../src/data/render.ts';
@@ -34,6 +35,7 @@ const content = await prepareContent(
 	snapshot,
 	records,
 	new URL(SITE_URL || 'https://example.com').origin,
+	{ light, dark },
 );
 save(join(cache, 'content.json'), JSON.stringify(content));
 const data = createData(content);

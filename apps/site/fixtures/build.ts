@@ -117,6 +117,30 @@ const posts = [
 			previousSlugs: ['line-breaks', 'typesetting'],
 			updatedAt: '2026-12-10T11:00:00Z',
 			contentUpdatedAt: '2026-12-10T11:00:00Z',
+			comments: [
+				{
+					...comment(
+						'compose',
+						'7',
+						'排字房的猫',
+						'禁则那段写得清楚。标点挤压有没有考虑过行首的左括号？',
+					),
+					website: 'https://example.com/cat',
+				},
+				comment(
+					'compose',
+					'8',
+					'庭主',
+					'考虑了，行首的左括号也收掉半个字。\n下一篇专门写这个。',
+					'7',
+				),
+				comment(
+					'compose',
+					'9',
+					'Lin',
+					'顺手贴一个参考链接：https://example.com/a/very/long/path/that/keeps/going/without/any/natural/break/points/at/all',
+				),
+			],
 		},
 	),
 	article(

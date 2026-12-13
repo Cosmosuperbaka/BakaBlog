@@ -1,0 +1,335 @@
+---
+/**
+ * 留言区：已批准的留言按楼层静态渲染，回复挂在楼下。提交表单只有读者主动按下时才向 CMS 发请求。
+ * 读者写的东西一律按纯文本输出：昵称放进 <bdi>，正文保留换行、长串在任意处折行，网址加 nofollow ugc。
+ * 文章与留言板共用：postId 为 null 时就是留言板。
+ */
+import type { Discussion } from '../../data/index.ts';
+import { getData } from '../../data/index.ts';
+
+interface Props {
+	discussion: Discussion;
+	postId: string | null;
+}
+const { discussion, postId } = Astro.props;
+const { site } = getData();
+const time = new Intl.DateTimeFormat('zh-CN', {
+	timeZone: site.timezone,
+	year: 'numeric',
+	month: '2-digit',
+	day: '2-digit',
+	hour: '2-digit',
+	minute: '2-digit',
+	hourCycle: 'h23',
+});
+const count = discussion.floors.reduce((sum, floor) => sum + 1 + floor.replies.length, 0);
+type Floor = Discussion['floors'][number];
+type Entry = Floor | Floor['replies'][number];
+const entries = (floor: Floor) => [floor as Entry, ...floor.replies];
+---
+<section class="ui-talk" id="ui-talk" aria-labelledby="ui-talk-head" data-pagefind-ignore>
+	<h2 class="ui-talk-head" id="ui-talk-head">留言<small>{count > 0 ? `${count} 条` : '还没有人留言'}</small></h2>
+
+	{discussion.floors.length > 0 && <ol class="ui-floors">
+		{discussion.floors.map((floor) => <li class="ui-floor" id={`ui-floor-${floor.floor}`}>
+			{entries(floor).map((entry, index) => <article class:list={['ui-note', index > 0 && 'ui-note--reply']} data-owner={entry.isOwner ? '' : undefined}>
+				<header>
+					{index === 0 && <span class="ui-note-floor" aria-label={`第 ${floor.floor} 楼`}>{floor.floor}</span>}
+					{entry.website
+						? <a class="ui-note-name" href={entry.website} rel="nofollow ugc noopener"><bdi>{entry.nickname}</bdi></a>
+						: <span class="ui-note-name"><bdi>{entry.nickname}</bdi></span>}
+					{entry.isOwner && <span class="pt-seal ui-note-owner" title="站主">主</span>}
+					<time datetime={entry.createdAt}>{time.format(new Date(entry.createdAt))}</time>
+				</header>
+				<p class="ui-note-body">{entry.body}</p>
+			</article>)}
+			{discussion.canSubmit && <button type="button" class="ui-note-reply" data-reply={floor.id} data-floor={floor.floor} hidden>回复这一楼</button>}
+		</li>)}
+	</ol>}
+
+	{!discussion.enabled && <p class="ui-talk-state">这篇文章已经关闭留言。</p>}
+	{discussion.enabled && !discussion.canSubmit && <p class="ui-talk-state">留言服务还没有接上，暂时不能在这里留言。</p>}
+	{discussion.canSubmit && <p class="ui-talk-state" data-talk-noscript>留言要用到脚本，当前浏览器没有运行脚本。</p>}
+	{discussion.canSubmit && <form class="ui-talk-form" data-talk data-endpoint={discussion.endpoint} data-post={postId ?? ''} novalidate hidden>
+		<p class="ui-talk-replying" data-replying hidden>
+			<span data-replying-text></span>
+			<button type="button" data-reply-cancel>不回复了</button>
+		</p>
+		<div class="ui-talk-row">
+			<label>
+				<span>昵称</span>
+				<input name="nickname" required maxlength="24" autocomplete="nickname" aria-describedby="ui-talk-nickname-error" />
+				<small id="ui-talk-nickname-error" data-error-for="nickname"></small>
+			</label>
+			<label>
+				<span>网址<em>可不填</em></span>
+				<input name="website" type="url" maxlength="200" inputmode="url" autocomplete="url" placeholder="https://" aria-describedby="ui-talk-website-error" />
+				<small id="ui-talk-website-error" data-error-for="website"></small>
+			</label>
+		</div>
+		<label class="ui-talk-body">
+			<span>想说的话</span>
+			<textarea name="body" required maxlength="2000" rows="5" aria-describedby="ui-talk-body-error"></textarea>
+			<small id="ui-talk-body-error" data-error-for="body"></small>
+		</label>
+		<label class="ui-talk-trap" aria-hidden="true">
+			<span>请留空</span>
+			<input name="subject" tabindex="-1" autocomplete="off" />
+		</label>
+		<div class="ui-talk-actions">
+			<button type="submit" class="pt-seal pt-seal--wide ui-talk-send" data-send>送出</button>
+			<p class="ui-talk-status" role="status" data-talk-status>留言经站主看过后才会出现在这里。</p>
+		</div>
+	</form>}
+</section>
+
+<style>
+	.ui-talk {
+		margin-block-start: var(--s-8);
+		font-size: var(--fs-0);
+	}
+	.ui-talk-head {
+		display: flex;
+		align-items: baseline;
+		gap: var(--s-4);
+		margin: 0 0 var(--s-5);
+		padding-block-end: var(--s-3);
+		font-family: var(--f-display);
+		font-size: var(--fs-2);
+		font-weight: var(--w-display);
+		background: linear-gradient(to right, var(--leaf-deep), transparent 70%) no-repeat left bottom / 100% 1px;
+	}
+	.ui-talk-head small {
+		color: var(--ink-soft);
+		font-family: var(--f-kai);
+		font-size: var(--fs--1);
+	}
+	.ui-floors {
+		margin: 0 0 var(--s-6);
+		padding: 0;
+		list-style: none;
+	}
+	.ui-floor {
+		padding-block: var(--s-4);
+		border-block-end: 1px dashed var(--line);
+	}
+	.ui-note header {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--s-1) var(--s-3);
+		color: var(--ink-soft);
+		font-size: var(--fs--1);
+	}
+	/* 楼号：一枚金线圈出的数字。 */
+	.ui-note-floor {
+		display: grid;
+		place-items: center;
+		min-inline-size: 1.75rem;
+		block-size: 1.75rem;
+		box-sizing: border-box;
+		padding-inline: 0.3rem;
+		border: 1px solid var(--leaf-deep);
+		border-radius: var(--r-round);
+		color: var(--ink);
+		font-size: var(--fs--2);
+		font-variant-numeric: tabular-nums;
+	}
+	.ui-note-name {
+		color: var(--ink);
+		font-size: var(--fs-0);
+		overflow-wrap: anywhere;
+	}
+	a.ui-note-name {
+		color: var(--link);
+		text-decoration: underline 1px color-mix(in oklab, var(--link) 35%, transparent);
+		text-underline-offset: 0.3em;
+	}
+	a.ui-note-name:focus-visible {
+		outline: 2px solid var(--focus);
+		outline-offset: 2px;
+	}
+	.ui-note-owner {
+		font-size: var(--fs--2);
+	}
+	.ui-note time {
+		margin-inline-start: auto;
+		color: var(--ink-faint);
+		font-size: var(--fs--2);
+		font-variant-numeric: tabular-nums;
+	}
+	.ui-note-body {
+		margin: var(--s-2) 0 0;
+		padding-inline-start: calc(1.75rem + var(--s-3));
+		color: var(--ink);
+		line-height: 1.85;
+		white-space: pre-line;
+		overflow-wrap: anywhere;
+	}
+	/* 回复挂在楼下，左边一道金线连着楼。 */
+	.ui-note--reply {
+		margin: var(--s-3) 0 0 calc(0.875rem);
+		padding-inline-start: calc(0.875rem + var(--s-3));
+		border-inline-start: 1px solid color-mix(in oklab, var(--leaf-deep) 55%, transparent);
+	}
+	.ui-note--reply .ui-note-body {
+		padding-inline-start: 0;
+	}
+	.ui-note-reply {
+		margin: var(--s-2) 0 0 calc(1.75rem + var(--s-3));
+		padding: 0.25rem 0;
+		border: 0;
+		color: var(--link);
+		font: inherit;
+		font-size: var(--fs--1);
+		background: none;
+		cursor: pointer;
+	}
+	.ui-note-reply:hover {
+		text-decoration: underline;
+		text-underline-offset: 0.3em;
+	}
+	.ui-note-reply:focus-visible,
+	.ui-talk-replying button:focus-visible {
+		outline: 2px solid var(--focus);
+		outline-offset: 2px;
+	}
+	.ui-talk-state {
+		margin: 0;
+		padding: var(--s-4) var(--s-5);
+		color: var(--ink-soft);
+		font-family: var(--f-kai);
+		background: var(--chalk-lo);
+		box-shadow: inset 2px 0 0 var(--leaf-deep);
+	}
+	.ui-talk-form {
+		display: grid;
+		gap: var(--s-4);
+		padding: var(--s-5);
+		background: var(--chalk-lo);
+		box-shadow: inset 0 0 0 1px var(--line);
+	}
+	.ui-talk-form[hidden] {
+		display: none;
+	}
+	.ui-talk-row {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: var(--s-4);
+	}
+	.ui-talk-form label {
+		display: grid;
+		gap: var(--s-1);
+		color: var(--ink-soft);
+		font-size: var(--fs--1);
+	}
+	.ui-talk-form em {
+		margin-inline-start: var(--s-2);
+		color: var(--ink-faint);
+		font-style: normal;
+	}
+	.ui-talk-form :is(input, textarea) {
+		box-sizing: border-box;
+		inline-size: 100%;
+		padding: 0.55rem 0.7rem;
+		border: 1px solid var(--line-strong);
+		border-radius: var(--r-ctl);
+		color: var(--ink);
+		font: inherit;
+		font-size: var(--fs-0);
+		line-height: 1.7;
+		background: var(--chalk-hi);
+		transition: border-color var(--t-1);
+	}
+	.ui-talk-form textarea {
+		resize: vertical;
+		min-block-size: 7.5rem;
+	}
+	.ui-talk-form :is(input, textarea):focus-visible {
+		outline: 2px solid var(--focus);
+		outline-offset: 0;
+		border-color: var(--focus);
+	}
+	.ui-talk-form :is(input, textarea)[aria-invalid="true"] {
+		border-color: var(--danger);
+	}
+	.ui-talk-form :is(input, textarea):disabled {
+		color: var(--ink-faint);
+		background: var(--chalk-lo);
+	}
+	.ui-talk-form small {
+		min-block-size: 1.2em;
+		color: var(--danger);
+		font-size: var(--fs--2);
+	}
+	.ui-talk-trap {
+		position: absolute;
+		inline-size: 1px;
+		block-size: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+	}
+	.ui-talk-replying {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: var(--s-3);
+		margin: 0;
+		color: var(--ink);
+		font-family: var(--f-kai);
+	}
+	.ui-talk-replying[hidden] {
+		display: none;
+	}
+	.ui-talk-replying button {
+		padding: 0;
+		border: 0;
+		color: var(--link);
+		font: inherit;
+		font-size: var(--fs--1);
+		background: none;
+		cursor: pointer;
+	}
+	.ui-talk-actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--s-3) var(--s-5);
+	}
+	.ui-talk-send {
+		min-block-size: 2.75rem;
+		font: inherit;
+		font-size: var(--fs-1);
+		letter-spacing: 0.3em;
+	}
+	.ui-talk-send:disabled {
+		cursor: progress;
+		opacity: 0.6;
+	}
+	.ui-talk-status {
+		flex: 1;
+		min-inline-size: 12rem;
+		margin: 0;
+		color: var(--ink-soft);
+		font-family: var(--f-kai);
+		font-size: var(--fs--1);
+	}
+	.ui-talk-status[data-tone="ok"] {
+		color: var(--ok);
+	}
+	.ui-talk-status[data-tone="error"] {
+		color: var(--danger);
+	}
+	@media (width < 40rem) {
+		.ui-talk-row {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.ui-talk-form {
+			padding: var(--s-4);
+		}
+		.ui-note time {
+			inline-size: 100%;
+			margin-inline-start: calc(1.75rem + var(--s-3));
+		}
+	}
+</style>

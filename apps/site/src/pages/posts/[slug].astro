@@ -1,9 +1,9 @@
 ---
-import Comments from '../../components/Comments.astro';
-import Picture from '../../components/Picture.astro';
-import PostList from '../../components/PostList.astro';
-import { absolute, getData, urls } from '../../data/index.ts';
+import Masthead from '../../components/post/Masthead.astro';
+import Sheet from '../../components/post/Sheet.astro';
+import { absolute, getData } from '../../data/index.ts';
 import Page from '../../layouts/Page.astro';
+import early from '../../scripts/post/early.js?url&no-inline';
 
 export function getStaticPaths() {
 	const { posts, redirects } = getData();
@@ -29,26 +29,13 @@ const post = redirect ? null : data.post(slug);
 	<body><a href={redirect.to}>{redirect.title}</a></body>
 </html>}
 {post && <Page url={post.url}>
-	<article data-pagefind-body>
-		<h1>{post.title}</h1>
-		<time datetime={post.publishedAt}>{post.dateText}</time>
-		<p>{post.words} 字，约 {post.readingMinutes} 分钟</p>
-		{post.cover && <Picture image={post.cover} />}
-		{post.body.headings.length > 0 && <nav aria-label="目录" data-pagefind-ignore><ol>
-			{post.body.headings.map((heading) => <li><a href={`#${heading.id}`}>{heading.text}</a></li>)}
-		</ol></nav>}
-		<div set:html={post.body.html} />
-		<footer>{post.tags.map((tag) => <a href={urls.tag(tag)}>{tag}</a>)}</footer>
+	<script is:inline slot="head" src={early}></script>
+	<article class="ui-post" data-channel={post.channel} data-pagefind-body>
+		<Masthead post={post} />
+		<Sheet post={post} />
 	</article>
-	{post.series && <nav aria-label="系列">
-		<a href={urls.collection(post.series.name)}>{post.series.name}</a>
-		{post.seriesPrevious && <a href={post.seriesPrevious.url}>{post.seriesPrevious.title}</a>}
-		{post.seriesNext && <a href={post.seriesNext.url}>{post.seriesNext.title}</a>}
-	</nav>}
-	<nav aria-label="相邻文章">
-		{post.previous && <a rel="prev" href={post.previous.url}>上一篇：{post.previous.title}</a>}
-		{post.next && <a rel="next" href={post.next.url}>下一篇：{post.next.title}</a>}
-	</nav>
-	<section><h2>相关文章</h2><PostList posts={post.related} /></section>
-	<section><h2>留言</h2><Comments discussion={post.discussion} /></section>
 </Page>}
+
+<script>
+	import '../../scripts/post/main.ts';
+</script>

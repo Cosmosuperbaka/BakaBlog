@@ -41,6 +41,11 @@ export interface Flora extends Drawing {
 	steps: number;
 }
 
+/** 已经有画法的月份。页面给还没画好的月份找替补时用它。 */
+export const drawnMonths: ReadonlySet<number> = new Set(
+	table.filter((entry) => entry.draw).map((entry) => entry.month),
+);
+
 /** 十二种花的名字与月份，给花历、图例用。 */
 export const species: readonly { month: number; name: string }[] = table.map(({ month, name }) => ({
 	month,

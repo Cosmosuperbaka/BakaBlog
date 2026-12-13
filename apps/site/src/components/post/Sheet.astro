@@ -1,0 +1,182 @@
+---
+/**
+ * 纸面：正文与它两侧的页边。宽屏上左页边放目录与阅读设置，右页边放边注；纸面本身是平涂的胡粉。
+ * 纸面压在题头的下沿上，像一张笺放在屏风前。
+ */
+import { decorateBody, type PostView } from '../../data/article.ts';
+import Picture from '../Picture.astro';
+import Discussion from './Discussion.astro';
+import End from './End.astro';
+import Settings from './Settings.astro';
+import Toc from './Toc.astro';
+import '@bakablog/design/prose.css';
+import '@bakablog/typeset/typeset.css';
+import 'katex/dist/katex.min.css';
+
+interface Props {
+	post: PostView;
+}
+const { post } = Astro.props;
+const body = decorateBody(post.body.html, post.channel);
+const cover = post.cover && !post.body.html.includes(post.cover.src) ? post.cover : null;
+---
+<div class="ui-sheet" data-notes={body.notes > 0 ? '' : undefined}>
+	<div class="ui-sheet-rail">
+		<Toc post={post}><Settings scope="bar" /></Toc>
+		<Settings scope="rail" />
+	</div>
+	<div class="ui-sheet-main">
+		{cover && <figure class="ui-sheet-cover"><Picture image={cover} /></figure>}
+		<div class="prose ui-prose" data-channel={post.channel} data-font="body" set:html={body.html} />
+		<End post={post} />
+		<Discussion discussion={post.discussion} postId={post.id} />
+	</div>
+</div>
+
+<style>
+	.ui-sheet {
+		/* 版心按正文字号算：36em 就是 36 个正文字。 */
+		--rail: 12rem;
+		--margin: 15rem;
+		--gap: 3.5rem;
+		position: relative;
+		z-index: 1;
+		display: grid;
+		grid-template-columns: [rail] var(--rail) [main] minmax(0, var(--measure)) [margin] var(--margin);
+		column-gap: var(--gap);
+		justify-content: center;
+		box-sizing: border-box;
+		inline-size: min(100% - 2 * var(--gutter), 92rem);
+		margin: calc(var(--s-8) * -1) auto 0;
+		padding: clamp(2.5rem, 5vw, 4.5rem) clamp(1.25rem, 4vw, 4rem) var(--s-9);
+		font-size: var(--fs-body);
+		background: var(--chalk);
+		box-shadow: var(--shadow-sheet);
+		border-radius: var(--r-sheet);
+	}
+	/* 纸边内一道淡金的细框，像笺纸的边栏。 */
+	.ui-sheet::before {
+		content: "";
+		position: absolute;
+		inset: 0.6rem;
+		border: 1px solid var(--line);
+		pointer-events: none;
+	}
+	.ui-sheet-rail {
+		grid-column: rail;
+		grid-row: 1;
+		font-size: var(--fs-0);
+	}
+	/* 左页边里目录吸顶，设置跟在目录下面一起走。 */
+	@media (width >= 84rem) {
+		.ui-sheet-rail {
+			position: sticky;
+			inset-block-start: var(--s-7);
+			align-self: start;
+		}
+		.ui-sheet-rail :global(.ui-toc) {
+			position: static;
+		}
+	}
+	.ui-sheet-main {
+		grid-column: main;
+		min-inline-size: 0;
+	}
+	.ui-prose {
+		--prose-bleed: var(--gap);
+	}
+	.ui-sheet-cover {
+		margin: 0 0 var(--s-7);
+	}
+	.ui-sheet-cover :global(img) {
+		display: block;
+		inline-size: 100%;
+		block-size: auto;
+		background: var(--placeholder);
+	}
+
+	/* ── 边注 ──────────────────────────────────────────────
+	 * 外边距盒的宽度是零（左边距等于间隔，右边距收回自身加间隔），浮到版心右侧的页边里，
+	 * 不占正文的行宽，引擎量段落时也不受它影响。窄屏隐藏，由文末注释承担。 */
+	.ui-prose :global(.ui-sidenote) {
+		display: none;
+	}
+	@media (width >= 64rem) {
+		.ui-sheet[data-notes] .ui-prose :global(.md-footnotes) {
+			display: none;
+		}
+		.ui-prose > :global(.ui-sidenote) {
+			display: block;
+			float: inline-end;
+			clear: inline-end;
+			box-sizing: border-box;
+			inline-size: var(--margin);
+			max-inline-size: none;
+			margin-block: 0.4em var(--s-4);
+			margin-inline: var(--gap) calc(-1 * (var(--margin) + var(--gap)));
+			padding-inline-start: var(--s-3);
+			border-inline-start: 1px solid var(--line);
+			color: var(--ink-soft);
+			font-family: var(--f-kai);
+			font-size: var(--fs--1);
+			font-weight: var(--w-kai);
+			line-height: 1.75;
+			text-indent: 0;
+		}
+		.ui-prose :global(.ui-sidenote p) {
+			display: inline;
+			margin: 0;
+		}
+		.ui-prose :global(.ui-sidenote-mark) {
+			display: inline-grid;
+			place-items: center;
+			inline-size: 1.35em;
+			block-size: 1.35em;
+			margin-inline-end: 0.4em;
+			border-radius: 50%;
+			color: light-dark(var(--chalk-hi), var(--chalk-lo));
+			font-family: var(--f-serif);
+			font-size: 0.75em;
+			line-height: 1;
+			vertical-align: 0.1em;
+			background: var(--cinnabar);
+		}
+		.ui-prose :global(.ui-sidenote--lit) {
+			animation: ui-lit var(--t-4) var(--ease-out);
+		}
+	}
+	@keyframes ui-lit {
+		from {
+			border-inline-start-color: var(--cinnabar);
+			background: color-mix(in oklab, var(--leaf) 28%, transparent);
+		}
+	}
+
+	/* 中等宽度：收起左页边，目录改由窄条承担；右页边仍放边注。 */
+	@media (width < 84rem) {
+		.ui-sheet {
+			grid-template-columns: [main] minmax(0, var(--measure)) [margin] var(--margin);
+		}
+		.ui-sheet-rail {
+			display: contents;
+		}
+		/* 设置随目录收进窄条里，左页边那一份不再显示。 */
+		.ui-sheet-rail > :global(.ui-settings) {
+			display: none;
+		}
+	}
+	/* 窄屏：只剩正文一栏，边注退回文末注释。 */
+	@media (width < 64rem) {
+		.ui-sheet {
+			grid-template-columns: [main] minmax(0, var(--measure));
+			inline-size: 100%;
+			margin-block-start: calc(var(--s-6) * -1);
+			padding-block-start: var(--s-6);
+			padding-inline: var(--gutter);
+			border-radius: 0;
+		}
+		.ui-sheet::before {
+			display: none;
+		}
+	}
+</style>

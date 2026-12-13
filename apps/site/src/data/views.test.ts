@@ -95,7 +95,7 @@ it('归档月份倒序，花历按一至十二月补零，文章总字数只累�
 	});
 	expect(data.post('sea').flower).toEqual({ month: 11, seed: '雨停之后去看海' });
 	expect(data.post('sea').words).toBeGreaterThan(200);
-	expect(data.post('sea').readingMinutes).toBe(1);
+	expect(data.post('sea').readingMinutes).toBe(2);
 });
 
 it('按站点时区跨年分组；空时间线不虚构建站日', async () => {
@@ -127,7 +127,7 @@ it('导航只列可见页面，非文章实体也排序，照片与封面共享�
 it('正文、短记和独立页共用渲染器，保留目录、特性、文章卡片和派生图', () => {
 	const sea = data.post('sea').body;
 	expect(sea.features.footnotes).toBe(true);
-	expect(sea.headings.map(({ text }) => text)).toEqual(['防波堤上的人', '回程']);
+	expect(sea.headings.map(({ text }) => text)).toEqual(['防波堤上的人', '堤下的小店', '回程']);
 	expect(sea.html).toContain('wave.avif');
 	expect(sea.html).toContain('wave.webp');
 	expect(sea.html).not.toContain('wave.png');
