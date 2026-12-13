@@ -12,6 +12,8 @@ import { type PostBackup, postBackup } from './post-backup.ts';
 import { type Schedule, schedule, Task, toTimestamp } from './state.svelte.ts';
 
 type Operation = (current: Post) => Promise<Post | undefined>;
+type SaveIntent = 'save' | 'updatePublished';
+type Conflict = { base: Draft; intent: SaveIntent | Operation };
 const keys = postFormSchema.keyof().options;
 function draft(post?: Post): Draft {
 	if (post)
@@ -31,17 +33,25 @@ function draft(post?: Post): Draft {
 	};
 }
 
-function diff(before: Draft, after: Draft) {
-	return Object.fromEntries(
-		keys
-			.filter((key) => {
-				const value = after[key];
-				return typeof value === 'object' && value !== null
-					? JSON.stringify(before[key]) !== JSON.stringify(value)
-					: before[key] !== value;
-			})
-			.map((key) => [key, after[key]]),
-	);
+function changedKeys(before: Draft, after: Draft) {
+	return keys.filter((key) => {
+		const value = after[key];
+		return typeof value === 'object' && value !== null
+			? JSON.stringify(before[key]) !== JSON.stringify(value)
+			: before[key] !== value;
+	});
+}
+
+function diff(before: Draft, after: Draft): Partial<Draft> {
+	return Object.fromEntries(changedKeys(before, after).map((key) => [key, after[key]]));
+}
+
+function compare(base: Draft, mine: Draft, latest: Draft) {
+	const local = changedKeys(base, mine);
+	const remote = changedKeys(base, latest);
+	const both = local.filter((key) => remote.includes(key));
+	const different = changedKeys(latest, mine);
+	return { local, remote, both, overwritten: both.filter((key) => different.includes(key)) };
 }
 
 export function postEditor(
@@ -55,12 +65,12 @@ export function postEditor(
 	const action = new Task();
 	const history = new Task();
 	let post = $state.raw<Post | null>(null);
-	let conflict = $state(false);
+	let conflict = $state.raw<Conflict | null>(null);
 	let remote = $state.raw<Post | null>(null);
-	let backup = $state.raw<PostBackup | null>(null);
+	let candidates = $state.raw<PostBackup[]>([]);
 	let backupWarning = $state<string | null>(null);
+	let storageNotice = $state<string | null>(null);
 	let storage: ReturnType<typeof postBackup> | undefined;
-	let retry: Operation | undefined;
 	let form = $state(draft());
 	let baseline = $state.raw(draft());
 	let revisions = $state.raw<PostRevisionSummary[]>([]);
@@ -71,8 +81,17 @@ export function postEditor(
 	let timer: (() => void) | undefined;
 	let pending: Promise<boolean> | null = null;
 	let disposed = false;
-	const changes = $derived(diff(baseline, form));
-	const dirty = $derived(Object.keys(changes).length > 0);
+	const changes = $derived(changedKeys(baseline, form));
+	const dirty = $derived(changes.length > 0);
+	const conflictFields = $derived(conflict && remote && compare(conflict.base, form, remote));
+	const backups = $derived(
+		candidates.map(({ key, version, savedAt, base, form }) => ({
+			key,
+			version,
+			savedAt,
+			fields: compare(base, form, baseline),
+		})),
+	);
 	const issues = $derived(
 		check?.issues.map((issue) => ({
 			...issue,
@@ -80,15 +99,12 @@ export function postEditor(
 		})) ?? [],
 	);
 
-	function accept(next: Post, sent?: Draft) {
-		const edits = sent ? diff(sent, form) : {};
-		if (next.status === 'published' && post?.status !== 'published') {
-			storage = postBackup(next.id, (message) => {
-				backupWarning = message;
-			});
-		}
+	function accept(next: Post, edits: Partial<Draft> = {}) {
+		storage ??= postBackup(next.id, (message) => {
+			backupWarning = message;
+		});
 		post = next;
-		conflict = false;
+		conflict = null;
 		baseline = draft(next);
 		form = Object.assign(draft(next), edits);
 		remote = null;
@@ -97,12 +113,35 @@ export function postEditor(
 	}
 	function open(next: Post) {
 		accept(next);
-		if (next.status !== 'published') return;
-		backup = storage?.read() ?? null;
-		if (backup && backup.version !== next.version) {
-			conflict = true;
-			remote = next;
+		candidates = storage?.read() ?? [];
+	}
+	function onStorage(event: StorageEvent) {
+		if (!storage?.observe(event)) return;
+		storageNotice =
+			event.newValue === null
+				? '另一标签页删除了这篇文章的本地备份。'
+				: '另一标签页更改了这篇文章的本地备份。';
+		if (candidates.length) candidates = storage.read();
+	}
+	function discardBackup(key: string) {
+		const backup = candidates.find((item) => item.key === key);
+		if (!backup || !storage || disposed) return false;
+		const removed = storage.discard(backup);
+		candidates = storage.read();
+		return removed;
+	}
+	function recoverBackup(key: string) {
+		const backup = candidates.find((item) => item.key === key);
+		if (!backup || !storage || !post || disposed) return false;
+		if (!storage.unchanged(backup)) {
+			candidates = storage.read();
+			return false;
 		}
+		form = Object.assign(draft(post), diff(backup.base, backup.form));
+		candidates = [];
+		// 先保住本实例的副本。写入失败或原件已变化时，保留原件。
+		if (!dirty || storage.write(post.version, baseline, snapshot())) storage.discard(backup);
+		return true;
 	}
 	function load() {
 		return loading.run(async () => {
@@ -113,11 +152,20 @@ export function postEditor(
 		const id = post?.id;
 		if (!id || !conflict || remote) return;
 		return loading.run(async () => {
-			remote = await api.postGet(id);
+			const latest = await api.postGet(id);
+			if (!dirty && typeof conflict?.intent !== 'function') {
+				accept(latest);
+				storage?.clear();
+			} else remote = latest;
 		});
 	}
 	// 只有带序号的 409 才需要取回对方的内容。地址占用等错误仍按原样显示。
-	async function conditional(current: Post, operation: Operation, repeat = false) {
+	async function conditional(
+		current: Post,
+		operation: Operation,
+		intent: SaveIntent | Operation = operation,
+	) {
+		const base = baseline;
 		try {
 			return await operation(current);
 		} catch (error) {
@@ -127,32 +175,31 @@ export function postEditor(
 				error.code === 'conflict' &&
 				error.version !== undefined
 			) {
-				conflict = true;
-				retry = repeat ? operation : undefined;
-				timer?.();
+				conflict = { base, intent };
+				flushBackup();
 				await loadRemote();
+				if (!conflict) return;
 			}
 			throw error;
 		}
 	}
 	function flushBackup() {
-		if (post?.status !== 'published' || backup) return;
-		if (dirty) storage?.write(post.version, snapshot());
+		if (!post || candidates.length || (post.status !== 'published' && !conflict)) return;
+		if (dirty) storage?.write(post.version, baseline, snapshot());
 		else storage?.clear();
 	}
 	function changed() {
 		timer?.();
 		check = null;
 		if (!dirty && !conflict && post) saving.error = null;
-		if (disposed || backup) return;
-		if (post?.status === 'published') {
-			if (dirty) timer = later(flushBackup, 1000);
-			else storage?.clear();
+		if (disposed || candidates.length) return;
+		if (!dirty) {
+			storage?.clear();
 			return;
 		}
-		if (!dirty || conflict) return;
 		timer = later(() => {
-			void save();
+			if (conflict || post?.status === 'published') flushBackup();
+			else void save();
 		}, 1000);
 	}
 	function watch() {
@@ -164,45 +211,53 @@ export function postEditor(
 	function snapshot() {
 		return $state.snapshot(form);
 	}
-	async function persist() {
+	async function persist(intent: SaveIntent) {
 		const sent = snapshot();
 		if (!post) {
 			const { slug, ...data } = sent;
 			const next = await api.postCreate(slug ? sent : data);
-			accept(next, sent);
+			accept(next, diff(sent, snapshot()));
 			if (!disposed) created(next.id);
 		} else {
 			flushBackup();
 			const patch = diff(baseline, sent);
-			const result = await conditional(post, ({ id, version }) =>
-				api.postUpdate(id, { ...patch, expectedVersion: version }),
+			const result = await conditional(
+				post,
+				({ id, version }) => api.postUpdate(id, { ...patch, expectedVersion: version }),
+				intent,
 			);
-			if (result) {
-				accept(result, sent);
-				if (result.status === 'published') flushBackup();
-				else storage?.clear();
-			}
+			if (!result) return false;
+			accept(result, diff(sent, snapshot()));
+			if (result.status === 'published') flushBackup();
+			else storage?.clear();
 		}
+		return true;
 	}
-	async function save(allowPublished = false): Promise<boolean> {
-		if (disposed || conflict || backup || (initialId && !post)) return false;
-		if (post?.status === 'published' && !allowPublished) return !dirty && !pending;
+	async function save(intent: SaveIntent = 'save'): Promise<boolean> {
+		if (disposed || conflict || candidates.length || (initialId && !post)) return false;
+		if (post?.status === 'published' && intent !== 'updatePublished') return !dirty && !pending;
 		timer?.();
 		if (pending) {
 			if (!(await pending)) return false;
-			return dirty ? save(allowPublished) : true;
+			return dirty ? save(intent) : true;
 		}
 		if (!dirty && post) return true;
-		pending = saving.run(persist).finally(() => {
-			pending = null;
-		});
+		let completed = false;
+		pending = saving
+			.run(async () => {
+				completed = await persist(intent);
+			})
+			.then(() => completed)
+			.finally(() => {
+				pending = null;
+			});
 		return pending;
 	}
-	async function perform(operation: Operation) {
+	async function perform(operation: Operation, versioned = true) {
 		let completed = false;
 		await action.run(async () => {
 			if (!(await save()) || !post || disposed || dirty) return;
-			const result = await conditional(post, operation, true);
+			const result = versioned ? await conditional(post, operation) : await operation(post);
 			if (result) {
 				if (result.status === 'published' && post.status !== 'published') open(result);
 				else accept(result);
@@ -212,28 +267,21 @@ export function postEditor(
 		return completed;
 	}
 	async function resolve(useLocal: boolean) {
-		const latest = remote ?? post;
-		if (disposed || saving.busy || action.busy) return false;
-		if (!latest || (!remote && !backup)) return false;
-		const recovered = backup;
-		const local = recovered?.form ?? snapshot();
-		const operation = retry;
-		retry = undefined;
-		backup = null;
-		accept(latest);
+		if (disposed || saving.busy || action.busy || !remote || !conflict) return false;
+		const { base, intent } = conflict;
+		const latest = remote;
+		accept(latest, useLocal ? diff(base, snapshot()) : {});
 		action.error = null;
-		if (!useLocal) {
-			storage?.clear();
-			return true;
-		}
-		if (recovered) {
-			form = local;
+		if (!dirty) storage?.clear();
+		if (!useLocal) return true;
+		if (typeof intent === 'function') return perform(intent);
+		if (!dirty) return true;
+		// 处理自动保存冲突的选择不能代替用户确认公开。
+		if (latest.status === 'published' && intent !== 'updatePublished') {
 			flushBackup();
 			return true;
 		}
-		if (operation) return perform(operation);
-		form = local;
-		return save(true);
+		return save(intent);
 	}
 	function pause() {
 		disposed = true;
@@ -259,13 +307,27 @@ export function postEditor(
 		load,
 		save: () => save(),
 		updatePublished: () =>
-			post?.status === 'published' && dirty && !saving.busy ? save(true) : Promise.resolve(false),
+			post?.status === 'published' && dirty && !saving.busy
+				? save('updatePublished')
+				: Promise.resolve(false),
 		flushBackup,
-		get backup() {
-			return backup;
+		onStorage,
+		discardBackup,
+		recoverBackup,
+		skipBackups() {
+			candidates = [];
+		},
+		get backups() {
+			return backups;
 		},
 		get backupWarning() {
-			return backupWarning;
+			return backupWarning ?? storageNotice;
+		},
+		get conflictFields() {
+			return conflictFields;
+		},
+		get canRetry() {
+			return !!remote && typeof conflict?.intent === 'function';
 		},
 		watch,
 		changed,
@@ -288,7 +350,7 @@ export function postEditor(
 		},
 		get status() {
 			if (conflict) return 'conflict';
-			if (backup) return 'recoverable';
+			if (candidates.length) return 'recoverable';
 			if (saving.busy) return 'saving';
 			if (saving.error) return 'failed';
 			if (dirty && post?.status === 'published') return 'unpublished';
@@ -316,7 +378,7 @@ export function postEditor(
 			return restoredId;
 		},
 		publish: () => perform(({ id, version }) => api.postPublish(id, { expectedVersion: version })),
-		unpublish: () => perform(({ id }) => api.postUnpublish(id)),
+		unpublish: () => perform(({ id }) => api.postUnpublish(id), false),
 		schedule: () => {
 			const scheduled = at;
 			return perform(({ id, version }) =>
@@ -327,7 +389,7 @@ export function postEditor(
 			perform(async ({ id }) => {
 				check = await api.postCheck(id);
 				return undefined;
-			}),
+			}, false),
 		view(revisionId: string) {
 			const id = post?.id;
 			if (id)

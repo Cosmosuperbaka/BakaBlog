@@ -1,5 +1,5 @@
 <script lang="ts">
-import { channelNotes, channelSchema } from '@bakablog/contract';
+import { channelNotes, channelSchema, type PostForm } from '@bakablog/contract';
 import { onMount } from 'svelte';
 import Body from '../components/Body.svelte';
 import Feedback from '../components/Feedback.svelte';
@@ -10,6 +10,21 @@ import { editPath, revisionPath } from '../lib/admin.svelte.ts';
 import { admin } from '../lib/app.ts';
 
 const { model, load, close } = admin.openEditor();
+const fieldNames = {
+	commentsEnabled: '开放留言',
+	slug: '地址',
+	title: '标题',
+	summary: '摘要',
+	channel: '栏目',
+	tags: '标签',
+	series: '系列',
+	cover: '封面',
+	body: '正文',
+	pinned: '置顶',
+	canonicalUrl: '规范链接',
+} satisfies Record<keyof PostForm, string>;
+const labels = (fields: (keyof PostForm)[]) =>
+	fields.map((key) => fieldNames[key]).join('、') || '无';
 const form = $derived(model.form);
 let body = $state<Body>();
 model.watch();
@@ -26,14 +41,32 @@ onMount(() => {
 {#if model.remote}
 	<h2>其他位置修改了文章</h2>
 	<pre>{JSON.stringify(model.remote, null, 2)}</pre>
+	{#if model.conflictFields}
+		{#if model.conflictFields.local.length}<p>我修改了 {labels(model.conflictFields.local)}。</p>{/if}
+		{#if model.conflictFields.remote.length}<p>对方修改了 {labels(model.conflictFields.remote)}。</p>{/if}
+		{#if model.conflictFields.overwritten.length}
+			<p>用我的覆盖会回退对方修改的 {labels(model.conflictFields.overwritten)}。</p>
+		{/if}
+	{/if}
 	<button onclick={() => model.resolve(false)}>载入对方的版本</button>
-	<button onclick={() => model.resolve(true)}>{model.backup ? '在最新版本上恢复我的修改' : model.dirty ? '用我的覆盖' : '在最新版本上重试操作'}</button>
+	{#if model.canRetry}
+		<button onclick={() => model.resolve(true)}>在最新版本上重试操作</button>
+	{:else if model.dirty}
+		<button onclick={() => model.resolve(true)}>{model.conflictFields?.overwritten.length ? '用我的覆盖' : '合并我的修改'}</button>
+	{/if}
 {:else if model.status === 'conflict'}
 	<button disabled={model.loading.busy} onclick={model.loadRemote}>重新读取对方的版本</button>
-{:else if model.backup}
-	<p role="status">这篇文章有未发布的本地备份。</p>
-	<button onclick={() => model.resolve(true)}>恢复我的修改</button>
-	<button onclick={() => model.resolve(false)}>丢弃本地备份</button>
+{:else if model.backups.length}
+	<p role="status">这篇文章有以下本地备份。</p>
+	{#each model.backups as backup (backup.key)}
+		<p>序号 {backup.version}，保存于 {new Date(backup.savedAt).toLocaleString()}，修改了 {labels(backup.fields.local)}。</p>
+		{#if backup.fields.overwritten.length}
+			<p>恢复会覆盖对方修改的 {labels(backup.fields.overwritten)}。</p>
+		{/if}
+		<button onclick={() => model.recoverBackup(backup.key)}>在最新版本上恢复这份修改</button>
+		<button onclick={() => model.discardBackup(backup.key)}>丢弃这份备份</button>
+	{/each}
+	<button onclick={model.skipBackups}>保留备份，继续编辑当前版本</button>
 {/if}
 {#if admin.route.page === 'revisions'}
 	<h1>修订记录</h1>
@@ -47,7 +80,7 @@ onMount(() => {
 		{#if model.revision}
 			{@const revision = model.revision}
 			<h2>{revision.title}</h2><pre>{revision.body}</pre>
-			<button disabled={model.action.busy || model.status === 'conflict' || !!model.backup || model.dirty} onclick={() => confirm('恢复该版本的标题和正文？') && model.restore(revision.id)}>恢复版本</button>
+			<button disabled={model.action.busy || model.status === 'conflict' || !!model.backups.length || model.dirty} onclick={() => confirm('恢复该版本的标题和正文？') && model.restore(revision.id)}>恢复版本</button>
 		{/if}
 	{/if}
 {:else if !admin.route.id || model.post}
@@ -59,7 +92,7 @@ onMount(() => {
 		{#if post.status === 'published'}<p>修改仅在本地备份，点击「更新已发布文章」后才会公开。</p>{/if}
 		<a href={revisionPath(post.id)}>修订记录</a>
 	{/if}
-	<fieldset disabled={model.action.busy || !!model.backup || model.status === 'conflict'}>
+	<fieldset disabled={model.action.busy || !!model.backups.length || model.status === 'conflict'}>
 		<label>标题<input name="title" bind:value={form.title} /></label>
 		<label>地址<input name="slug" bind:value={form.slug} /></label>
 		<label>栏目<select name="channel" bind:value={form.channel}>
