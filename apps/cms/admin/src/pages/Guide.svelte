@@ -4,7 +4,6 @@ import Body from '../components/Body.svelte';
 import Feedback from '../components/Feedback.svelte';
 import { trackDirty } from '../components/system/dirty.svelte.ts';
 import SaveBar from '../components/system/SaveBar.svelte';
-import Badge from '../components/ui/Badge.svelte';
 import EmptyState from '../components/ui/EmptyState.svelte';
 import Panel from '../components/ui/Panel.svelte';
 import Skeleton from '../components/ui/Skeleton.svelte';
@@ -49,7 +48,7 @@ onMount(() => {
 				<Panel title="已有标签" description="写新文章时尽量复用。" level={3}>
 					{#if model.form.tags.length}
 						<ul class="chips">
-							{#each model.form.tags as item (item.tag)}<li><Badge count={item.count}>{item.tag}</Badge></li>{/each}
+							{#each model.form.tags as item (item.tag)}<li class="chip">{item.tag}<span class="n">{item.count}</span></li>{/each}
 						</ul>
 					{:else}
 						<EmptyState compact title="还没有标签" description="发布带标签的文章后会出现在这里。" />
@@ -58,7 +57,7 @@ onMount(() => {
 				<Panel title="已有系列" description="系列名要和这里写的一致。" level={3}>
 					{#if model.form.series.length}
 						<ul class="chips">
-							{#each model.form.series as item (item.name)}<li><Badge count={item.count}>{item.name}</Badge></li>{/each}
+							{#each model.form.series as item (item.name)}<li class="chip">{item.name}<span class="n">{item.count}</span></li>{/each}
 						</ul>
 					{:else}
 						<EmptyState compact title="还没有系列" />
@@ -68,6 +67,7 @@ onMount(() => {
 		</div>
 
 		<Panel title="正文写法" description="渲染器支持的 Markdown 写法，Agent 同样会读到这一份。">
+			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 			<pre class="syntax" role="region" aria-label="正文写法" tabindex="0">{model.form.syntax}</pre>
 		</Panel>
 	{:else if model.task.busy || !model.task.error}
@@ -160,6 +160,21 @@ onMount(() => {
 		margin: 0;
 		padding: 0;
 		list-style: none;
+	}
+	.chip {
+		display: inline-flex;
+		align-items: baseline;
+		gap: 0.4em;
+		padding: 0.1rem 0.6rem;
+		border: 1px solid var(--line);
+		border-radius: var(--r-round);
+		background-color: var(--paper-hi);
+		font-size: var(--fs--1);
+	}
+	.n {
+		color: var(--ink-faint);
+		font-size: var(--fs--2);
+		font-variant-numeric: tabular-nums;
 	}
 	.syntax {
 		margin: 0;
