@@ -1,6 +1,8 @@
 ---
 import { hanDate, numDate } from '../../data/dates.ts';
 import { getData, type PostItem } from '../../data/index.ts';
+import { readingLabel } from '../../data/reading.ts';
+import { transitionNames } from '../../data/transition.ts';
 import Flower from '../Flower.astro';
 
 /*
@@ -19,6 +21,7 @@ const { site, channels } = getData();
 const channel = channels.find((item) => item.key === post.channel)?.title;
 const tech = post.channel === 'tech';
 const Heading = `h${level}` as const;
+const names = transitionNames(post.id);
 const date = tech
 	? numDate(post.publishedAt, site.timezone)
 	: hanDate(post.publishedAt, site.timezone);
@@ -34,7 +37,7 @@ const date = tech
 		format={feature ? 'spray' : 'sprig'}
 		aspect="wide"
 		mode={tech ? 'line' : 'color'}
-		transition={`ui-post-flower-${post.slug}`}
+		transition={names.flower}
 	/>
 	<div class="ui-card__text">
 		<p class="ui-card__meta">
@@ -43,13 +46,13 @@ const date = tech
 			<time datetime={post.publishedAt}>{date}</time>
 			{post.series && <span>{post.series.name} · 其{post.series.order}</span>}
 		</p>
-		<Heading class="ui-card__title" style={`view-transition-name: ui-post-title-${post.slug}`}>
+		<Heading class="ui-card__title" style={`view-transition-name: ${names.title}`}>
 			<a href={post.url}>{post.title}</a>
 		</Heading>
 		{post.summary && <p class="ui-card__summary" data-font={tech ? undefined : 'kai'}>{post.summary}</p>}
 		<p class="ui-card__foot">
 			{post.tags.slice(0, 3).map((tag) => <span>{tag}</span>)}
-			<span class="ui-card__time">约 {post.readingMinutes} 分钟</span>
+			<span class="ui-card__time">{readingLabel(post)}</span>
 		</p>
 	</div>
 </article>

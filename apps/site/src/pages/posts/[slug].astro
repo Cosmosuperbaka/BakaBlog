@@ -3,7 +3,6 @@ import Masthead from '../../components/post/Masthead.astro';
 import Sheet from '../../components/post/Sheet.astro';
 import { absolute, getData } from '../../data/index.ts';
 import Page from '../../layouts/Page.astro';
-import early from '../../scripts/post/early.js?url&no-inline';
 
 export function getStaticPaths() {
 	const { posts, redirects } = getData();
@@ -29,7 +28,6 @@ const post = redirect ? null : data.post(slug);
 	<body><a href={redirect.to}>{redirect.title}</a></body>
 </html>}
 {post && <Page url={post.url}>
-	<script is:inline slot="head" src={early}></script>
 	<article class="ui-post" data-channel={post.channel} data-pagefind-body>
 		<Masthead post={post} />
 		<Sheet post={post} />

@@ -68,7 +68,6 @@
 		var(--shadow-sheet);
 	color: var(--ink);
 	text-decoration: none;
-	view-transition-name: ui-site-name;
 	transition: translate var(--t-2) var(--ease-settle);
 }
 .ui-mast__plate:hover {

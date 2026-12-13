@@ -3,7 +3,8 @@
  * 文末：落款与朱印、分享，然后是系列、上一篇与下一篇、相关文章。
  * 落款的印在滚到眼前时钤下去（脚本加 .pt-seal--stamp）；没有脚本时印静静地在那里。
  */
-import { hanDate, numericDate, type PostView } from '../../data/article.ts';
+import type { PostView } from '../../data/article.ts';
+import { hanDate, numDate } from '../../data/dates.ts';
 import { getData } from '../../data/index.ts';
 import Card from './Card.astro';
 
@@ -14,8 +15,8 @@ const { post } = Astro.props;
 const { site, series } = getData();
 const life = post.channel === 'life';
 const date = life
-	? hanDate(post.publishedAt, site.timezone)
-	: numericDate(post.publishedAt, site.timezone);
+	? hanDate(post.publishedAt, site.timezone, true)
+	: numDate(post.publishedAt, site.timezone);
 const collection = series.find((group) => group.name === post.series?.name);
 ---
 <footer class="ui-end" data-pagefind-ignore>

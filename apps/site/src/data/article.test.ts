@@ -1,12 +1,5 @@
 import { expect, it } from 'vitest';
-import {
-	decorateBody,
-	flowerMonth,
-	hanDate,
-	monthAlias,
-	numericDate,
-	transitionNames,
-} from './article.ts';
+import { decorateBody } from './article.ts';
 
 const footnoted = [
 	'<p>第一段。</p>',
@@ -66,37 +59,4 @@ it('每条注释在第一次被引用的那一块之前放一份边注', () => {
 
 it('没有注释时原样返回', () => {
 	expect(decorateBody('<p>无注。</p>', 'tech')).toEqual({ html: '<p>无注。</p>', notes: 0 });
-});
-
-it('日期按站点时区取：生活向写汉字，技术向写数字', () => {
-	expect(hanDate('2026-11-23T04:00:00Z', 'Asia/Shanghai')).toBe('二〇二六年十一月廿三日');
-	expect(hanDate('2026-12-31T20:00:00Z', 'Asia/Shanghai')).toBe('二〇二七年一月一日');
-	expect(hanDate('2026-10-20T04:00:00Z', 'Asia/Shanghai')).toBe('二〇二六年十月二十日');
-	expect(hanDate('2026-10-31T04:00:00Z', 'Asia/Shanghai')).toBe('二〇二六年十月卅一日');
-	expect(hanDate('2026-10-30T04:00:00Z', 'Asia/Shanghai')).toBe('二〇二六年十月三十日');
-	expect(numericDate('2026-12-07T20:00:00Z', 'Asia/Shanghai')).toBe('2026-12-08');
-});
-
-it('月令与月份一一对应，越界报错', () => {
-	expect(monthAlias(1)).toBe('端月');
-	expect(monthAlias(11)).toBe('葭月');
-	expect(() => monthAlias(13)).toThrow(RangeError);
-});
-
-it('缺画法的月份借最近的已画月份，同样远取前一个月，跨年回绕', () => {
-	const drawn = new Set([1, 2, 3, 4, 6, 9]);
-	expect(flowerMonth(4, drawn)).toBe(4);
-	expect(flowerMonth(5, drawn)).toBe(4);
-	expect(flowerMonth(8, drawn)).toBe(9);
-	expect(flowerMonth(7, drawn)).toBe(6);
-	expect(flowerMonth(12, drawn)).toBe(1);
-	expect(flowerMonth(11, drawn)).toBe(9);
-	expect(() => flowerMonth(5, new Set())).toThrow();
-});
-
-it('共享元素名只含合法的标识符字符，不同文章不重名', () => {
-	const names = transitionNames('a b/中');
-	expect(names.title).toMatch(/^ui-title-[0-9a-f]+$/u);
-	expect(names.flower).toMatch(/^ui-flower-[0-9a-f]+$/u);
-	expect(transitionNames('a').title).not.toBe(transitionNames('b').title);
 });

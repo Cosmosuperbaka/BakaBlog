@@ -3,8 +3,8 @@
  * 文末的文章小笺：左边一枝小花，右边题目与日期。生活向是抬起的胡粉笺，技术向是绀纸金泥，
  * 形制也不同：胡粉笺是直角的笺，绀纸切去四角像经签。
  */
-import { flora } from '@bakablog/design/flora';
-import { flowerMonth, hanDate, numericDate } from '../../data/article.ts';
+import { hanDate, numDate } from '../../data/dates.ts';
+import { drawFlower } from '../../data/flower.ts';
 import { getData, type PostItem } from '../../data/index.ts';
 
 interface Props {
@@ -17,15 +17,15 @@ interface Props {
 const { post, label, summary = false, rel } = Astro.props;
 const { site } = getData();
 const life = post.channel === 'life';
-const sprig = flora({
-	month: flowerMonth(post.flower.month),
+const sprig = drawFlower({
+	month: post.flower.month,
 	seed: post.flower.seed,
 	format: 'sprig',
 	mode: life ? 'color' : 'line',
 }).svg;
 const date = life
-	? hanDate(post.publishedAt, site.timezone)
-	: numericDate(post.publishedAt, site.timezone);
+	? hanDate(post.publishedAt, site.timezone, true)
+	: numDate(post.publishedAt, site.timezone);
 ---
 <a class="ui-card flora-host" href={post.url} rel={rel} data-channel={post.channel}>
 	<span class="ui-card-art" aria-hidden="true" set:html={sprig} />

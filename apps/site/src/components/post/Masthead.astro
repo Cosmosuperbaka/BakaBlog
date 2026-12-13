@@ -3,17 +3,13 @@
  * 文章题头：生活向是金箔地上的设色折枝，背后一段流水；技术向是绀纸上的金线白描，纸上有写经的界栏。
  * 花与标题是跨页共享的元素（View Transitions），名字由 transitionNames 给出，卡片那边用同一套。
  */
-import { flora } from '@bakablog/design/flora';
 import { stream } from '@bakablog/design/patterns';
-import {
-	flowerMonth,
-	hanDate,
-	monthAlias,
-	numericDate,
-	type PostView,
-	transitionNames,
-} from '../../data/article.ts';
+import type { PostView } from '../../data/article.ts';
+import { hanDate, numDate } from '../../data/dates.ts';
+import { drawFlower, monthNames } from '../../data/flower.ts';
 import { getData, urls } from '../../data/index.ts';
+import { readingLabel } from '../../data/reading.ts';
+import { transitionNames } from '../../data/transition.ts';
 import '@bakablog/design/flora.css';
 import '@bakablog/design/patterns.css';
 
@@ -23,52 +19,51 @@ interface Props {
 const { post } = Astro.props;
 const { site, series: allSeries } = getData();
 const life = post.channel === 'life';
-const flower = flora({
-	month: flowerMonth(post.flower.month),
+const flower = drawFlower({
+	month: post.flower.month,
 	seed: post.flower.seed,
 	aspect: 'square',
 	mode: life ? 'color' : 'line',
 });
 const water = life ? stream({ kind: 'fall', seed: post.slug }).svg : '';
 const date = life
-	? hanDate(post.publishedAt, site.timezone)
-	: numericDate(post.publishedAt, site.timezone);
+	? hanDate(post.publishedAt, site.timezone, true)
+	: numDate(post.publishedAt, site.timezone);
 const revised =
 	Date.parse(post.contentUpdatedAt) - Date.parse(post.publishedAt) > 86_400_000
-		? numericDate(post.contentUpdatedAt, site.timezone)
+		? numDate(post.contentUpdatedAt, site.timezone)
 		: null;
 const collection = allSeries.find((group) => group.name === post.series?.name);
 const order = collection ? collection.posts.findIndex((item) => item.id === post.id) + 1 : 0;
 const names = transitionNames(post.id);
-const words = new Intl.NumberFormat('zh-CN').format(post.words);
 ---
-<header class:list={['ui-mast', life ? 'pt-leaf' : 'ui-mast--sutra']} data-channel={post.channel}>
-	<div class="ui-mast-stage" aria-hidden="true">
-		{life ? <span class="pt-dust pt-dust--bl" /> : <span class="ui-mast-rules" />}
-		{life && <div class="ui-mast-water" set:html={water} />}
-		<div class="ui-mast-flower flora-host" style={`view-transition-name:${names.flower}`} set:html={flower.svg} />
+<header class:list={['ui-head', life ? 'pt-leaf' : 'ui-head--sutra']} data-channel={post.channel}>
+	<div class="ui-head-stage" aria-hidden="true">
+		{life ? <span class="pt-dust pt-dust--bl" /> : <span class="ui-head-rules" />}
+		{life && <div class="ui-head-water" set:html={water} />}
+		<div class="ui-head-flower flora-host" style={`view-transition-name:${names.flower}`} set:html={flower.svg} />
 	</div>
-	<div class="ui-mast-text">
-		<p class="ui-mast-label">
-			<a class="ui-mast-channel" href={urls.channel(post.channel)}>{life ? '生活' : '技术'}</a>
-			<span class="ui-mast-season">{life ? `${monthAlias(post.flower.month)} · ${flower.name}` : `${flower.name} · 金泥`}</span>
+	<div class="ui-head-text">
+		<p class="ui-head-label">
+			<a class="ui-head-channel" href={urls.channel(post.channel)}>{life ? '生活' : '技术'}</a>
+			<span class="ui-head-season">{life ? `${monthNames[post.flower.month - 1]} · ${flower.name}` : `${flower.name} · 金泥`}</span>
 		</p>
-		<h1 class="ui-mast-title" data-typeset="balance" style={`view-transition-name:${names.title}`}>{post.title}</h1>
-		{post.summary && <p class="ui-mast-summary">{post.summary}</p>}
-		<p class="ui-mast-meta">
+		<h1 class="ui-head-title" data-typeset="balance" style={`view-transition-name:${names.title}`}>{post.title}</h1>
+		{post.summary && <p class="ui-head-summary">{post.summary}</p>}
+		<p class="ui-head-meta">
 			<time datetime={post.publishedAt}>{date}</time>
 			{revised && <span>修订于 <time datetime={post.contentUpdatedAt}>{revised}</time></span>}
-			<span>{words} 字 · 约 {post.readingMinutes} 分钟</span>
+			<span>{readingLabel(post, true)}</span>
 			{collection && <a href={collection.url}>{collection.name} · 第 {order} 篇</a>}
 		</p>
-		{post.tags.length > 0 && <ul class="ui-mast-tags" aria-label="标签">
+		{post.tags.length > 0 && <ul class="ui-head-tags" aria-label="标签">
 			{post.tags.map((tag) => <li><a href={urls.tag(tag)}>{tag}</a></li>)}
 		</ul>}
 	</div>
 </header>
 
 <style>
-	.ui-mast {
+	.ui-head {
 		--mast-ink: var(--ink);
 		--mast-soft: var(--ink-soft);
 		--mast-pad-end: clamp(5rem, 9vw, 7.5rem);
@@ -82,7 +77,7 @@ const words = new Intl.NumberFormat('zh-CN').format(post.words);
 		padding: clamp(3.5rem, 7vw, 5.5rem) var(--gutter) var(--mast-pad-end);
 		color: var(--mast-ink);
 	}
-	.ui-mast--sutra {
+	.ui-head--sutra {
 		--mast-ink: var(--gilt);
 		--mast-soft: var(--gilt-soft);
 		background:
@@ -90,7 +85,7 @@ const words = new Intl.NumberFormat('zh-CN').format(post.words);
 			var(--indigo-paper);
 	}
 	/* 写经的界栏：一行一道极淡的泥金竖线，上下两道粗一点的框线。 */
-	.ui-mast-rules {
+	.ui-head-rules {
 		position: absolute;
 		inset: 1.25rem 0;
 		border-block: 1px solid color-mix(in oklab, var(--gilt) 42%, transparent);
@@ -100,42 +95,42 @@ const words = new Intl.NumberFormat('zh-CN').format(post.words);
 			color-mix(in oklab, var(--gilt) 9%, transparent) calc(2.75rem - 1px) 2.75rem
 		);
 	}
-	.ui-mast-stage {
+	.ui-head-stage {
 		position: absolute;
 		inset: 0;
 		z-index: -1;
 		pointer-events: none;
 	}
-	.ui-mast-stage :global(.pt-dust) {
+	.ui-head-stage :global(.pt-dust) {
 		--pt-dust-size: clamp(12rem, 30vw, 26rem);
 	}
-	.ui-mast-water {
+	.ui-head-water {
 		position: absolute;
 		inset-block: -20% -40%;
 		inset-inline-end: max(-4rem, calc(50% - 46rem));
 		inline-size: clamp(10rem, 17vw, 17rem);
 	}
-	.ui-mast-water :global(svg) {
+	.ui-head-water :global(svg) {
 		inline-size: 100%;
 		block-size: 100%;
 	}
-	.ui-mast-flower {
+	.ui-head-flower {
 		position: absolute;
 		inset-block-end: clamp(1.5rem, 5vw, 4.5rem);
 		inset-inline-end: max(var(--gutter), calc(50% - 40rem));
 		inline-size: clamp(16rem, 40vw, 36rem);
 		aspect-ratio: 1;
 	}
-	.ui-mast-flower :global(svg) {
+	.ui-head-flower :global(svg) {
 		display: block;
 		inline-size: 100%;
 		block-size: 100%;
 	}
-	.ui-mast-text {
+	.ui-head-text {
 		align-self: end;
 		max-inline-size: min(40rem, 58%);
 	}
-	.ui-mast-label {
+	.ui-head-label {
 		display: flex;
 		align-items: center;
 		gap: 1rem;
@@ -144,13 +139,13 @@ const words = new Intl.NumberFormat('zh-CN').format(post.words);
 		font-family: var(--f-kai);
 		font-size: var(--fs--1);
 	}
-	.ui-mast-channel {
+	.ui-head-channel {
 		color: var(--accent);
 		text-decoration: none;
 		font-family: var(--f-serif);
 	}
 	/* 生活向的题签：一张竖贴的胡粉笺，石绿双框。 */
-	[data-channel="life"] .ui-mast-channel {
+	[data-channel="life"] .ui-head-channel {
 		writing-mode: vertical-rl;
 		padding: 0.75em 0.5em;
 		font-size: var(--fs-0);
@@ -163,7 +158,7 @@ const words = new Intl.NumberFormat('zh-CN').format(post.words);
 		letter-spacing: 0.3em;
 	}
 	/* 技术向的题签：横贴的绀纸经签，金框，四角切去。 */
-	[data-channel="tech"] .ui-mast-channel {
+	[data-channel="tech"] .ui-head-channel {
 		padding: 0.35em 0.8em 0.35em 1.1em;
 		color: var(--gilt);
 		font-size: var(--fs-0);
@@ -174,11 +169,11 @@ const words = new Intl.NumberFormat('zh-CN').format(post.words);
 			inset 0 0 0 4px color-mix(in oklab, var(--gilt) 45%, transparent);
 		letter-spacing: 0.3em;
 	}
-	.ui-mast-channel:focus-visible {
+	.ui-head-channel:focus-visible {
 		outline: 2px solid var(--focus);
 		outline-offset: 3px;
 	}
-	.ui-mast-title {
+	.ui-head-title {
 		margin: 0;
 		font-family: var(--f-display);
 		font-size: clamp(2.25rem, 1.2rem + 3.6vw, 4rem);
@@ -186,7 +181,7 @@ const words = new Intl.NumberFormat('zh-CN').format(post.words);
 		line-height: 1.3;
 		text-wrap: balance;
 	}
-	.ui-mast-summary {
+	.ui-head-summary {
 		max-inline-size: 30em;
 		margin: 1rem 0 0;
 		color: var(--mast-soft);
@@ -194,7 +189,7 @@ const words = new Intl.NumberFormat('zh-CN').format(post.words);
 		font-size: var(--fs-1);
 		line-height: 1.8;
 	}
-	.ui-mast-meta {
+	.ui-head-meta {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.25rem 1.5rem;
@@ -202,15 +197,15 @@ const words = new Intl.NumberFormat('zh-CN').format(post.words);
 		color: var(--mast-soft);
 		font-size: var(--fs--1);
 	}
-	.ui-mast-meta a,
-	.ui-mast-tags a {
+	.ui-head-meta a,
+	.ui-head-tags a {
 		color: inherit;
 		text-decoration: none;
 	}
-	.ui-mast-meta a:hover {
+	.ui-head-meta a:hover {
 		color: var(--mast-ink);
 	}
-	.ui-mast-tags {
+	.ui-head-tags {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.5rem 1.25rem;
@@ -219,13 +214,13 @@ const words = new Intl.NumberFormat('zh-CN').format(post.words);
 		list-style: none;
 		font-size: var(--fs--1);
 	}
-	.ui-mast-tags a {
+	.ui-head-tags a {
 		color: light-dark(var(--malachite), var(--malachite));
 	}
-	.ui-mast--sutra .ui-mast-tags a {
+	.ui-head--sutra .ui-head-tags a {
 		color: var(--gilt);
 	}
-	.ui-mast-tags a::before {
+	.ui-head-tags a::before {
 		content: "";
 		display: inline-block;
 		inline-size: 0.32em;
@@ -237,26 +232,26 @@ const words = new Intl.NumberFormat('zh-CN').format(post.words);
 	}
 	/* 窄屏：花挂在右上角，字从花下方起排，不叠在花上。 */
 	@media (width < 48rem) {
-		.ui-mast {
+		.ui-head {
 			min-block-size: 0;
 			padding-block: clamp(10rem, 44vw, 14rem) var(--s-8);
 		}
-		.ui-mast-text {
+		.ui-head-text {
 			max-inline-size: none;
 		}
-		.ui-mast-flower {
+		.ui-head-flower {
 			inset-block: var(--s-4) auto;
 			inline-size: clamp(11rem, 52vw, 16rem);
 		}
 		/* 窄屏上流水会压到字，只留花。 */
-		.ui-mast-water {
+		.ui-head-water {
 			display: none;
 		}
-		.ui-mast-label {
+		.ui-head-label {
 			margin-block-end: var(--s-4);
 		}
 	}
-	:is(.ui-mast-meta, .ui-mast-tags) a:focus-visible {
+	:is(.ui-head-meta, .ui-head-tags) a:focus-visible {
 		outline: 2px solid var(--focus);
 		outline-offset: 2px;
 	}

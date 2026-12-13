@@ -5,7 +5,7 @@ import type { FontTable } from '@bakablog/typeset/font';
  * 边注的段落是行内的（注号与正文接排），代码块的块头只有语言名，都不交给引擎。
  */
 const selector = [
-	'.ui-mast-title',
+	'.ui-head-title',
 	'.ui-prose > p',
 	'.ui-prose li > p',
 	'.ui-prose li:not(:has(> p, > ul, > ol))',

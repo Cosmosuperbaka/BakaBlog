@@ -1,9 +1,8 @@
 /**
- * 文章页要的视图：正文的页面级装饰、汉字日期、月令与花种的替补。都是纯函数。
+ * 文章页要的视图：正文的页面级装饰。都是纯函数。
  * 渲染器只给标题 id、只出文末注释；首字、锚点、网址折行与边注由页面补上（约定见 prose.css 开头）。
  */
 import type { Channel } from '@bakablog/contract';
-import { drawnMonths } from '@bakablog/design/flora';
 import { fromHtml } from 'hast-util-from-html';
 import { toHtml } from 'hast-util-to-html';
 import type { SiteData } from './views.ts';
@@ -134,77 +133,4 @@ export function decorateBody(html: string, channel: Channel) {
 	urls(tree);
 	const notes = sidenotes(tree);
 	return { html: toHtml(tree), notes };
-}
-
-const digits = '〇一二三四五六七八九';
-const han = (value: number) => [...String(value)].map((digit) => digits[Number(digit)]).join('');
-function hanNumber(value: number) {
-	if (value < 10) return han(value);
-	const tens = Math.floor(value / 10);
-	const ones = value % 10;
-	const lead =
-		tens === 1 ? '十' : tens === 2 && ones ? '廿' : tens === 3 && ones ? '卅' : `${han(tens)}十`;
-	return lead + (ones ? han(ones) : '');
-}
-
-/** 生活向的日期：二〇二六年十一月廿三日。按站点时区取年月日。 */
-export function hanDate(iso: string, timeZone: string) {
-	const parts = new Intl.DateTimeFormat('en-US', {
-		timeZone,
-		year: 'numeric',
-		month: 'numeric',
-		day: 'numeric',
-	}).formatToParts(new Date(iso));
-	const part = (type: string) => Number(parts.find((item) => item.type === type)?.value);
-	return `${han(part('year'))}年${hanNumber(part('month'))}月${hanNumber(part('day'))}日`;
-}
-
-/** 技术向的日期：2026-12-08。 */
-export function numericDate(iso: string, timeZone: string) {
-	return new Intl.DateTimeFormat('sv-SE', { timeZone, dateStyle: 'short' }).format(new Date(iso));
-}
-
-const aliases = [
-	'端月',
-	'杏月',
-	'桃月',
-	'槐月',
-	'榴月',
-	'荷月',
-	'兰月',
-	'桂月',
-	'菊月',
-	'露月',
-	'葭月',
-	'腊月',
-];
-/** 月令：按公历月份取一个雅称，跟着本月的花神走。 */
-export function monthAlias(month: number) {
-	const alias = aliases[month - 1];
-	if (!alias) throw new RangeError(`月份必须是 1 到 12，收到 ${month}`);
-	return alias;
-}
-
-/**
- * 还没有画法的月份暂借最近一个已画好的月份，同样远时取前一个月，季节不至于倒退。
- * 花种补齐后 drawnMonths 自然包含它，这里不用改。全站只在这里处理缺月。
- */
-export function flowerMonth(month: number, drawn: ReadonlySet<number> = drawnMonths) {
-	if (!drawn.size) throw new Error('还没有任何一种花有画法');
-	for (let distance = 0; distance < 12; distance++) {
-		for (const candidate of [month - distance, month + distance]) {
-			const wrapped = ((candidate - 1 + 12) % 12) + 1;
-			if (drawn.has(wrapped)) return wrapped;
-		}
-	}
-	throw new Error('找不到可用的花种');
-}
-
-/**
- * 跨文档 View Transitions 的共享元素名：文章卡片与题头用同一套，浏览器才会把花与标题从卡片移到题头。
- * 文章 ID 只保证是 1 到 64 个字符，转成十六进制再用，免得写出非法的标识符。
- */
-export function transitionNames(id: string) {
-	const safe = Buffer.from(id).toString('hex');
-	return { title: `ui-title-${safe}`, flower: `ui-flower-${safe}` };
 }

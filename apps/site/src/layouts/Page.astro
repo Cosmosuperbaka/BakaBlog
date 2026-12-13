@@ -18,10 +18,11 @@ const info = data.pageInfo(url);
 const head = buildHead(data, info);
 const feeds = [undefined, ...data.channels.map(({ key }) => key)];
 /*
- * 首帧之前定好昼夜、正文字体与入场是否播过，免得闪一下。只读本机存的偏好，不发请求；
- * 存储不可用（隐私模式等）时就跟随系统。键名与阅读设置共用。
+ * 全站唯一的早期脚本：首帧之前定好昼夜、正文字体、字号与入场是否播过，免得闪一下。
+ * 只读本机存的偏好，不发请求；存储不可用（隐私模式等）时就跟随系统、用默认排法。
+ * 键名都在 bakablog. 下，昼夜开关（scripts/shell.ts）与阅读设置（scripts/post/reading.ts）读写同样的键。
  */
-const early = `(()=>{const d=document.documentElement;d.classList.add('js');try{const t=localStorage.getItem('bakablog.theme');if(t==='light'||t==='dark')d.dataset.theme=t;const f=localStorage.getItem('bakablog.face');if(f==='serif'||f==='kai'||f==='system')d.dataset.face=f;if(sessionStorage.getItem('bakablog.intro'))d.dataset.intro='seen'}catch{}})()`;
+const early = `(()=>{const d=document.documentElement;d.classList.add('js');try{const l=localStorage,t=l.getItem('bakablog.theme'),f=l.getItem('bakablog.face'),s=l.getItem('bakablog.size');if(t==='light'||t==='dark')d.dataset.theme=t;if(/^(serif|kai|ipa|system)$/.test(f))d.dataset.face=f;if(s==='s'||s==='l')d.dataset.size=s;if(sessionStorage.getItem('bakablog.intro'))d.dataset.intro='seen'}catch{}})()`;
 ---
 <!doctype html>
 <html lang="zh-CN">

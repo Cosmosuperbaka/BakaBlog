@@ -1,6 +1,7 @@
 ---
 import { moon } from '@bakablog/design/patterns';
 import { getData, urls } from '../../data/index.ts';
+import { siteNameTransition } from '../../data/transition.ts';
 
 interface Props {
 	url: string;
@@ -21,7 +22,7 @@ const icon = moon({ key: 'mast' }).svg;
 				<span class="ui-sr">{site.title}</span>
 			</a>
 		) : (
-			<a class="ui-mast__plate" href={urls.home}>
+			<a class="ui-mast__plate" href={urls.home} style={`view-transition-name: ${siteNameTransition}`}>
 				<span class="ui-mast__name">{site.title}</span>
 				<span class="pt-seal ui-mast__seal" aria-hidden="true">庭</span>
 			</a>

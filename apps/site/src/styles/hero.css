@@ -99,7 +99,6 @@
 	font-size: clamp(3.25rem, 6vw, 5.5rem);
 	line-height: 1;
 	letter-spacing: 0.16em;
-	view-transition-name: ui-site-name;
 }
 .ui-hero__motto {
 	display: flex;

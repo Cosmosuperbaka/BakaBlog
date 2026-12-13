@@ -2,6 +2,7 @@
 import { leafLay, stream } from '@bakablog/design/patterns';
 import { blossomMonth, drawFlower, monthNames } from '../../data/flower.ts';
 import { getData, urls } from '../../data/index.ts';
+import { siteNameTransition } from '../../data/transition.ts';
 import Flower from '../Flower.astro';
 
 /*
@@ -31,7 +32,7 @@ const river = stream({ kind: 'fall', seed: 'stream:hero' }).svg;
 		<span>{name}开</span>
 	</p>
 	<div class="ui-hero__name">
-		<h1 id="ui-hero-title">{site.title}</h1>
+		<h1 id="ui-hero-title" style={`view-transition-name: ${siteNameTransition}`}>{site.title}</h1>
 		<div class="ui-hero__motto">
 			{site.subtitle && <p data-font="kai">{site.subtitle}</p>}
 			<span class="pt-seal pt-seal--tall ui-hero__seal" aria-hidden="true">庭主</span>
