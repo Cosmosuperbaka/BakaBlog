@@ -11,6 +11,26 @@
 	color: var(--ink);
 	box-shadow: inset 0 -1px var(--leaf-deep);
 }
+/*
+ * 屏风下沿洇进下面的纸色：夜里银箔与深底反差大，洇得更长。题词与简介压在它上面。
+ * 用单独一层而不用伪元素：金箔纹样已经占了 ::before 与 ::after。
+ */
+.ui-hero .ui-hero__fade {
+	position: absolute;
+	inset: auto 0 0;
+	z-index: 0;
+	block-size: calc(2.5rem + var(--night) * 5.5rem);
+	background: linear-gradient(
+		to bottom,
+		transparent,
+		color-mix(in oklab, var(--sand) calc(55% + var(--night) * 45%), transparent)
+	);
+	pointer-events: none;
+}
+.ui-hero .ui-hero__note,
+.ui-hero .ui-hero__month {
+	z-index: 1;
+}
 .ui-hero .pt-dust {
 	--pt-dust-size: clamp(10rem, 26vw, 24rem);
 }
@@ -199,10 +219,11 @@
 		inset-inline-start: -4%;
 		block-size: 66%;
 	}
+	/* 月挂在流水左岸的空当里，不让河道挡住。 */
 	.ui-hero .ui-hero__moon {
 		inset-block-start: 14%;
-		inset-inline-start: 34%;
-		--pt-moon-size: 7.5rem;
+		inset-inline-start: 3%;
+		--pt-moon-size: 5.25rem;
 	}
 	.ui-hero .ui-hero__name {
 		inset-block-start: 13%;

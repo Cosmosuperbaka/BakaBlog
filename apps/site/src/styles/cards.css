@@ -249,28 +249,44 @@
 	border-block: 1px solid color-mix(in oklab, var(--gilt) 35%, transparent);
 	pointer-events: none;
 }
-.ui-card--tech:not(.ui-card--feature) {
-	display: block;
-}
-/* 方窗浮在右上，题目与摘要绕着它排。 */
 .ui-card--tech .ui-card__flower {
-	float: inline-end;
-	inline-size: 5.75rem;
-	aspect-ratio: 1;
-	margin: 0.25rem 0 var(--s-3) var(--s-4);
-	padding: 0.35rem;
+	padding: 0.3rem;
 	border: 1px solid color-mix(in oklab, var(--gilt) 70%, transparent);
 	outline: 1px solid color-mix(in oklab, var(--gilt) 35%, transparent);
 	outline-offset: 3px;
 }
+/* 方窗只和日期那一行并排，题目、摘要拿到整行宽度。 */
+.ui-card--tech:not(.ui-card--feature) {
+	display: grid;
+	grid-template: auto auto auto 1fr / minmax(0, 1fr) auto;
+	gap: var(--s-2) var(--s-4);
+}
 .ui-card--tech:not(.ui-card--feature) .ui-card__text {
-	display: block;
+	display: contents;
 }
-.ui-card--tech:not(.ui-card--feature) .ui-card__text > * + * {
-	margin-block-start: var(--s-2);
+.ui-card--tech:not(.ui-card--feature) .ui-card__flower {
+	grid-area: 1 / 2;
+	inline-size: 4.25rem;
+	aspect-ratio: 1;
+	margin: 0.25rem 0.25rem var(--s-1) 0;
 }
-.ui-card--tech .ui-card__foot {
-	clear: both;
+.ui-card--tech:not(.ui-card--feature) .ui-card__meta {
+	grid-area: 1 / 1;
+	align-self: end;
+}
+.ui-card--tech:not(.ui-card--feature) :is(.ui-card__title, .ui-card__summary, .ui-card__foot) {
+	grid-column: 1 / -1;
+	margin: 0;
+}
+.ui-card--tech:not(.ui-card--feature) .ui-card__title {
+	grid-row: 2;
+}
+.ui-card--tech:not(.ui-card--feature) .ui-card__summary {
+	grid-row: 3;
+}
+.ui-card--tech:not(.ui-card--feature) .ui-card__foot {
+	grid-row: 4;
+	align-self: end;
 }
 .ui-card--tech .ui-card__meta,
 .ui-card--tech .ui-card__foot,
