@@ -104,6 +104,7 @@ export interface LayoutOptions {
 	mode?: 'justify' | 'balance';
 }
 export interface Adjustment extends Span {
+	/** insert 指向承载补距的前一个完整字素，和原有空格一样调右侧字距。 */
 	kind: 'full-width' | 'punctuation' | 'space' | 'insert';
 	side: 'left' | 'right';
 	/** 相对字体自然宽度的差值；全宽特性直接由字形实现，不能再叠加 delta。 */

@@ -141,12 +141,11 @@ export class Geometry {
 					(this.tier[i] === t ? this.half[i]! * sides : 0) -
 					(taken >= 0 && this.tier[taken] === t ? discount : 0);
 			}
-			// 每字的独立最窄/最宽界，单调，可安全停止搜索；未知塑形子串没有正下界。
+			// 普通候选只能包含完整词段，整段下界记在首字；紧急后继单独枚举，不受窗口限制。
+			const run = a.shaped[i];
+			const minimum = run ? (i === run.start ? run.unit * (run.end - i) : 0) : a.width[i]!;
 			this.min[i + 1] =
-				this.min[i]! +
-				a.before[i]! +
-				a.after[i]! +
-				Math.max(0, (a.shaped[i] ? 0 : a.width[i]!) - this.half[i]! * sides);
+				this.min[i]! + a.before[i]! + a.after[i]! + Math.max(0, minimum - this.half[i]! * sides);
 			this.upper[i + 1] = this.upper[i]! + w + gap;
 		}
 		this.points.push(n);
@@ -334,17 +333,16 @@ export function materialize(
 		}
 		if (i > s) {
 			const existing = a.space[i]! >= 0,
-				index = existing ? a.space[i]! : at,
-				stop = existing ? a.spaceEnd[i]! : at;
+				index = existing ? a.space[i]! : a.at[i - 1]!,
+				stop = existing ? a.spaceEnd[i]! : a.end[i - 1]!;
 			const kind = existing ? 'space' : 'insert';
-			if (g.mixed[i])
-				change(index, stop, kind, existing ? 'right' : 'left', g.gap[i]! - g.original[i]!, 'mixed');
+			if (g.mixed[i]) change(index, stop, kind, 'right', g.gap[i]! - g.original[i]!, 'mixed');
 			if (g.gapCap[i]! > 0 && out.compression[0] > 0)
 				sites[0]!.push({
 					at: index,
 					end: stop,
 					kind,
-					side: existing ? 'right' : 'left',
+					side: 'right',
 					cap: g.gapCap[i]!,
 				});
 			if (a.rule[i] && g.penalties[i] === 255) rules.add(a.rule[i]!);
