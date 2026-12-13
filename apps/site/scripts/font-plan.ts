@@ -33,8 +33,11 @@ export function textFor(html: string): Usage {
 		if (node.type === 'text') serif += node.value;
 		if (node.type !== 'element') return;
 		if (['head', 'script', 'style', 'template'].includes(node.tagName)) return SKIP;
+		// data-font="body" 标出读者能在阅读设置里换成楷体的正文：宋体、楷体两份子集都要有这些字。
 		const hand =
-			['blockquote', 'figcaption'].includes(node.tagName) || node.properties.dataFont === 'kai';
+			['blockquote', 'figcaption'].includes(node.tagName) ||
+			node.properties.dataFont === 'kai' ||
+			node.properties.dataFont === 'body';
 		if (hand || ['pre', 'code', 'kbd', 'samp'].includes(node.tagName)) {
 			visit(node, 'text', (child) => {
 				if (hand) kai += child.value;
