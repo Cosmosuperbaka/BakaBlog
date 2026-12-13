@@ -38,6 +38,7 @@ const feeds = [undefined, ...data.channels.map(({ key }) => key)];
 		<link rel="stylesheet" href={urls.tokens} />
 		<link rel="stylesheet" href={urls.fontStyle(url)} />
 		<meta name="font-tables" content={urls.tables(url)} />
+		<slot name="head" />
 	</head>
 	<body>
 		<header>

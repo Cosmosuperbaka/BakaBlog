@@ -1,0 +1,118 @@
+---
+/**
+ * 文末的文章小笺：左边一枝小花，右边题目与日期。生活向是抬起的胡粉笺，技术向是绀纸金泥，
+ * 形制也不同：胡粉笺是直角的笺，绀纸切去四角像经签。
+ */
+import { flora } from '@bakablog/design/flora';
+import { flowerMonth, hanDate, numericDate } from '../../data/article.ts';
+import { getData, type PostItem } from '../../data/index.ts';
+
+interface Props {
+	post: PostItem;
+	/** 小字标签，例如「上一篇」。 */
+	label?: string;
+	summary?: boolean;
+	rel?: 'prev' | 'next';
+}
+const { post, label, summary = false, rel } = Astro.props;
+const { site } = getData();
+const life = post.channel === 'life';
+const sprig = flora({
+	month: flowerMonth(post.flower.month),
+	seed: post.flower.seed,
+	format: 'sprig',
+	mode: life ? 'color' : 'line',
+}).svg;
+const date = life
+	? hanDate(post.publishedAt, site.timezone)
+	: numericDate(post.publishedAt, site.timezone);
+---
+<a class="ui-card flora-host" href={post.url} rel={rel} data-channel={post.channel}>
+	<span class="ui-card-art" aria-hidden="true" set:html={sprig} />
+	<span class="ui-card-text">
+		{label && <span class="ui-card-label">{label}</span>}
+		<span class="ui-card-title">{post.title}</span>
+		{summary && <span class="ui-card-summary">{post.summary}</span>}
+		<time datetime={post.publishedAt}>{date}</time>
+	</span>
+</a>
+
+<style>
+	.ui-card {
+		display: grid;
+		grid-template-columns: 4.5rem minmax(0, 1fr);
+		gap: var(--s-4);
+		align-items: center;
+		block-size: 100%;
+		box-sizing: border-box;
+		padding: var(--s-4);
+		color: var(--ink);
+		text-decoration: none;
+		background: var(--chalk-hi);
+		box-shadow:
+			0 0 0 1px var(--line),
+			0 10px 24px -18px light-dark(rgb(70 48 10 / 0.6), rgb(0 0 0 / 0.9));
+		transition:
+			translate var(--t-2) var(--ease-out),
+			box-shadow var(--t-2) var(--ease-out);
+	}
+	.ui-card[data-channel="tech"] {
+		color: var(--gilt);
+		background: var(--indigo-paper);
+		box-shadow: 0 10px 24px -18px rgb(10 14 30 / 0.9);
+		clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 8px, 100% calc(100% - 8px), calc(100% - 8px) 100%, 8px 100%, 0 calc(100% - 8px), 0 8px);
+	}
+	.ui-card:hover {
+		translate: 0 -2px;
+	}
+	.ui-card:focus-visible {
+		outline: 2px solid var(--focus);
+		outline-offset: 3px;
+	}
+	.ui-card-art {
+		aspect-ratio: 1;
+	}
+	.ui-card-art :global(svg) {
+		display: block;
+		inline-size: 100%;
+		block-size: 100%;
+	}
+	.ui-card-text {
+		display: grid;
+		gap: 0.2rem;
+		min-inline-size: 0;
+	}
+	.ui-card-label {
+		color: var(--ink-soft);
+		font-family: var(--f-kai);
+		font-size: var(--fs--1);
+	}
+	.ui-card-title {
+		font-family: var(--f-display);
+		font-size: var(--fs-1);
+		font-weight: var(--w-display);
+		line-height: 1.45;
+	}
+	.ui-card-summary {
+		display: -webkit-box;
+		overflow: hidden;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		color: var(--ink-soft);
+		font-family: var(--f-kai);
+		font-size: var(--fs--1);
+		line-height: 1.7;
+	}
+	.ui-card time {
+		color: var(--ink-faint);
+		font-size: var(--fs--2);
+	}
+	.ui-card[data-channel="tech"] :is(.ui-card-label, .ui-card-summary, time) {
+		color: var(--gilt-soft);
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.ui-card:hover {
+			translate: none;
+		}
+	}
+</style>

@@ -1,0 +1,34 @@
+---
+/**
+ * 月相式的阅读进度：箔色的月面上盖一枚纸色的影，影随 --ui-progress（0 到 1）向左移开，从朔盈到望。
+ * 只动 transform；没有脚本时停在朔，外圈的金线仍在。影与所在的底同色（--ui-moon-shade），
+ * 移出月面后落在纸上就看不见了，所以不必裁切。
+ */
+---
+<svg class="ui-moon" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+	<circle class="ui-moon-lit" cx="16" cy="16" r="12" />
+	<circle class="ui-moon-shade" cx="16" cy="16" r="12.5" />
+	<circle class="ui-moon-ring" cx="16" cy="16" r="12.5" />
+</svg>
+
+<style>
+	.ui-moon {
+		flex: none;
+		inline-size: 1.75rem;
+		block-size: 1.75rem;
+		overflow: visible;
+	}
+	.ui-moon-lit {
+		fill: var(--leaf);
+	}
+	.ui-moon-shade {
+		fill: var(--ui-moon-shade, var(--chalk));
+		/* 起点留一弯新月，读者一眼认得出这是月相。 */
+		transform: translateX(calc((0.1 + var(--ui-progress, 0) * 0.9) * -26px));
+	}
+	.ui-moon-ring {
+		fill: none;
+		stroke: var(--leaf-deep);
+		stroke-width: 1;
+	}
+</style>

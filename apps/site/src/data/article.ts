@@ -7,6 +7,9 @@ import { drawnMonths } from '@bakablog/design/flora';
 import type { Element, ElementContent, Root, RootContent } from 'hast';
 import { fromHtml } from 'hast-util-from-html';
 import { toHtml } from 'hast-util-to-html';
+import type { SiteData } from './views.ts';
+
+export type PostView = ReturnType<SiteData['post']>;
 
 const graphemes = new Intl.Segmenter('zh', { granularity: 'grapheme' });
 const isElement = (node: RootContent | ElementContent | undefined): node is Element =>
@@ -190,4 +193,13 @@ export function flowerMonth(month: number, drawn: ReadonlySet<number> = drawnMon
 		}
 	}
 	throw new Error('找不到可用的花种');
+}
+
+/**
+ * 跨文档 View Transitions 的共享元素名：文章卡片与题头用同一套，浏览器才会把花与标题从卡片移到题头。
+ * 文章 ID 只保证是 1 到 64 个字符，转成十六进制再用，免得写出非法的标识符。
+ */
+export function transitionNames(id: string) {
+	const safe = Buffer.from(id).toString('hex');
+	return { title: `ui-title-${safe}`, flower: `ui-flower-${safe}` };
 }

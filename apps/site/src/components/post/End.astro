@@ -1,0 +1,226 @@
+---
+/**
+ * 文末：落款与朱印、分享，然后是系列、上一篇与下一篇、相关文章。
+ * 落款的印在滚到眼前时钤下去（脚本加 .pt-seal--stamp）；没有脚本时印静静地在那里。
+ */
+import { hanDate, numericDate, type PostView } from '../../data/article.ts';
+import { getData } from '../../data/index.ts';
+import Card from './Card.astro';
+
+interface Props {
+	post: PostView;
+}
+const { post } = Astro.props;
+const { site, series } = getData();
+const life = post.channel === 'life';
+const date = life
+	? hanDate(post.publishedAt, site.timezone)
+	: numericDate(post.publishedAt, site.timezone);
+const collection = series.find((group) => group.name === post.series?.name);
+---
+<footer class="ui-end" data-pagefind-ignore>
+	<div class="ui-colophon">
+		<p><span>{site.author.name}</span> 记于 <time datetime={post.publishedAt}>{date}</time></p>
+		<span class="pt-seal pt-seal--tall ui-colophon-seal" aria-hidden="true" data-stamp>庭主</span>
+	</div>
+
+	<div class="ui-share" data-share hidden>
+		<button type="button" data-copy>复制链接</button>
+		<button type="button" data-native hidden>分享到…</button>
+		<span class="ui-share-status" role="status" data-status></span>
+	</div>
+
+	{collection && <nav class="ui-series" aria-label={`系列：${collection.name}`}>
+		<h2 class="ui-end-head"><a href={collection.url}>{collection.name}</a><small>共 {collection.count} 篇</small></h2>
+		<ol>
+			{collection.posts.map((item) => <li>
+				{item.id === post.id
+					? <span aria-current="page">{item.title}</span>
+					: <a href={item.url}>{item.title}</a>}
+			</li>)}
+		</ol>
+		{(post.seriesPrevious || post.seriesNext) && <p class="ui-series-step">
+			{post.seriesPrevious && <a rel="prev" href={post.seriesPrevious.url}>上一篇：{post.seriesPrevious.title}</a>}
+			{post.seriesNext && <a rel="next" href={post.seriesNext.url}>下一篇：{post.seriesNext.title}</a>}
+		</p>}
+	</nav>}
+
+	{(post.previous || post.next) && <nav class="ui-adjacent" aria-label="相邻文章">
+		{post.previous ? <Card post={post.previous} label="上一篇" rel="prev" /> : <span />}
+		{post.next ? <Card post={post.next} label="下一篇" rel="next" /> : <span />}
+	</nav>}
+
+	{post.related.length > 0 && <section class="ui-related" aria-labelledby="ui-related-head">
+		<h2 class="ui-end-head" id="ui-related-head">相关文章</h2>
+		<ul>
+			{post.related.map((item) => <li><Card post={item} summary /></li>)}
+		</ul>
+	</section>}
+</footer>
+
+<style>
+	.ui-end {
+		display: grid;
+		gap: var(--s-7);
+		margin-block-start: var(--s-8);
+		font-size: var(--fs-0);
+	}
+	.ui-colophon {
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: var(--s-4);
+		color: var(--ink-soft);
+		font-family: var(--f-kai);
+	}
+	.ui-colophon p {
+		margin: 0;
+	}
+	.ui-colophon-seal {
+		writing-mode: vertical-rl;
+		font-size: var(--fs-1);
+		font-family: var(--f-serif);
+	}
+	.ui-share {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--s-3);
+		padding-block: var(--s-4);
+		border-block: 1px solid var(--line);
+	}
+	.ui-share button {
+		min-block-size: 2.5rem;
+		padding: 0 var(--s-4);
+		border: 1px solid var(--line-strong);
+		border-radius: var(--r-ctl);
+		color: var(--ink);
+		font: inherit;
+		background: var(--chalk-hi);
+		cursor: pointer;
+		transition:
+			border-color var(--t-1),
+			background var(--t-1);
+	}
+	.ui-share button:hover {
+		border-color: var(--leaf-deep);
+		background: color-mix(in oklab, var(--leaf) 18%, var(--chalk-hi));
+	}
+	.ui-share button:focus-visible {
+		outline: 2px solid var(--focus);
+		outline-offset: 2px;
+	}
+	.ui-share-status {
+		color: var(--ok);
+		font-family: var(--f-kai);
+		font-size: var(--fs--1);
+	}
+	.ui-share-status[data-error] {
+		color: var(--danger);
+	}
+	.ui-end-head {
+		display: flex;
+		align-items: baseline;
+		gap: var(--s-4);
+		margin: 0 0 var(--s-4);
+		font-family: var(--f-display);
+		font-size: var(--fs-2);
+		font-weight: var(--w-display);
+	}
+	.ui-end-head a {
+		color: inherit;
+		text-decoration: none;
+	}
+	.ui-end-head a:hover {
+		color: var(--link);
+	}
+	.ui-end-head small {
+		color: var(--ink-soft);
+		font-family: var(--f-kai);
+		font-size: var(--fs--1);
+	}
+	/* 系列：一卷目录，序号是金线圈出的数字，当前这篇压一片箔。 */
+	.ui-series {
+		padding: var(--s-5) var(--s-5) var(--s-4);
+		background: var(--chalk-lo);
+		box-shadow: inset 0 0 0 1px var(--line);
+	}
+	.ui-series ol {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		counter-reset: series;
+	}
+	.ui-series li {
+		display: flex;
+		gap: var(--s-3);
+		padding-block: 0.35rem;
+		counter-increment: series;
+	}
+	.ui-series li::before {
+		content: counter(series);
+		flex: none;
+		display: grid;
+		place-items: center;
+		inline-size: 1.6em;
+		block-size: 1.6em;
+		border: 1px solid var(--leaf-deep);
+		border-radius: 50%;
+		color: var(--ink-soft);
+		font-size: var(--fs--2);
+	}
+	.ui-series li:has([aria-current])::before {
+		color: var(--ink);
+		background: var(--leaf);
+	}
+	.ui-series a,
+	.ui-series-step a {
+		color: var(--link);
+		text-decoration: none;
+	}
+	.ui-series a:hover {
+		text-decoration: underline;
+		text-underline-offset: 0.3em;
+	}
+	.ui-series [aria-current] {
+		color: var(--ink);
+	}
+	.ui-series-step {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		gap: var(--s-2) var(--s-5);
+		margin: var(--s-4) 0 0;
+		padding-block-start: var(--s-3);
+		border-block-start: 1px solid var(--line);
+		font-size: var(--fs--1);
+	}
+	.ui-series-step a[rel="next"] {
+		margin-inline-start: auto;
+	}
+	.ui-adjacent {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: var(--s-4);
+	}
+	.ui-related ul {
+		display: grid;
+		gap: var(--s-3);
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	:is(.ui-series, .ui-end-head) a:focus-visible,
+	.ui-series-step a:focus-visible {
+		outline: 2px solid var(--focus);
+		outline-offset: 2px;
+	}
+	@media (width < 40rem) {
+		.ui-adjacent {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.ui-adjacent > span:empty {
+			display: none;
+		}
+	}
+</style>

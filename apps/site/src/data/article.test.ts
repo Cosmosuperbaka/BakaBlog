@@ -1,5 +1,12 @@
 import { expect, it } from 'vitest';
-import { decorateBody, flowerMonth, hanDate, monthAlias, numericDate } from './article.ts';
+import {
+	decorateBody,
+	flowerMonth,
+	hanDate,
+	monthAlias,
+	numericDate,
+	transitionNames,
+} from './article.ts';
 
 const footnoted = [
 	'<p>第一段。</p>',
@@ -85,4 +92,11 @@ it('缺画法的月份借最近的已画月份，同样远取前一个月，跨�
 	expect(flowerMonth(12, drawn)).toBe(1);
 	expect(flowerMonth(11, drawn)).toBe(9);
 	expect(() => flowerMonth(5, new Set())).toThrow();
+});
+
+it('共享元素名只含合法的标识符字符，不同文章不重名', () => {
+	const names = transitionNames('a b/中');
+	expect(names.title).toMatch(/^ui-title-[0-9a-f]+$/u);
+	expect(names.flower).toMatch(/^ui-flower-[0-9a-f]+$/u);
+	expect(transitionNames('a').title).not.toBe(transitionNames('b').title);
 });
