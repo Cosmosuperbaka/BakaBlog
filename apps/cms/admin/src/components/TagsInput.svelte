@@ -1,9 +1,15 @@
 <script lang="ts">
-let { value = $bindable() }: { value: string[] } = $props();
+import Field from './ui/Field.svelte';
+import TagInput from './ui/TagInput.svelte';
+
+/** 内容表单里的「标签」字段。逐个标签的错误按 tags.<序号> 定位到对应的那一枚。 */
+let {
+	value = $bindable(),
+	error,
+	suggestions = [],
+}: { value: string[]; error?: string | undefined; suggestions?: string[] } = $props();
 </script>
 
-{#each value as _, index}
-	<label>标签<input name={`tags.${index}`} bind:value={value[index]} /></label>
-	<button type="button" onclick={() => value.splice(index, 1)}>去掉标签</button>
-{/each}
-<button type="button" name="tags" onclick={() => value.push('')}>添加标签</button>
+<Field label="标签" hint="回车或逗号分隔；点一枚标签可以拿回来改" {error}>
+	<TagInput bind:value name="tags" {suggestions} />
+</Field>
