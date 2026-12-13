@@ -391,6 +391,32 @@ describe('方案与行宽', () => {
 			expect(p.lines.every((l) => l.used === 80 && l.overflow === 0)).toBe(true);
 		}
 	});
+	it('密集分隔符的表外网址只测独立词段，跨行宽复用', () => {
+		const parts = [
+			'https://',
+			'ab.',
+			'cd/',
+			'12.3/',
+			...Array.from({ length: 500 }, (_, index) => `p${index}/`),
+		];
+		const measure = vi.fn((part: string) => part.length * 8 - 1);
+		const prepared = prepareParagraph([text(parts.join(''), { font: { ...font, measure } })]);
+		for (const widths of [88, 192, 320]) {
+			const plan = planParagraph(prepared, { widths });
+			expect(plan.lines.every((row) => !row.overflow)).toBe(true);
+			expect(plan.lines.reduce((sum, row) => sum + row.used, 0)).toBeCloseTo(
+				parts.join('').length * 8 - parts.length,
+			);
+		}
+		expect(measure.mock.calls.map(([part]) => part)).toEqual(parts);
+	});
+	it('补距跟随前一个完整字素，即使后文已经进入另一行内元素', () => {
+		const plan = line([text('甲e\u0301'), edge('start', false), text('乙'), edge('end', false)]);
+		expect(plan.adjustments.map(({ start, end, side }) => [start, end, side])).toEqual([
+			[{ fragment: 0, offset: 0 }, { fragment: 0, offset: 1 }, 'right'],
+			[{ fragment: 0, offset: 1 }, { fragment: 1, offset: 0 }, 'right'],
+		]);
+	});
 	it('普通长网址和连字符词首先沿分隔符断，协议和数字内部不可断', () => {
 		for (const ch of '/-_.?&=#') {
 			const p = typeset([text(`ab${ch}cd`)], { widths: 24 });

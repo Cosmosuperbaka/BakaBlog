@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { gzipSync } from 'node:zlib';
-import { build } from 'esbuild';
+import { bundle } from './dev/bundle.ts';
 import { longWords } from './fixtures/long-words.ts';
 import { planParagraph, prepareParagraph, typeset } from './src/index.ts';
 
@@ -62,36 +62,20 @@ console.log(
 		for (const f of article) typeset(f, { widths: 576 });
 	}),
 );
-const { outputFiles } = await build({
-	entryPoints: ['index.ts'],
-	plugins: [
-		{
-			name: 'local-core',
-			setup(build) {
-				build.onResolve({ filter: /\.ts$/ }, (args) => ({
-					path: args.path.replace(/^\.\//u, ''),
-					namespace: 'core',
-				}));
-				build.onLoad({ filter: /.*/, namespace: 'core' }, (args) => ({
-					contents: readFileSync(new URL(`./src/${args.path}`, import.meta.url), 'utf8'),
-					loader: 'ts',
-				}));
-			},
-		},
-	],
-	bundle: true,
-	minify: true,
-	format: 'esm',
-	target: 'es2022',
-	platform: 'browser',
-	write: false,
-});
-console.log(
-	'ESM 字节',
-	outputFiles[0].contents.length,
-	'gzip -9 字节',
-	gzipSync(outputFiles[0].contents, { level: 9 }).length,
-);
+for (const entries of [
+	['src/index.ts'],
+	['src/dom/index.ts'],
+	['src/index.ts', 'src/dom/index.ts'],
+]) {
+	const code = await bundle(...entries);
+	console.log(
+		entries.join(' + '),
+		'ESM 字节',
+		Buffer.byteLength(code),
+		'gzip -9 字节',
+		gzipSync(code, { level: 9 }).length,
+	);
+}
 
 for (const [label, text] of longWords()) {
 	let calls = 0,
