@@ -28,7 +28,7 @@ rmSync(output, { recursive: true, force: true });
 for (const path of [urls.icon, urls.touchIcon])
 	save(join(output, path), readFileSync(join(import.meta.dirname, '../public', path)));
 const tokens = readFileSync(new URL(import.meta.resolve('@bakablog/design/tokens.css')), 'utf8');
-save(join(output, urls.tokens), tokens.replace(/^@import\s+[^;]+;/gm, ''));
+save(join(output, urls.tokens), tokens);
 const records = await publishImages(snapshot, CMS_URL);
 const content = await prepareContent(
 	snapshot,
