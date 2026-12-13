@@ -4,7 +4,7 @@ export interface FontSource {
 	/** 同一标识代表相同的字体栈、字重与塑形特性。 */
 	id: string;
 	tables: readonly FontTable[];
-	/** 用指定字号测整串，返回 px。 */
+	/** 用指定字号测整串，返回 px。紧急拆词假设同一串文字在字素边界处的前缀宽度单调不减。 */
 	measure(text: string, size: number): number;
 }
 export interface TextFragment {
@@ -48,6 +48,8 @@ export interface Parameters {
 	compression: readonly [number, number, number, number];
 	/** 非末行每份空余按 em 计算，三次方乘此权重。 */
 	stretch: number;
+	/** 无法均排时没有伸展份额，空余作为一个完整的行尾缺口计价。 */
+	allowStretch: boolean;
 	/** 达到此单份空余（em）为松行；松行与挤压行相邻时加 jump。 */
 	looseAt: number;
 	jump: number;
@@ -55,7 +57,9 @@ export interface Parameters {
 	dashStart: number;
 	/** 数字与后续汉字分行。 */
 	digitHan: number;
-	/** 西文与代码在分隔符后断开的罚分。 */
+	/** 正文、标题在网址或连字符词的分隔符后断开的罚分。 */
+	separatorBreak: number;
+	/** 行内代码在分隔符后断开的罚分。 */
 	codeBreak: number;
 	/** 超长西文词逐字素应急断开的每次罚分。 */
 	emergency: number;
@@ -76,10 +80,12 @@ export const defaults: Readonly<Parameters> = {
 	lineCost: 1,
 	compression: [1, 4, 12, 36],
 	stretch: 512,
+	allowStretch: true,
 	looseAt: 0.125,
 	jump: 3,
 	dashStart: 8,
 	digitHan: 2,
+	separatorBreak: 6,
 	codeBreak: 12,
 	emergency: 100000,
 	orphan: 80,
@@ -89,8 +95,8 @@ export const defaults: Readonly<Parameters> = {
 };
 export interface PrepareOptions {
 	parameters?: Partial<Parameters>;
-	/** 注入字素切分器，null 显式使用内置后备。 */
-	segmenter?: Pick<Intl.Segmenter, 'segment'> | null;
+	/** 默认使用 Intl.Segmenter。缺少原生支持且未注入字素切分器时抛错。 */
+	segmenter?: Pick<Intl.Segmenter, 'segment'>;
 	/** 均衡模式建议的词尾位置；省略时关闭分词罚分。 */
 	wordEnds?: readonly Position[];
 	/** 可跨段共享；字体加载或更换后丢弃。 */

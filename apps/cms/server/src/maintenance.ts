@@ -50,10 +50,10 @@ export function maintenance(
 					() => {
 						const rows = db
 							.prepare(
-								`SELECT id FROM posts WHERE ${due} AND data->>'scheduledBy'=? ORDER BY scheduled_at,rowid`,
+								`SELECT id,data->>'version' AS version FROM posts WHERE ${due} AND data->>'scheduledBy'=? ORDER BY scheduled_at,rowid`,
 							)
 							.all(at, actor);
-						for (const { id } of rows) cms.publishPost(String(id), 'published', actor);
+						for (const { id, version } of rows) cms.publishPost(String(id), Number(version), actor);
 					},
 					true,
 					'schedule',

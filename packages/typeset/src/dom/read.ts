@@ -177,6 +177,6 @@ export function readSource(
 	if (!visit(element, style, element.matches('code,kbd,samp'))) return;
 	const han = text.match(/\p{Script=Han}/gu)?.length ?? 0;
 	if (!han || han * 5 < [...text.replace(/\s/gu, '')].length) return;
-	if (source.mode === 'balance' && Intl.Segmenter) source.wordEnds = wordEnds(fragments);
+	if (source.mode === 'balance') source.wordEnds = wordEnds(fragments);
 	return source;
 }

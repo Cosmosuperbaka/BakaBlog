@@ -94,6 +94,7 @@ function article(
 		scheduledBy: null,
 		previousSlugs: [],
 		deletedAt: null,
+		version: 1,
 		contentUpdatedAt: published(day).updatedAt,
 		commentsEnabled: true,
 		comments: [],

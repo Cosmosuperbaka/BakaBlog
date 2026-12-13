@@ -10,6 +10,8 @@ import type {
 	Post,
 	PostCreate,
 	PostListQuery,
+	PostPatch,
+	PostSchedule,
 	PostUpdate,
 	ProjectInput,
 	PublishStatus,
@@ -59,6 +61,21 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 	function getPost(id: string, trashed = false) {
 		const post = store.posts.get(id);
 		return Boolean(post.deletedAt) === trashed ? post : missing();
+	}
+	function currentPost(id: string, expectedVersion: number, actor?: Actor) {
+		const post = getPost(id);
+		if (actor) requireNonDraftWrite(actor, post);
+		if (post.version !== expectedVersion)
+			throw new ApiError(
+				'conflict',
+				'其他位置已修改文章，请对照后选择版本',
+				undefined,
+				post.version,
+			);
+		return post;
+	}
+	function writePost(post: Post) {
+		return store.posts.update(post.id, { ...post, version: post.version + 1 });
 	}
 	function postOwner(slug: string, id = '') {
 		return db
@@ -131,12 +148,11 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 		const revision = store.revisions.get(revisionId);
 		return revision.postId === postId ? revision : missing();
 	}
-	function savePost(post: Post, input: PostUpdate, actor: Actor, restore = false) {
-		requireNonDraftWrite(actor, post);
+	function savePost(post: Post, input: PostPatch, actor: Actor, restore = false) {
 		if (input.slug && input.slug !== post.slug) checkSlug(input.slug, post.id);
 		checkMedia(store, input.cover, 'cover.mediaId');
 		const next = postSchema.parse({ ...post, ...input });
-		if (JSON.stringify(next) === JSON.stringify(post)) return post;
+		if (JSON.stringify(next) === JSON.stringify(post)) return writePost(post);
 		activity(
 			deps,
 			restore ? 'post.revision_restore' : 'post.update',
@@ -153,10 +169,10 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 				...post.previousSlugs.filter((s) => s !== next.slug && s !== post.slug),
 				post.slug,
 			].slice(-PREVIOUS_SLUGS_LIMIT);
-		store.posts.update(post.id, next);
+		const saved = writePost(next);
 		if (contentChanged) revision(next, actor, bodyChanged, restore);
 		if (next.status === 'published') changed();
-		return next;
+		return saved;
 	}
 	function publication<T extends Post | Note | Album>(item: T, status: PublishStatus): T {
 		const time = now();
@@ -167,6 +183,27 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 			updatedAt: time,
 			publishedAt: item.publishedAt ?? (status === 'published' ? time : null),
 		};
+	}
+	function setPublication(post: Post, status: PublishStatus, author: string) {
+		const { id } = post;
+		if (post.status === status) return writePost(post);
+		if (status === 'published') {
+			db.prepare(`UPDATE revisions SET sealed=1 WHERE rowid=(
+					SELECT rowid FROM revisions WHERE post_id=? ORDER BY rowid DESC LIMIT 1)`).run(id);
+			pruneRevisions(id);
+		}
+		activity(
+			deps,
+			status === 'published' ? 'post.publish' : 'post.unpublish',
+			author,
+			post.title,
+			id,
+		);
+		return writePost({
+			...publication(post, status),
+			scheduledAt: null,
+			scheduledBy: null,
+		});
 	}
 	function listPosts(query: PostListQuery, trashed = false) {
 		const tests: string[] = [trashed ? 'deleted_at IS NOT NULL' : 'deleted_at IS NULL'];
@@ -280,7 +317,7 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 					"WHERE EXISTS (SELECT 1 FROM json_each(data,'$.tags') WHERE value=?)",
 					from,
 				)) {
-					store.posts.update(post.id, {
+					writePost({
 						...post,
 						tags: [...new Set(post.tags.map((t) => (t === from ? to : t)))],
 						updatedAt: now(),
@@ -316,6 +353,7 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 			const time = now();
 			const post: Post = {
 				...input,
+				version: 1,
 				summary: input.summary ?? '',
 				tags: input.tags ?? [],
 				series: input.series ?? null,
@@ -341,14 +379,15 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 			return post;
 		},
 		updatePost(id: string, input: PostUpdate, actor: Actor) {
-			return savePost(getPost(id), input, actor);
+			const { expectedVersion, ...patch } = input;
+			return savePost(currentPost(id, expectedVersion, actor), patch, actor);
 		},
 		deletePost(id: string, actor: Actor) {
 			const post = getPost(id);
 			requireNonDraftWrite(actor, post);
 			if (post.status === 'published') changed();
 			const time = now();
-			store.posts.update(id, {
+			writePost({
 				...post,
 				status: 'draft',
 				scheduledAt: null,
@@ -361,7 +400,7 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 		restoreTrash(id: string, author: string) {
 			const post = getPost(id, true);
 			activity(deps, 'post.restore', author, post.title, id);
-			return store.posts.update(id, {
+			return writePost({
 				...post,
 				status: 'draft',
 				scheduledAt: null,
@@ -372,37 +411,23 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 		},
 		purge(id: string, author: string) {
 			const post = getPost(id, true);
+			writePost(post);
 			store.posts.remove(id);
 			activity(deps, 'post.purge', author, post.title, id);
 		},
-		publishPost(id: string, status: PublishStatus, author: string) {
-			const post = getPost(id);
-			if (post.status === status) return post;
-			if (status === 'published') {
-				db.prepare(`UPDATE revisions SET sealed=1 WHERE rowid=(
-					SELECT rowid FROM revisions WHERE post_id=? ORDER BY rowid DESC LIMIT 1)`).run(id);
-				pruneRevisions(id);
-			}
-			activity(
-				deps,
-				status === 'published' ? 'post.publish' : 'post.unpublish',
-				author,
-				post.title,
-				id,
-			);
-			return store.posts.update(id, {
-				...publication(post, status),
-				scheduledAt: null,
-				scheduledBy: null,
-			});
+		publishPost(id: string, expectedVersion: number, author: string) {
+			return setPublication(currentPost(id, expectedVersion), 'published', author);
 		},
-		schedulePost(id: string, at: string, author: string) {
-			const post = getPost(id);
+		unpublishPost(id: string, author: string) {
+			return setPublication(getPost(id), 'draft', author);
+		},
+		schedulePost(id: string, { at, expectedVersion }: PostSchedule, author: string) {
+			const post = currentPost(id, expectedVersion);
 			if (post.status === 'published') throw new ApiError('conflict', '已发布文章不能设定定时发布');
 			if (Date.parse(at) <= deps.now().getTime()) invalid('at', '定时时间必须晚于当前时间');
 			const scheduledAt = new Date(at).toISOString();
-			if (post.scheduledAt === scheduledAt && post.scheduledBy === author) return post;
-			const next = store.posts.update(id, {
+			if (post.scheduledAt === scheduledAt && post.scheduledBy === author) return writePost(post);
+			const next = writePost({
 				...post,
 				status: 'scheduled',
 				scheduledAt,
@@ -426,8 +451,8 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 			getPost(id);
 			return getRevision(id, revisionId);
 		},
-		restore(id: string, revisionId: string, actor: Actor) {
-			const post = getPost(id);
+		restore(id: string, revisionId: string, expectedVersion: number, actor: Actor) {
+			const post = currentPost(id, expectedVersion, actor);
 			const rev = getRevision(id, revisionId);
 			return savePost(post, { title: rev.title, body: rev.body }, actor, true);
 		},

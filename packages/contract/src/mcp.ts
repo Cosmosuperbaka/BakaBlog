@@ -16,10 +16,11 @@ import {
 	noteCreateSchema,
 	noteUpdateSchema,
 	postCreateSchema,
-	postUpdateSchema,
+	postPatchSchema,
+	postPreconditionSchema,
+	postScheduleSchema,
 	slugSchema,
 	type TokenScope,
-	timestampSchema,
 } from './entities.ts';
 
 export interface McpToolDef<Input extends z.ZodType = z.ZodType> {
@@ -42,6 +43,7 @@ const tool = <Input extends z.ZodType>(
 
 const ref = z.strictObject({ id: idSchema });
 const revisionRef = z.strictObject({ id: idSchema, revisionId: idSchema });
+const versionHint = '先读取文章拿到 version 再写，将它作为 expectedVersion 传入。';
 const empty = z.strictObject({});
 
 /** 上传图片的输入；MCP 走 JSON，所以文件内容用 base64，不接受让服务端代为抓取的地址。 */
@@ -107,8 +109,8 @@ export const mcpTools = {
 	),
 	update_post: tool(
 		'content:write',
-		'修改一篇文章，只传要改的字段。文章已发布或已定时发布时，修改会出现在前台，令牌还需要 content:publish。',
-		z.strictObject({ id: idSchema, patch: postUpdateSchema }),
+		`修改一篇文章，只传要改的字段。文章已发布或已定时发布时，修改会出现在前台，令牌还需要 content:publish。${versionHint}`,
+		postPreconditionSchema.extend({ id: idSchema, patch: postPatchSchema }),
 	),
 	check_post: tool(
 		'content:read',
@@ -123,18 +125,18 @@ export const mcpTools = {
 	get_post_revision: tool('content:read', '读取一篇文章某个历史版本的标题与正文。', revisionRef),
 	restore_post_revision: tool(
 		'content:write',
-		'把一篇文章的标题与正文恢复成某个历史版本，当前内容会留在历史版本里。文章已发布或已定时发布时，令牌还需要 content:publish。',
-		revisionRef,
+		`把一篇文章的标题与正文恢复成某个历史版本，当前内容会留在历史版本里。文章已发布或已定时发布时，令牌还需要 content:publish。${versionHint}`,
+		revisionRef.extend(postPreconditionSchema.shape),
 	),
 	publish_post: tool(
 		'content:publish',
-		'立即发布一篇草稿或定时中的文章。发布后若开启了自动部署，前台会随之重建。',
-		ref,
+		`立即发布一篇草稿或定时中的文章。发布后若开启了自动部署，前台会随之重建。${versionHint}`,
+		ref.extend(postPreconditionSchema.shape),
 	),
 	schedule_post: tool(
 		'content:publish',
-		'让一篇草稿在将来的某个时刻自动发布。at 是 UTC 的 ISO 8601 时间。',
-		z.strictObject({ id: idSchema, at: timestampSchema }),
+		`让一篇草稿在将来的某个时刻自动发布。at 是 UTC 的 ISO 8601 时间。${versionHint}`,
+		postScheduleSchema.extend({ id: idSchema }),
 	),
 	unpublish_post: tool(
 		'content:publish',

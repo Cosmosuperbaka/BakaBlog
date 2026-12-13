@@ -149,6 +149,7 @@ export function createAdmin(browser: Window, transport?: Transport) {
 		go(anchor.pathname + anchor.search + anchor.hash);
 	}
 	function beforeUnload(event: BeforeUnloadEvent) {
+		editor?.flushBackup();
 		if (editor?.needsConfirmation || retained?.needsConfirmation) {
 			event.preventDefault();
 			event.returnValue = true;

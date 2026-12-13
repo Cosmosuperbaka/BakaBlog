@@ -36,7 +36,7 @@ export function initialize({ db, now, newId }: Pick<Dependencies, 'db' | 'now' |
 	db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;');
 	transaction(db, () => {
 		const version = Number(db.prepare('PRAGMA user_version').get()?.user_version);
-		if (version > 2) throw new Error('数据库版本高于当前服务');
+		if (version > 3) throw new Error('数据库版本高于当前服务');
 		if (version === 0) {
 			db.exec(readFileSync(new URL('./migrations/001-initial.sql', import.meta.url), 'utf8'));
 			db.exec('PRAGMA user_version=1');
@@ -70,6 +70,10 @@ export function initialize({ db, now, newId }: Pick<Dependencies, 'db' | 'now' |
 		if (version < 2) {
 			db.exec(readFileSync(new URL('./migrations/002-comments.sql', import.meta.url), 'utf8'));
 			db.exec('PRAGMA user_version=2');
+		}
+		if (version < 3) {
+			db.exec(readFileSync(new URL('./migrations/003-post-version.sql', import.meta.url), 'utf8'));
+			db.exec('PRAGMA user_version=3');
 		}
 	});
 }

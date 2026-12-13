@@ -178,16 +178,18 @@ export function createApp(deps: Dependencies) {
 		postDelete: endpoint(empty, null, (_, { id, identity }) =>
 			cms.deletePost(id, authenticated(identity)),
 		),
-		postPublish: endpoint(empty, contract.postSchema, (_, { id, author }) =>
-			cms.publishPost(id, 'published', author),
+		postPublish: endpoint(
+			body(contract.postPreconditionSchema),
+			contract.postSchema,
+			({ expectedVersion }, { id, author }) => cms.publishPost(id, expectedVersion, author),
 		),
 		postUnpublish: endpoint(empty, contract.postSchema, (_, { id, author }) =>
-			cms.publishPost(id, 'draft', author),
+			cms.unpublishPost(id, author),
 		),
 		postSchedule: endpoint(
 			body(contract.postScheduleSchema),
 			contract.postSchema,
-			({ at }, { id, author }) => cms.schedulePost(id, at, author),
+			(input, { id, author }) => cms.schedulePost(id, input, author),
 		),
 		postCheck: endpoint(empty, contract.postCheckSchema, (_, { id }) => cms.checkPost(id)),
 		trashPostList: endpoint(
@@ -205,8 +207,16 @@ export function createApp(deps: Dependencies) {
 		postRevisionGet: endpoint(empty, contract.postRevisionSchema, (_, { c, id }) =>
 			cms.revisionById(id, c.req.param('revisionId') as string),
 		),
-		postRevisionRestore: endpoint(empty, contract.postSchema, (_, { c, id, identity }) =>
-			cms.restore(id, c.req.param('revisionId') as string, authenticated(identity)),
+		postRevisionRestore: endpoint(
+			body(contract.postPreconditionSchema),
+			contract.postSchema,
+			({ expectedVersion }, { c, id, identity }) =>
+				cms.restore(
+					id,
+					c.req.param('revisionId') as string,
+					expectedVersion,
+					authenticated(identity),
+				),
 		),
 		noteList: endpoint(paging(contract.noteListQuerySchema), contract.noteListResponseSchema, (q) =>
 			cms.listNotes(q),

@@ -75,9 +75,8 @@ export function write(
 			undo.push(() => span.remove());
 		}
 		if (cut) {
-			const soft = cut === 'soft';
-			const marker = element.ownerDocument.createElement(soft ? 'wbr' : 'span');
-			marker.className = soft ? 'bt-cut' : 'bt-break';
+			const marker = element.ownerDocument.createElement('span');
+			marker.className = cut === 'soft' ? 'bt-cut' : 'bt-break';
 			if (offset && node instanceof Text) {
 				if (offset < node.length) split(node, offset);
 				node.after(marker);

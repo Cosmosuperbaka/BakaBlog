@@ -175,7 +175,7 @@ it('文章和留言板分别检查开关，只接受同处已批准的上级，�
 	const params = { id: post.id };
 	await failure(submit(f, { postId: 'missing' }), 404, 'not_found');
 	await failure(submit(f, { postId: post.id }), 404, 'not_found');
-	await success(c.postSchema, f.request('postPublish', { params }));
+	await success(c.postSchema, f.request('postPublish', { data: { expectedVersion: 1 }, params }));
 	await success(c.commentReceivedSchema, submit(f, { postId: post.id }));
 	const id = await newest(f);
 	await failure(submit(f, { postId: post.id, parentId: id }), 400, 'invalid_input');
@@ -212,7 +212,7 @@ it('文章和留言板分别检查开关，只接受同处已批准的上级，�
 	await success(c.siteSettingsSchema, f.request('siteSettingsUpdate', { data: site }));
 	await success(
 		c.postSchema,
-		f.request('postUpdate', { params, data: { commentsEnabled: false } }),
+		f.request('postUpdate', { params, data: { expectedVersion: 2, commentsEnabled: false } }),
 	);
 	await failure(submit(f, { postId: post.id }), 403, 'forbidden');
 	await success(c.commentReceivedSchema, submit(f));
@@ -509,7 +509,7 @@ it('隐藏顶层与隐藏文章内的审核、级联删除均不增加部署序�
 	expect((await status(f, guestbook.root, 'spam')).status).toBe(204);
 	const post = await success(c.postSchema, f.request('postCreate', { data: draft }), 201);
 	const params = { id: post.id };
-	await success(c.postSchema, f.request('postPublish', { params }));
+	await success(c.postSchema, f.request('postPublish', { data: { expectedVersion: 1 }, params }));
 	const article = await thread(f, post.id);
 	await success(c.postSchema, f.request('postUnpublish', { params }));
 	let before = generation();

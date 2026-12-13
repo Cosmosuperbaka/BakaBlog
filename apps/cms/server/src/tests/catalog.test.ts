@@ -127,7 +127,10 @@ it('媒体删除保护覆盖相册封面、相册照片与页面正文，使用�
 	f.tick(600_001);
 	await success(
 		c.postSchema,
-		f.request('postUpdate', { params: { id: post.id }, data: { body: '第二稿' } }),
+		f.request('postUpdate', {
+			params: { id: post.id },
+			data: { expectedVersion: 1, body: '第二稿' },
+		}),
 	);
 	const params = { id: unused.id };
 	expect(
@@ -142,7 +145,7 @@ it('媒体删除保护覆盖相册封面、相册照片与页面正文，使用�
 	const ref = { mediaId: unused.id, alt: '照片' };
 	await success(
 		c.postSchema,
-		f.request('postUpdate', { params: { id: post.id }, data: { cover: ref } }),
+		f.request('postUpdate', { params: { id: post.id }, data: { expectedVersion: 2, cover: ref } }),
 	);
 	expect((await f.request('postDelete', { params: { id: post.id } })).status).toBe(204);
 	const body = '🌸'.repeat(22);
@@ -253,10 +256,16 @@ it('标签合并涵盖回收站，写作约定只存站长文本，标签与系�
 		trash = await make(['原'], '已删'),
 		scheduled = await make(['原'], '未来');
 	await make(['原', '原'], '现有');
-	await success(c.postSchema, f.request('postPublish', { params: pub }));
 	await success(
 		c.postSchema,
-		f.request('postSchedule', { params: scheduled, data: { at: '2027-01-01T00:00:00Z' } }),
+		f.request('postPublish', { data: { expectedVersion: 1 }, params: pub }),
+	);
+	await success(
+		c.postSchema,
+		f.request('postSchedule', {
+			params: scheduled,
+			data: { expectedVersion: 1, at: '2027-01-01T00:00:00Z' },
+		}),
 	);
 	expect((await f.request('postDelete', { params: trash })).status).toBe(204);
 	const before = f.db.prepare('SELECT generation FROM deploy_progress').get()?.generation;
@@ -294,8 +303,11 @@ it('发布前检查采用可链接文章和全库媒体，统计按站点时区�
 		success(c.postSchema, f.request('postCreate', { data: { ...draft, body, slug } }), 201);
 	const first = await make('public', '两字 one'),
 		params = { id: first.id };
-	await success(c.postSchema, f.request('postPublish', { params }));
-	await success(c.postSchema, f.request('postUpdate', { params, data: { slug: 'current' } }));
+	await success(c.postSchema, f.request('postPublish', { data: { expectedVersion: 1 }, params }));
+	await success(
+		c.postSchema,
+		f.request('postUpdate', { params, data: { expectedVersion: 2, slug: 'current' } }),
+	);
 	await make('hidden', '隐');
 	const p = await make(
 		'self',
@@ -313,7 +325,7 @@ it('发布前检查采用可链接文章和全库媒体，统计按站点时区�
 		c.postSchema,
 		f.request('postUpdate', {
 			params: { id: p.id },
-			data: { body: `![](/media/missing/${'x'.repeat(700)})` },
+			data: { expectedVersion: 1, body: `![](/media/missing/${'x'.repeat(700)})` },
 		}),
 	);
 	const long = await success(c.postCheckSchema, f.request('postCheck', { params: { id: p.id } }));
@@ -336,7 +348,10 @@ it('发布前检查采用可链接文章和全库媒体，统计按站点时区�
 			{ date: '2026-01-01', posts: 0, notes: 1 },
 		],
 	});
-	await success(c.postSchema, f.request('postUpdate', { params, data: { body: '五个中文字' } }));
+	await success(
+		c.postSchema,
+		f.request('postUpdate', { params, data: { expectedVersion: 3, body: '五个中文字' } }),
+	);
 	expect((await stats()).words).toBe(5);
 	f.tick(369 * 86400000);
 	await f.login();

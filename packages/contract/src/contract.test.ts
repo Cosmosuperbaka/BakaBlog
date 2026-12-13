@@ -4,6 +4,8 @@ import {
 	mcpTools,
 	pageSlugSchema,
 	postCreateSchema,
+	postPreconditionSchema,
+	postScheduleSchema,
 	postUpdateSchema,
 	routes,
 	siteSettingsSchema,
@@ -29,7 +31,22 @@ describe('文章输入', () => {
 
 	it('拒绝未知字段', () => {
 		expect(postCreateSchema.safeParse({ ...minimal, status: 'published' }).success).toBe(false);
-		expect(postUpdateSchema.safeParse({ publishedAt: null }).success).toBe(false);
+		expect(postUpdateSchema.safeParse({ expectedVersion: 1, publishedAt: null }).success).toBe(
+			false,
+		);
+	});
+
+	it('写入序号必须是正整数，不能改写实体序号', () => {
+		for (const [schema, input] of [
+			[postUpdateSchema, { body: '修改' }],
+			[postScheduleSchema, { at: '2027-01-01T00:00:00Z' }],
+			[postPreconditionSchema, {}],
+		] as const) {
+			expect(schema.safeParse({ ...input, expectedVersion: 1 }).success).toBe(true);
+			for (const expectedVersion of [undefined, 0, -1, 1.5, '1'])
+				expect(schema.safeParse({ ...input, expectedVersion }).success).toBe(false);
+		}
+		expect(postUpdateSchema.safeParse({ expectedVersion: 1, version: 2 }).success).toBe(false);
 	});
 
 	it('拒绝契约外的栏目', () => {
