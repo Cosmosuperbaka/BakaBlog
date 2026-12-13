@@ -109,7 +109,7 @@ try {
 
 	let friends = 0;
 	if (friendListResponseSchema.parse(await call('friendList')).items.length === 0) {
-		for (const { id: _, ...friend } of fixture.friends) {
+		for (const { id: _, version: _version, ...friend } of fixture.friends) {
 			await call('friendCreate', { json: friend });
 			friends++;
 		}
@@ -138,18 +138,25 @@ try {
 					},
 				}),
 			);
-			await call('albumPublish', { params: { id: album.id } });
+			await call('albumPublish', {
+				params: { id: album.id },
+				json: { expectedVersion: album.version },
+			});
 		}
 	}
 	if (projectListResponseSchema.parse(await call('projectList')).items.length === 0) {
-		for (const { id: _, cover, ...project } of fixture.projects)
+		for (const { id: _, version: _version, cover, ...project } of fixture.projects)
 			await call('projectCreate', { json: { ...project, cover: cover && ref(cover) } });
 	}
 	const pages = pageListResponseSchema.parse(await call('pageList')).items;
 	for (const { slug, title, body, showInNav, sort } of fixture.pages) {
 		const existing = pages.find((page) => page.slug === slug);
 		const json = { slug, title, body: rewrite(body), showInNav, sort };
-		if (existing) await call('pageUpdate', { params: { id: existing.id }, json });
+		if (existing)
+			await call('pageUpdate', {
+				params: { id: existing.id },
+				json: { ...json, expectedVersion: existing.version },
+			});
 		else await call('pageCreate', { json });
 	}
 

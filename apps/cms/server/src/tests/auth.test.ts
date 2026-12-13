@@ -200,14 +200,14 @@ it('令牌改已发布对象需要发布权限，草稿只需写入权限', asyn
 			f.request(update, {
 				params,
 				auth,
-				data: { [field]: value, ...(update === 'postUpdate' && { expectedVersion }) },
+				data: { [field]: value, expectedVersion },
 			});
 		expect((await edit(writer, '改草稿', 1)).status).toBe(200);
 		expect(
 			(
 				await f.request(publish, {
 					params,
-					...(publish === 'postPublish' && { data: { expectedVersion: 2 } }),
+					data: { expectedVersion: 2 },
 				})
 			).status,
 		).toBe(200);
@@ -331,7 +331,13 @@ it('不可恢复的删除只给会话，页面、作品、友链与标签写入�
 		const params = z.object({ id: contract.idSchema }).parse(await res.json());
 		await failure(f.request(update, { params, auth: writer, data }), 403, 'forbidden');
 		expect(
-			(await f.request(update, { params, auth: publisher, data: { ...data, sort: 1 } })).status,
+			(
+				await f.request(update, {
+					params,
+					auth: publisher,
+					data: { ...data, expectedVersion: 1, sort: 1 },
+				})
+			).status,
 		).toBe(200);
 	}
 	const data = { from: '甲', to: '乙' };

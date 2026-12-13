@@ -4,9 +4,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { buildPath, routes } from '@bakablog/contract';
-import { expect, it, vi } from 'vitest';
+import { createRawSnippet } from 'svelte';
+import { render } from 'svelte/server';
+import { expect, it, onTestFinished, vi } from 'vitest';
 import { createApp } from '../../../server/src/app.ts';
 import { hashPassword } from '../../../server/src/password.ts';
+import Catalog from '../components/Catalog.svelte';
 import { createClient } from '../lib/api.ts';
 import { albums, friends, notes, pages, projects, tags } from '../lib/catalog.svelte.ts';
 import { comments, pendingCount } from '../lib/comments.svelte.ts';
@@ -17,9 +20,7 @@ import { posts } from '../lib/posts.svelte.ts';
 import { deploySettings, siteSettings, tokens, writingGuide } from '../lib/settings.svelte.ts';
 import { localBackups } from './storage.ts';
 
-it('内存 CMS：同源会话、全部管理操作、读者投稿、媒体和备份逐路由联调', async ({
-	onTestFinished,
-}) => {
+async function adminFixture() {
 	const { data: backups } = localBackups();
 	onTestFinished(() => {
 		vi.unstubAllGlobals();
@@ -91,6 +92,84 @@ it('内存 CMS：同源会话、全部管理操作、读者投稿、媒体和备
 	await expect(api.stats()).rejects.toMatchObject({ status: 401 });
 	expect((await api.login({ password })).authenticated).toBe(true);
 	expect((await api.session()).authenticated).toBe(true);
+	return { api, seen, backups, readerOrigin, hook, upstream };
+}
+
+it('删除标签后旧作品表单不能写回标签，冲突保留输入，主动重新载入才替换表单与版本', async () => {
+	const { api } = await adminFixture();
+	const labels = tags(api);
+	const project = projects(api);
+	project.edit.form.name = '作品';
+	project.edit.form.tags = ['海', '出门', '海'];
+	expect(await project.edit.save()).toBe(true);
+	const old = project.list.items[0];
+	if (!old) throw new Error('缺少作品');
+	await project.edit.edit(old);
+	await labels.remove('海');
+	await project.list.load();
+	project.edit.form.summary = '另一端删除标签后才写的简介';
+	expect(await project.edit.save()).toBe(false);
+	expect(project.edit.action.error).toMatchObject({
+		status: 409,
+		code: 'conflict',
+		version: 2,
+		message: '已在别处修改，请重新载入',
+	});
+	expect(project.edit.form.summary).toBe('另一端删除标签后才写的简介');
+	const empty = createRawSnippet(() => ({ render: () => '<span></span>' }));
+	const html = render(Catalog, {
+		props: {
+			...project,
+			title: () => '作品',
+			noun: '作品',
+			hint: '',
+			meta: empty,
+			children: empty,
+		},
+	}).body.replace(/<!--[\s\S]*?-->/g, '');
+	expect(html).toContain('已在别处修改，请重新载入');
+	expect(html).toContain('>重新载入<');
+	expect((await api.projectList()).items[0]?.tags).toEqual(['出门']);
+	expect(await project.edit.reload?.()).toBe(true);
+	expect(project.edit.form).toMatchObject({ tags: ['出门'], summary: '' });
+	expect(await project.edit.save()).toBe(true);
+	expect(project.list.items[0]?.version).toBe(3);
+	expect(project.edit.reload).toBeUndefined();
+});
+
+it('页面地址冲突保留原始原因，不显示覆盖本地输入的重新载入动作', async () => {
+	const { api } = await adminFixture();
+	const page = pages(api);
+	Object.assign(page.edit.form, { title: '测试页', slug: 'about' });
+	expect(await page.edit.save()).toBe(false);
+	expect(page.edit.action.error).toMatchObject({
+		status: 409,
+		code: 'conflict',
+		message: '页面地址已被使用',
+	});
+	expect(page.edit.reload).toBeUndefined();
+});
+
+it('短记在其他窗口发布后离开草稿页，仍能按原 ID 重新载入', async () => {
+	const { api } = await adminFixture();
+	const note = notes(api);
+	note.list.filters.status = 'draft';
+	await note.list.apply();
+	note.edit.form.body = '短记';
+	expect(await note.edit.save()).toBe(true);
+	const original = note.list.items[0];
+	if (!original) throw new Error('缺少短记');
+	await note.edit.edit(original);
+	await api.notePublish(original.id, { expectedVersion: original.version });
+	note.edit.form.body = '本地修改';
+	expect(await note.edit.save()).toBe(false);
+	expect(await note.edit.reload?.()).toBe(true);
+	expect(note.list.items).toEqual([]);
+	expect(note.edit.form).toMatchObject({ status: 'published', body: '短记' });
+});
+
+it('内存 CMS：同源会话、全部管理操作、读者投稿、媒体和备份逐路由联调', async () => {
+	const { api, seen, backups, readerOrigin, hook, upstream } = await adminFixture();
 	const media = mediaLibrary(api);
 	const bytes = Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64');
 	const picture = await api.mediaUpload(new File([bytes], '图.gif'));
@@ -234,7 +313,7 @@ it('内存 CMS：同源会话、全部管理操作、读者投稿、媒体和备
 			expect(catalog.list.items[0]?.status).toBe('published');
 			await catalog.publish(item.id, false);
 		}
-		await catalog.edit.edit(item);
+		await catalog.edit.edit(catalog.list.items[0] ?? item);
 		expect(catalog.edit.id).toBe(item.id);
 		expect(await catalog.edit.save()).toBe(true);
 		await catalog.edit.remove(item.id);

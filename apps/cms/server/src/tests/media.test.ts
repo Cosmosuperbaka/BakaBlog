@@ -200,6 +200,7 @@ it('快照只导出当前公开版本的内容及其引用，管理端删除检�
 					'',
 			},
 			data: {
+				expectedVersion: 1,
 				slug: 'about',
 				showInNav: true,
 				sort: 0,

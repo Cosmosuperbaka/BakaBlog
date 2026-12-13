@@ -3,10 +3,12 @@ import type {
 	AlbumCreate,
 	AlbumUpdate,
 	FriendInput,
+	FriendUpdate,
 	Note,
 	NoteCreate,
 	NoteUpdate,
 	PageInput,
+	PageUpdate,
 	Post,
 	PostCreate,
 	PostListQuery,
@@ -14,6 +16,7 @@ import type {
 	PostSchedule,
 	PostUpdate,
 	ProjectInput,
+	ProjectUpdate,
 	PublishStatus,
 	SiteSettings,
 	WritingGuide,
@@ -45,6 +48,24 @@ import { checkMedia, referencedMedia } from './references.ts';
 import { generatedSlug } from './slugs.ts';
 import { statistics } from './statistics.ts';
 
+type PublicationChange = ['draft', string] | ['published', string, number];
+
+function checkVersion(
+	item: { version: number },
+	expectedVersion: number,
+	message = '已在别处修改，请重新载入',
+) {
+	if (item.version !== expectedVersion)
+		throw new ApiError('conflict', message, undefined, item.version);
+}
+
+function writeVersion<T extends { id: string; version: number }>(
+	collection: { update(id: string, item: T): T },
+	item: T,
+) {
+	return collection.update(item.id, { ...item, version: item.version + 1 });
+}
+
 const publishedOrder = "ORDER BY data ->> 'publishedAt' DESC, rowid DESC";
 const newestPublished = `WHERE status='published' ${publishedOrder}`;
 const sortOrder = "ORDER BY data ->> 'sort', rowid";
@@ -65,17 +86,11 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 	function currentPost(id: string, expectedVersion: number, actor?: Actor) {
 		const post = getPost(id);
 		if (actor) requireNonDraftWrite(actor, post);
-		if (post.version !== expectedVersion)
-			throw new ApiError(
-				'conflict',
-				'其他位置已修改文章，请对照后选择版本',
-				undefined,
-				post.version,
-			);
+		checkVersion(post, expectedVersion, '其他位置已修改文章，请对照后选择版本');
 		return post;
 	}
 	function writePost(post: Post) {
-		return store.posts.update(post.id, { ...post, version: post.version + 1 });
+		return writeVersion(store.posts, post);
 	}
 	function postOwner(slug: string, id = '') {
 		return db
@@ -243,13 +258,43 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 			total: store.posts.count(where, ...args),
 		};
 	}
-	function tags() {
+	function tagCounts(management: boolean) {
+		// 同一条内容只计一次，历史记录可能含重复标签。
+		const scope = management
+			? "UNION ALL SELECT DISTINCT projects.id, tags.value FROM projects,json_each(projects.data,'$.tags') AS tags"
+			: 'WHERE deleted_at IS NULL';
 		const items = db
 			.prepare(`SELECT tag,count(*) AS count FROM (
 			SELECT DISTINCT posts.id, tags.value AS tag FROM posts,json_each(posts.data,'$.tags') AS tags
-			WHERE deleted_at IS NULL) GROUP BY tag ORDER BY count DESC,tag`)
+			${scope}) GROUP BY tag ORDER BY count DESC,tag`)
 			.all();
 		return tagListResponseSchema.parse({ items });
+	}
+	function changeTag(from: string, to: string | null, author: string) {
+		if (from === to) return { updated: 0 };
+		const clause = "WHERE EXISTS (SELECT 1 FROM json_each(data,'$.tags') WHERE value=?)";
+		const replace = (tags: string[]) =>
+			to === null
+				? tags.filter((tag) => tag !== from)
+				: [...new Set(tags.map((tag) => (tag === from ? to : tag)))];
+		let updated = 0,
+			visible = false;
+		for (const post of store.posts.list(clause, from)) {
+			writePost({ ...post, tags: replace(post.tags), updatedAt: now() });
+			updated++;
+			if (!post.deletedAt && post.status === 'published') visible = true;
+		}
+		for (const project of store.projects.list(clause, from)) {
+			writeVersion(store.projects, { ...project, tags: replace(project.tags) });
+			updated++;
+			visible = true;
+		}
+		if (visible) changed(false);
+		if (updated) {
+			if (to === null) activity(deps, 'tag.delete', author, from);
+			else activity(deps, 'tag.rename', author, `${from} → ${to}`);
+		}
+		return { updated };
 	}
 	function guide(): WritingGuide {
 		const series = db
@@ -261,7 +306,7 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 			...store.guide.get('guide'),
 			syntax: syntaxGuide,
 			channels: channelSchema.options.map((key) => ({ key, ...channelNotes[key] })),
-			tags: tags().items,
+			tags: tagCounts(false).items,
 			series: series.map((row) => ({ name: String(row.name), count: Number(row.n) })),
 		};
 	}
@@ -287,7 +332,7 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 	function albumSlug(slug: string, id = '') {
 		return Boolean(db.prepare('SELECT 1 FROM albums WHERE slug=? AND id<>?').get(slug, id));
 	}
-	function validateAlbum(input: AlbumUpdate, id?: string) {
+	function validateAlbum(input: Pick<AlbumCreate, 'slug' | 'cover' | 'photos'>, id?: string) {
 		if (input.slug && albumSlug(input.slug, id)) throw new ApiError('conflict', '相册地址已被使用');
 		checkMedia(store, input.cover, 'cover.mediaId');
 		for (const [i, ref] of (input.photos ?? []).entries())
@@ -301,7 +346,8 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 		comments: discussion,
 		listPosts,
 		getPost,
-		tags,
+		tags: () => tagCounts(false),
+		managementTags: () => tagCounts(true),
 		guide,
 		updateGuide(conventions: string, author: string) {
 			if (store.guide.get('guide').conventions === conventions) return guide();
@@ -309,45 +355,8 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 			activity(deps, 'guide.update', author);
 			return guide();
 		},
-		deleteTag(tag: string, author: string) {
-			const clause = "WHERE EXISTS (SELECT 1 FROM json_each(data,'$.tags') WHERE value=?)";
-			let updated = 0,
-				visible = false;
-			const keep = (value: string) => value !== tag;
-			for (const post of store.posts.list(clause, tag)) {
-				writePost({ ...post, tags: post.tags.filter(keep), updatedAt: now() });
-				updated++;
-				if (!post.deletedAt && post.status === 'published') visible = true;
-			}
-			for (const project of store.projects.list(clause, tag)) {
-				store.projects.update(project.id, { ...project, tags: project.tags.filter(keep) });
-				updated++;
-				visible = true;
-			}
-			if (visible) changed(false);
-			if (updated) activity(deps, 'tag.delete', author, tag);
-			return { updated };
-		},
-		renameTag(from: string, to: string, author: string) {
-			let updated = 0,
-				visible = false;
-			if (from !== to)
-				for (const post of store.posts.list(
-					"WHERE EXISTS (SELECT 1 FROM json_each(data,'$.tags') WHERE value=?)",
-					from,
-				)) {
-					writePost({
-						...post,
-						tags: [...new Set(post.tags.map((t) => (t === from ? to : t)))],
-						updatedAt: now(),
-					});
-					updated++;
-					if (!post.deletedAt && post.status === 'published') visible = true;
-				}
-			if (visible) changed(false);
-			if (updated) activity(deps, 'tag.rename', author, `${from} → ${to}`);
-			return { updated };
-		},
+		deleteTag: (tag: string, author: string) => changeTag(tag, null, author),
+		renameTag: (from: string, to: string, author: string) => changeTag(from, to, author),
 		checkPost(id: string) {
 			const post = getPost(id);
 			const strings = (sql: string) =>
@@ -483,6 +492,7 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 			const time = now();
 			const status = input.status ?? 'published';
 			const note: Note = {
+				version: 1,
 				id: newId(),
 				body: input.body,
 				images,
@@ -495,25 +505,27 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 			activity(deps, 'note.create', identity.name, '短记', note.id);
 			return store.notes.insert(note.id, note);
 		},
-		updateNote(id: string, input: NoteUpdate, actor: Actor) {
+		updateNote(id: string, { expectedVersion, ...input }: NoteUpdate, actor: Actor) {
 			const note = store.notes.get(id);
 			requireNonDraftWrite(actor, note);
+			checkVersion(note, expectedVersion);
 			for (const [i, ref] of (input.images ?? []).entries())
 				checkMedia(store, ref, `images.${i}.mediaId`);
 			const next = noteSchema.parse({ ...note, ...input });
-			if (JSON.stringify(next) === JSON.stringify(note)) return note;
+			if (JSON.stringify(next) === JSON.stringify(note)) return writeVersion(store.notes, note);
 			activity(deps, 'note.update', actor.name, '短记', id);
 			if (note.status === 'published') changed();
-			return store.notes.update(id, { ...next, updatedAt: now() });
+			return writeVersion(store.notes, { ...next, updatedAt: now() });
 		},
 		deleteNote(id: string, author: string) {
 			if (store.notes.get(id).status === 'published') changed();
 			store.notes.remove(id);
 			activity(deps, 'note.delete', author, '短记', id);
 		},
-		publishNote(id: string, status: PublishStatus, author: string) {
+		publishNote(id: string, ...[status, author, expectedVersion]: PublicationChange) {
 			const note = store.notes.get(id);
-			if (note.status === status) return note;
+			if (status === 'published') checkVersion(note, expectedVersion);
+			if (note.status === status) return writeVersion(store.notes, note);
 			activity(
 				deps,
 				status === 'published' ? 'note.publish' : 'note.unpublish',
@@ -521,7 +533,7 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 				'短记',
 				id,
 			);
-			return store.notes.update(id, publication(note, status));
+			return writeVersion(store.notes, publication(note, status));
 		},
 		listAlbums: (q: z.output<typeof noteListQuerySchema>) => listByStatus(store.albums, q),
 		createAlbum(input: AlbumCreate, author: string) {
@@ -529,6 +541,7 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 			const time = now(),
 				id = newId();
 			const item: Album = {
+				version: 1,
 				...input,
 				id,
 				slug: input.slug ?? generatedSlug(input.title, 'album', albumSlug),
@@ -545,19 +558,21 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 			activity(deps, 'album.create', author, item.title, id);
 			return store.albums.insert(id, item);
 		},
-		updateAlbum(id: string, input: AlbumUpdate, actor: Actor) {
+		updateAlbum(id: string, { expectedVersion, ...input }: AlbumUpdate, actor: Actor) {
 			const album = store.albums.get(id);
 			requireNonDraftWrite(actor, album);
+			checkVersion(album, expectedVersion);
 			validateAlbum(input, id);
 			const next = albumSchema.parse({ ...album, ...input });
-			if (JSON.stringify(next) === JSON.stringify(album)) return album;
+			if (JSON.stringify(next) === JSON.stringify(album)) return writeVersion(store.albums, album);
 			activity(deps, 'album.update', actor.name, next.title, id);
 			if (album.status === 'published') changed();
-			return store.albums.update(id, { ...next, updatedAt: now() });
+			return writeVersion(store.albums, { ...next, updatedAt: now() });
 		},
-		publishAlbum(id: string, status: PublishStatus, author: string) {
+		publishAlbum(id: string, ...[status, author, expectedVersion]: PublicationChange) {
 			const album = store.albums.get(id);
-			if (album.status === status) return album;
+			if (status === 'published') checkVersion(album, expectedVersion);
+			if (album.status === status) return writeVersion(store.albums, album);
 			activity(
 				deps,
 				status === 'published' ? 'album.publish' : 'album.unpublish',
@@ -565,7 +580,7 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 				album.title,
 				id,
 			);
-			return store.albums.update(id, publication(album, status));
+			return writeVersion(store.albums, publication(album, status));
 		},
 		deleteAlbum(id: string, author: string) {
 			const album = store.albums.get(id);
@@ -574,14 +589,23 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 			activity(deps, 'album.delete', author, album.title, id);
 		},
 		projects: () => ({ items: store.projects.list(sortOrder) }),
-		saveProject(id: string | null, input: ProjectInput, author: string) {
-			const old = id === null ? null : store.projects.get(id);
+		createProject(input: ProjectInput, author: string) {
 			checkMedia(store, input.cover, 'cover.mediaId');
-			const item = { id: id ?? newId(), ...input };
-			if (old && JSON.stringify(old) === JSON.stringify(item)) return old;
-			activity(deps, old ? 'project.update' : 'project.create', author, item.name, item.id);
+			const id = newId();
+			activity(deps, 'project.create', author, input.name, id);
 			changed(false);
-			return old ? store.projects.update(item.id, item) : store.projects.insert(item.id, item);
+			return store.projects.insert(id, { id, version: 1, ...input });
+		},
+		updateProject(id: string, { expectedVersion, ...input }: ProjectUpdate, author: string) {
+			const old = store.projects.get(id);
+			checkVersion(old, expectedVersion);
+			checkMedia(store, input.cover, 'cover.mediaId');
+			const item = { ...old, ...input };
+			if (JSON.stringify(old) !== JSON.stringify(item)) {
+				activity(deps, 'project.update', author, item.name, id);
+				changed(false);
+			}
+			return writeVersion(store.projects, item);
 		},
 		deleteProject(id: string, author: string) {
 			activity(deps, 'project.delete', author, store.projects.get(id).name, id);
@@ -593,15 +617,17 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 			const id = newId();
 			changed(false);
 			activity(deps, 'friend.create', author, input.name, id);
-			return store.friends.insert(id, { id, ...input });
+			return store.friends.insert(id, { id, version: 1, ...input });
 		},
-		updateFriend(id: string, input: FriendInput, author: string) {
-			const item = { id, ...input };
+		updateFriend(id: string, { expectedVersion, ...input }: FriendUpdate, author: string) {
 			const old = store.friends.get(id);
-			if (JSON.stringify(old) === JSON.stringify(item)) return old;
-			changed(false);
-			activity(deps, 'friend.update', author, input.name, id);
-			return store.friends.update(id, item);
+			checkVersion(old, expectedVersion);
+			const item = { ...old, ...input };
+			if (JSON.stringify(old) !== JSON.stringify(item)) {
+				changed(false);
+				activity(deps, 'friend.update', author, input.name, id);
+			}
+			return writeVersion(store.friends, item);
 		},
 		deleteFriend(id: string, author: string) {
 			activity(deps, 'friend.delete', author, store.friends.get(id).name, id);
@@ -609,22 +635,25 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 			changed(false);
 		},
 		pages: () => ({ items: store.pages.list(sortOrder) }),
-		savePage(id: string | null, input: PageInput, author: string) {
-			const old = id === null ? null : store.pages.get(id);
-			checkPageSlug(input.slug, id ?? '');
-			const time = now();
-			const item = {
-				id: id ?? newId(),
-				...input,
-				createdAt: old?.createdAt ?? time,
-				updatedAt: old?.updatedAt ?? time,
-			};
-			if (old && JSON.stringify(old) === JSON.stringify(item)) return old;
-			activity(deps, old ? 'page.update' : 'page.create', author, item.title, item.id);
+		createPage(input: PageInput, author: string) {
+			checkPageSlug(input.slug);
+			const id = newId(),
+				time = now();
+			activity(deps, 'page.create', author, input.title, id);
 			changed(false);
-			return old
-				? store.pages.update(item.id, { ...item, updatedAt: time })
-				: store.pages.insert(item.id, item);
+			return store.pages.insert(id, { id, version: 1, ...input, createdAt: time, updatedAt: time });
+		},
+		updatePage(id: string, { expectedVersion, ...input }: PageUpdate, author: string) {
+			const old = store.pages.get(id);
+			checkVersion(old, expectedVersion);
+			checkPageSlug(input.slug, id);
+			const item = { ...old, ...input };
+			if (JSON.stringify(old) !== JSON.stringify(item)) {
+				activity(deps, 'page.update', author, item.title, id);
+				changed(false);
+				item.updatedAt = now();
+			}
+			return writeVersion(store.pages, item);
 		},
 		deletePage(id: string, author: string) {
 			activity(deps, 'page.delete', author, store.pages.get(id).title, id);

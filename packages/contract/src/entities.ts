@@ -30,6 +30,19 @@ export type PostStatus = z.infer<typeof postStatusSchema>;
 
 export const tagSchema = z.string().trim().min(1).max(24);
 
+// 保留首次出现的顺序，历史数据读出时也去重。上限按去重前的输入计算。
+function tagsSchema(limit: number) {
+	return z
+		.array(tagSchema)
+		.max(limit)
+		.overwrite((tags) => [...new Set(tags)]);
+}
+
+/** 每次成功写入加 1，与文章的历史修订无关。 */
+export const contentVersionSchema = z.int().positive();
+export const contentPreconditionSchema = z.strictObject({ expectedVersion: contentVersionSchema });
+export type ContentPrecondition = z.infer<typeof contentPreconditionSchema>;
+
 /** 对已上传媒体的引用；alt 跟着使用场景走，不存在媒体本身上。 */
 export const mediaRefSchema = z.strictObject({
 	mediaId: idSchema,
@@ -89,7 +102,7 @@ const postFields = {
 	/** 列表、搜索结果与分享卡片上的摘要。 */
 	summary: z.string().trim().max(300),
 	channel: channelSchema,
-	tags: z.array(tagSchema).max(12),
+	tags: tagsSchema(12),
 	series: seriesRefSchema.nullable(),
 	cover: mediaRefSchema.nullable(),
 	/** Markdown 正文。 */
@@ -104,13 +117,9 @@ export const PREVIOUS_SLUGS_LIMIT = 20;
 
 export const postFormSchema = z.strictObject(postFields);
 export type PostForm = z.infer<typeof postFormSchema>;
-export const postVersionSchema = z.int().positive();
-export const postPreconditionSchema = z.strictObject({ expectedVersion: postVersionSchema });
-export type PostPrecondition = z.infer<typeof postPreconditionSchema>;
 
 export const postSchema = z.strictObject({
-	/** 乐观并发控制的写入序号，从 1 开始，每次成功写入加 1，与历史版本（revisions）无关。 */
-	version: postVersionSchema,
+	version: contentVersionSchema,
 	id: idSchema,
 	...postFields,
 	status: postStatusSchema,
@@ -152,11 +161,11 @@ export type PostCreate = z.infer<typeof postCreateSchema>;
 
 export const postPatchSchema = postFormSchema.partial();
 export type PostPatch = z.infer<typeof postPatchSchema>;
-export const postUpdateSchema = postPatchSchema.extend(postPreconditionSchema.shape);
+export const postUpdateSchema = postPatchSchema.extend(contentPreconditionSchema.shape);
 export type PostUpdate = z.infer<typeof postUpdateSchema>;
 
 /** 定时发布的时间必须在将来。 */
-export const postScheduleSchema = postPreconditionSchema.extend({ at: timestampSchema });
+export const postScheduleSchema = contentPreconditionSchema.extend({ at: timestampSchema });
 export type PostSchedule = z.infer<typeof postScheduleSchema>;
 
 /** 每篇文章最多保留这么多个历史版本，超出时丢掉最早的；最近一次发布时的那个版本不受此限，始终保留。 */
@@ -219,6 +228,7 @@ const noteFields = {
 
 export const noteSchema = z.strictObject({
 	id: idSchema,
+	version: contentVersionSchema,
 	...noteFields,
 	status: publishStatusSchema,
 	publishedAt: timestampSchema.nullable(),
@@ -235,7 +245,8 @@ export const noteCreateSchema = z.strictObject({
 });
 export type NoteCreate = z.infer<typeof noteCreateSchema>;
 
-export const noteUpdateSchema = z.strictObject(noteFields).partial();
+export const notePatchSchema = z.strictObject(noteFields).partial();
+export const noteUpdateSchema = notePatchSchema.extend(contentPreconditionSchema.shape);
 export type NoteUpdate = z.infer<typeof noteUpdateSchema>;
 
 /** 相册里的一张照片。 */
@@ -262,6 +273,7 @@ const albumFields = {
 
 export const albumSchema = z.strictObject({
 	id: idSchema,
+	version: contentVersionSchema,
 	...albumFields,
 	status: publishStatusSchema,
 	publishedAt: timestampSchema.nullable(),
@@ -282,7 +294,8 @@ export const albumCreateSchema = z.strictObject({
 });
 export type AlbumCreate = z.infer<typeof albumCreateSchema>;
 
-export const albumUpdateSchema = z.strictObject(albumFields).partial();
+export const albumPatchSchema = z.strictObject(albumFields).partial();
+export const albumUpdateSchema = albumPatchSchema.extend(contentPreconditionSchema.shape);
 export type AlbumUpdate = z.infer<typeof albumUpdateSchema>;
 
 /** 作品：做过的项目，用于前台的作品页。 */
@@ -294,7 +307,7 @@ const projectFields = {
 	/** 源码仓库地址。 */
 	repo: z.url().nullable(),
 	cover: mediaRefSchema.nullable(),
-	tags: z.array(tagSchema).max(6),
+	tags: tagsSchema(6),
 	/** active：还在做；paused：搁置；archived：已收尾。 */
 	state: z.enum(['active', 'paused', 'archived']),
 	/** 开始的年份。 */
@@ -303,10 +316,16 @@ const projectFields = {
 	sort: z.number().int(),
 };
 
-export const projectSchema = z.strictObject({ id: idSchema, ...projectFields });
+export const projectSchema = z.strictObject({
+	id: idSchema,
+	version: contentVersionSchema,
+	...projectFields,
+});
 export type Project = z.infer<typeof projectSchema>;
 export const projectInputSchema = z.strictObject(projectFields);
 export type ProjectInput = z.infer<typeof projectInputSchema>;
+export const projectUpdateSchema = projectInputSchema.extend(contentPreconditionSchema.shape);
+export type ProjectUpdate = z.infer<typeof projectUpdateSchema>;
 
 const friendFields = {
 	name: z.string().trim().min(1).max(40),
@@ -317,10 +336,16 @@ const friendFields = {
 	sort: z.number().int(),
 };
 
-export const friendSchema = z.strictObject({ id: idSchema, ...friendFields });
+export const friendSchema = z.strictObject({
+	id: idSchema,
+	version: contentVersionSchema,
+	...friendFields,
+});
 export type Friend = z.infer<typeof friendSchema>;
 export const friendInputSchema = z.strictObject(friendFields);
 export type FriendInput = z.infer<typeof friendInputSchema>;
+export const friendUpdateSchema = friendInputSchema.extend(contentPreconditionSchema.shape);
+export type FriendUpdate = z.infer<typeof friendUpdateSchema>;
 
 /** 前台固定路由占用的路径段，独立页面的地址不能与它们重名。 */
 export const reservedPageSlugs = [
@@ -364,6 +389,7 @@ const pageFields = {
 };
 export const pageSchema = z.strictObject({
 	id: idSchema,
+	version: contentVersionSchema,
 	...pageFields,
 	createdAt: timestampSchema,
 	updatedAt: timestampSchema,
@@ -371,6 +397,8 @@ export const pageSchema = z.strictObject({
 export type Page = z.infer<typeof pageSchema>;
 export const pageInputSchema = z.strictObject(pageFields);
 export type PageInput = z.infer<typeof pageInputSchema>;
+export const pageUpdateSchema = pageInputSchema.extend(contentPreconditionSchema.shape);
+export type PageUpdate = z.infer<typeof pageUpdateSchema>;
 
 function isTimeZone(value: string): boolean {
 	try {

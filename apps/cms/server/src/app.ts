@@ -180,7 +180,7 @@ export function createApp(deps: Dependencies) {
 			cms.deletePost(id, authenticated(identity)),
 		),
 		postPublish: endpoint(
-			body(contract.postPreconditionSchema),
+			body(contract.contentPreconditionSchema),
 			contract.postSchema,
 			({ expectedVersion }, { id, author }) => cms.publishPost(id, expectedVersion, author),
 		),
@@ -209,7 +209,7 @@ export function createApp(deps: Dependencies) {
 			cms.revisionById(id, c.req.param('revisionId') as string),
 		),
 		postRevisionRestore: endpoint(
-			body(contract.postPreconditionSchema),
+			body(contract.contentPreconditionSchema),
 			contract.postSchema,
 			({ expectedVersion }, { c, id, identity }) =>
 				cms.restore(
@@ -228,14 +228,18 @@ export function createApp(deps: Dependencies) {
 			(input, { identity }) => cms.createNote(input, authenticated(identity)),
 			201,
 		),
+		noteGet: endpoint(empty, contract.noteSchema, (_, { id }) => store.notes.get(id)),
 		noteUpdate: endpoint(
 			body(contract.noteUpdateSchema),
 			contract.noteSchema,
 			(input, { id, identity }) => cms.updateNote(id, input, authenticated(identity)),
 		),
 		noteDelete: endpoint(empty, null, (_, { id, author }) => cms.deleteNote(id, author)),
-		notePublish: endpoint(empty, contract.noteSchema, (_, { id, author }) =>
-			cms.publishNote(id, 'published', author),
+		notePublish: endpoint(
+			body(contract.contentPreconditionSchema),
+			contract.noteSchema,
+			({ expectedVersion }, { id, author }) =>
+				cms.publishNote(id, 'published', author, expectedVersion),
 		),
 		noteUnpublish: endpoint(empty, contract.noteSchema, (_, { id, author }) =>
 			cms.publishNote(id, 'draft', author),
@@ -257,8 +261,11 @@ export function createApp(deps: Dependencies) {
 			contract.albumSchema,
 			(v, { id, identity }) => cms.updateAlbum(id, v, authenticated(identity)),
 		),
-		albumPublish: endpoint(empty, contract.albumSchema, (_, { id, author }) =>
-			cms.publishAlbum(id, 'published', author),
+		albumPublish: endpoint(
+			body(contract.contentPreconditionSchema),
+			contract.albumSchema,
+			({ expectedVersion }, { id, author }) =>
+				cms.publishAlbum(id, 'published', author, expectedVersion),
 		),
 		albumUnpublish: endpoint(empty, contract.albumSchema, (_, { id, author }) =>
 			cms.publishAlbum(id, 'draft', author),
@@ -268,13 +275,13 @@ export function createApp(deps: Dependencies) {
 		projectCreate: endpoint(
 			body(contract.projectInputSchema),
 			contract.projectSchema,
-			(v, { author }) => cms.saveProject(null, v, author),
+			(v, { author }) => cms.createProject(v, author),
 			201,
 		),
 		projectUpdate: endpoint(
-			body(contract.projectInputSchema),
+			body(contract.projectUpdateSchema),
 			contract.projectSchema,
-			(v, { id, author }) => cms.saveProject(id, v, author),
+			(v, { id, author }) => cms.updateProject(id, v, author),
 		),
 		projectDelete: endpoint(empty, null, (_, { id, author }) => cms.deleteProject(id, author)),
 		tagDelete: endpoint(
@@ -287,7 +294,7 @@ export function createApp(deps: Dependencies) {
 			contract.tagRenameResponseSchema,
 			({ from, to }, { author }) => cms.renameTag(from, to, author),
 		),
-		tagList: endpoint(empty, contract.tagListResponseSchema, () => cms.tags()),
+		tagList: endpoint(empty, contract.tagListResponseSchema, cms.managementTags),
 		mediaList: endpoint(
 			paging(contract.mediaListQuerySchema),
 			contract.mediaListResponseSchema,
@@ -311,7 +318,7 @@ export function createApp(deps: Dependencies) {
 			201,
 		),
 		friendUpdate: endpoint(
-			body(contract.friendInputSchema),
+			body(contract.friendUpdateSchema),
 			contract.friendSchema,
 			(input, { id, author }) => cms.updateFriend(id, input, author),
 		),
@@ -321,11 +328,13 @@ export function createApp(deps: Dependencies) {
 		pageCreate: endpoint(
 			body(contract.pageInputSchema),
 			contract.pageSchema,
-			(v, { author }) => cms.savePage(null, v, author),
+			(v, { author }) => cms.createPage(v, author),
 			201,
 		),
-		pageUpdate: endpoint(body(contract.pageInputSchema), contract.pageSchema, (v, { id, author }) =>
-			cms.savePage(id, v, author),
+		pageUpdate: endpoint(
+			body(contract.pageUpdateSchema),
+			contract.pageSchema,
+			(v, { id, author }) => cms.updatePage(id, v, author),
 		),
 		pageDelete: endpoint(empty, null, (_, { id, author }) => cms.deletePage(id, author)),
 		writingGuideGet: endpoint(empty, contract.writingGuideSchema, cms.guide),

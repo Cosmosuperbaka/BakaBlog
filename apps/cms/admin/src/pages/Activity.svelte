@@ -1,5 +1,5 @@
 <script lang="ts">
-import type { ActivityGroup } from '@bakablog/contract';
+import { type ActivityGroup, activityQueryMaxLength } from '@bakablog/contract';
 import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 import Search from '@lucide/svelte/icons/search';
 import { untrack } from 'svelte';
@@ -40,7 +40,7 @@ $effect(() => {
 		<div class="tools">
 			<Segmented label="按类型筛选" size="sm" bind:value={group} options={activityGroups} />
 			<div class="search">
-				<Input size="sm" icon={Search} type="search" name="q" placeholder="找对象或操作者" aria-label="找对象或操作者" bind:value={query} />
+				<Input size="sm" icon={Search} type="search" name="q" maxlength={activityQueryMaxLength} placeholder="找对象或操作者" aria-label="找对象或操作者" bind:value={query} />
 			</div>
 			<Button variant="ghost" size="sm" icon={RefreshCw} busy={list.busy} onclick={() => list.load()}>刷新</Button>
 		</div>

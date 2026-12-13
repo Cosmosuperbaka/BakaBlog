@@ -1,41 +1,78 @@
 import type {
 	Album,
 	AlbumCreate,
+	ContentPrecondition,
 	FriendInput,
 	Note,
 	PageInput,
 	ProjectInput,
 } from '@bakablog/contract';
-import type { Client } from './api.ts';
+import { ApiError, type Client } from './api.ts';
 import { Collection, move, PagedList, Task } from './state.svelte.ts';
 
-function editor<Item extends { id: string }, Form extends object>(
-	list: { load: () => Promise<boolean> },
+type Entry = { id: string; version: number };
+type CatalogList<Item> = { items: Item[]; load(): Promise<boolean>; error: ApiError | null };
+
+function editor<Item extends Entry, Form extends object>(
+	list: CatalogList<Item>,
 	blank: () => Form,
 	create: (form: Form) => Promise<Item>,
-	update: (id: string, form: Form) => Promise<Item>,
+	update: (id: string, form: Form & ContentPrecondition) => Promise<Item>,
 	remove: (id: string) => Promise<void>,
 	get?: (id: string) => Promise<Item>,
 ) {
 	const action = new Task();
-	let id = $state<string | null>(null);
+	// 表单只使用打开时的序号。刷新列表不能替旧表单接受新版本。
+	let source = $state.raw<Item | null>(null);
 	let form = $state(blank());
+	let reload = $state.raw<(() => Promise<boolean>) | undefined>();
 	function reset() {
-		id = null;
+		source = null;
 		form = blank();
+		reload = undefined;
 		action.error = null;
+	}
+	function fill(item: Item) {
+		const fields = Object.keys(blank()).map((key) => [key, item[key as keyof Item]]);
+		form = structuredClone(Object.fromEntries(fields)) as Form;
+		source = item;
 	}
 	function edit(item: Item) {
 		return action.run(async () => {
-			const source = get ? await get(item.id) : item;
-			const fields = Object.keys(blank()).map((key) => [key, source[key as keyof Item]]);
-			form = structuredClone(Object.fromEntries(fields)) as Form;
-			id = source.id;
+			reload = undefined;
+			fill(get ? await get(item.id) : item);
 		});
 	}
-	function mutate(operation: () => Promise<unknown>, clear: boolean) {
+	function refresh(target: Item | null) {
 		return action.run(async () => {
-			await operation();
+			if (!(await list.load())) throw list.error ?? new ApiError(0, 'cancelled', '重新载入已取消');
+			if (target && target === source) {
+				const current = list.items.find(({ id }) => id === target.id) ?? (await get?.(target.id));
+				if (!current) throw new ApiError(404, 'not_found', '这条内容已删除');
+				fill(current);
+			}
+			reload = undefined;
+		});
+	}
+	function mutate(operation: () => Promise<unknown>, clear = false) {
+		return action.run(async () => {
+			reload = undefined;
+			try {
+				await operation();
+			} catch (error) {
+				if (error instanceof ApiError && error.code === 'conflict' && error.version !== undefined) {
+					const target = clear ? source : null;
+					reload = () => refresh(target);
+					throw new ApiError(
+						error.status,
+						error.code,
+						'已在别处修改，请重新载入',
+						error.fields,
+						error.version,
+					);
+				}
+				throw error;
+			}
 			if (clear) reset();
 			await list.load();
 		});
@@ -44,28 +81,37 @@ function editor<Item extends { id: string }, Form extends object>(
 		action,
 		reset,
 		edit,
+		mutate,
+		get reload() {
+			return reload;
+		},
 		get id() {
-			return id;
+			return source?.id ?? null;
 		},
 		get form() {
 			return form;
 		},
-		save: () => mutate(() => (id ? update(id, form) : create(form)), true),
-		remove: (target: string) => mutate(() => remove(target), target === id),
+		save: () =>
+			mutate(
+				() =>
+					source ? update(source.id, { ...form, expectedVersion: source.version }) : create(form),
+				true,
+			),
+		remove: (target: string) => mutate(() => remove(target), target === source?.id),
 	};
 }
 
 function publication(
-	list: { load: () => Promise<boolean> },
-	action: Task,
-	publish: (id: string) => Promise<unknown>,
+	list: CatalogList<Entry>,
+	mutate: (operation: () => Promise<unknown>) => Promise<boolean>,
+	publish: (id: string, input: ContentPrecondition) => Promise<unknown>,
 	unpublish: (id: string) => Promise<unknown>,
 ) {
-	return (id: string, visible: boolean) =>
-		action.run(async () => {
-			await (visible ? publish : unpublish)(id);
-			await list.load();
-		});
+	return (id: string, visible: boolean) => {
+		const item = list.items.find((item) => item.id === id);
+		if (!item) return Promise.resolve(false);
+		return mutate(() => (visible ? publish(id, { expectedVersion: item.version }) : unpublish(id)));
+	};
 }
 
 export function notes(api: Client) {
@@ -74,13 +120,15 @@ export function notes(api: Client) {
 		list,
 		(): Pick<Note, 'body' | 'images' | 'status'> => ({ body: '', images: [], status: 'draft' }),
 		api.noteCreate,
-		(id, { body, images }) => api.noteUpdate(id, { body, images }),
+		(id, { body, images, expectedVersion }) =>
+			api.noteUpdate(id, { body, images, expectedVersion }),
 		api.noteDelete,
+		api.noteGet,
 	);
 	return {
 		list,
 		edit,
-		publish: publication(list, edit.action, api.notePublish, api.noteUnpublish),
+		publish: publication(list, edit.mutate, api.notePublish, api.noteUnpublish),
 		addImage() {
 			edit.form.images.push({ mediaId: '', alt: '' });
 		},
@@ -114,7 +162,7 @@ export function albums(api: Client) {
 	return {
 		list,
 		edit,
-		publish: publication(list, edit.action, api.albumPublish, api.albumUnpublish),
+		publish: publication(list, edit.mutate, api.albumPublish, api.albumUnpublish),
 		addPhoto() {
 			edit.form.photos.push({ mediaId: '', alt: '', caption: '' });
 		},

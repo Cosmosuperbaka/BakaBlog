@@ -76,11 +76,14 @@ export function mcpEndpoint(
 		unpublish_post: (ref, t) => cms.unpublishPost(ref.id, t.name),
 		list_notes: cms.listNotes,
 		create_note: cms.createNote,
-		update_note: ({ id, patch }, t) => cms.updateNote(id, patch, t),
+		update_note: ({ id, expectedVersion, patch }, t) =>
+			cms.updateNote(id, { ...patch, expectedVersion }, t),
 		list_albums: cms.listAlbums,
 		create_album: (v, t) => cms.createAlbum(v, t.name),
-		update_album: ({ id, patch }, t) => cms.updateAlbum(id, patch, t),
-		publish_album: ({ id }, t) => cms.publishAlbum(id, 'published', t.name),
+		update_album: ({ id, expectedVersion, patch }, t) =>
+			cms.updateAlbum(id, { ...patch, expectedVersion }, t),
+		publish_album: ({ id, expectedVersion }, t) =>
+			cms.publishAlbum(id, 'published', t.name, expectedVersion),
 		unpublish_album: ({ id }, t) => cms.publishAlbum(id, 'draft', t.name),
 		list_media: media.list,
 		upload_media: (value, t) => {

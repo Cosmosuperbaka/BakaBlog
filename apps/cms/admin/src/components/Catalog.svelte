@@ -38,6 +38,7 @@ let {
 	list: Task & { items: Item[]; load(): Promise<boolean> };
 	edit: {
 		action: Task;
+		reload: (() => Promise<boolean>) | undefined;
 		id: string | null;
 		reset(): void;
 		edit(item: Item): Promise<boolean>;
@@ -119,7 +120,7 @@ async function remove(item: Item) {
 			title={edit.id ? `编辑${noun}` : `新建${noun}`}
 			disabled={edit.action.busy}
 		>
-			<Feedback task={edit.action} quiet />
+			<Feedback task={edit.action} quiet retry={edit.reload} retryLabel="重新载入" />
 			{@render children()}
 			{#snippet footer()}
 				{#if edit.id}<Button variant="ghost" onclick={edit.reset}>放弃编辑，改为新建</Button>{/if}

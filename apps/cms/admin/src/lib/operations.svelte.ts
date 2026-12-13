@@ -1,5 +1,5 @@
 import type { Activity, DeployRecord, StatsResponse } from '@bakablog/contract';
-import type { Client } from './api.ts';
+import { ApiError, type Client } from './api.ts';
 import { pendingCount } from './comments.svelte.ts';
 import { Collection, PagedList, type Schedule, schedule, Task } from './state.svelte.ts';
 
@@ -75,7 +75,23 @@ export function deployments(api: Client, later: Schedule = schedule) {
 }
 
 export function activityLog(api: Client) {
-	return new PagedList(api.activityList, 50);
+	let loaded = false;
+	return new PagedList(async (query?: Parameters<Client['activityList']>[0]) => {
+		try {
+			const page = await api.activityList(query);
+			loaded = true;
+			return page;
+		} catch (error) {
+			if (!loaded) throw error;
+			const reason = error instanceof ApiError ? error : new ApiError(0, 'internal', String(error));
+			throw new ApiError(
+				reason.status,
+				reason.code,
+				`${reason.message}。列表仍显示上次成功查询的结果`,
+				reason.fields,
+			);
+		}
+	}, 50);
 }
 
 function downloadZip(blob: Blob) {

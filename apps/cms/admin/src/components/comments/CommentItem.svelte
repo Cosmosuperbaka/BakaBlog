@@ -8,7 +8,7 @@ import Send from '@lucide/svelte/icons/send';
 import Trash2 from '@lucide/svelte/icons/trash-2';
 import Undo2 from '@lucide/svelte/icons/undo-2';
 import { editPath } from '../../lib/admin.svelte.ts';
-import type { comments } from '../../lib/comments.svelte.ts';
+import { canReply, type comments } from '../../lib/comments.svelte.ts';
 import { fullTime, when } from '../time.ts';
 import Badge from '../ui/Badge.svelte';
 import Button from '../ui/Button.svelte';
@@ -53,7 +53,7 @@ const tone = $derived(
 	],
 );
 const replying = $derived(model.replyTo === item.id);
-const busy = $derived(model.action.busy);
+const busy = $derived(model.locked);
 const selected = $derived(model.selected.includes(item.id));
 let editor = $state<HTMLTextAreaElement>();
 // 展开回复时把光标放进去，省一次点击。
@@ -62,11 +62,6 @@ $effect(() => {
 });
 const reason = $derived(replying ? model.action.fields.body : undefined);
 
-function choose(checked: boolean) {
-	model.selected = checked
-		? [...model.selected, item.id]
-		: model.selected.filter((id) => id !== item.id);
-}
 function send(event: KeyboardEvent) {
 	if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
 		event.preventDefault();
@@ -85,7 +80,7 @@ function send(event: KeyboardEvent) {
 	tabindex={current ? 0 : -1}
 	aria-label={`${item.nickname}的留言，${statusMeta[item.status].label}`}
 >
-	<div class="pick"><Checkbox aria-label={`选择${item.nickname}的留言`} checked={selected} onchange={(event) => choose(event.currentTarget.checked)} /></div>
+	<div class="pick"><Checkbox aria-label={`选择${item.nickname}的留言`} checked={selected} disabled={busy} onchange={(event) => model.select(item.id, event.currentTarget.checked)} /></div>
 	<span class={['avatar', tone]} aria-hidden="true">{[...item.nickname][0]}</span>
 	<div class="main">
 		<header class="who">
@@ -97,7 +92,7 @@ function send(event: KeyboardEvent) {
 		</header>
 		<p class="where">
 			{#if item.postId}
-				<span>在</span><a href={editPath(item.postId)}>{item.postTitle ? `《${item.postTitle}》` : '某篇文章'}</a>
+				<span>在</span><a href={item.postStatus === 'trashed' ? undefined : editPath(item.postId)}>{item.postTitle ? `《${item.postTitle}》` : '某篇文章'}</a>
 			{:else}
 				<span>留言板</span>
 			{/if}
@@ -114,14 +109,14 @@ function send(event: KeyboardEvent) {
 			{#if item.status !== 'spam'}
 				<Button size="sm" icon={Ban} disabled={busy} onclick={() => moderate('spam')}>拒绝</Button>
 			{/if}
-			{#if item.status === 'approved' && !item.isOwner}
+			{#if canReply(item)}
 				<Button size="sm" icon={Reply} disabled={busy} onclick={() => model.startReply(replying ? null : item.id)}>回复</Button>
 			{/if}
 			{#if item.status !== 'pending'}
 				<Button size="sm" variant="ghost" icon={Undo2} disabled={busy} onclick={() => moderate('pending')}>退回待审</Button>
 			{/if}
 			<span class="gap"></span>
-			{#if item.status === 'pending' && !item.isOwner}
+			{#if item.canSpamSource}
 				<Button size="sm" variant="ghost" disabled={busy} onclick={spamSource}>同来源全部拒绝</Button>
 			{/if}
 			<Button size="sm" variant="ghost" danger icon={Trash2} label="删除这条留言（含回复）" disabled={busy} onclick={remove} />

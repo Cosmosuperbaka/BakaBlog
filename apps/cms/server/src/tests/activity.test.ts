@@ -62,21 +62,39 @@ it('每种实际变更都有记录，失败登录匿名，失败写入随事务�
 		f.request('noteCreate', { data: { body: '短记正文标记' } }),
 		201,
 	);
-	await ok('noteUpdate', { params: { id: note.id }, data: { body: '正文标记' } });
-	await unchanged('notePublish', { params: { id: note.id } });
-	await unchanged('noteUpdate', { params: { id: note.id }, data: { body: '正文标记' } });
+	await ok('noteUpdate', {
+		params: { id: note.id },
+		data: { expectedVersion: 1, body: '正文标记' },
+	});
+	await unchanged('notePublish', { params: { id: note.id }, data: { expectedVersion: 2 } });
+	await unchanged('noteUpdate', {
+		params: { id: note.id },
+		data: { expectedVersion: 3, body: '正文标记' },
+	});
 	for (const name of ['noteUnpublish', 'notePublish', 'noteDelete'] as const)
-		await ok(name, { params: { id: note.id } });
+		await ok(name, {
+			params: { id: note.id },
+			...(name === 'notePublish' && { data: { expectedVersion: 5 } }),
+		});
 	const album = await success(
 		c.albumSchema,
 		f.request('albumCreate', { data: { title: '相册' } }),
 		201,
 	);
-	await ok('albumUpdate', { params: { id: album.id }, data: { title: '修改' } });
+	await ok('albumUpdate', {
+		params: { id: album.id },
+		data: { expectedVersion: 1, title: '修改' },
+	});
 	await unchanged('albumUnpublish', { params: { id: album.id } });
-	await unchanged('albumUpdate', { params: { id: album.id }, data: { title: '修改' } });
+	await unchanged('albumUpdate', {
+		params: { id: album.id },
+		data: { expectedVersion: 3, title: '修改' },
+	});
 	for (const name of ['albumPublish', 'albumUnpublish', 'albumDelete'] as const)
-		await ok(name, { params: { id: album.id } });
+		await ok(name, {
+			params: { id: album.id },
+			...(name === 'albumPublish' && { data: { expectedVersion: 4 } }),
+		});
 	const project = {
 		name: '作品',
 		sort: 1,
@@ -104,8 +122,8 @@ it('每种实际变更都有记录，失败登录匿名，失败写入随事务�
 		const res = await f.request(create, { data });
 		expect(res.status).toBe(201);
 		const params = z.object({ id: c.idSchema }).parse(await res.json());
-		await unchanged(update, { params, data });
-		await ok(update, { params, data: { ...data, sort: 2 } });
+		await unchanged(update, { params, data: { ...data, expectedVersion: 1 } });
+		await ok(update, { params, data: { ...data, expectedVersion: 2, sort: 2 } });
 		await ok(del, { params });
 	}
 	const media = await success(c.mediaSchema, f.request('mediaUpload', { form: picture(1) }), 201);

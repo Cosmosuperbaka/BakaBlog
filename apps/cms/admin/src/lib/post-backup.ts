@@ -1,13 +1,13 @@
 import {
+	contentVersionSchema,
 	type PostForm,
 	postFormSchema,
-	postVersionSchema,
 	timestampSchema,
 } from '@bakablog/contract';
 import { z } from 'zod';
 
 const backupSchema = z.strictObject({
-	version: postVersionSchema,
+	version: contentVersionSchema,
 	savedAt: timestampSchema,
 	base: postFormSchema,
 	form: postFormSchema,

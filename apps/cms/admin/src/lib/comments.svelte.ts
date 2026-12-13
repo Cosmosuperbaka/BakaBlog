@@ -1,6 +1,15 @@
-import type { CommentStatus } from '@bakablog/contract';
+import type { CommentListItem, CommentStatus } from '@bakablog/contract';
 import type { Client } from './api.ts';
 import { PagedList, Task } from './state.svelte.ts';
+
+export function canReply(item: CommentListItem) {
+	return (
+		item.status === 'approved' &&
+		!item.isOwner &&
+		item.floor !== null &&
+		(item.postId === null || item.postStatus === 'published')
+	);
+}
 
 export function pendingCount(api: Client) {
 	let count = $state<number | null>(null);
@@ -24,6 +33,7 @@ export function comments(api: Client, badge: ReturnType<typeof pendingCount>) {
 		const current = ++request;
 		const page = await api.commentList(query);
 		if (current !== request) return page;
+		selected = [];
 		posts = (page.posts ?? []).map(({ id, title }) => ({
 			value: id,
 			label: title || '（无标题）',
@@ -31,13 +41,22 @@ export function comments(api: Client, badge: ReturnType<typeof pendingCount>) {
 		return page;
 	});
 	const action = new Task();
-	let selected = $state<string[]>([]);
+	let selected = $state.raw<string[]>([]);
 	let replyTo = $state<string | null>(null);
 	let body = $state('');
 	let result = $state<{ kind: 'deleted' | 'approved' | 'spam'; count: number } | null>(null);
 	let owner = $state<'all' | 'guestbook' | 'post'>('all');
 	let postId = $state('');
+	function locked() {
+		return list.busy || action.busy;
+	}
+	function validSelection() {
+		if (locked() || !selected.length) return false;
+		const page = new Set(list.items.map(({ id }) => id));
+		return selected.every((id) => page.has(id));
+	}
 	function batch(status: 'approved' | 'spam') {
+		if (!validSelection()) return Promise.resolve(false);
 		return mutate(async () => {
 			result = { kind: status, ...(await api.commentBatchStatus({ ids: selected, status })) };
 		});
@@ -78,8 +97,14 @@ export function comments(api: Client, badge: ReturnType<typeof pendingCount>) {
 		get selected() {
 			return selected;
 		},
-		set selected(value) {
-			selected = value;
+		get locked() {
+			return locked();
+		},
+		get everyone() {
+			const ids = new Set(selected);
+			return (
+				ids.size > 0 && ids.size === list.items.length && list.items.every(({ id }) => ids.has(id))
+			);
 		},
 		get replyTo() {
 			return replyTo;
@@ -106,7 +131,17 @@ export function comments(api: Client, badge: ReturnType<typeof pendingCount>) {
 			reset();
 			return list.go(page);
 		},
+		select(id: string, checked: boolean) {
+			if (
+				locked() ||
+				selected.includes(id) === checked ||
+				!list.items.some((item) => item.id === id)
+			)
+				return;
+			selected = checked ? [...selected, id] : selected.filter((value) => value !== id);
+		},
 		selectAll(all: boolean) {
+			if (locked()) return;
 			selected = all ? list.items.map(({ id }) => id) : [];
 		},
 		moderate: (id: string, status: CommentStatus) =>
@@ -119,13 +154,15 @@ export function comments(api: Client, badge: ReturnType<typeof pendingCount>) {
 			const id = replyTo;
 			if (id) return mutate(() => api.commentReply(id, { body }));
 		},
-		remove: (id?: string) =>
-			mutate(async () => {
+		remove(id?: string) {
+			if (!id && !validSelection()) return Promise.resolve(false);
+			return mutate(async () => {
 				const response = id
 					? await api.commentDelete(id)
 					: await api.commentBatchDelete({ ids: selected });
 				result = { kind: 'deleted', count: response.count };
-			}),
+			});
+		},
 		approve: () => batch('approved'),
 		reject: () => batch('spam'),
 		spamSource: (id: string) =>

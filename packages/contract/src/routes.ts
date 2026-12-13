@@ -78,6 +78,7 @@ export const routes = {
 	noteList: route('GET', '/api/notes', 'content:read'),
 	/** 以 published 状态新建时还要求 content:publish。 */
 	noteCreate: route('POST', '/api/notes', 'content:write'),
+	noteGet: route('GET', '/api/notes/:id', 'content:read'),
 	noteUpdate: route('PATCH', '/api/notes/:id', 'content:write'),
 	noteDelete: route('DELETE', '/api/notes/:id', 'session'),
 	notePublish: route('POST', '/api/notes/:id/publish', 'content:publish'),

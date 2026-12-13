@@ -74,7 +74,7 @@ it('发布过的地址在撤稿后继续保留，切回旧址、去重与契约�
 	await success(c.postSchema, create('first'), 201);
 });
 
-it('回收站隔离快照、普通列表、逐篇操作与标签，恢复草稿，永久删除释放地址和修订', async () => {
+it('回收站隔离快照、普通列表与逐篇操作，保留管理标签，恢复草稿，永久删除释放地址和修订', async () => {
 	const f = await fixture();
 	await f.login();
 	const make = (slug: string) =>
@@ -96,7 +96,10 @@ it('回收站隔离快照、普通列表、逐篇操作与标签，恢复草稿�
 	expect((await f.request('postDelete', { params })).status).toBe(204);
 	expect((await success(c.exportSnapshotSchema, f.request('exportSnapshot'))).posts).toEqual([]);
 	expect((await success(c.postListResponseSchema, f.request('postList'))).total).toBe(0);
-	expect((await success(c.tagListResponseSchema, f.request('tagList'))).items).toEqual([]);
+	expect((await success(c.tagListResponseSchema, f.request('tagList'))).items).toEqual([
+		{ tag: '旧文', count: 1 },
+	]);
+	expect((await success(c.writingGuideSchema, f.request('writingGuideGet'))).tags).toEqual([]);
 	expect((await success(c.statsResponseSchema, f.request('stats'))).posts).toEqual({
 		draft: 0,
 		scheduled: 0,

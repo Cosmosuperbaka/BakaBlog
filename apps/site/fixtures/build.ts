@@ -44,7 +44,13 @@ async function picture(
 
 function published(day: string, hour = 12) {
 	const time = new Date(`${day}T${hour}:00:00+08:00`).toISOString();
-	return { createdAt: time, updatedAt: time, status: 'published' as const, publishedAt: time };
+	return {
+		version: 1,
+		createdAt: time,
+		updatedAt: time,
+		status: 'published' as const,
+		publishedAt: time,
+	};
 }
 
 function comment(
@@ -94,7 +100,6 @@ function article(
 		scheduledBy: null,
 		previousSlugs: [],
 		deletedAt: null,
-		version: 1,
 		contentUpdatedAt: published(day).updatedAt,
 		commentsEnabled: true,
 		comments: [],
@@ -269,7 +274,11 @@ const posts = [
 ];
 
 export async function buildFixture(root: string): Promise<ExportSnapshot> {
-	const edited = { createdAt: '2025-12-20T10:00:00Z', updatedAt: '2026-12-09T10:00:00Z' };
+	const edited = {
+		version: 1,
+		createdAt: '2025-12-20T10:00:00Z',
+		updatedAt: '2026-12-09T10:00:00Z',
+	};
 	const snapshot: ExportSnapshot = {
 		generatedAt: '2026-12-12T00:00:00Z',
 		site: {
@@ -348,6 +357,7 @@ export async function buildFixture(root: string): Promise<ExportSnapshot> {
 		projects: [
 			{
 				id: 'blog',
+				version: 1,
 				name: '忘却之庭',
 				summary: '给自己做的博客。',
 				url: 'https://example.com',
@@ -360,6 +370,7 @@ export async function buildFixture(root: string): Promise<ExportSnapshot> {
 			},
 			{
 				id: 'clock',
+				version: 1,
 				name: '小钟',
 				summary: '提醒我起来走走。',
 				url: null,
@@ -374,6 +385,7 @@ export async function buildFixture(root: string): Promise<ExportSnapshot> {
 		friends: [
 			{
 				id: 'wheat',
+				version: 1,
 				name: '麦田',
 				url: 'https://example.com/wheat',
 				avatarUrl: null,
@@ -382,6 +394,7 @@ export async function buildFixture(root: string): Promise<ExportSnapshot> {
 			},
 			{
 				id: 'wind',
+				version: 1,
 				name: '南风',
 				url: 'https://example.com/wind',
 				avatarUrl: null,

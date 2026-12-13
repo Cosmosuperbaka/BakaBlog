@@ -6,6 +6,7 @@ import {
 	albumSchema,
 	apiTokenSchema,
 	channelSchema,
+	contentVersionSchema,
 	deployRecordSchema,
 	friendSchema,
 	idSchema,
@@ -17,7 +18,6 @@ import {
 	postSchema,
 	postStatusSchema,
 	postSummarySchema,
-	postVersionSchema,
 	projectSchema,
 	publishStatusSchema,
 	siteSettingsSchema,
@@ -43,8 +43,8 @@ export const errorResponseSchema = z.strictObject({
 	error: z.strictObject({
 		code: errorCodeSchema,
 		message: z.string(),
-		/** 文章写入前提不匹配时返回当前序号。 */
-		version: postVersionSchema.optional(),
+		/** 内容写入前提不匹配时返回当前序号。 */
+		version: contentVersionSchema.optional(),
 		/** invalid_input 时逐字段给出问题，键是字段路径。 */
 		fields: z.record(z.string(), z.string()).optional(),
 	}),
@@ -119,7 +119,7 @@ export const tagListResponseSchema = z.strictObject({ items: z.array(tagCountSch
 /** 把一个标签改名；目标标签已存在时等于合并。 */
 export const tagRenameRequestSchema = z.strictObject({ from: tagSchema, to: tagSchema });
 export const tagRenameResponseSchema = z.strictObject({
-	/** 被改动的文章数。 */
+	/** 被改动的文章与作品总数。 */
 	updated: z.number().int().min(0),
 });
 
@@ -179,10 +179,11 @@ export const statsResponseSchema = z.strictObject({
 });
 export type StatsResponse = z.infer<typeof statsResponseSchema>;
 
+export const activityQueryMaxLength = 80;
 export const activityListQuerySchema = z.strictObject({
 	...pagingQuery,
 	group: activityGroupSchema.optional(),
-	q: z.string().trim().max(80).optional(),
+	q: z.string().trim().max(activityQueryMaxLength).optional(),
 });
 /** 操作记录按时间倒序。 */
 export const activityListResponseSchema = listResponseSchema(activitySchema);

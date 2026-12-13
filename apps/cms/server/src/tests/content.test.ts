@@ -167,9 +167,9 @@ it('首次发布时间保留，公开变更标记在最后一条内容撤回和�
 	const n = { id: note.id };
 	await success(
 		contract.noteSchema,
-		f.request('noteUpdate', { params: n, data: { body: '改后' } }),
+		f.request('noteUpdate', { params: n, data: { body: '改后', expectedVersion: note.version } }),
 	);
-	await success(contract.noteSchema, f.request('noteUnpublish', { params: n }));
+	const withdrawn = await success(contract.noteSchema, f.request('noteUnpublish', { params: n }));
 	expect(
 		(
 			await success(
@@ -179,7 +179,12 @@ it('首次发布时间保留，公开变更标记在最后一条内容撤回和�
 		).total,
 	).toBe(0);
 	expect(
-		(await success(contract.noteSchema, f.request('notePublish', { params: n }))).publishedAt,
+		(
+			await success(
+				contract.noteSchema,
+				f.request('notePublish', { params: n, data: { expectedVersion: withdrawn.version } }),
+			)
+		).publishedAt,
 	).toBe(note.publishedAt);
 	expect((await f.request('noteDelete', { params: n })).status).toBe(204);
 	expect(await stats()).toMatchObject({
@@ -203,7 +208,14 @@ it('首次读取页面和站点设置有初值，重新装配保留修改与友�
 		contract.pageSchema,
 		f.request('pageUpdate', {
 			params,
-			data: { title: '关于我', body: '简介', slug: 'about', showInNav: true, sort: 0 },
+			data: {
+				expectedVersion: page.version,
+				title: '关于我',
+				body: '简介',
+				slug: 'about',
+				showInNav: true,
+				sort: 0,
+			},
 		}),
 	);
 	expect((await success(contract.statsResponseSchema, f.request('stats'))).pendingDeploy).toBe(
@@ -233,7 +245,10 @@ it('首次读取页面和站点设置有初值，重新装配保留修改与友�
 	);
 	await success(
 		contract.friendSchema,
-		f.request('friendUpdate', { params: { id: two.id }, data: { ...data, sort: 0 } }),
+		f.request('friendUpdate', {
+			params: { id: two.id },
+			data: { ...data, expectedVersion: two.version, sort: 0 },
+		}),
 	);
 	const list = await success(
 		z.strictObject({ items: z.array(contract.friendSchema) }),

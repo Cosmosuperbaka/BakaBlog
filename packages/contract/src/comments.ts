@@ -61,6 +61,10 @@ export const adminCommentSchema = publicCommentSchema.extend({ status: commentSt
 export type AdminComment = z.infer<typeof adminCommentSchema>;
 export const commentListItemSchema = adminCommentSchema.extend({
 	postTitle: postSchema.shape.title.nullable(),
+	/** 留言板为 null，回收站优先于文章的发布状态。 */
+	postStatus: postSchema.shape.status.or(z.literal('trashed')).nullable(),
+	/** 仅仍可按来源批审的待审留言为真。 */
+	canSpamSource: z.boolean(),
 	parentNickname: storedNickname.nullable(),
 	/** 顶层尚未公开时没有楼层，回复沿用所在楼层。 */
 	floor: z.number().int().positive().nullable(),

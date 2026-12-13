@@ -19,7 +19,7 @@ import Segmented from '../components/ui/Segmented.svelte';
 import Select from '../components/ui/Select.svelte';
 import Skeleton from '../components/ui/Skeleton.svelte';
 import { admin, api } from '../lib/app.ts';
-import { comments } from '../lib/comments.svelte.ts';
+import { canReply, comments } from '../lib/comments.svelte.ts';
 
 const model = comments(api, admin.badge);
 const { list, action } = model;
@@ -56,7 +56,7 @@ const resultText = $derived(
 	model.result &&
 		`${{ deleted: '已删除', approved: '已通过', spam: '已拒绝' }[model.result.kind]} ${model.result.count} 条${model.result.kind === 'deleted' ? '（含回复）' : ''}`,
 );
-const everyone = $derived(list.items.length > 0 && model.selected.length === list.items.length);
+const everyone = $derived(model.everyone);
 const some = $derived(model.selected.length > 0 && !everyone);
 const warning = '删除后无法恢复，这条留言下的回复也会一并删除。';
 
@@ -108,14 +108,15 @@ async function spamSource(item: AdminComment) {
 	if (confirmed) await keepPlace(() => model.spamSource(item.id));
 }
 async function removeSelected() {
-	const count = model.selected.length;
+	const selection = model.selected;
+	const count = selection.length;
 	const confirmed = await ask({
 		title: `删除选中的 ${count} 条留言？`,
 		message: warning,
 		confirm: '永久删除',
 		danger: true,
 	});
-	if (confirmed) await model.remove();
+	if (confirmed && model.selected === selection) await model.remove();
 }
 function focusIn(event: FocusEvent) {
 	const target = event.target as HTMLElement;
@@ -127,7 +128,7 @@ function key(event: KeyboardEvent) {
 	if (!target.matches('li[data-comment]') || event.altKey || event.ctrlKey || event.metaKey) return;
 	const index = rows().indexOf(target);
 	const item = list.items[index];
-	if (!item || action.busy) return;
+	if (!item || model.locked) return;
 	const pressed = event.key.toLowerCase();
 	const handled = ['j', 'k', 'arrowdown', 'arrowup', 'a', 'r', 'u', 'd', 'e', 'x', ' '];
 	if (!handled.includes(pressed)) return;
@@ -138,13 +139,9 @@ function key(event: KeyboardEvent) {
 	else if (pressed === 'r') void moderate(item, 'spam');
 	else if (pressed === 'u') void moderate(item, 'pending');
 	else if (pressed === 'd') void remove(item);
-	else if (pressed === 'e' && item.status === 'approved' && !item.isOwner)
-		model.startReply(item.id);
-	else if (pressed === 'x' || pressed === ' ') {
-		model.selected = model.selected.includes(item.id)
-			? model.selected.filter((id) => id !== item.id)
-			: [...model.selected, item.id];
-	}
+	else if (pressed === 'e' && canReply(item)) model.startReply(item.id);
+	else if (pressed === 'x' || pressed === ' ')
+		model.select(item.id, !model.selected.includes(item.id));
 }
 </script>
 
@@ -180,15 +177,16 @@ function key(event: KeyboardEvent) {
 				<Checkbox
 					aria-label="选择本页全部留言"
 					checked={everyone}
+					disabled={model.locked}
 					indeterminate={some}
 					onchange={(event) => model.selectAll(event.currentTarget.checked)}
 				/>
 				{#if model.selected.length}
 					<span class="count">已选 {model.selected.length} 条</span>
 					<span class="spacer"></span>
-					<Button size="sm" variant="primary" icon={Check} disabled={action.busy} onclick={model.approve}>批量通过</Button>
-					<Button size="sm" icon={Ban} disabled={action.busy} onclick={model.reject}>批量拒绝</Button>
-					<Button size="sm" danger icon={Trash2} disabled={action.busy} onclick={removeSelected}>批量删除</Button>
+					<Button size="sm" variant="primary" icon={Check} disabled={model.locked} onclick={model.approve}>批量通过</Button>
+					<Button size="sm" icon={Ban} disabled={model.locked} onclick={model.reject}>批量拒绝</Button>
+					<Button size="sm" danger icon={Trash2} disabled={model.locked} onclick={removeSelected}>批量删除</Button>
 				{:else}
 					<span class="count dim">全选本页</span>
 				{/if}

@@ -324,6 +324,8 @@ it.each([commentHashKey, '0a'.repeat(32)])(
 			...root,
 			status: 'approved',
 			postTitle: null,
+			postStatus: null,
+			canSpamSource: false,
 			parentNickname: null,
 			floor: 1,
 		});
@@ -350,6 +352,43 @@ it.each([commentHashKey, '0a'.repeat(32)])(
 		expect(f.db.prepare('SELECT count(*) AS n FROM comment_receipts').get()?.n).toBe(4);
 	},
 );
+
+it.each(['approved', 'spam'] as const)('从 %s 退回待审不会重获同来源拒绝能力', async (reviewed) => {
+	const f = await fixture();
+	await f.login();
+	await success(c.commentReceivedSchema, submit(f));
+	const id = await newest(f);
+	const item = async () => (await list(f)).items[0];
+	expect(await item()).toMatchObject({ postStatus: null, canSpamSource: true });
+	await status(f, id, reviewed);
+	expect((await item())?.canSpamSource).toBe(false);
+	await status(f, id, 'pending');
+	expect(await item()).toMatchObject({ status: 'pending', canSpamSource: false });
+	expect(
+		f.db.prepare('SELECT source_hash FROM comments WHERE id=?').get(id)?.source_hash,
+	).toBeNull();
+	await failure(f.request('commentSourceSpam', { params: { id } }), 400, 'invalid_input');
+});
+
+it('管理列表区分已发布、撤回与回收站，顶层撤回批准时已批准回复也失去楼层', async () => {
+	const f = await fixture();
+	await f.login();
+	const { id } = await success(c.postSchema, f.request('postCreate', { data: draft }), 201);
+	const params = { id };
+	await success(c.postSchema, f.request('postPublish', { params, data: { expectedVersion: 1 } }));
+	const { root, child } = await thread(f, id);
+	await status(f, child, 'approved');
+	const reply = async () =>
+		(await list(f, '?status=approved')).items.find((item) => item.id === child);
+	expect(await reply()).toMatchObject({ postStatus: 'published', floor: 1 });
+	await status(f, root, 'pending');
+	expect(await reply()).toMatchObject({ postStatus: 'published', floor: null });
+	await status(f, root, 'approved');
+	await success(c.postSchema, f.request('postUnpublish', { params }));
+	expect(await reply()).toMatchObject({ postStatus: 'draft', floor: null });
+	expect((await f.request('postDelete', { params })).status).toBe(204);
+	expect(await reply()).toMatchObject({ postStatus: 'trashed', floor: null });
+});
 
 it('单删回复后管理列表与公开快照仍保留父留言和兄弟回复', async () => {
 	const f = await fixture();

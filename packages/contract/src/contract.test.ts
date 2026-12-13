@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
 	activityListQuerySchema,
+	activityQueryMaxLength,
 	buildPath,
 	commentBatchStatusSchema,
+	contentPreconditionSchema,
 	mcpTools,
 	pageSlugSchema,
 	postCreateSchema,
-	postPreconditionSchema,
 	postScheduleSchema,
 	postUpdateSchema,
+	projectInputSchema,
 	routes,
 	siteSettingsSchema,
 	slugSchema,
@@ -28,6 +30,24 @@ describe('slug', () => {
 describe('文章输入', () => {
 	const minimal = { title: '标题', body: '正文', channel: 'life' };
 
+	it('文章与作品标签去除首尾空白后按首次出现的顺序去重，仍限制原始个数', () => {
+		const tags = ['海', '出门', ' 海 ', '海'];
+		for (const [schema, limit] of [
+			[postCreateSchema.shape.tags, 12],
+			[projectInputSchema.shape.tags, 6],
+		] as const) {
+			expect(schema.parse(tags)).toEqual(['海', '出门']);
+			expect(schema.safeParse(Array(limit + 1).fill('海')).success).toBe(false);
+		}
+	});
+
+	it('操作记录关键词上限与搜索框共用，刚好到上限可查', () => {
+		expect(activityQueryMaxLength).toBe(80);
+		const q = '海'.repeat(activityQueryMaxLength);
+		expect(activityListQuerySchema.safeParse({ q }).success).toBe(true);
+		expect(activityListQuerySchema.safeParse({ q: `${q}边` }).success).toBe(false);
+	});
+
 	it('只给必填字段即可新建', () => {
 		expect(postCreateSchema.safeParse(minimal).success).toBe(true);
 	});
@@ -43,7 +63,7 @@ describe('文章输入', () => {
 		for (const [schema, input] of [
 			[postUpdateSchema, { body: '修改' }],
 			[postScheduleSchema, { at: '2027-01-01T00:00:00Z' }],
-			[postPreconditionSchema, {}],
+			[contentPreconditionSchema, {}],
 		] as const) {
 			expect(schema.safeParse({ ...input, expectedVersion: 1 }).success).toBe(true);
 			for (const expectedVersion of [undefined, 0, -1, 1.5, '1'])

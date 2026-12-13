@@ -10,14 +10,14 @@ import {
 import { commentReplySchema } from './comments.ts';
 import {
 	albumCreateSchema,
-	albumUpdateSchema,
+	albumPatchSchema,
+	contentPreconditionSchema,
 	idSchema,
 	mediaMimeSchema,
 	noteCreateSchema,
-	noteUpdateSchema,
+	notePatchSchema,
 	postCreateSchema,
 	postPatchSchema,
-	postPreconditionSchema,
 	postScheduleSchema,
 	slugSchema,
 	type TokenScope,
@@ -44,6 +44,7 @@ const tool = <Input extends z.ZodType>(
 const ref = z.strictObject({ id: idSchema });
 const revisionRef = z.strictObject({ id: idSchema, revisionId: idSchema });
 const versionHint = '先读取文章拿到 version 再写，将它作为 expectedVersion 传入。';
+const catalogHint = '先从列表读取 version，将它作为顶层参数 expectedVersion 传入。';
 const empty = z.strictObject({});
 
 /** 上传图片的输入；MCP 走 JSON，所以文件内容用 base64，不接受让服务端代为抓取的地址。 */
@@ -110,7 +111,7 @@ export const mcpTools = {
 	update_post: tool(
 		'content:write',
 		`修改一篇文章，只传要改的字段。文章已发布或已定时发布时，修改会出现在前台，令牌还需要 content:publish。${versionHint}`,
-		postPreconditionSchema.extend({ id: idSchema, patch: postPatchSchema }),
+		contentPreconditionSchema.extend({ id: idSchema, patch: postPatchSchema }),
 	),
 	check_post: tool(
 		'content:read',
@@ -126,12 +127,12 @@ export const mcpTools = {
 	restore_post_revision: tool(
 		'content:write',
 		`把一篇文章的标题与正文恢复成某个历史版本，当前内容会留在历史版本里。文章已发布或已定时发布时，令牌还需要 content:publish。${versionHint}`,
-		revisionRef.extend(postPreconditionSchema.shape),
+		revisionRef.extend(contentPreconditionSchema.shape),
 	),
 	publish_post: tool(
 		'content:publish',
 		`立即发布一篇草稿或定时中的文章。发布后若开启了自动部署，前台会随之重建。${versionHint}`,
-		ref.extend(postPreconditionSchema.shape),
+		ref.extend(contentPreconditionSchema.shape),
 	),
 	schedule_post: tool(
 		'content:publish',
@@ -151,8 +152,8 @@ export const mcpTools = {
 	),
 	update_note: tool(
 		'content:write',
-		'修改一条短记的文字或图片，只传要改的字段。短记已发布时，令牌还需要 content:publish。',
-		z.strictObject({ id: idSchema, patch: noteUpdateSchema }),
+		`修改一条短记的文字或图片，只传要改的字段。短记已发布时，令牌还需要 content:publish。${catalogHint}`,
+		contentPreconditionSchema.extend({ id: idSchema, patch: notePatchSchema }),
 	),
 	list_albums: tool('content:read', '列出相册及其中的照片。', albumListQuerySchema),
 	create_album: tool(
@@ -162,10 +163,14 @@ export const mcpTools = {
 	),
 	update_album: tool(
 		'content:write',
-		'修改一本相册，只传要改的字段。photos 是整体替换，增删照片时要传完整的列表。相册已发布时，令牌还需要 content:publish。',
-		z.strictObject({ id: idSchema, patch: albumUpdateSchema }),
+		`修改一本相册，只传要改的字段。photos 是整体替换，增删照片时要传完整的列表。相册已发布时，令牌还需要 content:publish。${catalogHint}`,
+		contentPreconditionSchema.extend({ id: idSchema, patch: albumPatchSchema }),
 	),
-	publish_album: tool('content:publish', '发布一本相册。', ref),
+	publish_album: tool(
+		'content:publish',
+		`发布一本相册。${catalogHint}`,
+		ref.extend(contentPreconditionSchema.shape),
+	),
 	unpublish_album: tool('content:publish', '把一本已发布的相册撤回为草稿。', ref),
 	list_media: tool(
 		'content:read',

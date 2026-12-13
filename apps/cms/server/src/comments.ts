@@ -1,11 +1,13 @@
 import { createHmac } from 'node:crypto';
 import {
 	type AdminComment,
+	type CommentListItem,
 	type CommentListQuery,
 	type CommentStatus,
 	type CommentSubmit,
 	floors,
 	type PublicComment,
+	postStatusSchema,
 } from '@bakablog/contract';
 import { activity } from './activity.ts';
 import type { Documents } from './db.ts';
@@ -146,18 +148,34 @@ export function comments(deps: Dependencies, store: Documents, changed: () => vo
 					.map((row) => [String(row.id), String(row.nickname)]),
 			);
 			const posts = db
-				.prepare(`SELECT id,data->>'title' AS title,deleted_at FROM posts WHERE
+				.prepare(`SELECT id,data->>'title' AS title,status,deleted_at FROM posts WHERE
 				(? AND deleted_at IS NULL AND EXISTS (SELECT 1 FROM comments WHERE post_id=posts.id))
 				OR id IN (SELECT value FROM json_each(?)) ORDER BY data->>'updatedAt' DESC`)
 				.all(Number(withPosts), targets);
-			const titles = new Map(posts.map((row) => [String(row.id), String(row.title)]));
+			const byId = new Map(posts.map((row) => [String(row.id), row]));
+			const canSpamSource = new Set(
+				db
+					.prepare(`SELECT id FROM comments WHERE status='pending' AND source_hash IS NOT NULL
+				AND id IN (SELECT value FROM json_each(?))`)
+					.all(JSON.stringify(page.map(({ id }) => id)))
+					.map((row) => String(row.id)),
+			);
 			return {
-				items: page.map((item) => ({
-					...item,
-					postTitle: item.postId ? (titles.get(item.postId) ?? null) : null,
-					parentNickname: item.parentId ? (parents.get(item.parentId) ?? null) : null,
-					floor: numbers.get(item.parentId ?? item.id) ?? null,
-				})),
+				items: page.map((item): CommentListItem => {
+					const post = item.postId ? byId.get(item.postId) : undefined;
+					return {
+						...item,
+						postTitle: post ? String(post.title) : null,
+						postStatus: !post
+							? null
+							: post.deleted_at
+								? 'trashed'
+								: postStatusSchema.parse(post.status),
+						canSpamSource: canSpamSource.has(item.id),
+						parentNickname: item.parentId ? (parents.get(item.parentId) ?? null) : null,
+						floor: numbers.get(item.parentId ?? item.id) ?? null,
+					};
+				}),
 				total: records.count(where, ...args),
 				...(withPosts && {
 					posts: posts

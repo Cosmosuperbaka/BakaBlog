@@ -185,7 +185,14 @@ it('备份可解包、固定读取时刻、包含回收站和历史，凭据及�
 	);
 	expect(content.comments).toEqual(
 		comments.map(
-			({ postTitle: _title, parentNickname: _parent, floor: _floor, ...stored }) => stored,
+			({
+				postTitle: _title,
+				postStatus: _status,
+				canSpamSource: _source,
+				parentNickname: _parent,
+				floor: _floor,
+				...stored
+			}) => stored,
 		),
 	);
 	expect(files.get('content.json')?.toString()).not.toContain(String(hash));

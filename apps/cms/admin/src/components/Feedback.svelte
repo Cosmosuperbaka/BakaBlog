@@ -12,8 +12,14 @@ import Spinner from './ui/Spinner.svelte';
 let {
 	task,
 	retry,
+	retryLabel = '重试',
 	quiet = false,
-}: { task: Task; retry?: (() => unknown) | undefined; quiet?: boolean | undefined } = $props();
+}: {
+	task: Task;
+	retry?: (() => unknown) | undefined;
+	retryLabel?: string;
+	quiet?: boolean | undefined;
+} = $props();
 
 const fields = $derived(Object.entries(task.fields));
 
@@ -51,7 +57,7 @@ function locate(field: string) {
 {/if}
 
 {#snippet again()}
-	<Button size="sm" busy={task.busy} onclick={() => retry?.()}>重试</Button>
+	<Button size="sm" busy={task.busy} onclick={() => retry?.()}>{retryLabel}</Button>
 {/snippet}
 
 <style>
