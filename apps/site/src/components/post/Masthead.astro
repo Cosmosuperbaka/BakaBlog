@@ -52,13 +52,13 @@ const names = transitionNames(post.id);
 		</p>
 		<h1 class="ui-head-title" data-typeset="balance" style={`view-transition-name:${names.title}`}>{post.title}</h1>
 		{post.summary && <p class="ui-head-summary" data-font="kai">{post.summary}</p>}
-		<p class="ui-head-meta">
+		<p class="ui-head-meta" data-pagefind-ignore>
 			<time datetime={post.publishedAt}>{date}</time>
 			{revised && <span>修订于 <time datetime={post.contentUpdatedAt}>{revised}</time></span>}
 			<span>{readingLabel(post, true)}</span>
 			{collection && <a href={collection.url}>{collection.name} · 第 {order} 篇</a>}
 		</p>
-		{post.tags.length > 0 && <ul class="ui-head-tags" aria-label="标签">
+		{post.tags.length > 0 && <ul class="ui-head-tags" aria-label="标签" data-pagefind-ignore>
 			{post.tags.map((tag) => <li><a href={urls.tag(tag)}>{tag}</a></li>)}
 		</ul>}
 	</div>

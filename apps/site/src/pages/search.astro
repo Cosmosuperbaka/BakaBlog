@@ -1,12 +1,162 @@
 ---
+import PageHead from '../components/PageHead.astro';
 import { urls } from '../data/index.ts';
 import Page from '../layouts/Page.astro';
+
+/*
+ * 搜索：静态全文索引（Pagefind），在浏览器里查，不向任何服务发请求。
+ * 没有脚本时表单照样提交到本页，但查不了，页面写明可以去归档与标签里按时间、按主题找。
+ */
 ---
 <Page url={urls.search}>
-	<h1>搜索</h1>
-	<form role="search" action={urls.search}>
-		<label>关键词 <input type="search" name="q" /></label>
-		<button type="submit">搜索</button>
-	</form>
-	<section aria-label="搜索结果" aria-live="polite"></section>
+	<PageHead title="搜索" note="在这座庭院里找一句话、一个词。">
+		<form class="ui-seek" role="search" action={urls.search} data-seek>
+			<label class="ui-sr" for="ui-seek-q">关键词</label>
+			<input
+				class="ui-seek__input"
+				id="ui-seek-q"
+				type="search"
+				name="q"
+				placeholder="比如：海、rebase、冬天"
+				autocomplete="off"
+				spellcheck="false"
+				enterkeyhint="search"
+			/>
+			<button class="ui-seek__go" type="submit">找</button>
+		</form>
+	</PageHead>
+	<div class="ui-pagebody ui-found">
+		<noscript>
+			<p class="ui-empty">
+				搜索要在浏览器里运行脚本才查得了。也可以去<a href={urls.archive}>归档</a>按时间找，或者去<a href={urls.tags}>标签</a>按主题找。
+			</p>
+		</noscript>
+		<p class="ui-found__state" data-font="kai" role="status" data-seek-state></p>
+		<ol class="ui-found__list" role="list" data-seek-list></ol>
+	</div>
+	<script>
+		import '../scripts/search.ts';
+	</script>
 </Page>
+
+<style>
+	/* 搜索框是一条横放的笺：底下一道金线，按钮是一方小印。 */
+	.ui-seek {
+		display: flex;
+		align-items: stretch;
+		gap: var(--s-3);
+		max-inline-size: 36rem;
+		margin-block-start: var(--s-5);
+	}
+	.ui-seek__input {
+		flex: 1;
+		min-inline-size: 0;
+		padding: var(--s-3) var(--s-4);
+		border: 0;
+		border-radius: 0;
+		color: var(--ink);
+		font: inherit;
+		font-size: var(--fs-1);
+		background: var(--chalk-hi);
+		box-shadow:
+			inset 0 0 0 1px var(--line),
+			inset 0 -2px 0 light-dark(var(--leaf-deep), var(--leaf-hi));
+		appearance: none;
+	}
+	.ui-seek__input::placeholder {
+		color: var(--ink-faint);
+	}
+	.ui-seek__input:focus-visible {
+		outline: 2px solid var(--focus);
+		outline-offset: 2px;
+	}
+	.ui-seek__go {
+		flex: none;
+		inline-size: 3.25rem;
+		border: 0;
+		border-radius: var(--r-seal);
+		color: var(--chalk-hi);
+		font-family: var(--f-serif);
+		font-size: var(--fs-2);
+		background: var(--cinnabar);
+		cursor: pointer;
+		transition: transform var(--t-1) var(--ease-out);
+	}
+	.ui-seek__go:active {
+		transform: scale(0.94);
+	}
+	.ui-seek__go:focus-visible {
+		outline: 2px solid var(--focus);
+		outline-offset: 3px;
+	}
+
+	.ui-found {
+		max-inline-size: 52rem;
+	}
+	.ui-found__state {
+		margin: 0;
+		color: var(--ink-soft);
+	}
+	.ui-found__state:empty {
+		display: none;
+	}
+	.ui-found__list {
+		display: grid;
+		gap: var(--s-4);
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.ui-found__list:empty {
+		display: none;
+	}
+	/* 每条结果是一张左侧压着石绿边的签条。 */
+	.ui-found__list :global(.ui-hit) {
+		display: grid;
+		gap: var(--s-1);
+		padding: var(--s-4) var(--s-5);
+		color: var(--ink);
+		font-family: var(--f-system);
+		text-decoration: none;
+		background: var(--chalk-hi);
+		box-shadow:
+			inset 3px 0 0 var(--malachite),
+			inset 0 0 0 1px var(--line),
+			var(--shadow-sheet);
+		transition: translate var(--t-2) var(--ease-out);
+	}
+	.ui-found__list :global(.ui-hit:hover) {
+		translate: 4px 0;
+	}
+	.ui-found__list :global(.ui-hit:focus-visible) {
+		outline: 2px solid var(--focus);
+		outline-offset: 3px;
+	}
+	.ui-found__list :global(.ui-hit__title) {
+		font-family: var(--f-system);
+		font-weight: 400;
+		font-size: var(--fs-2);
+		letter-spacing: 0.04em;
+	}
+	.ui-found__list :global(.ui-hit__path) {
+		color: var(--ink-faint);
+		font-size: var(--fs--2);
+		overflow-wrap: anywhere;
+	}
+	/* 题目与摘要是运行时才拿到的字，按页裁出的字体子集里多半没有，干脆用系统字体，免得一句话里两种字形。 */
+	.ui-found__list :global(.ui-hit__excerpt) {
+		margin-block-start: var(--s-1);
+		color: var(--ink-soft);
+		font-family: var(--f-system);
+		font-size: var(--fs--1);
+		line-height: 1.8;
+	}
+	.ui-found__list :global(mark) {
+		padding-inline: 0.1em;
+		color: var(--ink);
+		background: color-mix(in oklab, var(--gamboge) 28%, transparent);
+	}
+	.ui-found .ui-empty a {
+		color: var(--link);
+	}
+</style>
