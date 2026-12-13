@@ -1,0 +1,112 @@
+/*
+ * 折枝花的颜色与动效。图里的颜色都写成 var(--fl-<名字>)，取值与 paint.ts 的 palettes 一一对应，测试会核对。
+ *
+ * 用法：
+ * - 生长：给图或它的任一祖先加 .flora-grow，枝先长、叶舒展、花一朵朵开。不加就是终态，脚本没运行时花照样完整。
+ * - 再开一点：给可悬停、可聚焦的容器（卡片、链接）加 .flora-host；悬停或获得焦点时花瓣略舒展，整枝轻轻一动。
+ */
+
+:root {
+	/* 花色各三层：本色、分染的深色、勾勒的线。夜里勾勒换成浅色，像黑漆上莳绘的金银边。 */
+	--fl-white: light-dark(#fbf8ef, #d9d4c4);
+	--fl-white-deep: light-dark(#e2e3cc, #b4b6a4);
+	--fl-white-edge: light-dark(#8f8670, #f1ebd8);
+	--fl-pink: light-dark(#efbcbc, #c98d92);
+	--fl-pink-deep: light-dark(#d87582, #a65a66);
+	--fl-pink-edge: light-dark(#9c4553, #eec8c6);
+	--fl-crimson: light-dark(#b8323a, #ab4448);
+	--fl-crimson-deep: light-dark(#82192a, #7a2731);
+	--fl-crimson-edge: light-dark(#5a0f18, #e6a49c);
+	--fl-purple: light-dark(#9a5688, #8c5a86);
+	--fl-purple-deep: light-dark(#62285a, #5e3459);
+	--fl-purple-edge: light-dark(#3e1638, #d2abca);
+	--fl-yellow: light-dark(#eac047, #d0a849);
+	--fl-yellow-deep: light-dark(#c0861c, #a17a24);
+	--fl-yellow-edge: light-dark(#7d5a10, #efd795);
+	--fl-bark: light-dark(#3b2b1f, #9c8662);
+	--fl-moss: light-dark(#24331f, #5b6a4c);
+	--fl-leaf: light-dark(#2e7a64, #3f7d68);
+	--fl-leaf-deep: light-dark(#1c5646, #2a5a4b);
+	--fl-leaf-back: light-dark(#79a585, #6f9a82);
+	--fl-leaf-edge: light-dark(#173f34, #a2cdb8);
+	--fl-vein: light-dark(#d9c88c, #c9ced6);
+	--fl-stem: light-dark(#4d7449, #5c8060);
+	--fl-calyx: light-dark(#6e2a22, #7d3b33);
+	--fl-calyx-green: light-dark(#4f7d4b, #5c8060);
+	--fl-gold: light-dark(#e3b23c, #d9b45a);
+	--fl-filament: light-dark(#f2e3b3, #d6cba6);
+	/* 金线白描：绀纸上的泥金，夜间是泥银。 */
+	--fl-line: var(--gilt);
+	--fl-ground: var(--indigo-paper);
+}
+
+.flora :is(.fl-b, .fl-l, .fl-all) {
+	transform-box: view-box;
+}
+.flora :is(.fl-f, .fl-u) {
+	transform-box: fill-box;
+	transform-origin: center;
+}
+
+/* ── 生长 ─────────────────────────────────────────── */
+/* 每个元素按出场次序（--i，共 --n 步）错开，整段约为 --t-4 加一个 --t-3。只用 backwards：播完后回到静态值，悬停才接得上。 */
+.flora-grow :is(.fl-b, .fl-l, .fl-f, .fl-u),
+.flora.flora-grow :is(.fl-b, .fl-l, .fl-f, .fl-u) {
+	animation: var(--t-3) var(--ease-out) backwards;
+	animation-delay: calc(var(--i) / var(--n) * var(--t-4));
+}
+.flora-grow .fl-b {
+	animation-name: fl-sprout;
+}
+.flora-grow .fl-l {
+	animation-name: fl-unfold;
+}
+.flora-grow :is(.fl-f, .fl-u) {
+	animation-name: fl-open;
+	animation-timing-function: var(--ease-settle);
+}
+@keyframes fl-sprout {
+	from {
+		scale: 0.3;
+		opacity: 0;
+	}
+}
+@keyframes fl-unfold {
+	from {
+		scale: 0.2;
+		rotate: -18deg;
+		opacity: 0;
+	}
+}
+@keyframes fl-open {
+	from {
+		scale: 0.1;
+		opacity: 0;
+	}
+}
+
+/* ── 再开一点 ─────────────────────────────────────── */
+.flora .fl-all {
+	transition: rotate var(--t-3) var(--ease-settle);
+}
+.flora :is(.fl-f, .fl-u) {
+	transition: scale var(--t-3) var(--ease-settle);
+}
+:is(.flora-host:hover, .flora-host:focus-within) .flora .fl-all {
+	rotate: -0.8deg;
+}
+:is(.flora-host:hover, .flora-host:focus-within) .flora .fl-f {
+	scale: 1.07;
+}
+:is(.flora-host:hover, .flora-host:focus-within) .flora .fl-u {
+	scale: 1.1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.flora :is(.fl-b, .fl-l, .fl-f, .fl-u, .fl-all) {
+		animation: none !important;
+		transition: none !important;
+		scale: none !important;
+		rotate: none !important;
+	}
+}
