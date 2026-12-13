@@ -1,0 +1,138 @@
+<script lang="ts">
+import { MCP_PATH, mcpTools } from '@bakablog/contract';
+import Panel from '../ui/Panel.svelte';
+import CopyButton from './CopyButton.svelte';
+import { scopeInfo } from './scopes.ts';
+
+/** MCP 的接入说明：地址由页面所在的同源地址拼出，令牌写成占位符，不会出现真实的值。 */
+const endpoint = `${location.origin}${MCP_PATH}`;
+const command = `claude mcp add --transport http bakablog ${endpoint} --header "Authorization: Bearer <令牌>"`;
+const config = JSON.stringify(
+	{
+		mcpServers: {
+			bakablog: { type: 'http', url: endpoint, headers: { Authorization: 'Bearer <令牌>' } },
+		},
+	},
+	null,
+	2,
+);
+const tools = Object.entries(mcpTools).map(([name, tool]) => ({
+	name,
+	scope: tool.scope,
+	description: tool.description,
+}));
+</script>
+
+<Panel title="接入 MCP" description="让 Agent 直接用令牌读写这座庭院：先读写作约定，再建草稿、配图、发布。">
+	<div class="guide">
+		<div class="block">
+			<div class="label"><span>服务地址</span><CopyButton text={endpoint} /></div>
+			<code class="code one">{endpoint}</code>
+			<p class="note">Streamable HTTP，每次请求都带上令牌；令牌没有的权限，对应的工具不会出现在 Agent 的工具列表里。</p>
+		</div>
+		<div class="block">
+			<div class="label"><span>Claude Code</span><CopyButton text={command} /></div>
+			<code class="code">{command}</code>
+		</div>
+		<div class="block">
+			<div class="label"><span>其他客户端的配置</span><CopyButton text={config} /></div>
+			<pre class="code">{config}</pre>
+			<p class="note">把 <code>&lt;令牌&gt;</code> 换成上面创建时显示的那串值。令牌只在创建时显示一次，请直接配进客户端，不要发在聊天里。</p>
+		</div>
+		<details class="tools">
+			<summary>可用的工具（{tools.length}）</summary>
+			<ul>
+				{#each tools as tool (tool.name)}
+					<li>
+						<code class="name">{tool.name}</code>
+						<span class="scope">{scopeInfo[tool.scope].label}</span>
+						<span class="desc">{tool.description}</span>
+					</li>
+				{/each}
+			</ul>
+		</details>
+	</div>
+</Panel>
+
+<style>
+	.guide {
+		display: grid;
+		gap: var(--s-5);
+	}
+	.block {
+		display: grid;
+		gap: var(--s-2);
+		min-inline-size: 0;
+	}
+	.label {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--s-3);
+		color: var(--ink-soft);
+		font-size: var(--fs--1);
+		letter-spacing: 0.06em;
+	}
+	.code {
+		display: block;
+		margin: 0;
+		padding: var(--s-3);
+		overflow-x: auto;
+		border: 1px solid var(--line);
+		border-radius: var(--r-ctl);
+		background-color: var(--paper-lo);
+		font-family: var(--f-mono);
+		font-size: var(--fs--1);
+		line-height: 1.7;
+		white-space: pre;
+	}
+	.note {
+		margin: 0;
+		color: var(--ink-soft);
+		font-size: var(--fs--1);
+	}
+	.note code {
+		font-family: var(--f-mono);
+	}
+	.tools summary {
+		cursor: pointer;
+		color: var(--ink);
+		padding-block: var(--s-1);
+	}
+	.tools summary:focus-visible {
+		outline: 2px solid var(--ultramarine);
+		outline-offset: 2px;
+	}
+	.tools ul {
+		display: grid;
+		margin: var(--s-2) 0 0;
+		padding: 0;
+		list-style: none;
+	}
+	.tools li {
+		display: grid;
+		grid-template-columns: minmax(10rem, 14rem) 7rem minmax(0, 1fr);
+		gap: var(--s-3);
+		align-items: baseline;
+		padding-block: var(--s-2);
+		border-block-start: 1px solid var(--line);
+		font-size: var(--fs--1);
+	}
+	.name {
+		font-family: var(--f-mono);
+		overflow-wrap: anywhere;
+	}
+	.scope {
+		color: var(--ink-soft);
+	}
+	.desc {
+		color: var(--ink);
+		overflow-wrap: anywhere;
+	}
+	@media (width < 48rem) {
+		.tools li {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 0.1rem;
+		}
+	}
+</style>
