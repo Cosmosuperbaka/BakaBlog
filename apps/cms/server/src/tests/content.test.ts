@@ -20,7 +20,10 @@ it('文章 slug 全局唯一，分页筛选与子串搜索保留过滤后总数'
 	expect(tech.slug).toBe('release-notes');
 	await failure(f.request('postCreate', { data: { ...draft, slug: first.slug } }), 409, 'conflict');
 	await failure(
-		f.request('postUpdate', { params: { id: next.id }, data: { slug: first.slug } }),
+		f.request('postUpdate', {
+			params: { id: next.id },
+			data: { expectedVersion: next.version, slug: first.slug },
+		}),
 		409,
 		'conflict',
 	);
@@ -38,7 +41,7 @@ it('文章 slug 全局唯一，分页筛选与子串搜索保留过滤后总数'
 		items: [{ tag: '日志', count: 2 }],
 	});
 });
-it('同一操作者恢复旧版会保留恢复前的全文，相同内容直接返回且不可跨文章恢复', async () => {
+it('同一操作者恢复旧版会保留恢复前的全文，相同内容仅递增序号且不可跨文章恢复', async () => {
 	const f = await fixture();
 	await f.login();
 	const post = await success(contract.postSchema, f.request('postCreate', { data: draft }), 201);
@@ -50,13 +53,24 @@ it('同一操作者恢复旧版会保留恢复前的全文，相同内容直接�
 	const auth = `Bearer ${(await f.token(['content:write', 'content:publish'])).token}`;
 	await success(
 		contract.postSchema,
-		f.request('postUpdate', { params, auth, data: { summary: '摘要' } }),
+		f.request('postUpdate', {
+			params,
+			auth,
+			data: { expectedVersion: post.version, summary: '摘要' },
+		}),
 	);
 	expect((await revisions()).items).toHaveLength(1);
-	await success(contract.postSchema, f.request('postPublish', { params }));
 	await success(
 		contract.postSchema,
-		f.request('postUpdate', { params, auth, data: { title: '修改标题', body: '新正文' } }),
+		f.request('postPublish', { data: { expectedVersion: 2 }, params }),
+	);
+	await success(
+		contract.postSchema,
+		f.request('postUpdate', {
+			params,
+			auth,
+			data: { expectedVersion: 3, title: '修改标题', body: '新正文' },
+		}),
 	);
 	const edited = (await revisions()).items[0];
 	expect(edited?.author).toBe('发文助手');
@@ -64,7 +78,7 @@ it('同一操作者恢复旧版会保留恢复前的全文，相同内容直接�
 	f.tick();
 	const restored = await success(
 		contract.postSchema,
-		f.request('postRevisionRestore', { params: restore, auth }),
+		f.request('postRevisionRestore', { data: { expectedVersion: 4 }, params: restore, auth }),
 	);
 	expect(restored).toMatchObject({ ...draft, summary: '摘要' });
 	expect(
@@ -77,14 +91,26 @@ it('同一操作者恢复旧版会保留恢复前的全文，相同内容直接�
 	).toMatchObject({ title: '修改标题', body: '新正文' });
 	expect((await revisions()).items).toHaveLength(3);
 	f.tick();
-	const before = f.db.prepare('SELECT total_changes() AS n').get()?.n;
 	expect(
-		await success(contract.postSchema, f.request('postRevisionRestore', { params: restore })),
-	).toEqual(restored);
-	expect(f.db.prepare('SELECT total_changes() AS n').get()?.n).toBe(before);
+		await success(
+			contract.postSchema,
+			f.request('postRevisionRestore', {
+				data: { expectedVersion: restored.version },
+				params: restore,
+			}),
+		),
+	).toEqual({ ...restored, version: restored.version + 1 });
+	expect((await revisions()).items).toHaveLength(3);
 	const other = await success(contract.postSchema, f.request('postCreate', { data: draft }), 201);
 	for (const name of ['postRevisionRestore', 'postRevisionGet'] as const)
-		await failure(f.request(name, { params: { ...restore, id: other.id } }), 404, 'not_found');
+		await failure(
+			f.request(name, {
+				params: { ...restore, id: other.id },
+				...(name === 'postRevisionRestore' && { data: { expectedVersion: other.version } }),
+			}),
+			404,
+			'not_found',
+		);
 	expect((await f.request('postDelete', { params })).status).toBe(204);
 	await failure(f.request('postRevisionList', { params }), 404, 'not_found');
 	expect((await f.request('trashPostPurge', { params })).status).toBe(204);
@@ -102,7 +128,10 @@ it('首次发布时间保留，公开变更标记在最后一条内容撤回和�
 	const params = { id: post.id };
 	expect((await stats()).pendingDeploy).toBe(false);
 	f.tick();
-	const first = await success(contract.postSchema, f.request('postPublish', { params }));
+	const first = await success(
+		contract.postSchema,
+		f.request('postPublish', { data: { expectedVersion: post.version }, params }),
+	);
 	expect(first.publishedAt).toBe(f.deps.now().toISOString());
 	expect((await stats()).pendingDeploy).toBe(true);
 	f.tick();
@@ -112,10 +141,21 @@ it('首次发布时间保留，公开变更标记在最后一条内容撤回和�
 	expect((await snapshot()).posts).toEqual([]);
 	f.tick();
 	expect(
-		(await success(contract.postSchema, f.request('postPublish', { params }))).publishedAt,
+		(
+			await success(
+				contract.postSchema,
+				f.request('postPublish', { data: { expectedVersion: 3 }, params }),
+			)
+		).publishedAt,
 	).toBe(first.publishedAt);
 	const later = await success(contract.postSchema, f.request('postCreate', { data: draft }), 201);
-	await success(contract.postSchema, f.request('postPublish', { params: { id: later.id } }));
+	await success(
+		contract.postSchema,
+		f.request('postPublish', {
+			data: { expectedVersion: later.version },
+			params: { id: later.id },
+		}),
+	);
 	expect((await snapshot()).posts.map((p) => p.id)).toEqual([later.id, post.id]);
 	for (const id of [post.id, later.id])
 		expect((await f.request('postDelete', { params: { id } })).status).toBe(204);

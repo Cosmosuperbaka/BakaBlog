@@ -61,7 +61,12 @@ export function points(text: string) {
 	}
 	return [...codePoints].sort((a, b) => a - b);
 }
-export function unicodeRange(sorted: readonly number[]) {
+export function unicodeRange(sorted: readonly number[], compact = false) {
+	const first = sorted[0];
+	const last = sorted.at(-1);
+	if (compact && first !== undefined && last !== undefined && first !== last)
+		return `U+${first.toString(16)}-${last.toString(16)}`;
+	const hex = (n: number) => n.toString(16).toUpperCase();
 	const ranges: string[] = [];
 	for (let i = 0; i < sorted.length; i++) {
 		const start = sorted[i] as number;
@@ -70,7 +75,6 @@ export function unicodeRange(sorted: readonly number[]) {
 			end++;
 			i++;
 		}
-		const hex = (n: number) => n.toString(16).toUpperCase();
 		ranges.push(`U+${hex(start)}${end === start ? '' : `-${hex(end)}`}`);
 	}
 	return ranges.join(',');
@@ -104,10 +108,32 @@ export function planChunks(sorted: readonly number[], face: Face) {
 		else tier = /\p{Script=Han}|\p{Co}/u.test(ch) ? 6 : 1;
 		tiers[tier]?.push(cp);
 	}
-	const chunks: number[][] = [];
 	// 西文轮廓较小，生僻汉字笔画较多，各层所需字数不同。
 	const sizes = chunkSizes[face.widthGroup][face.weight];
 	if (!sizes) throw new Error(`${face.source} 缺少分片字数配置`);
+	return splitTiers(tiers, sizes);
+}
+
+/**
+ * 紧凑样式表用每片的首尾码位声明范围。同一字面的范围重叠时，浏览器从后往前
+ * 查找实际有字形的片，所以常用字放最后，同一层的区间互不重叠。
+ */
+export function compactChunks(sorted: readonly number[]) {
+	const other: number[] = [];
+	const standard: number[] = [];
+	const frequent: number[] = [];
+	for (const cp of sorted) {
+		const rank = ranks.get(String.fromCodePoint(cp));
+		if (rank === undefined) other.push(cp);
+		else if (rank === 3) standard.push(cp);
+		else frequent.push(cp);
+	}
+	// 常用字在长文里几乎都会命中，规范字只零星命中，余下的大字库以减少规则数为主。
+	return splitTiers([other, standard, frequent], [1600, 380, 900]);
+}
+
+function splitTiers(tiers: number[][], sizes: number[]) {
+	const chunks: number[][] = [];
 	for (const [i, tier] of tiers.entries()) {
 		const n = Math.ceil(tier.length / (sizes[i] as number));
 		for (let k = 0; k < n; k++)

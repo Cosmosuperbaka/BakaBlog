@@ -124,9 +124,15 @@ it('快照只导出当前公开版本的内容及其引用，管理端删除检�
 	f.tick(600_001);
 	await success(
 		contract.postSchema,
-		f.request('postUpdate', { params: { id: pub.id }, data: { body: `![图片](${body.path})` } }),
+		f.request('postUpdate', {
+			params: { id: pub.id },
+			data: { expectedVersion: 1, body: `![图片](${body.path})` },
+		}),
 	);
-	await success(contract.postSchema, f.request('postPublish', { params: { id: pub.id } }));
+	await success(
+		contract.postSchema,
+		f.request('postPublish', { data: { expectedVersion: 2 }, params: { id: pub.id } }),
+	);
 	const hidden = await makePost({
 		...draft,
 		title: '秘密文章',
@@ -220,7 +226,10 @@ it.each([
 	);
 	const params = { id: post.id },
 		media = { id: image.id };
-	await success(contract.postSchema, f.request('postPublish', { params }));
+	await success(
+		contract.postSchema,
+		f.request('postPublish', { data: { expectedVersion: 1 }, params }),
+	);
 	await failure(f.request('mediaDelete', { params: media }), 409, 'conflict');
 	expect((await success(contract.exportSnapshotSchema, f.request('exportSnapshot'))).media).toEqual(
 		[image],
@@ -229,7 +238,10 @@ it.each([
 		(await success(contract.mediaUsageResponseSchema, f.request('mediaUsage', { params: media })))
 			.items,
 	).toEqual([{ kind: 'post', id: post.id, label: post.title, trashed: false }]);
-	await success(contract.postSchema, f.request('postUpdate', { params, data: { body: '新正文' } }));
+	await success(
+		contract.postSchema,
+		f.request('postUpdate', { params, data: { expectedVersion: 2, body: '新正文' } }),
+	);
 	expect(
 		(
 			await success(

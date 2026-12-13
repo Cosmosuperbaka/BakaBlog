@@ -1,17 +1,18 @@
 import {
+	type PostForm as Draft,
 	type Post,
 	type PostCheck,
-	type PostCreate,
 	type PostRevision,
 	type PostRevisionSummary,
-	postUpdateSchema,
+	postFormSchema,
 } from '@bakablog/contract';
 import { untrack } from 'svelte';
 import { ApiError, type Client } from './api.ts';
+import { type PostBackup, postBackup } from './post-backup.ts';
 import { type Schedule, schedule, Task, toTimestamp } from './state.svelte.ts';
 
-type Draft = Pick<Post, keyof PostCreate>;
-const keys = postUpdateSchema.keyof().options;
+type Operation = (current: Post) => Promise<Post | undefined>;
+const keys = postFormSchema.keyof().options;
 function draft(post?: Post): Draft {
 	if (post)
 		return structuredClone(Object.fromEntries(keys.map((key) => [key, post[key]]))) as Draft;
@@ -54,7 +55,12 @@ export function postEditor(
 	const action = new Task();
 	const history = new Task();
 	let post = $state.raw<Post | null>(null);
+	let conflict = $state(false);
 	let remote = $state.raw<Post | null>(null);
+	let backup = $state.raw<PostBackup | null>(null);
+	let backupWarning = $state<string | null>(null);
+	let storage: ReturnType<typeof postBackup> | undefined;
+	let retry: Operation | undefined;
 	let form = $state(draft());
 	let baseline = $state.raw(draft());
 	let revisions = $state.raw<PostRevisionSummary[]>([]);
@@ -76,30 +82,75 @@ export function postEditor(
 
 	function accept(next: Post, sent?: Draft) {
 		const edits = sent ? diff(sent, form) : {};
+		if (next.status === 'published' && post?.status !== 'published') {
+			storage = postBackup(next.id, (message) => {
+				backupWarning = message;
+			});
+		}
 		post = next;
+		conflict = false;
 		baseline = draft(next);
 		form = Object.assign(draft(next), edits);
 		remote = null;
 		check = null;
 		saving.error = null;
 	}
+	function open(next: Post) {
+		accept(next);
+		if (next.status !== 'published') return;
+		backup = storage?.read() ?? null;
+		if (backup && backup.version !== next.version) {
+			conflict = true;
+			remote = next;
+		}
+	}
 	function load() {
 		return loading.run(async () => {
-			if (initialId) accept(await api.postGet(initialId));
+			if (initialId) open(await api.postGet(initialId));
 		});
 	}
-	async function verify(current: Post) {
-		const latest = await api.postGet(current.id);
-		if (JSON.stringify(latest) !== JSON.stringify(current)) {
-			remote = latest;
-			throw new ApiError(409, 'conflict', '其他位置已修改文章，请对照后选择版本');
+	function loadRemote() {
+		const id = post?.id;
+		if (!id || !conflict || remote) return;
+		return loading.run(async () => {
+			remote = await api.postGet(id);
+		});
+	}
+	// 只有带序号的 409 才需要取回对方的内容。地址占用等错误仍按原样显示。
+	async function conditional(current: Post, operation: Operation, repeat = false) {
+		try {
+			return await operation(current);
+		} catch (error) {
+			if (
+				error instanceof ApiError &&
+				error.status === 409 &&
+				error.code === 'conflict' &&
+				error.version !== undefined
+			) {
+				conflict = true;
+				retry = repeat ? operation : undefined;
+				timer?.();
+				await loadRemote();
+			}
+			throw error;
 		}
+	}
+	function flushBackup() {
+		if (post?.status !== 'published' || backup) return;
+		if (dirty) storage?.write(post.version, snapshot());
+		else storage?.clear();
 	}
 	function changed() {
 		timer?.();
 		check = null;
-		if (!dirty && !remote && post) saving.error = null;
-		if (!dirty || remote || disposed) return;
+		if (!dirty && !conflict && post) saving.error = null;
+		if (disposed || backup) return;
+		if (post?.status === 'published') {
+			if (dirty) timer = later(flushBackup, 1000);
+			else storage?.clear();
+			return;
+		}
+		if (!dirty || conflict) return;
 		timer = later(() => {
 			void save();
 		}, 1000);
@@ -121,17 +172,25 @@ export function postEditor(
 			accept(next, sent);
 			if (!disposed) created(next.id);
 		} else {
-			await verify(post);
-			if (disposed) return;
-			accept(await api.postUpdate(post.id, diff(baseline, sent)), sent);
+			flushBackup();
+			const patch = diff(baseline, sent);
+			const result = await conditional(post, ({ id, version }) =>
+				api.postUpdate(id, { ...patch, expectedVersion: version }),
+			);
+			if (result) {
+				accept(result, sent);
+				if (result.status === 'published') flushBackup();
+				else storage?.clear();
+			}
 		}
 	}
-	async function save(): Promise<boolean> {
+	async function save(allowPublished = false): Promise<boolean> {
+		if (disposed || conflict || backup || (initialId && !post)) return false;
+		if (post?.status === 'published' && !allowPublished) return !dirty && !pending;
 		timer?.();
-		if (disposed || remote || (initialId && !post)) return false;
 		if (pending) {
 			if (!(await pending)) return false;
-			return dirty ? save() : true;
+			return dirty ? save(allowPublished) : true;
 		}
 		if (!dirty && post) return true;
 		pending = saving.run(persist).finally(() => {
@@ -139,27 +198,47 @@ export function postEditor(
 		});
 		return pending;
 	}
-	async function perform(operation: (current: Post) => Promise<Post | undefined>) {
+	async function perform(operation: Operation) {
 		let completed = false;
 		await action.run(async () => {
 			if (!(await save()) || !post || disposed || dirty) return;
-			await verify(post);
-			if (disposed || dirty) return;
-			const result = await operation(post);
-			if (result) accept(result);
+			const result = await conditional(post, operation, true);
+			if (result) {
+				if (result.status === 'published' && post.status !== 'published') open(result);
+				else accept(result);
+			}
 			completed = true;
 		});
 		return completed;
 	}
-	function resolve(useLocal: boolean) {
-		if (!remote) return;
-		const local = snapshot();
-		accept(remote);
+	async function resolve(useLocal: boolean) {
+		const latest = remote ?? post;
+		if (disposed || saving.busy || action.busy) return false;
+		if (!latest || (!remote && !backup)) return false;
+		const recovered = backup;
+		const local = recovered?.form ?? snapshot();
+		const operation = retry;
+		retry = undefined;
+		backup = null;
+		accept(latest);
 		action.error = null;
-		if (useLocal) {
-			form = local;
-			changed();
+		if (!useLocal) {
+			storage?.clear();
+			return true;
 		}
+		if (recovered) {
+			form = local;
+			flushBackup();
+			return true;
+		}
+		if (operation) return perform(operation);
+		form = local;
+		return save(true);
+	}
+	function pause() {
+		disposed = true;
+		timer?.();
+		flushBackup();
 	}
 	function listRevisions(id = post?.id) {
 		if (!id) return;
@@ -173,11 +252,21 @@ export function postEditor(
 	}
 	return {
 		loading,
+		loadRemote,
 		saving,
 		action,
 		history,
 		load,
-		save,
+		save: () => save(),
+		updatePublished: () =>
+			post?.status === 'published' && dirty && !saving.busy ? save(true) : Promise.resolve(false),
+		flushBackup,
+		get backup() {
+			return backup;
+		},
+		get backupWarning() {
+			return backupWarning;
+		},
 		watch,
 		changed,
 		resolve,
@@ -198,9 +287,11 @@ export function postEditor(
 			return dirty || saving.busy || action.busy;
 		},
 		get status() {
-			if (remote) return 'conflict';
+			if (conflict) return 'conflict';
+			if (backup) return 'recoverable';
 			if (saving.busy) return 'saving';
 			if (saving.error) return 'failed';
+			if (dirty && post?.status === 'published') return 'unpublished';
 			return dirty ? 'pending' : 'idle';
 		},
 		get at() {
@@ -224,9 +315,14 @@ export function postEditor(
 		get restoredId() {
 			return restoredId;
 		},
-		publish: () => perform(({ id }) => api.postPublish(id)),
+		publish: () => perform(({ id, version }) => api.postPublish(id, { expectedVersion: version })),
 		unpublish: () => perform(({ id }) => api.postUnpublish(id)),
-		schedule: () => perform(({ id }) => api.postSchedule(id, { at: toTimestamp(at) })),
+		schedule: () => {
+			const scheduled = at;
+			return perform(({ id, version }) =>
+				api.postSchedule(id, { at: toTimestamp(scheduled), expectedVersion: version }),
+			);
+		},
 		inspect: () =>
 			perform(async ({ id }) => {
 				check = await api.postCheck(id);
@@ -243,25 +339,19 @@ export function postEditor(
 				);
 		},
 		restore(revisionId: string) {
-			return perform(async ({ id }) => {
+			return perform(async ({ id, version }) => {
 				restoredId = null;
-				const next = await api.postRevisionRestore(id, revisionId);
+				const next = await api.postRevisionRestore(id, revisionId, { expectedVersion: version });
 				restoredId = revisionId;
 				await listRevisions(id);
 				return next;
 			});
 		},
-		pause() {
-			disposed = true;
-			timer?.();
-		},
+		pause,
 		resume() {
 			disposed = false;
 			changed();
 		},
-		dispose() {
-			disposed = true;
-			timer?.();
-		},
+		dispose: pause,
 	};
 }

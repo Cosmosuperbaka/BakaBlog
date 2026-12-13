@@ -186,19 +186,44 @@ it('令牌改已发布对象需要发布权限，草稿只需写入权限', asyn
 		[album.id, 'albumUpdate', 'albumPublish', 'title'],
 	] as const) {
 		const params = { id };
-		const edit = (auth: string, value: string) =>
-			f.request(update, { params, auth, data: { [field]: value } });
-		expect((await edit(writer, '改草稿')).status).toBe(200);
-		expect((await f.request(publish, { params })).status).toBe(200);
-		await failure(edit(writer, '改公开内容'), 403, 'forbidden');
-		expect((await edit(both, '改公开内容')).status).toBe(200);
+		const edit = (auth: string, value: string, expectedVersion: number) =>
+			f.request(update, {
+				params,
+				auth,
+				data: { [field]: value, ...(update === 'postUpdate' && { expectedVersion }) },
+			});
+		expect((await edit(writer, '改草稿', 1)).status).toBe(200);
+		expect(
+			(
+				await f.request(publish, {
+					params,
+					...(publish === 'postPublish' && { data: { expectedVersion: 2 } }),
+				})
+			).status,
+		).toBe(200);
+		await failure(edit(writer, '改公开内容', 3), 403, 'forbidden');
+		expect((await edit(both, '改公开内容', 3)).status).toBe(200);
 	}
 	const params = { id: post.id, revisionId: rev?.id ?? '' };
 	for (const name of ['postRevisionRestore', 'postDelete'] as const) {
-		await failure(f.request(name, { params, auth: writer }), 403, 'forbidden');
-		expect((await f.request(name, { params, auth: both })).status).toBe(
-			name === 'postDelete' ? 204 : 200,
+		await failure(
+			f.request(name, {
+				params,
+				auth: writer,
+				...(name === 'postRevisionRestore' && { data: { expectedVersion: 4 } }),
+			}),
+			403,
+			'forbidden',
 		);
+		expect(
+			(
+				await f.request(name, {
+					params,
+					auth: both,
+					...(name === 'postRevisionRestore' && { data: { expectedVersion: 4 } }),
+				})
+			).status,
+		).toBe(name === 'postDelete' ? 204 : 200);
 	}
 	await success(contract.postSchema, f.request('trashPostRestore', { params, auth: writer }));
 	expect((await f.request('postDelete', { params, auth: writer })).status).toBe(204);
@@ -222,17 +247,23 @@ it.each(['postUpdate', 'postRevisionRestore', 'postDelete'] as const)(
 		const params = { id, revisionId: items[0]?.id ?? '' };
 		await success(
 			contract.postSchema,
-			f.request('postUpdate', { params, auth, data: { body: '定时稿' } }),
+			f.request('postUpdate', { params, auth, data: { expectedVersion: 1, body: '定时稿' } }),
 		);
 		const scheduled = await success(
 			contract.postSchema,
 			f.request('postSchedule', {
 				params,
-				data: { at: new Date(+f.deps.now() + 1000).toISOString() },
+				data: { expectedVersion: 2, at: new Date(+f.deps.now() + 1000).toISOString() },
 			}),
 		);
 		await failure(
-			f.request(name, { params, auth, ...(name === 'postUpdate' && { data: { body: '改稿' } }) }),
+			f.request(name, {
+				params,
+				auth,
+				...(name !== 'postDelete' && {
+					data: { expectedVersion: 3, ...(name === 'postUpdate' && { body: '改稿' }) },
+				}),
+			}),
 			403,
 			'forbidden',
 		);

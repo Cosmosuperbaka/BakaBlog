@@ -1,6 +1,6 @@
 /** biome-ignore-all lint/style/noNonNullAssertion: 列下标由同一次切分或已检查的区间给出。 */
-import { emergencyEdges } from './emergency.ts';
-import { Evaluation, evaluate, Geometry, materialize } from './line.ts';
+import { type Edges, emergencyEdges, exhausted, greedySection } from './emergency.ts';
+import { cube, Evaluation, evaluate, Geometry, materialize } from './line.ts';
 import type { Fragment, LayoutOptions, Line, Plan, PrepareOptions } from './model.ts';
 import { readParagraph } from './prepare.ts';
 
@@ -28,15 +28,15 @@ function solveSection(
 	target: number,
 	scale: number,
 	suffix: readonly Tail[] | undefined,
-	emergency: boolean,
+	edges?: Edges,
 ) {
 	const { a, p } = g,
 		n = a.text.length,
 		q = p.params,
 		balanced = target >= 0;
-	const edges = emergency ? emergencyEdges(g, widths) : undefined;
 	const extra = new Set<number>();
-	if (edges) for (const row of edges) for (const e of row.values()) extra.add(e);
+	if (edges)
+		for (const row of edges) for (const s of row.keys()) if (g.penalties[s] === 4) extra.add(s);
 	const points = extra.size ? [...g.points, ...extra].sort((a, b) => a - b) : g.points;
 	const indices = extra.size ? new Map(points.map((at, i) => [at, i])) : undefined;
 	const previousRegular: number[] = [],
@@ -55,8 +55,7 @@ function solveSection(
 	const tails: Tail[] = [];
 	const count = points.length,
 		phases = widths.length;
-	const paths: Int32Array[] = [],
-		fitness: Uint8Array[] = [];
+	const paths: Int32Array[] = [];
 	let futureCost: Float64Array | undefined,
 		futureRank: Float64Array | undefined,
 		futureViolation: Float64Array | undefined;
@@ -69,10 +68,8 @@ function solveSection(
 		const nextCost = futureCost ?? cost,
 			nextRank = futureRank ?? rank,
 			nextViolation = futureViolation ?? violation;
-		const path = new Int32Array(count * 3),
-			fit = new Uint8Array(count * 3);
+		const path = new Int32Array(count * 3);
 		paths[phase] = path;
-		fitness[phase] = fit;
 		const tail = suffix?.[phase];
 		if (balanced) rank[count - 1] = tail?.rank ?? 0;
 		if (tail) cost.set(tail.cost, (count - 1) * 3);
@@ -93,32 +90,40 @@ function solveSection(
 			while (front < back && nextCost[cheapest[back - 1]! * 3]! >= nextCost[entering]!) back--;
 			cheapest[back++] = i + 1;
 			const tailFloor = nextCost[cheapest[front]! * 3]!;
-			const split = edges?.[phase]?.get(s);
-			const greedy = split === undefined ? undefined : indices!.get(split);
-			const first = greedy ?? (indices ? nextRegular[i + 1]! : i + 1);
-			const last = greedy ?? Math.max(first, indices ? previousRegular[hi]! : hi);
+			const splits = edges?.[phase]?.get(s);
+			// 别的阶段到达的词内断点不能从这里直测整个剩余后缀。
+			if (indices && g.penalties[s] === 4 && !splits) continue;
+			const first = indices ? nextRegular[i + 1]! : i + 1;
+			const last = Math.max(first, indices ? previousRegular[hi]! : hi);
+			// 词内候选在第一个普通断点之前，说明连这段也放不下。否则前文仍可单独成行。
+			let k = splits?.length ?? 0;
+			const mustSplit = !!k && splits![0]! < points[first]!;
 			let bestViolation = Infinity,
 				bestRank = Infinity;
-			for (let j = last; j >= first; j = indices ? previousRegular[j - 1]! : j - 1) {
-				const e = points[j]!;
+			for (let j = mustSplit ? i : last; j >= first || k; ) {
+				let candidate = j;
+				if (k) candidate = indices!.get(splits![--k]!)!;
+				else j = indices ? previousRegular[j - 1]! : j - 1;
+				const e = points[candidate]!;
 				// 后退只会降低自然宽度的上界并减少可分份数；加上后缀下界仍超价才剪枝。
-				if (!balanced && e < n && !g.hasShaping && bestViolation === 0) {
+				if (!balanced && e < n && !indices && bestViolation === 0) {
 					const slack = w - (g.upper[e]! - g.upper[s]!);
 					if (
 						slack > 0 &&
 						q.lineCost +
 							tailFloor +
-							q.stretch * (slack / (Math.max(1, g.slots[e]! - g.slots[s]!) * p.em)) ** 3 >
+							q.stretch * cube(slack / (Math.max(1, g.slots[e]! - g.slots[s]!) * p.em)) >
 							Math.max(cost[base]!, cost[base + 1]!, cost[base + 2]!)
 					)
 						break;
 				}
 				evaluate(g, s, e, w, target, out);
-				if (out.overflow && j !== first) continue;
-				const next = j * 3 + out.fitness;
+				if (out.overflow && candidate !== first && !mustSplit) continue;
+				const next = candidate * 3 + out.fitness;
 				// 依次最少溢出、紧急断点；均衡时再最少行数、孤字行数，最后比较美观代价。
-				const v = nextViolation[j]! + (out.overflow ? scale : 0) + Number(greedy !== undefined);
-				const r = balanced ? nextRank[j]! + scale + Number(out.orphan) : 0;
+				const v =
+					nextViolation[candidate]! + (out.overflow ? scale : 0) + Number(g.penalties[e] === 4);
+				const r = balanced ? nextRank[candidate]! + scale + Number(out.orphan) : 0;
 				if (v > bestViolation || (v === bestViolation && r > bestRank)) continue;
 				const better = v < bestViolation || r < bestRank;
 				bestViolation = v;
@@ -129,8 +134,7 @@ function solveSection(
 						sum = c + (prev * out.fitness === 2 ? q.jump : 0);
 					if (better || sum < cost[index]!) {
 						cost[index] = sum;
-						path[index] = j;
-						fit[index] = out.fitness;
+						path[index] = candidate;
 					}
 				}
 			}
@@ -142,7 +146,7 @@ function solveSection(
 		futureCost = cost;
 		futureRank = rank;
 	}
-	return { points, paths, fitness, tails };
+	return { points, paths, tails };
 }
 
 function solve(
@@ -150,7 +154,7 @@ function solve(
 	widths: readonly number[],
 	target: number,
 	scale: number,
-	emergency: boolean,
+	edges?: Edges[],
 ) {
 	const sections: ReturnType<typeof solveSection>[] = [];
 	for (let i = geometry.length - 1; i >= 0; i--)
@@ -160,7 +164,7 @@ function solve(
 			target,
 			scale,
 			sections[i + 1]?.tails,
-			emergency,
+			edges?.[i],
 		);
 	return sections;
 }
@@ -176,25 +180,43 @@ export function planParagraph(prepared: PreparedParagraph, options: LayoutOption
 	const scale = 1 + geometry.reduce((sum, g) => sum + g.a.text.length, 0);
 	const balanced = options.mode === 'balance';
 	let target = balanced ? 0 : -1;
-	let sections = solve(geometry, widths, target, scale, false);
+	let sections = solve(geometry, widths, target, scale);
 	const emergency = sections[0]!.tails[0]!.violation > 0;
-	if (emergency) sections = solve(geometry, widths, target, scale, true);
+	let edges: Edges[] | undefined, greedy: number[][] | undefined;
+	if (emergency) {
+		try {
+			edges = geometry.map((g, i) => emergencyEdges(g, widths, i === 0));
+			sections = solve(geometry, widths, target, scale, edges);
+		} catch (error) {
+			if (error !== exhausted) throw error;
+			let line = 0;
+			greedy = geometry.map((g) => {
+				const path = greedySection(g, widths, line);
+				line += path.length - 1;
+				return path;
+			});
+		}
+	}
 	if (balanced) {
-		const minimum = Math.floor(sections[0]!.tails[0]!.rank / scale);
+		const minimum =
+			greedy?.reduce((n, path) => n + path.length - 1, 0) ??
+			Math.floor(sections[0]!.tails[0]!.rank / scale);
 		target = geometry.reduce((sum, g) => sum + g.natural[g.a.text.length]!, 0) / minimum;
-		sections = solve(geometry, widths, target, scale, emergency);
+		if (!greedy) sections = solve(geometry, widths, target, scale, edges);
 	}
 	let prev = 0;
 	for (const [section, g] of geometry.entries()) {
-		const { points, paths, fitness } = sections[section]!;
+		const { paths } = sections[section]!;
+		const points = greedy?.[section] ?? sections[section]!.points;
 		let i = 0;
+		const evaluation = new Evaluation();
 		while (i < points.length - 1) {
 			const phase = Math.min(lines.length, widths.length - 1),
 				index = i * 3 + prev;
-			const j = paths[phase]![index]!;
+			const j = greedy ? i + 1 : paths[phase]![index]!;
 			if (j <= i) throw new Error('断行路径不连续');
 			const s = points[i]!;
-			const line = materialize(g, s, points[j]!, widths[phase]!, target, prev);
+			const line = materialize(g, s, points[j]!, widths[phase]!, target, prev, evaluation);
 			const preceding = lines.at(-1);
 			if (
 				preceding?.break === 'soft' &&
@@ -202,7 +224,7 @@ export function planParagraph(prepared: PreparedParagraph, options: LayoutOption
 			)
 				preceding.break = 'forced';
 			lines.push(line);
-			prev = fitness[phase]![index]!;
+			prev = evaluation.fitness;
 			i = j;
 		}
 	}

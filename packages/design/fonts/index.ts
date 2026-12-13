@@ -98,8 +98,10 @@ export async function buildSubsets(
 	return { files, fallbackCss, tables: groupTables(entries, requested, holes) };
 }
 
-/** 管理界面使用全字符集分片，每条规则声明确切的码位范围。 */
-export async function buildFullFonts(options: BuildOptions): Promise<FullFonts> {
+/** 全字符集分片。默认声明精确码位，紧凑模式按字频分层并声明区间。 */
+export async function buildFullFonts(
+	options: BuildOptions & { compact?: boolean },
+): Promise<FullFonts> {
 	const cacheDir = options.cacheDir ?? defaultCache;
 	await ensureSources({ cacheDir });
 	const measured = [];
@@ -108,7 +110,11 @@ export async function buildFullFonts(options: BuildOptions): Promise<FullFonts> 
 	const publish = await publisher(options);
 	const rules = [];
 	for (const face of faces) {
-		const prepared = await prepareFace(face, cacheDir);
+		const prepared = await prepareFace(
+			face,
+			cacheDir,
+			options.compact && face.widthGroup !== 'mono' ? 'compact' : 'full',
+		);
 		for (const asset of prepared.assets)
 			rules.push((await publish(prepared, asset, face.family)).rule);
 	}

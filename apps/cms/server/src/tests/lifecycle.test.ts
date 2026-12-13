@@ -7,8 +7,16 @@ it('修订的固定窗口含第十分钟，越界一毫秒即另存，跨操作�
 	await f.login();
 	const post = await success(c.postSchema, f.request('postCreate', { data: draft }), 201);
 	const params = { id: post.id };
-	const update = (data: c.PostUpdate, auth?: string) =>
-		success(c.postSchema, f.request('postUpdate', { params, data, ...(auth && { auth }) }));
+	let version = post.version;
+	const update = (data: Partial<c.PostForm>, auth?: string) =>
+		success(
+			c.postSchema,
+			f.request('postUpdate', {
+				params,
+				data: { ...data, expectedVersion: version++ },
+				...(auth && { auth }),
+			}),
+		);
 	const history = async () =>
 		(await success(c.postRevisionListResponseSchema, f.request('postRevisionList', { params })))
 			.items;
@@ -42,12 +50,19 @@ it('发布过的地址在撤稿后继续保留，切回旧址、去重与契约�
 	const create = (slug: string) => f.request('postCreate', { data: { ...draft, slug } });
 	const p = await success(c.postSchema, create('draft-only'), 201);
 	const params = { id: p.id };
+	let version = p.version;
 	const rename = (slug: string) =>
-		success(c.postSchema, f.request('postUpdate', { params, data: { slug } }));
+		success(
+			c.postSchema,
+			f.request('postUpdate', { params, data: { expectedVersion: version++, slug } }),
+		);
 	expect((await rename('first')).previousSlugs).toEqual([]);
-	await success(c.postSchema, f.request('postPublish', { params }));
+	await success(
+		c.postSchema,
+		f.request('postPublish', { params, data: { expectedVersion: version++ } }),
+	);
 	await rename('second');
-	await success(c.postSchema, f.request('postUnpublish', { params }));
+	version = (await success(c.postSchema, f.request('postUnpublish', { params }))).version;
 	expect((await rename('first')).previousSlugs).toEqual(['second']);
 	await failure(create('second'), 409, 'conflict');
 	for (let i = 0; i <= c.PREVIOUS_SLUGS_LIMIT; i++) await rename(`name-${i}`);
@@ -70,8 +85,14 @@ it('回收站隔离快照、普通列表、逐篇操作与标签，恢复草稿�
 		await success(c.postRevisionListResponseSchema, f.request('postRevisionList', { params }))
 	).items[0];
 	if (!rev) throw new Error('缺少初始修订');
-	await success(c.postSchema, f.request('postPublish', { params }));
-	await success(c.postSchema, f.request('postUpdate', { params, data: { slug: 'current' } }));
+	await success(
+		c.postSchema,
+		f.request('postPublish', { params, data: { expectedVersion: p.version } }),
+	);
+	await success(
+		c.postSchema,
+		f.request('postUpdate', { params, data: { expectedVersion: 2, slug: 'current' } }),
+	);
 	expect((await f.request('postDelete', { params })).status).toBe(204);
 	expect((await success(c.exportSnapshotSchema, f.request('exportSnapshot'))).posts).toEqual([]);
 	expect((await success(c.postListResponseSchema, f.request('postList'))).total).toBe(0);
@@ -97,11 +118,12 @@ it('回收站隔离快照、普通列表、逐篇操作与标签，恢复草稿�
 		await failure(
 			f.request(name, {
 				params: { ...params, revisionId: rev.id },
-				...(name === 'postSchedule'
-					? { data: { at: '2027-01-01T00:00:00Z' } }
-					: name === 'postUpdate'
-						? { data: {} }
-						: {}),
+				...(['postUpdate', 'postPublish', 'postSchedule', 'postRevisionRestore'].includes(name) && {
+					data: {
+						expectedVersion: 4,
+						...(name === 'postSchedule' && { at: '2027-01-01T00:00:00Z' }),
+					},
+				}),
 			}),
 			404,
 			'not_found',
@@ -114,7 +136,10 @@ it('回收站隔离快照、普通列表、逐篇操作与标签，恢复草稿�
 	expect(
 		(
 			await failure(
-				f.request('postUpdate', { params: { id: other.id }, data: { slug: 'former' } }),
+				f.request('postUpdate', {
+					params: { id: other.id },
+					data: { expectedVersion: other.version, slug: 'former' },
+				}),
 				409,
 				'conflict',
 			)
@@ -144,12 +169,16 @@ it('定时只在到点后发布，跨重启保留操作者，关机错过的时�
 	const post = await success(c.postSchema, f.request('postCreate', { data: draft }), 201),
 		params = { id: post.id };
 	const at = new Date(+f.deps.now() + 60_000).toISOString();
-	const schedule = (at: string) => f.request('postSchedule', { params, auth, data: { at } });
+	const schedule = (at: string, expectedVersion = post.version) =>
+		f.request('postSchedule', { params, auth, data: { at, expectedVersion } });
 	await failure(schedule(f.deps.now().toISOString()), 400, 'invalid_input');
 	await failure(schedule('2020-01-01T00:00:00Z'), 400, 'invalid_input');
 	const earlier = new Date(+f.deps.now() + 5000).toISOString();
-	await success(c.postSchema, f.request('postSchedule', { params, data: { at: earlier } }));
-	expect(await success(c.postSchema, schedule(at))).toMatchObject({
+	await success(
+		c.postSchema,
+		f.request('postSchedule', { params, data: { expectedVersion: post.version, at: earlier } }),
+	);
+	expect(await success(c.postSchema, schedule(at, 2))).toMatchObject({
 		scheduledBy: '发文助手',
 		status: 'scheduled',
 		scheduledAt: at,
@@ -179,7 +208,7 @@ it('定时只在到点后发布，跨重启保留操作者，关机错过的时�
 			(item) => item.action === 'post.publish',
 		),
 	).toMatchObject({ actor: '发文助手', subjectId: post.id });
-	await failure(schedule(new Date(+f.deps.now() + 1000).toISOString()), 409, 'conflict');
+	await failure(schedule(new Date(+f.deps.now() + 1000).toISOString(), 4), 409, 'conflict');
 	await f.advance(1000);
 	expect((await success(c.deployListResponseSchema, f.request('deployList'))).items).toMatchObject([
 		{ actor: '管理界面', trigger: 'publish', ok: true },
@@ -187,7 +216,7 @@ it('定时只在到点后发布，跨重启保留操作者，关机错过的时�
 	]);
 	await success(c.postSchema, f.request('postUnpublish', { params }));
 	await f.advance(1000);
-	await success(c.postSchema, schedule(new Date(+f.deps.now() + 30_000).toISOString()));
+	await success(c.postSchema, schedule(new Date(+f.deps.now() + 30_000).toISOString(), 5));
 	f.tick(60_000);
 	await f.restart();
 	expect(await get()).toMatchObject({
@@ -216,7 +245,7 @@ it('撤回与移入回收站都取消定时，清理在启动和每日运行且�
 			c.postSchema,
 			f.request('postSchedule', {
 				params,
-				data: { at: new Date(+f.deps.now() + day).toISOString() },
+				data: { expectedVersion: 1, at: new Date(+f.deps.now() + day).toISOString() },
 			}),
 		);
 	expect(await success(c.postSchema, f.request('postUnpublish', { params: a }))).toMatchObject({
@@ -250,10 +279,15 @@ it('登录会话共用一个修订身份，同名的两个令牌和管理界面�
 	const { id } = await success(c.postSchema, f.request('postCreate', { data: draft }), 201);
 	const params = { id };
 	await f.login();
+	let version = 1;
 	const change = (body: string, auth?: string) =>
 		success(
 			c.postSchema,
-			f.request('postUpdate', { params, data: { body }, ...(auth && { auth }) }),
+			f.request('postUpdate', {
+				params,
+				data: { expectedVersion: version++, body },
+				...(auth && { auth }),
+			}),
 		);
 	await change('重新登录');
 	for (const body of ['令牌甲', '令牌乙']) {
@@ -285,18 +319,28 @@ it.each(['手动', '定时'])(
 		await f.login();
 		const { id } = await success(c.postSchema, f.request('postCreate', { data: draft }), 201);
 		const params = { id };
-		if (method === '手动') await success(c.postSchema, f.request('postPublish', { params }));
+		if (method === '手动')
+			await success(
+				c.postSchema,
+				f.request('postPublish', { params, data: { expectedVersion: 1 } }),
+			);
 		else {
 			await success(
 				c.postSchema,
 				f.request('postSchedule', {
 					params,
-					data: { at: new Date(+f.deps.now() + 1000).toISOString() },
+					data: { expectedVersion: 1, at: new Date(+f.deps.now() + 1000).toISOString() },
 				}),
 			);
 			await f.advance(1000);
 		}
-		await success(c.postSchema, f.request('postUpdate', { params, data: { title: '下一版' } }));
+		await success(
+			c.postSchema,
+			f.request('postUpdate', {
+				params,
+				data: { expectedVersion: method === '手动' ? 2 : 3, title: '下一版' },
+			}),
+		);
 		const { items } = await success(
 			c.postRevisionListResponseSchema,
 			f.request('postRevisionList', { params }),
@@ -322,10 +366,20 @@ it.each([false, true])('版本上限按篇裁剪，仅最近发布版本受保�
 	const original = (await history(a.id))[0];
 	const getOriginal = () =>
 		f.request('postRevisionGet', { params: { ...params, revisionId: original?.id ?? '' } });
-	if (published) await success(c.postSchema, f.request('postPublish', { params }));
+	let version = a.version;
+	if (published)
+		version = (
+			await success(
+				c.postSchema,
+				f.request('postPublish', { params, data: { expectedVersion: version } }),
+			)
+		).version;
 	for (let i = 1; i <= c.REVISIONS_PER_POST + 1; i++) {
 		f.tick(600_001);
-		await success(c.postSchema, f.request('postUpdate', { params, data: { title: `第${i}次` } }));
+		await success(
+			c.postSchema,
+			f.request('postUpdate', { params, data: { expectedVersion: version++, title: `第${i}次` } }),
+		);
 	}
 	const revisions = await history(a.id);
 	expect(revisions).toHaveLength(c.REVISIONS_PER_POST + Number(published));
@@ -336,8 +390,11 @@ it.each([false, true])('版本上限按篇裁剪，仅最近发布版本受保�
 			title: draft.title,
 			body: draft.body,
 		});
-		await success(c.postSchema, f.request('postUnpublish', { params }));
-		await success(c.postSchema, f.request('postPublish', { params }));
+		const withdrawn = await success(c.postSchema, f.request('postUnpublish', { params }));
+		await success(
+			c.postSchema,
+			f.request('postPublish', { params, data: { expectedVersion: withdrawn.version } }),
+		);
 	}
 	await failure(getOriginal(), 404, 'not_found');
 	expect(await history(b.id)).toHaveLength(1);

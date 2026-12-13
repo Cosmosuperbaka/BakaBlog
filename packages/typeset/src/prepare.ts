@@ -1,6 +1,6 @@
 /** biome-ignore-all lint/style/noNonNullAssertion: 列下标由同一次切分或已检查的区间给出。 */
 import { advanceOf } from './font.ts';
-import { visitGraphemes } from './grapheme.ts';
+import { hasSegmenter, visitGraphemes } from './grapheme.ts';
 import {
 	defaults,
 	type Fragment,
@@ -135,7 +135,7 @@ function widths(cache: NonNullable<PrepareOptions['measureCache']>) {
 }
 type Metrics = ReturnType<typeof widths>;
 
-function quotes(a: Section) {
+function quotes(a: Section, distance: (from: number, to: number) => number) {
 	const n = a.text.length,
 		previous = new Int32Array(n),
 		next = new Int32Array(n);
@@ -202,8 +202,8 @@ function quotes(a: Section) {
 			hi = Math.max(i, pair);
 		const left = previous[i]!,
 			right = next[i]!;
-		const dl = left < 0 ? Infinity : a.at[i]! - a.end[left]!,
-			dr = right < 0 ? Infinity : a.at[right]! - a.end[i]!;
+		const dl = left < 0 ? Infinity : distance(a.end[left]!, a.at[i]!),
+			dr = right < 0 ? Infinity : distance(a.end[i]!, a.at[right]!);
 		const inChinese =
 			pair < 0
 				? (dl <= dr && chinese(left)) || (dr <= dl && chinese(right))
@@ -237,7 +237,13 @@ function measureWords(a: Section, m: Metrics) {
 		for (let s = i; s < end; ) {
 			const font = a.style[s]!;
 			let e = s + 1;
-			while (e < end && a.style[e]!.font.id === font.font.id && a.style[e]!.size === font.size) e++;
+			while (
+				e < end &&
+				a.rule[e] !== '分隔符' &&
+				a.style[e]!.font.id === font.font.id &&
+				a.style[e]!.size === font.size
+			)
+				e++;
 			let w = 0;
 			for (let j = s; j < e; j++) {
 				a.width[j] = a.full[j] ? font.size : m.table(a.text[j]!, font);
@@ -257,7 +263,7 @@ function measureWords(a: Section, m: Metrics) {
 				const measure = (from: number, to: number) =>
 					m.measure(word.slice(offsets[from - start], offsets[to - start]), font);
 				w = measure(s, e);
-				// 前缀和保留整词实测宽度；沿分隔符或紧急断点截取时，另测实际子串。
+				// 前缀和保留词段实测宽度；只有紧急拆词才另测子串。
 				const unit = w / (e - s);
 				const run = { start: s, end: e, unit, measure };
 				for (let j = s; j < e; j++) {
@@ -330,12 +336,24 @@ function boundaries(a: Section) {
 	a.rule[a.text.length] = '';
 }
 export function readParagraph(fragments: readonly Fragment[], options: PrepareOptions) {
+	if (!options.segmenter && !hasSegmenter())
+		throw new Error('中文排版需要 Intl.Segmenter 或注入字素切分器');
 	const offsets = [0],
 		sections: Section[] = [];
 	const metrics = widths(options.measureCache ?? new Map());
-	const openEdges: number[] = [];
-	for (const f of fragments)
+	// 已有内容的祖先占栈底 [0, assigned)，其余开始边仍各自等待首个字素或原有换行。
+	const openEdges: { at: number; width: number; barrier: boolean }[] = [];
+	let assigned = 0;
+	const transparent = [0];
+	for (const f of fragments) {
 		offsets.push(offsets.at(-1)! + (f.kind === 'text' ? f.text.length : 1));
+		transparent.push(transparent.at(-1)! + Number(f.kind === 'edge' && !f.width && !f.barrier));
+	}
+	// 空的透明元素只有源坐标，不改变孤引号到左右文字的距离。
+	const distance = (from: number, to: number) =>
+		to -
+		from -
+		(transparent[position(offsets, to).fragment]! - transparent[position(offsets, from).fragment]!);
 	let a = new Section(),
 		edge = 0,
 		edgeAt = -1,
@@ -353,6 +371,19 @@ export function readParagraph(fragments: readonly Fragment[], options: PrepareOp
 		spaceStyle = undefined;
 		control = '';
 	};
+	function assignStarts() {
+		while (assigned < openEdges.length) {
+			const frame = openEdges[assigned++]!;
+			if (edgeAt < 0) edgeAt = frame.at;
+			edge += frame.width;
+			barrier ||= frame.barrier;
+		}
+	}
+	function append(width: number, blocked: boolean) {
+		const last = a.after.length - 1;
+		a.after[last]! += width;
+		a.rightBarrier[last] ||= blocked;
+	}
 	function glyph(
 		text: string,
 		at: number,
@@ -362,6 +393,7 @@ export function readParagraph(fragments: readonly Fragment[], options: PrepareOp
 		width = 0,
 		attached = false,
 	) {
+		if (assigned < openEdges.length) assignStarts();
 		a.text.push(text);
 		a.at.push(at);
 		a.end.push(end);
@@ -384,35 +416,32 @@ export function readParagraph(fragments: readonly Fragment[], options: PrepareOp
 		a.limit = limit;
 		a.hard = hard;
 		// 空行也占用一次物理行宽；空元素的两边由这一行的零字素盒承载。
-		if (a.after.length) a.after[a.after.length - 1]! += edge;
+		assignStarts();
+		if (a.after.length) append(edge, barrier);
 		else glyph('\ufffc', a.begin, limit, K.atom, undefined);
-		if (a.text.some(ambiguous)) quotes(a);
-		measureWords(a, metrics);
+		if (a.text.some(ambiguous)) quotes(a, distance);
 		boundaries(a);
+		measureWords(a, metrics);
 		sections.push(a);
 		a = new Section();
 		a.begin = limit;
 		reset();
 	}
 	function addEdge(item: Extract<Fragment, { kind: 'edge' }>, at: number, insideGlyph = false) {
-		const owner = item.side === 'start' ? undefined : openEdges.pop();
-		if (item.side === 'start') openEdges.push(at);
+		if (item.side === 'start') {
+			openEdges.push({ at: insideGlyph ? -1 : at, width: item.width, barrier: item.barrier });
+			return;
+		}
+		const frame = openEdges.pop();
+		const empty = frame && openEdges.length >= assigned ? frame : undefined;
+		assigned = Math.min(assigned, openEdges.length);
 		if (insideGlyph) return;
-		if (item.side === 'start' || !a.after.length) {
-			if (edgeAt < 0) edgeAt = at;
-			edge += item.width;
-			barrier ||= item.barrier;
-		} else {
-			// 配对的开始边还在待分配范围内：空盒整体附前；嵌套的开始边随首个空盒走。
-			if (owner !== undefined && edgeAt >= 0 && owner >= edgeAt) {
-				a.after[a.after.length - 1]! += edge;
-				a.rightBarrier[a.after.length - 1] ||= barrier;
-				edgeAt = -1;
-				edge = 0;
-				barrier = false;
-			}
-			a.after[a.after.length - 1]! += item.width;
-			a.rightBarrier[a.after.length - 1] ||= item.barrier;
+		const width = (empty?.width ?? 0) + item.width;
+		const blocked = !!empty?.barrier || item.barrier;
+		if (a.after.length) append(width, blocked);
+		else {
+			edge += width;
+			barrier ||= blocked;
 		}
 	}
 	for (let f = 0; f < fragments.length; f++) {
@@ -434,7 +463,7 @@ export function readParagraph(fragments: readonly Fragment[], options: PrepareOp
 			}
 			let owner = f,
 				consumed = 0;
-			// 后接文字的透明边可以落在字素内部；它只占源坐标，不参与塑形。
+			// 只有透明边可以落在字素内部，带宽度或屏障的边本身就是切分边界。
 			function consumeEdges(index: number, apply: boolean) {
 				while (
 					consumed < edges.length &&

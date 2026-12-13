@@ -33,19 +33,25 @@ it('每种实际变更都有记录，失败登录匿名，失败写入随事务�
 		expect(count(), name).toBe(before);
 	};
 	await unchanged('postUnpublish');
-	await unchanged('postUpdate', { params, data: { body: '正文标记' } });
+	await unchanged('postUpdate', { params, data: { expectedVersion: 2, body: '正文标记' } });
 	const rev = (
 		await success(c.postRevisionListResponseSchema, f.request('postRevisionList', { params }))
 	).items[0];
 	if (!rev) throw new Error('缺少初始修订');
 	await ok('tagRename', { data: { from: '甲', to: '乙' } });
-	await ok('postUpdate', { params, data: { title: '新标题' } });
-	await ok('postRevisionRestore', { params: { ...params, revisionId: rev.id } });
-	await ok('postSchedule', { params, data: { at: '2027-01-01T00:00:00Z' } });
-	await unchanged('postSchedule', { params, data: { at: '2027-01-01T00:00:00Z' } });
+	await ok('postUpdate', { params, data: { expectedVersion: 4, title: '新标题' } });
+	await ok('postRevisionRestore', {
+		params: { ...params, revisionId: rev.id },
+		data: { expectedVersion: 5 },
+	});
+	await ok('postSchedule', { params, data: { expectedVersion: 6, at: '2027-01-01T00:00:00Z' } });
+	await unchanged('postSchedule', {
+		params,
+		data: { expectedVersion: 7, at: '2027-01-01T00:00:00Z' },
+	});
 	await ok('postUnpublish');
-	await ok('postPublish');
-	await unchanged('postPublish');
+	await ok('postPublish', { params, data: { expectedVersion: 9 } });
+	await unchanged('postPublish', { params, data: { expectedVersion: 10 } });
 	await ok('postDelete');
 	await ok('trashPostRestore');
 	await ok('postDelete');

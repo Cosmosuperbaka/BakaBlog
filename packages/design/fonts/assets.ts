@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import type { FontTable } from '@bakablog/typeset/font';
 import fontverter from 'fontverter';
 import subsetFont from 'subset-font';
-import { planChunks, selectors, unicodeRange } from './charset.ts';
+import { compactChunks, planChunks, selectors, unicodeRange } from './charset.ts';
 import type { Face } from './faces.ts';
 import { rewriteSfnt, roleNames } from './sfnt.ts';
 import { atomicFile, digest, isMissing, sourcePath } from './sources.ts';
@@ -47,10 +47,14 @@ export async function measureFace(face: Face, cacheDir: string) {
 		throw fontError(face, cause);
 	}
 }
-export async function prepareFace(face: Face, cacheDir: string, requested?: readonly number[]) {
-	const full = !requested;
+export async function prepareFace(
+	face: Face,
+	cacheDir: string,
+	requested: readonly number[] | 'full' | 'compact' = 'full',
+) {
+	const full = typeof requested === 'string';
 	const key = full
-		? 'full'
+		? requested
 		: face.widthGroup === 'mono'
 			? 'whole'
 			: digest(JSON.stringify(requested));
@@ -66,7 +70,8 @@ export async function prepareFace(face: Face, cacheDir: string, requested?: read
 	try {
 		const sfnt = await sfntSource(face, cacheDir);
 		const name = roleNames(sfnt, face);
-		const chunks = full ? planChunks([...readWidths(sfnt).widths.keys()], face) : [requested];
+		const plan = requested === 'compact' ? compactChunks : planChunks;
+		const chunks = full ? plan([...readWidths(sfnt).widths.keys()], face) : [requested];
 		const assets: Asset[] = [];
 		for (const chars of chunks) {
 			const whole = face.widthGroup === 'mono';
@@ -84,7 +89,7 @@ export async function prepareFace(face: Face, cacheDir: string, requested?: read
 			assets.push({
 				name: filename,
 				bytes: buffer.length,
-				...(full ? { range: unicodeRange(chars) } : {}),
+				...(full && { range: unicodeRange(chars, requested === 'compact') }),
 			});
 		}
 		await atomicFile(manifestPath, (path) => writeFile(path, JSON.stringify(assets)));

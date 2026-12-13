@@ -100,7 +100,15 @@ const postFields = {
 /** 一篇文章最多记住这么多个旧地址，超出时丢掉最早的。 */
 export const PREVIOUS_SLUGS_LIMIT = 20;
 
+export const postFormSchema = z.strictObject(postFields);
+export type PostForm = z.infer<typeof postFormSchema>;
+export const postVersionSchema = z.int().positive();
+export const postPreconditionSchema = z.strictObject({ expectedVersion: postVersionSchema });
+export type PostPrecondition = z.infer<typeof postPreconditionSchema>;
+
 export const postSchema = z.strictObject({
+	/** 乐观并发控制的写入序号，从 1 开始，每次成功写入加 1，与历史版本（revisions）无关。 */
+	version: postVersionSchema,
 	id: idSchema,
 	...postFields,
 	status: postStatusSchema,
@@ -140,11 +148,13 @@ export const postCreateSchema = z.strictObject({
 });
 export type PostCreate = z.infer<typeof postCreateSchema>;
 
-export const postUpdateSchema = z.strictObject(postFields).partial();
+export const postPatchSchema = postFormSchema.partial();
+export type PostPatch = z.infer<typeof postPatchSchema>;
+export const postUpdateSchema = postPatchSchema.extend(postPreconditionSchema.shape);
 export type PostUpdate = z.infer<typeof postUpdateSchema>;
 
 /** 定时发布的时间必须在将来。 */
-export const postScheduleSchema = z.strictObject({ at: timestampSchema });
+export const postScheduleSchema = postPreconditionSchema.extend({ at: timestampSchema });
 export type PostSchedule = z.infer<typeof postScheduleSchema>;
 
 /** 每篇文章最多保留这么多个历史版本，超出时丢掉最早的；最近一次发布时的那个版本不受此限，始终保留。 */

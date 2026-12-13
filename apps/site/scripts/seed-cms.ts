@@ -89,7 +89,10 @@ try {
 				},
 			}),
 		);
-		await call('postPublish', { params: { id: created.id } });
+		await call('postPublish', {
+			params: { id: created.id },
+			json: { expectedVersion: created.version },
+		});
 		posts++;
 	}
 

@@ -1,6 +1,6 @@
 /** biome-ignore-all lint/style/noNonNullAssertion: 列下标由同一次切分或已检查的区间给出。 */
 import { describe, expect, it, vi } from 'vitest';
-import { longWords } from '../fixtures/long-words.ts';
+import { auditWord, longWords } from '../fixtures/long-words.ts';
 import {
 	explain,
 	type Fragment,
@@ -100,6 +100,8 @@ describe('分类与每个硬禁则', () => {
 			'12℉',
 			'±12°',
 			'12.34',
+			'1.2.3',
+			'192.168.0.1',
 			'1,234',
 			'＋１２．３４％',
 			'－１，２３４',
@@ -160,12 +162,12 @@ describe('字素、字体与语境', () => {
 	});
 	it('字素跨文本节点，组合、变体、旗帜、肤色与 ZWJ 不会被拆开', () => {
 		const clusters = ['e\u0301', '葛\u{e0100}', '🇨🇳', '👩🏽‍🔬'];
-		for (const segmenter of [null, new Intl.Segmenter('zh')]) {
+		for (const options of [{}, { segmenter: new Intl.Segmenter('zh') }]) {
 			const s = clusters.join(''),
 				f = [text(s.slice(0, 1)), text(s.slice(1))];
-			expect(readParagraph(f, { segmenter }).sections[0]!.text).toEqual(clusters);
+			expect(readParagraph(f, options).sections[0]!.text).toEqual(clusters);
 			const split = [f[0]!, edge('start', false), f[1]!, edge('end', false)];
-			expect(readParagraph(split, { segmenter }).sections[0]!.text).toEqual(clusters);
+			expect(readParagraph(split, options).sections[0]!.text).toEqual(clusters);
 		}
 	});
 	it('孤引号、混合首尾、空引号、嵌套引号、拉丁撇号及间隔号', () => {
@@ -188,7 +190,7 @@ describe('字素、字体与语境', () => {
 	it('行内代码保持字体原宽，无挤压与自动间距；分隔符提供优先断点', () => {
 		const s = '甲“乙”·丙，A';
 		expect(line([text(s, { code: true })], 1).adjustments).toEqual([]);
-		for (const ch of '/.-_?&=#')
+		for (const ch of '/.-_?&=#@\\')
 			expect(section(`aa${ch}bb`, { code: true }).rule[3]).toBe('分隔符');
 		expect(section('aa:bb', { code: true }).rule[3]).toBe('紧急拆词');
 		expect(section('甲乙', { code: true }).rule[1]).toBe('');
@@ -391,21 +393,129 @@ describe('方案与行宽', () => {
 			expect(p.lines.every((l) => l.used === 80 && l.overflow === 0)).toBe(true);
 		}
 	});
+	it('紧急拆词允许利用前文余量，避开孤立分隔符和窄行上的数字串', () => {
+		for (const mode of ['justify', 'balance'] as const) {
+			for (const [s, widths, expected] of [
+				['甲abcde', 32, [28, 32]],
+				['甲abcde乙fghij', 32, [28, 32, 28, 32]],
+				['abc-def', 24, [16, 16, 24]],
+				['abc/def/ghi', 24, [16, 16, 16, 16, 24]],
+				['abc-def-ghi', 24, [16, 16, 16, 16, 24]],
+				['abcd123', [32, 8, 32], [24, 8, 24]],
+				['abcd123', [32, 8, 8, 32], [16, 8, 8, 24]],
+			] as const) {
+				const p = typeset([text(s)], { widths, mode });
+				expect(
+					p.lines.map((l) => l.used),
+					s,
+				).toEqual(expected);
+				expect(p.lines.every((l) => !l.overflow && !l.orphan)).toBe(true);
+			}
+		}
+	});
+	it('变宽表外长词只测可达后继，回调和码元总量均受限', () => {
+		const s = auditWord(10000);
+		for (const widths of [80, [72, 80], [80, 72], [64, 72, 80], [64, 80, 72, 88, 80]]) {
+			let calls = 0,
+				units = 0;
+			const measure = (part: string) => {
+				calls++;
+				units += part.length;
+				return part.length * 8;
+			};
+			const p = typeset([text(s, { font: { ...font, measure } })], { widths });
+			expect(calls).toBeLessThanOrEqual(s.length);
+			expect(units).toBeLessThanOrEqual(10 * s.length);
+			expect(p.lines.slice(0, -1).every((l) => l.used === l.available)).toBe(true);
+			expect(p.lines.reduce((n, l) => n + l.used, 0)).toBe(8 * s.length);
+		}
+	});
+	it('测量预算耗尽后按物理行贪心，优先保留分隔符断点', () => {
+		// 窄行先耗尽次数，宽行先耗尽码元。两者均只多一个字母，能拼入前文时均衡模式会少用一行。
+		for (const [width, prefix, length] of [
+			[32, 'a/', 2001],
+			[136, 'a/a/', 2007],
+		] as const) {
+			const s = prefix + auditWord(length);
+			let calls = 0,
+				units = 0;
+			const measure = (part: string) => {
+				calls++;
+				units += part.length;
+				return part.length * 8;
+			};
+			const p = typeset([text(s, { font: { ...font, measure } })], {
+				widths: width,
+				mode: 'balance',
+			});
+			expect(p.lines[0]!.end.offset).toBe(prefix.length);
+			expect(p.lines).toHaveLength(1 + Math.ceil((length * 8) / width));
+			expect(p.lines.reduce((n, l) => n + l.used, 0)).toBe(s.length * 8);
+			expect(p.lines.every((l) => l.overflow === 0)).toBe(true);
+			expect(calls).toBeLessThanOrEqual(s.length * 3);
+			expect(units).toBeLessThanOrEqual(s.length * 26);
+		}
+	});
+	it('密集分隔符的表外网址只测独立词段，跨行宽复用', () => {
+		const parts = [
+			'https://',
+			'ab.',
+			'cd/',
+			'12.3/',
+			...Array.from({ length: 500 }, (_, index) => `p${index}/`),
+		];
+		const measure = vi.fn((part: string) => part.length * 8 - 1);
+		const prepared = prepareParagraph([text(parts.join(''), { font: { ...font, measure } })]);
+		for (const widths of [88, 192, 320]) {
+			const plan = planParagraph(prepared, { widths });
+			expect(plan.lines.every((row) => !row.overflow)).toBe(true);
+			expect(plan.lines.reduce((sum, row) => sum + row.used, 0)).toBeCloseTo(
+				parts.join('').length * 8 - parts.length,
+			);
+		}
+		expect(measure.mock.calls.map(([part]) => part)).toEqual(parts);
+	});
+	it('补距跟随前一个完整字素，即使后文已经进入另一行内元素', () => {
+		const plan = line([text('甲e\u0301'), edge('start', false), text('乙'), edge('end', false)]);
+		expect(plan.adjustments.map(({ start, end, side }) => [start, end, side])).toEqual([
+			[{ fragment: 0, offset: 0 }, { fragment: 0, offset: 1 }, 'right'],
+			[{ fragment: 0, offset: 1 }, { fragment: 1, offset: 0 }, 'right'],
+		]);
+	});
 	it('普通长网址和连字符词首先沿分隔符断，协议和数字内部不可断', () => {
-		for (const ch of '/-_.?&=#') {
+		for (const ch of '/-_.?&=#@\\') {
 			const p = typeset([text(`ab${ch}cd`)], { widths: 24 });
 			expect(p.lines.map((l) => [l.used, l.costs.breakpoint])).toEqual([
-				[24, 12],
+				[24, 6],
 				[16, 0],
 			]);
 		}
 		const url = 'https://ab.cd/ef-gh_ij?k=v&n=x#y';
 		const p = typeset([text(url)], { widths: 64 });
 		expect(p.lines[0]!.end.offset).toBe(8);
-		expect(p.lines.slice(0, -1).every((l) => l.costs.breakpoint === 12)).toBe(true);
+		expect(p.lines.slice(0, -1).every((l) => l.costs.breakpoint === 6)).toBe(true);
 		expect(section('x://y').rule.slice(2, 5)).toEqual(['协议分隔', '协议分隔', '分隔符']);
 		const small = typeset([text('abcdefgh-ab.cd')], { widths: 32 });
-		expect(small.lines.map((l) => l.costs.breakpoint)).toEqual([100000, 100000, 12, 0]);
+		expect(small.lines.map((l) => l.costs.breakpoint)).toEqual([100000, 100000, 6, 0]);
+	});
+	it('正文和代码分隔符分别计价，标题保留均衡偏好', () => {
+		const parameters = { codeBreak: 3, separatorBreak: 5 };
+		for (const code of [true, false]) {
+			for (const s of ['ab/cd', 'ab@cd', 'ab\\cd']) {
+				const f = [text(s, { code })];
+				expect(typeset(f, { widths: 24 }).lines[0]!.costs.breakpoint).toBe(code ? 12 : 6);
+				expect(typeset(f, { widths: 24, parameters }).lines[0]!.costs.breakpoint).toBe(
+					code ? 3 : 5,
+				);
+			}
+		}
+		expect(
+			typeset([text('甲file.name乙')], { widths: 96, mode: 'balance' }).lines.map((l) => l.used),
+		).toEqual([60, 52]);
+		expect(typeset([text('甲甲甲甲甲foo/bar/baz乙')], { widths: 88 }).quality.orphans).toBe(0);
+		expect(
+			typeset([text('安装foo-bar扩展')], { widths: 96, mode: 'balance' }).lines[0]!.end.offset,
+		).toBe(9);
 	});
 	it('比例宽标点在行缘、相邻位置和各档的可收量都是零', () => {
 		const f = (s: string, w: number) =>
@@ -446,6 +556,46 @@ describe('方案与行宽', () => {
 			[30, 6],
 			[29, 9],
 		]);
+	});
+	it('嵌套透明空盒不占祖先开始边，原有换行与行首均保留屏障', () => {
+		const start = edge('start', true, 5);
+		const f = [
+			text('甲'),
+			start,
+			edge('start', false),
+			edge('end', false),
+			text('乙'),
+			edge('end', true, 1),
+		];
+		expect(
+			typeset(f, { widths: [16, 22] }).lines.map((l) => [l.natural, l.end.fragment, l.overflow]),
+		).toEqual([
+			[16, 1, 0],
+			[22, 6, 0],
+		]);
+		const left = edge('start', true, 2),
+			right = edge('end', true, 2);
+		const p = typeset([text('甲。'), left, { kind: 'break' }, text('乙'), right], { widths: 100 });
+		expect(p.lines.map((l) => l.natural)).toEqual([34, 18]);
+		expect(p.lines[0]!.adjustments).toEqual([]);
+		expect(line([left, text('《甲'), right]).natural).toBe(36);
+	});
+	it('完整表外短词计入窗口下界，重复短词只量一次词和空格', () => {
+		const measure = vi.fn((s: string) => s.length * 8);
+		const f = [text('ab '.repeat(4000), { font: { ...font, measure } })];
+		const p = readParagraph(f, {}),
+			g = new Geometry(p.sections[0]!, p);
+		expect(g.min[8000]).toBe(64000);
+		expect(g.min[8000]! - g.min[7990]!).toBe(80);
+		const result = typeset(f, { widths: 80 });
+		expect(result.lines).toHaveLength(1000);
+		expect(measure.mock.calls.map(([s]) => s)).toEqual(['ab', ' ', 'ab', ' ']);
+	});
+	it('强断容差两侧分别保留强断和软断', () => {
+		const f: Fragment[] = [text('甲乙'), { kind: 'atom', width: 95 }];
+		expect(
+			[31.981, 31.979].map((w) => typeset(f, { widths: [w, 16, 100] }).lines[0]!.break),
+		).toEqual(['forced', 'soft']);
 	});
 	it('引号配对跨屏障，代码引号不进配对栈', () => {
 		// 两个外邻都是西文，落单判断会双双保留比例宽；只有配对成功才会同时转全宽。
@@ -490,8 +640,26 @@ describe('方案与行宽', () => {
 			]).adjustments.filter((a) => a.kind === 'full-width'),
 		).toHaveLength(2);
 	});
-	it('三种字素路径的断点与调整都落在完整簇之间', () => {
+	it('缺少全局切分器时即使简单正文也须注入，复杂簇使用注入结果', () => {
+		const segmenter = new Intl.Segmenter('zh');
+		const segment = vi.fn(segmenter.segment.bind(segmenter));
+		vi.stubGlobal('Intl', {});
+		try {
+			expect(() => typeset([text('甲乙')], { widths: 16 })).toThrow(/Intl\.Segmenter/u);
+			expect(typeset([text('क्ष')], { widths: 8, segmenter: { segment } }).lines).toHaveLength(1);
+			readParagraph([text('甲乙')], { segmenter: { segment } });
+			expect(segment).toHaveBeenCalledTimes(2);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+	it('默认与注入字素路径的断点与调整都落在完整簇之间', () => {
 		const clusters = [
+			'कि',
+			'क्ष',
+			'क्‍ष',
+			'กำ',
+			'\u0600A',
 			'甲\u200c',
 			'乙\u200d',
 			'葛\ufe00',
@@ -502,7 +670,7 @@ describe('方案与行宽', () => {
 			'\ua960\u1161',
 			'가\u11a8',
 		];
-		for (const options of [{}, { segmenter: new Intl.Segmenter('zh') }, { segmenter: null }]) {
+		for (const options of [{}, { segmenter: new Intl.Segmenter('zh') }]) {
 			for (const cluster of clusters) {
 				const f = [text(cluster.slice(0, 1)), text(`${cluster.slice(1)}乙`)];
 				expect(readParagraph(f, options).sections[0]!.text).toEqual([cluster, '乙']);

@@ -1,0 +1,41 @@
+@media screen {
+	.bt-set {
+		white-space: nowrap;
+		text-align: justify;
+		text-spacing-trim: space-all;
+		text-autospace: no-autospace;
+	}
+	.bt-cut {
+		display: var(--bt-marker, inline);
+		white-space: normal;
+		font-size: 0;
+		line-height: 0;
+	}
+	.bt-cut::before {
+		content: " ";
+	}
+	.bt-break::before {
+		content: var(--bt-cut, "\A");
+		white-space: pre;
+	}
+	.bt-adjust {
+		letter-spacing: var(--bt-spacing, var(--bt-gap, normal));
+		margin-inline-start: var(--bt-margin, var(--bt-left, 0));
+	}
+	.bt-start {
+		--bt-left: -0.5em;
+	}
+	.bt-end {
+		--bt-gap: -0.5em;
+	}
+	.bt-full {
+		font-variant-east-asian: var(--bt-variant, full-width);
+	}
+}
+
+@media print {
+	.bt-cut,
+	.bt-break {
+		display: none;
+	}
+}

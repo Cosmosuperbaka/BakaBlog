@@ -7,12 +7,20 @@ export class ApiError extends Error {
 	readonly code: Code;
 	readonly fields: Record<string, string>;
 
-	constructor(status: number, code: Code, message: string, fields: Record<string, string> = {}) {
+	readonly version: number | undefined;
+	constructor(
+		status: number,
+		code: Code,
+		message: string,
+		fields: Record<string, string> = {},
+		version?: number,
+	) {
 		super(message);
 		this.name = 'ApiError';
 		this.status = status;
 		this.code = code;
 		this.fields = fields;
+		this.version = version;
 	}
 }
 
@@ -100,8 +108,8 @@ export function createClient(options: { fetch?: Transport; onExpired?: () => voi
 			if (!result.ok) {
 				const problem = contract.errorResponseSchema.safeParse(data);
 				if (!problem.success) throw invalid;
-				const { code, message, fields } = problem.data.error;
-				throw new ApiError(status, code, message, fields);
+				const { code, message, fields, version } = problem.data.error;
+				throw new ApiError(status, code, message, fields, version);
 			}
 			const parsed = response.safeParse(data);
 			if (!parsed.success) throw invalid;
@@ -192,15 +200,18 @@ export function createClient(options: { fetch?: Transport; onExpired?: () => voi
 		postGet: one('postGet', contract.postSchema),
 		postUpdate: change('postUpdate', contract.postUpdateSchema, contract.postSchema),
 		postDelete: one('postDelete', empty),
-		postPublish: one('postPublish', contract.postSchema),
+		postPublish: change('postPublish', contract.postPreconditionSchema, contract.postSchema),
 		postUnpublish: one('postUnpublish', contract.postSchema),
 		postSchedule: change('postSchedule', contract.postScheduleSchema, contract.postSchema),
 		postCheck: one('postCheck', contract.postCheckSchema),
 		postRevisionList: one('postRevisionList', contract.postRevisionListResponseSchema),
 		postRevisionGet: (id: string, revisionId: string) =>
 			request('postRevisionGet', contract.postRevisionSchema, { params: { id, revisionId } }),
-		postRevisionRestore: (id: string, revisionId: string) =>
-			request('postRevisionRestore', contract.postSchema, { params: { id, revisionId } }),
+		postRevisionRestore: async (id: string, revisionId: string, data: contract.PostPrecondition) =>
+			request('postRevisionRestore', contract.postSchema, {
+				params: { id, revisionId },
+				init: json(contract.postPreconditionSchema, data),
+			}),
 		trashPostList: list(
 			'trashPostList',
 			contract.postListQuerySchema,

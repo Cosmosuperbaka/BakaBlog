@@ -15,10 +15,15 @@ import { activityLog, backup, dashboard, deployments } from '../lib/operations.s
 import { postEditor } from '../lib/post-editor.svelte.ts';
 import { posts } from '../lib/posts.svelte.ts';
 import { deploySettings, siteSettings, tokens, writingGuide } from '../lib/settings.svelte.ts';
+import { localBackups } from './storage.ts';
 
 it('内存 CMS：同源会话、全部管理操作、读者投稿、媒体和备份逐路由联调', async ({
 	onTestFinished,
 }) => {
+	const { data: backups } = localBackups();
+	onTestFinished(() => {
+		vi.unstubAllGlobals();
+	});
 	const db = new DatabaseSync(':memory:');
 	const mediaDir = mkdtempSync(join(tmpdir(), 'bakablog-admin-'));
 	const origin = 'https://example.com';
@@ -110,9 +115,20 @@ it('内存 CMS：同源会话、全部管理操作、读者投稿、媒体和备
 	await media.remove(picture.id);
 	expect(media.action.error?.message).toContain('初稿');
 	expect(media.references[0]?.id).toBe(id);
+	const other = await api.postUpdate(id, {
+		expectedVersion: editor.post?.version ?? 0,
+		body: '另一端',
+	});
 	editor.form.body = '第二版';
 	editor.form.slug = 'second';
-	await editor.save();
+	expect(await editor.updatePublished()).toBe(false);
+	expect(editor.status).toBe('conflict');
+	expect(editor.saving.error?.version).toBe(other.version);
+	expect(editor.remote).toEqual(other);
+	expect(backups.size).toBe(1);
+	expect(await editor.resolve(true)).toBe(true);
+	expect(editor.post?.version).toBe(other.version + 1);
+	expect(backups.size).toBe(0);
 	expect(editor.post?.previousSlugs).toEqual(['first']);
 	await editor.listRevisions();
 	const first = editor.revisions.at(-1);
