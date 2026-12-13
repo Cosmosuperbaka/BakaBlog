@@ -10,6 +10,7 @@ import {
 	type SaveState,
 } from '../editor/index.ts';
 import { api } from '../lib/app.ts';
+import MediaPicker from './media/MediaPicker.svelte';
 import { siteIndex } from './post/site-index.svelte.ts';
 
 /**
@@ -68,6 +69,19 @@ async function upload(file: File): Promise<PickedImage> {
 	return { path: media.path, alt: file.name.replace(/\.[^.]+$/, '') };
 }
 
+// 编辑器要一个返回所选图片的函数；对话框是声明式的，用一个待兑现的 resolve 把两边接起来。
+let picking = $state(false);
+let settle: ((picked: PickedImage | null) => void) | null = null;
+function pickMedia(): Promise<PickedImage | null> {
+	settle?.(null);
+	picking = true;
+	return new Promise((resolve) => (settle = resolve));
+}
+function finish(picked: PickedImage | null) {
+	settle?.(picked);
+	settle = null;
+}
+
 // 可编辑元素由 CodeMirror 生成，挂载后补上字段名与标签，表单报错才能定位到这里。
 $effect(() => {
 	const field = name;
@@ -96,11 +110,22 @@ onMount(() => {
 			{...saveState && { saveState }}
 			{...onsave && { onsave }}
 			{upload}
+			{pickMedia}
 			media={siteIndex.media}
 			posts={siteIndex.posts}
 		/>
 	</div>
 </div>
+
+<MediaPicker
+	bind:open={picking}
+	title="插入一张图"
+	onpick={(media) => {
+		siteIndex.addMedia(media);
+		finish({ path: media.path, alt: media.filename.replace(/\.[^.]+$/, '') });
+	}}
+	onclose={() => finish(null)}
+/>
 
 <style>
 	.body {

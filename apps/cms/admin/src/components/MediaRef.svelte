@@ -1,12 +1,18 @@
 <script lang="ts">
 import type { MediaRef } from '@bakablog/contract';
-import Checkbox from './ui/Checkbox.svelte';
+import ImagePlus from '@lucide/svelte/icons/image-plus';
+import { onMount } from 'svelte';
+import { api } from '../lib/app.ts';
+import MediaPicker from './media/MediaPicker.svelte';
+import { siteIndex } from './post/site-index.svelte.ts';
+import Button from './ui/Button.svelte';
 import Field from './ui/Field.svelte';
 import Input from './ui/Input.svelte';
 
 /**
- * 引用一张媒体（封面这类可有可无的图）：勾上才出现媒体 ID 与替代文字两栏。
- * 字段名是 <name>.mediaId、<name>.alt，和接口报错的路径一致。
+ * 引用一张媒体（封面这类可有可无的图）：从媒体库挑或当场上传，再写一句替代文字。
+ * 字段名是 <name>.mediaId、<name>.alt，和接口报错的路径一致；媒体 ID 放在隐藏栏里，
+ * 报错定位时落到「选图」按钮上。
  */
 let {
 	value = $bindable(),
@@ -20,44 +26,149 @@ let {
 	/** 任务的 fields，按 <name>.mediaId 这样的路径取各栏的错误。 */
 	errors?: Record<string, string>;
 } = $props();
+
+const uid = $props.id();
+let picking = $state(false);
+const media = $derived(value?.mediaId ? siteIndex.mediaById.get(value.mediaId) : undefined);
+const idError = $derived(errors[`${name}.mediaId`]);
+
+onMount(() => {
+	void siteIndex.load(api);
+});
 </script>
 
-<div class="ref">
-	<Checkbox
-		checked={!!value}
-		onchange={(event) => (value = event.currentTarget.checked ? { mediaId: '', alt: '' } : null)}
-	>{label}</Checkbox>
-	{#if value}
-		<div class="pair">
-			<Field label="媒体 ID" error={errors[`${name}.mediaId`]}>
-				<Input name={`${name}.mediaId`} bind:value={value.mediaId} class="mono" />
-			</Field>
-			<Field label="替代文字" hint="图片看不到时读出的一句话" error={errors[`${name}.alt`]}>
-				<Input name={`${name}.alt`} bind:value={value.alt} />
-			</Field>
+<div class="ref" role="group" aria-labelledby={`${uid}-label`}>
+	<span class="label" id={`${uid}-label`}>{label}</span>
+	<div class="row" class:invalid={!!idError}>
+		<button
+			type="button"
+			class="thumb"
+			name={`${name}.mediaId`}
+			aria-label={value ? `换一张${label}` : `选${label}`}
+			aria-describedby={idError ? `${uid}-error` : undefined}
+			onclick={() => (picking = true)}
+		>
+			{#if media}
+				<img src={media.path} alt="" width={media.width} height={media.height} />
+			{:else if value}
+				<span class="missing">找不到这张图</span>
+			{:else}
+				<ImagePlus size={20} strokeWidth={1.5} aria-hidden="true" />
+			{/if}
+		</button>
+		<div class="info">
+			{#if value}
+				<span class="file">{media?.filename ?? value.mediaId}</span>
+				{#if media}<span class="meta">{media.width} × {media.height}</span>{/if}
+				<div class="ops">
+					<Button size="sm" variant="ghost" onclick={() => (picking = true)}>换一张</Button>
+					<Button size="sm" variant="ghost" danger onclick={() => (value = null)}>不用了</Button>
+				</div>
+			{:else}
+				<span class="meta">还没有{label}</span>
+				<div class="ops"><Button size="sm" onclick={() => (picking = true)}>选图或上传</Button></div>
+			{/if}
 		</div>
+	</div>
+	{#if idError}<p class="error" id={`${uid}-error`}>{idError}</p>{/if}
+	{#if value}
+		<Field label="替代文字" hint="图片看不到时读出的一句话" error={errors[`${name}.alt`]}>
+			<Input name={`${name}.alt`} bind:value={value.alt} />
+		</Field>
 	{/if}
 </div>
+
+<MediaPicker
+	bind:open={picking}
+	title={`选${label}`}
+	initial={value?.mediaId ?? null}
+	onpick={(picked) => {
+		siteIndex.addMedia(picked);
+		value = { mediaId: picked.id, alt: value?.alt || picked.filename.replace(/\.[^.]+$/, '') };
+	}}
+/>
 
 <style>
 	.ref {
 		display: grid;
+		gap: var(--s-2);
+	}
+	.label {
+		color: var(--ink);
+		font-size: var(--fs--1);
+		letter-spacing: 0.05em;
+	}
+	.row {
+		display: flex;
+		align-items: center;
 		gap: var(--s-3);
+		min-inline-size: 0;
 	}
-	.pair {
+	.thumb {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
-		gap: var(--s-3) var(--s-4);
-		padding: var(--s-3) var(--s-4);
-		border-inline-start: 2px solid var(--gold-line);
+		flex: none;
+		place-items: center;
+		inline-size: 5.5rem;
+		aspect-ratio: 4 / 3;
+		overflow: hidden;
+		padding: 0;
+		border: 1px dashed var(--gold-line);
+		border-radius: var(--r-ctl);
+		background: var(--paper-hi);
+		color: var(--ink-soft);
+		cursor: pointer;
+		transition: border-color var(--t-1) var(--ease-out);
 	}
-	.pair :global(.mono input) {
-		font-family: var(--f-mono);
-		font-size: 0.875rem;
+	.thumb:hover {
+		border-color: var(--ultramarine);
+		color: var(--ink);
 	}
-	@media (width < 40rem) {
-		.pair {
-			grid-template-columns: minmax(0, 1fr);
-		}
+	.thumb:has(img) {
+		border-style: solid;
+		border-color: var(--line);
+	}
+	.invalid .thumb {
+		border-color: var(--cinnabar);
+	}
+	img {
+		inline-size: 100%;
+		block-size: 100%;
+		object-fit: cover;
+	}
+	.missing {
+		padding: 0.25rem;
+		color: var(--cinnabar);
+		font-size: var(--fs--2);
+		text-align: center;
+	}
+	.info {
+		display: grid;
+		gap: 0.1rem;
+		min-inline-size: 0;
+	}
+	.file {
+		overflow: hidden;
+		font-size: var(--fs--1);
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.meta {
+		color: var(--ink-soft);
+		font-size: var(--fs--2);
+		font-variant-numeric: tabular-nums;
+	}
+	.ops {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.25rem;
+		margin-block-start: 0.2rem;
+		margin-inline-start: -0.5rem;
+	}
+	.ops:has(:global(.btn:only-child)) {
+		margin-inline-start: 0;
+	}
+	.error {
+		color: var(--cinnabar);
+		font-size: var(--fs--1);
 	}
 </style>

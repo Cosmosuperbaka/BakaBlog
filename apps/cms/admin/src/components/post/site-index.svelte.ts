@@ -8,6 +8,8 @@ import type { Client } from '../../lib/api.ts';
  */
 class SiteIndex {
 	media = $state.raw<ReadonlyMap<string, MediaInfo>>(new Map());
+	/** 按 ID 查媒体，封面这类只存了 ID 的引用靠它显示缩略图。 */
+	mediaById = $state.raw<ReadonlyMap<string, Media>>(new Map());
 	posts = $state.raw<ReadonlyMap<string, PostCard>>(new Map());
 	/** 用过的标签，按用得多少排，给标签输入做提示。 */
 	tags = $state.raw<string[]>([]);
@@ -28,6 +30,7 @@ class SiteIndex {
 		]).then(
 			([media, posts]) => {
 				this.media = new Map(media.map((item) => [item.path, size(item)]));
+				this.mediaById = new Map(media.map((item) => [item.id, item]));
 				this.posts = new Map(posts.map((item) => [item.slug, card(item)]));
 				const counts = new Map<string, number>();
 				for (const tag of posts.flatMap((item) => item.tags))
@@ -45,6 +48,7 @@ class SiteIndex {
 
 	addMedia(item: Media) {
 		this.media = new Map(this.media).set(item.path, size(item));
+		this.mediaById = new Map(this.mediaById).set(item.id, item);
 	}
 }
 
