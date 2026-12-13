@@ -190,20 +190,34 @@ a.ui-label:focus-visible {
 		inline-size: var(--ph-flower);
 		max-inline-size: none;
 	}
+	/* 花占住右上角：题签与题目排在花的左边，花下面的空当由占位块撑开，按语从花下开始通栏。 */
+	.ui-pagehead--flowered .ui-pagehead__text {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) var(--ph-flower);
+		grid-template-rows: auto 1fr;
+		align-items: center;
+	}
+	.ui-pagehead--flowered .ui-pagehead__text::after {
+		content: "";
+		grid-area: 1 / 2 / 3 / 3;
+		block-size: var(--ph-flower);
+	}
+	.ui-pagehead--flowered .ui-pagehead__text > * {
+		grid-column: 1 / -1;
+	}
+	.ui-pagehead--flowered :is(.ui-pagehead__label, .ui-pagehead__title) {
+		grid-column: 1;
+	}
 	.ui-pagehead--flowered .ui-pagehead__label {
 		flex-direction: column;
 		align-items: flex-start;
-		min-block-size: var(--ph-flower);
-		max-inline-size: calc(100% - var(--ph-flower));
-		margin-block-end: var(--s-4);
+		align-self: start;
 	}
-	/* 没有题签时让题目自己占住花旁的位置，按语从花下开始。 */
-	.ui-pagehead--flowered:not(:has(.ui-pagehead__label)) .ui-pagehead__title {
-		display: flex;
-		align-items: center;
-		min-block-size: var(--ph-flower);
-		max-inline-size: calc(100% - var(--ph-flower));
-		margin-block: 0 var(--s-4);
+	.ui-pagehead--flowered .ui-pagehead__title {
+		margin-block-end: 0;
+	}
+	.ui-pagehead--flowered .ui-pagehead__note {
+		margin-block-start: var(--s-4);
 	}
 }
 

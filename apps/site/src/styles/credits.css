@@ -1,20 +1,13 @@
-/* 致谢页：一张素笺，字体三枚题签，许可全文收在折叠里。 */
+/* 致谢页：素笺上三枚字体签，各自用本字体写一行样字；许可全文收在折叠里。 */
 .ui-credits {
-	max-inline-size: 46rem;
-	margin-inline: auto;
-	padding-block-end: var(--s-8);
 	line-height: 1.8;
 }
-.ui-credits h1 {
-	margin: 0 0 var(--s-3);
-	font-size: var(--fs-5);
-	font-weight: 400;
-	letter-spacing: 0.12em;
+.ui-credits > section {
+	max-inline-size: 46rem;
+	margin-inline: auto;
 }
-.ui-credits__head p {
-	margin: 0;
-	font-family: var(--f-kai);
-	color: var(--ink-soft);
+.ui-credits > section:first-child h2 {
+	margin-block-start: 0;
 }
 .ui-credits h2 {
 	margin: var(--s-8) 0 var(--s-4);
@@ -41,6 +34,25 @@
 	box-shadow:
 		inset 0 0 0 1px var(--line),
 		var(--shadow-sheet);
+}
+.ui-credits__font .ui-credits__sample {
+	margin: 0 0 var(--s-3);
+	padding-block-end: var(--s-2);
+	border-block-end: 1px solid var(--line);
+	color: var(--ink);
+	font-size: var(--fs-3);
+	line-height: 1.4;
+	letter-spacing: 0.12em;
+}
+.ui-credits__sample--serif {
+	font-family: var(--f-serif);
+}
+.ui-credits__sample--mono {
+	font-family: var(--f-mono);
+	letter-spacing: 0;
+}
+.ui-credits__gist {
+	line-height: 1.7;
 }
 .ui-credits__font h3 {
 	margin: 0;

@@ -1,6 +1,7 @@
 ---
 import { readFileSync } from 'node:fs';
 import '../styles/credits.css';
+import PageHead from '../components/PageHead.astro';
 import { urls } from '../data/index.ts';
 import Page from '../layouts/Page.astro';
 
@@ -18,6 +19,8 @@ const fonts = [
 		by: 'LXGW（霞鹜），基于 IPA 明朝',
 		href: 'https://github.com/lxgw/LxgwNeoZhiSong',
 		license: 'IPA 字体许可 1.0',
+		gist: '可以自由使用、复制与再分发；做出派生字体时要换掉原名，以同一许可发布，并附上这份许可的全文。',
+		sample: 'serif',
 		file: 'IPA-1.0.txt',
 	},
 	{
@@ -26,6 +29,8 @@ const fonts = [
 		by: 'LXGW（霞鹜），基于 Klee One',
 		href: 'https://github.com/lxgw/LxgwWenkaiGB',
 		license: 'SIL 开源字体许可 1.1',
+		gist: '可以自由使用、嵌入网页、复制与再分发，也可以修改；字体本身不能单独出售，改过的版本不能沿用保留的字体名，并且仍要以同一许可发布。',
+		sample: 'kai',
 		file: 'WenKai-GB-OFL.txt',
 	},
 	{
@@ -34,6 +39,8 @@ const fonts = [
 		by: 'LXGW（霞鹜），融合 Monaspace',
 		href: 'https://github.com/lxgw/LxgwBright-Code',
 		license: 'SIL 开源字体许可 1.1',
+		gist: '可以自由使用、嵌入网页、复制与再分发，也可以修改；字体本身不能单独出售，改过的版本不能沿用保留的字体名，并且仍要以同一许可发布。',
+		sample: 'mono',
 		file: 'Bright-Code-OFL.txt',
 	},
 ];
@@ -53,49 +60,55 @@ const software = [
 ] as const;
 ---
 <Page url={urls.credits}>
-	<article class="ui-credits">
-		<header class="ui-credits__head">
-			<h1>致谢与开源许可</h1>
-			<p data-font="kai">这座庭院是借着许多人慷慨公开的字体与软件搭起来的。下面记下它们的名字和许可。</p>
-		</header>
+	<PageHead
+		title="致谢与开源许可"
+		note="这座庭院是借着许多人慷慨公开的字体与软件搭起来的。下面记下它们的名字和许可。"
+	/>
+	<div class="ui-pagebody">
+		<article class="ui-paper ui-credits">
+			<section aria-labelledby="ui-credits-fonts">
+				<h2 id="ui-credits-fonts">字体</h2>
+				<ul class="ui-credits__fonts" role="list">
+					{fonts.map((font) => (
+						<li class="ui-credits__font">
+							<p class={`ui-credits__sample ui-credits__sample--${font.sample}`} data-font={font.sample === 'kai' ? 'kai' : undefined} aria-hidden="true">
+								{font.sample === 'mono' ? '2026-12-14' : '忘却之庭'}
+							</p>
+							<h3><a href={font.href}>{font.name}</a></h3>
+							<p class="ui-credits__role">{font.role}</p>
+							<p>{font.by}</p>
+							<p class="ui-credits__gist">
+								<a href={`#ui-license-${font.file.replace('.txt', '')}`}>{font.license}</a>：{font.gist}
+							</p>
+						</li>
+					))}
+				</ul>
+				<p class="ui-credits__note">
+					页面上的字体都是按页裁出的子集，只转成 WOFF2 供网页显示，没有改动字形，也没有改名另发。
+				</p>
+			</section>
 
-		<section aria-labelledby="ui-credits-fonts">
-			<h2 id="ui-credits-fonts">字体</h2>
-			<ul class="ui-credits__fonts">
+			<section aria-labelledby="ui-credits-software">
+				<h2 id="ui-credits-software">开源软件</h2>
+				<dl class="ui-credits__software">
+					{software.map(([name, use, href]) => (
+						<div>
+							<dt><a href={href}>{name}</a></dt>
+							<dd>{use}</dd>
+						</div>
+					))}
+				</dl>
+			</section>
+
+			<section aria-labelledby="ui-credits-texts">
+				<h2 id="ui-credits-texts">许可全文</h2>
 				{fonts.map((font) => (
-					<li class="ui-credits__font">
-						<h3><a href={font.href}>{font.name}</a></h3>
-						<p class="ui-credits__role">{font.role}</p>
-						<p>{font.by}</p>
-						<p><a href={`#ui-license-${font.file.replace(".txt", "")}`}>{font.license}</a></p>
-					</li>
+					<details class="ui-credits__license" id={`ui-license-${font.file.replace('.txt', '')}`}>
+						<summary>{font.name} · {font.license}</summary>
+						<pre>{licenseText(font.file)}</pre>
+					</details>
 				))}
-			</ul>
-			<p class="ui-credits__note">
-				页面上的字体都是按页裁出的子集，只转成 WOFF2 供网页显示，没有改动字形。
-			</p>
-		</section>
-
-		<section aria-labelledby="ui-credits-software">
-			<h2 id="ui-credits-software">开源软件</h2>
-			<dl class="ui-credits__software">
-				{software.map(([name, use, href]) => (
-					<div>
-						<dt><a href={href}>{name}</a></dt>
-						<dd>{use}</dd>
-					</div>
-				))}
-			</dl>
-		</section>
-
-		<section aria-labelledby="ui-credits-texts">
-			<h2 id="ui-credits-texts">许可全文</h2>
-			{fonts.map((font) => (
-				<details class="ui-credits__license" id={`ui-license-${font.file.replace(".txt", "")}`}>
-					<summary>{font.name} · {font.license}</summary>
-					<pre>{licenseText(font.file)}</pre>
-				</details>
-			))}
-		</section>
-	</article>
+			</section>
+		</article>
+	</div>
 </Page>
