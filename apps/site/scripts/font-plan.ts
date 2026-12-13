@@ -9,6 +9,11 @@ import { builtFile, cache, save } from './files.ts';
 
 const ascii = Array.from({ length: 95 }, (_, index) => String.fromCharCode(index + 32)).join('');
 const unique = (value: string) => [...new Set(value)].join('');
+/**
+ * 排版引擎启动时拿这些字核对字宽（见 @bakablog/typeset 的 dom/probe.ts）。字宽表的区段会跨过子集没收的字，
+ * 子集里没有这些字时浏览器改用回退字体，自检就会失败、整页退回原生排版，所以每份正文子集都带上。
+ */
+const probeText = 'WiAM09az.?!48《》，。天地中文“';
 const typography = `:root {
 	--serif: "Baka Serif", "Baka Serif Fallback", serif;
 	--kai: "Baka Kai", "Baka Kai Fallback", var(--serif);
@@ -86,11 +91,20 @@ async function publishSubsets(folder: string | null, subsets: SubsetSpec[]) {
 
 export async function emitFonts(folder: string | null, usage: Usage, shared = '') {
 	const base = new Set(shared);
-	const extra = [...usage.serif].filter((char) => !base.has(char)).join('');
+	const extra = unique(usage.serif + probeText)
+		.split('')
+		.filter((char) => !base.has(char))
+		.join('');
 	const subsets: SubsetSpec[] = [];
 	if (shared) subsets.push({ id: 'shared', family: 'Baka Serif', weight: 400, text: shared });
 	if (extra) subsets.push({ id: 'page', family: 'Baka Serif', weight: 400, text: extra });
-	if (usage.kai) subsets.push({ id: 'kai', family: 'Baka Kai', weight: 400, text: usage.kai });
+	if (usage.kai)
+		subsets.push({
+			id: 'kai',
+			family: 'Baka Kai',
+			weight: 400,
+			text: unique(usage.kai + probeText),
+		});
 	if (usage.mono)
 		subsets.push({ id: 'mono', family: 'Baka Mono', weight: 400, text: ascii + usage.mono });
 	const { files, tables, fallbackCss } = await publishSubsets(folder, subsets);
