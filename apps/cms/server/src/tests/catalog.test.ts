@@ -361,3 +361,57 @@ it('发布前检查采用可链接文章和全库媒体，统计按站点时区�
 	await success(c.postSchema, f.request('postUnpublish', { params }));
 	expect((await stats()).words).toBe(0);
 });
+
+it('删除标签覆盖回收站、草稿和作品，每项只计一次，更新版本、部署进度与操作记录', async () => {
+	const f = await fixture();
+	await f.login();
+	const auth = `Bearer ${(await f.token(['content:publish'])).token}`;
+	const data = { tag: '去掉' };
+	await failure(f.request('tagDelete', { auth, data }), 403, 'forbidden');
+	await failure(f.request('tagDelete', { data: { ...data, extra: true } }), 400, 'invalid_input');
+	const tags = ['去掉', '保留', '去掉'];
+	const create = () =>
+		success(c.postSchema, f.request('postCreate', { data: { ...draft, tags } }), 201);
+	const post = await create(),
+		trash = await create();
+	await f.request('postDelete', { params: { id: trash.id } });
+	const project = await success(
+		c.projectSchema,
+		f.request('projectCreate', {
+			data: {
+				name: '作品',
+				summary: '',
+				url: null,
+				repo: null,
+				cover: null,
+				tags,
+				state: 'active',
+				year: null,
+				sort: 0,
+			},
+		}),
+		201,
+	);
+	const generation = () =>
+		Number(f.db.prepare('SELECT generation FROM deploy_progress').get()?.generation);
+	const before = generation();
+	const remove = () => success(c.tagDeleteResponseSchema, f.request('tagDelete', { data }));
+	expect(await remove()).toEqual({ updated: 3 });
+	expect(await remove()).toEqual({ updated: 0 });
+	expect(generation()).toBe(before + 1);
+	expect(
+		await success(c.postSchema, f.request('postGet', { params: { id: post.id } })),
+	).toMatchObject({ tags: ['保留'], version: 2 });
+	expect(
+		await success(c.postSchema, f.request('trashPostRestore', { params: { id: trash.id } })),
+	).toMatchObject({ tags: ['保留'], version: 4 });
+	expect((await success(c.projectListResponseSchema, f.request('projectList'))).items).toEqual([
+		{ ...project, tags: ['保留'] },
+	]);
+	expect(
+		await success(
+			c.activityListResponseSchema,
+			f.request('activityList', { query: '?q=删除了标签' }),
+		),
+	).toMatchObject({ total: 1, items: [{ subject: '去掉' }] });
+});

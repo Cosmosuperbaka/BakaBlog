@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildPath, type ExportSnapshot } from '@bakablog/contract';
+import { buildPath, type ExportSnapshot, floors } from '@bakablog/contract';
 import { XMLParser } from 'fast-xml-parser';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { buildFixture } from '../../fixtures/build.ts';
@@ -10,7 +10,7 @@ import type { ImageRecord } from './images.ts';
 import { publications, subscription } from './publications.ts';
 import { type Content, prepareContent } from './render.ts';
 import { absolute, segment, urls } from './urls.ts';
-import { createData, floors, type SiteData } from './views.ts';
+import { createData, type SiteData } from './views.ts';
 
 const origin = 'https://example.com';
 const directory = mkdtempSync(join(tmpdir(), 'site-views-'));

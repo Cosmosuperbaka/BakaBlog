@@ -71,7 +71,7 @@ export async function buildSubsets(
 	});
 	const measured = new Map<Face, FontTable>();
 	for (const face of new Set(requests.map((r) => r.face))) {
-		await ensureSource(face, cacheDir, globalThis.fetch);
+		await ensureSource(face, cacheDir);
 		measured.set(face, (await measureFace(face, cacheDir)).table);
 	}
 	const requested = { serif: new Set<number>(), kai: new Set<number>(), mono: new Set<number>() };

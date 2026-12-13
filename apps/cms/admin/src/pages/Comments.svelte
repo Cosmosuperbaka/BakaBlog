@@ -6,7 +6,6 @@ import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 import Trash2 from '@lucide/svelte/icons/trash-2';
 import { onMount, tick } from 'svelte';
 import CommentItem from '../components/comments/CommentItem.svelte';
-import { commentContext } from '../components/comments/titles.svelte.ts';
 import Feedback from '../components/Feedback.svelte';
 import Pager from '../components/Pager.svelte';
 import Button from '../components/ui/Button.svelte';
@@ -24,7 +23,6 @@ import { comments } from '../lib/comments.svelte.ts';
 
 const model = comments(api, admin.badge);
 const { list, action } = model;
-const context = commentContext(api);
 
 let loaded = $state(false);
 let listElement = $state<HTMLElement>();
@@ -34,11 +32,7 @@ onMount(() => {
 	// 打开就是待审：这一页最常做的事是把新留言过一遍。
 	list.filters.status = 'pending';
 	void model.apply().then(() => (loaded = true));
-	void context.loadPosts();
 	if (!admin.badge.task.busy) void admin.badge.load();
-});
-$effect(() => {
-	void context.loadParents(list.items);
 });
 
 const statusOptions = $derived([
@@ -123,20 +117,6 @@ async function removeSelected() {
 	});
 	if (confirmed) await model.remove();
 }
-async function approveSelected() {
-	await model.approve();
-}
-// 契约只有批量通过与批量删除；批量拒绝逐条提交，仍算同一次操作，防止重复点击。
-async function rejectSelected() {
-	const ids = [...model.selected];
-	const done = await action.run(async () => {
-		for (const id of ids) await api.commentStatus(id, { status: 'spam' });
-		model.selected = [];
-		await Promise.all([list.load(), admin.badge.load()]);
-	});
-	if (done) toast(`已拒绝 ${ids.length} 条`);
-}
-
 function focusIn(event: FocusEvent) {
 	const target = event.target as HTMLElement;
 	if (target.matches('li[data-comment]')) current = rows().indexOf(target);
@@ -179,7 +159,7 @@ function key(event: KeyboardEvent) {
 		<div class="where">
 			<div class="owner"><Select size="sm" aria-label="按来源筛选" options={ownerOptions} bind:value={model.owner} onchange={() => { if (model.owner !== 'post') void model.apply(); }} /></div>
 			{#if model.owner === 'post'}
-				<div class="post"><Select size="sm" aria-label="选择文章" name="postId" placeholder="选择文章" options={context.posts} bind:value={() => model.postId || undefined, (next) => (model.postId = next ?? '')} onchange={() => void model.apply()} /></div>
+				<div class="post"><Select size="sm" aria-label="选择文章" name="postId" placeholder="选择文章" options={model.posts} bind:value={() => model.postId || undefined, (next) => (model.postId = next ?? '')} onchange={() => void model.apply()} /></div>
 			{/if}
 		</div>
 		<Button variant="ghost" size="sm" icon={RefreshCw} busy={list.busy && loaded} onclick={() => model.apply()}>刷新</Button>
@@ -206,8 +186,8 @@ function key(event: KeyboardEvent) {
 				{#if model.selected.length}
 					<span class="count">已选 {model.selected.length} 条</span>
 					<span class="spacer"></span>
-					<Button size="sm" variant="primary" icon={Check} disabled={action.busy} onclick={approveSelected}>批量通过</Button>
-					<Button size="sm" icon={Ban} disabled={action.busy} onclick={rejectSelected}>批量拒绝</Button>
+					<Button size="sm" variant="primary" icon={Check} disabled={action.busy} onclick={model.approve}>批量通过</Button>
+					<Button size="sm" icon={Ban} disabled={action.busy} onclick={model.reject}>批量拒绝</Button>
 					<Button size="sm" danger icon={Trash2} disabled={action.busy} onclick={removeSelected}>批量删除</Button>
 				{:else}
 					<span class="count dim">全选本页</span>
@@ -235,8 +215,6 @@ function key(event: KeyboardEvent) {
 							{item}
 							showStatus={!list.filters.status}
 							{model}
-							title={item.postId ? context.titles[item.postId] : undefined}
-							parent={item.parentId ? (list.items.find((other) => other.id === item.parentId)?.nickname ?? context.parents[item.parentId]) : undefined}
 							current={index === Math.min(current, list.items.length - 1)}
 							remove={() => remove(item)}
 							spamSource={() => spamSource(item)}

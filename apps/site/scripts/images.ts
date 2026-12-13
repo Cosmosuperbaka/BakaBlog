@@ -1,6 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import type { ExportSnapshot, Media } from '@bakablog/contract';
+import { type ExportSnapshot, type Media, maxImagePixels } from '@bakablog/contract';
+import { buildFetch } from '@bakablog/design/build-fetch';
 import exifr from 'exifr';
 import sharp from 'sharp';
 import type { Camera, ImageAsset, ImageRecord } from '../src/data/images.ts';
@@ -47,14 +48,16 @@ function variantsOf(asset: ImageAsset) {
 }
 
 export async function deriveImage(bytes: Buffer, directory: string, photo: boolean) {
-	const key = digest(JSON.stringify([digest(bytes), widths, quality, sharp.versions, 1]));
+	const key = digest(
+		JSON.stringify([digest(bytes), widths, quality, sharp.versions, maxImagePixels, 1]),
+	);
 	const manifest = join(directory, `${key}.json`);
 	let asset: ImageAsset | undefined;
 	if (existsSync(manifest)) {
 		const cached: ImageAsset = JSON.parse(readFileSync(manifest, 'utf8'));
 		if (variantsOf(cached).every((name) => existsSync(join(directory, name)))) asset = cached;
 	}
-	const image = sharp(bytes).autoOrient();
+	const image = sharp(bytes, { limitInputPixels: maxImagePixels }).autoOrient();
 	const metadata = !asset || photo ? await image.metadata() : undefined;
 	if (!asset && metadata) {
 		const { width } = metadata.autoOrient;
@@ -108,7 +111,7 @@ async function original(item: Media, base?: string) {
 		if (digest(bytes) === item.sha256) return bytes;
 	}
 	if (!base) throw new Error(`示例图片不符：${item.id}`);
-	const response = await fetch(new URL(item.path, base));
+	const response = await buildFetch(new URL(item.path, base));
 	if (!response.ok) throw new Error(`下载媒体失败：${item.id} HTTP ${response.status}`);
 	const bytes = Buffer.from(await response.arrayBuffer());
 	if (digest(bytes) !== item.sha256) throw new Error(`媒体 ${item.id} 的内容与快照不符`);

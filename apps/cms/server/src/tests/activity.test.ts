@@ -55,6 +55,7 @@ it('每种实际变更都有记录，失败登录匿名，失败写入随事务�
 	await ok('postDelete');
 	await ok('trashPostRestore');
 	await ok('postDelete');
+	await ok('tagDelete', { data: { tag: '乙' } });
 	await ok('trashPostPurge');
 	const note = await success(
 		c.noteSchema,
@@ -114,6 +115,12 @@ it('每种实际变更都有记录，失败登录匿名，失败写入随事务�
 	await unchanged('writingGuideUpdate', { data: { conventions: '' } });
 	await ok('writingGuideUpdate', { data: { conventions: '约定标记' } });
 	const site = await success(c.siteSettingsSchema, f.request('siteSettingsGet'));
+	const invalid = await failure(
+		f.request('siteSettingsUpdate', { data: { ...site, title: '' } }),
+		400,
+		'invalid_input',
+	);
+	expect(invalid.fields?.title).toContain('字符');
 	await unchanged('siteSettingsUpdate', { data: site });
 	await ok('siteSettingsUpdate', { data: { ...site, subtitle: '简介' } });
 	const hookUrl = 'https://example.com/private-test-hook';
@@ -143,6 +150,17 @@ it('每种实际变更都有记录，失败登录匿名，失败写入随事务�
 		subject: post.title,
 		subjectId: post.id,
 	});
+	expect(await list('?group=content&q=标签&limit=1&offset=1')).toMatchObject({
+		total: 2,
+		items: [{ action: 'tag.rename' }],
+	});
+	expect(await list('?group=content&q=发文助手')).toMatchObject({
+		total: 1,
+		items: [{ action: 'post.create' }],
+	});
+	expect(await list('?group=deploy')).toMatchObject({ total: 2 });
+	expect(await list('?group=auth&q=乙')).toEqual({ total: 0, items: [] });
+	await failure(f.request('activityList', { query: '?group=unknown' }), 400, 'invalid_input');
 	expect(items[0]?.action).toBe('backup.download');
 	expect(await list('?limit=1&offset=1')).toEqual({ items: [items[1]], total });
 	for (const text of ['口令标记', '正文标记', '约定标记', token.token, hookUrl])

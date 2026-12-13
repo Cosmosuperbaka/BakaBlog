@@ -3,22 +3,11 @@ import {
 	type Channel,
 	channelNotes,
 	channelSchema,
+	floors,
 	type PublicComment,
 } from '@bakablog/contract';
 import type { Content, PostItem } from './render.ts';
 import { absolute, urls } from './urls.ts';
-
-export function floors(comments: PublicComment[]) {
-	const ordered = comments.toSorted(
-		(left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt),
-	);
-	const replies = Map.groupBy(ordered, (item) => item.parentId);
-	return (replies.get(null) ?? []).map((item, index) => ({
-		...item,
-		floor: index + 1,
-		replies: replies.get(item.id) ?? [],
-	}));
-}
 
 function byDate(left: { publishedAt: string }, right: { publishedAt: string }) {
 	return Date.parse(right.publishedAt) - Date.parse(left.publishedAt);

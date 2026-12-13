@@ -1,5 +1,5 @@
 <script lang="ts">
-import type { AdminComment } from '@bakablog/contract';
+import type { CommentListItem } from '@bakablog/contract';
 import Ban from '@lucide/svelte/icons/ban';
 import Check from '@lucide/svelte/icons/check';
 import CornerDownRight from '@lucide/svelte/icons/corner-down-right';
@@ -23,20 +23,14 @@ import Textarea from '../ui/Textarea.svelte';
 let {
 	item,
 	model,
-	title,
-	parent,
 	current,
 	showStatus,
 	remove,
 	spamSource,
 	moderate,
 }: {
-	item: AdminComment;
+	item: CommentListItem;
 	model: ReturnType<typeof comments>;
-	/** 所在文章的标题，留言板为 undefined。 */
-	title: string | undefined;
-	/** 被回复那条的昵称，读不到时为 undefined。 */
-	parent: string | undefined;
 	/** 已按状态筛选时，状态徽标是多余的。 */
 	showStatus: boolean;
 	/** 键盘焦点所在的那一条（roving tabindex）。 */
@@ -103,12 +97,12 @@ function send(event: KeyboardEvent) {
 		</header>
 		<p class="where">
 			{#if item.postId}
-				<span>在</span><a href={editPath(item.postId)}>{title ? `《${title}》` : '某篇文章'}</a>
+				<span>在</span><a href={editPath(item.postId)}>{item.postTitle ? `《${item.postTitle}》` : '某篇文章'}</a>
 			{:else}
 				<span>留言板</span>
 			{/if}
 			{#if item.parentId}
-				<span class="in"><CornerDownRight size={13} strokeWidth={1.7} aria-hidden="true" />回复{parent ? `「${parent}」` : '上一条留言'}</span>
+				<span class="in"><CornerDownRight size={13} strokeWidth={1.7} aria-hidden="true" />回复{item.parentNickname ? `「${item.parentNickname}」` : '上一条留言'}</span>
 			{/if}
 		</p>
 		<p class="body">{item.body}</p>

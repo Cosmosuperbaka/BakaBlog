@@ -1,4 +1,4 @@
-import type { AdminComment, DeployRecord, Media } from '@bakablog/contract';
+import type { CommentListItem, DeployRecord, Media } from '@bakablog/contract';
 import { expect, it, vi } from 'vitest';
 import { ApiError, createClient } from '../lib/api.ts';
 import { albums, friends, notes, pages, projects, tags } from '../lib/catalog.svelte.ts';
@@ -66,8 +66,11 @@ it('过时响应不覆盖新列表，删除末页最后一条回到有数据的�
 
 it('批量审核保留失败选择，成功刷新角标，以服务端级联删除数量为准', async () => {
 	const api = createClient();
-	const comment: AdminComment = {
+	const comment: CommentListItem = {
 		id: 'one',
+		postTitle: null,
+		parentNickname: null,
+		floor: null,
 		body: '留言',
 		postId: null,
 		status: 'pending',

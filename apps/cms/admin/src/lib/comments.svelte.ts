@@ -18,7 +18,18 @@ export function pendingCount(api: Client) {
 }
 
 export function comments(api: Client, badge: ReturnType<typeof pendingCount>) {
-	const list = new PagedList(api.commentList);
+	let posts = $state.raw<{ value: string; label: string }[]>([]);
+	let request = 0;
+	const list = new PagedList(async (query?: Parameters<Client['commentList']>[0]) => {
+		const current = ++request;
+		const page = await api.commentList(query);
+		if (current !== request) return page;
+		posts = (page.posts ?? []).map(({ id, title }) => ({
+			value: id,
+			label: title || '（无标题）',
+		}));
+		return page;
+	});
 	const action = new Task();
 	let selected = $state<string[]>([]);
 	let replyTo = $state<string | null>(null);
@@ -26,6 +37,11 @@ export function comments(api: Client, badge: ReturnType<typeof pendingCount>) {
 	let result = $state<{ kind: 'deleted' | 'approved' | 'spam'; count: number } | null>(null);
 	let owner = $state<'all' | 'guestbook' | 'post'>('all');
 	let postId = $state('');
+	function batch(status: 'approved' | 'spam') {
+		return mutate(async () => {
+			result = { kind: status, ...(await api.commentBatchStatus({ ids: selected, status })) };
+		});
+	}
 	function reset() {
 		selected = [];
 		replyTo = null;
@@ -52,6 +68,12 @@ export function comments(api: Client, badge: ReturnType<typeof pendingCount>) {
 		apply,
 		get result() {
 			return result;
+		},
+		set result(value) {
+			result = value;
+		},
+		get posts() {
+			return posts;
 		},
 		get selected() {
 			return selected;
@@ -104,10 +126,8 @@ export function comments(api: Client, badge: ReturnType<typeof pendingCount>) {
 					: await api.commentBatchDelete({ ids: selected });
 				result = { kind: 'deleted', count: response.count };
 			}),
-		approve: () =>
-			mutate(async () => {
-				result = { kind: 'approved', ...(await api.commentBatchApprove({ ids: selected })) };
-			}),
+		approve: () => batch('approved'),
+		reject: () => batch('spam'),
 		spamSource: (id: string) =>
 			mutate(async () => {
 				result = { kind: 'spam', ...(await api.commentSourceSpam(id)) };

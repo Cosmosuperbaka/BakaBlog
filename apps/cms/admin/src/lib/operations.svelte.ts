@@ -75,7 +75,7 @@ export function deployments(api: Client, later: Schedule = schedule) {
 }
 
 export function activityLog(api: Client) {
-	return new PagedList(api.activityList);
+	return new PagedList(api.activityList, 50);
 }
 
 function downloadZip(blob: Blob) {

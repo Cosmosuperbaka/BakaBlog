@@ -159,7 +159,13 @@ it('内存 CMS：同源会话、全部管理操作、读者投稿、媒体和备
 	review.startReply(root);
 	review.body = '欢迎';
 	await review.reply();
-	expect(review.list.items[0]?.isOwner).toBe(true);
+	expect(review.list.items[0]).toMatchObject({
+		isOwner: true,
+		parentNickname: '读者',
+		floor: 1,
+		postTitle: editor.form.title,
+	});
+	expect(review.posts).toContainEqual({ value: id, label: editor.form.title });
 	expect((await api.exportSnapshot()).posts[0]?.comments).toHaveLength(2);
 	await review.remove(root);
 	expect(review.result).toEqual({ kind: 'deleted', count: 2 });
@@ -171,15 +177,23 @@ it('内存 CMS：同源会话、全部管理操作、读者投稿、媒体和备
 	expect(review.result?.count).toBe(2);
 	review.selectAll(true);
 	await review.approve();
-	expect(review.result?.count).toBe(2);
+	expect(review.result).toEqual({ kind: 'approved', count: 2 });
+	review.selectAll(true);
+	await review.reject();
+	expect(review.result).toEqual({ kind: 'spam', count: 2 });
+	review.result = null;
+	expect(review.result).toBeNull();
 	review.selectAll(true);
 	await review.remove();
-	expect(review.result?.count).toBe(2);
+	expect(review.result).toEqual({ kind: 'deleted', count: 2 });
 	const labels = tags(api);
 	Object.assign(labels.form, { from: '日志', to: '日记' });
 	await labels.rename();
 	expect(labels.updated).toBe(1);
 	expect(labels.list.items[0]).toEqual({ tag: '日记', count: 1 });
+	await labels.remove('日记');
+	expect(labels.updated).toBe(1);
+	expect(labels.list.items).toEqual([]);
 	const active = posts(api);
 	const trash = posts(api, true);
 	await active.remove(id);
@@ -279,6 +293,11 @@ it('内存 CMS：同源会话、全部管理操作、读者投稿、媒体和备
 	const log = activityLog(api);
 	await log.load();
 	expect(log.items[0]?.action).toBe('backup.download');
+	log.filters.group = 'content';
+	log.filters.q = '删除了标签';
+	await log.apply();
+	expect(log.total).toBe(1);
+	expect(log.items[0]?.action).toBe('tag.delete');
 	expect((await api.logout()).authenticated).toBe(false);
 	expect((await api.session()).authenticated).toBe(false);
 	expect(seen).toEqual(new Set(Object.keys(routes)));

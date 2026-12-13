@@ -1,6 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync, statSync, unlinkSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
+import { crc32 } from 'node:zlib';
 import sharp from 'sharp';
 import { afterAll, expect, it } from 'vitest';
 import { digest } from './files.ts';
@@ -92,4 +93,14 @@ it('小竖图先按方向纠正尺寸，再按实际像素收尾', async () => {
 		.toBuffer();
 	const { asset } = await deriveImage(bytes, directory, false);
 	expect(asset).toMatchObject({ width: 120, height: 180, variants: [{ width: 120, height: 180 }] });
+});
+
+it('构建解码时在读取像素前拒绝超过共享上限的图片', async () => {
+	const bytes = await sharp({ create: { width: 2, height: 3, channels: 3, background: 'red' } })
+		.png()
+		.toBuffer();
+	bytes.writeUInt32BE(8001, 16);
+	bytes.writeUInt32BE(8000, 20);
+	bytes.writeUInt32BE(crc32(bytes.subarray(12, 29)), 29);
+	await expect(deriveImage(bytes, directory, false)).rejects.toThrow(/pixel limit/);
 });

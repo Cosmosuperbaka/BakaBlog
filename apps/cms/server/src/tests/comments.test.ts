@@ -320,7 +320,13 @@ it.each([commentHashKey, '0a'.repeat(32)])(
 			body: '留言',
 			createdAt: f.deps.now().toISOString(),
 		});
-		expect((await list(f)).items.find((v) => v.id === id)).toEqual({ ...root, status: 'approved' });
+		expect((await list(f)).items.find((v) => v.id === id)).toEqual({
+			...root,
+			status: 'approved',
+			postTitle: null,
+			parentNickname: null,
+			floor: 1,
+		});
 		expect(JSON.stringify(await list(f))).not.toContain(hash);
 		f.tick(600000);
 		await success(c.commentReceivedSchema, submit(f, { body: '第二条' }, options));
@@ -374,7 +380,7 @@ it('批量批准只计实际改变的留言，重复批准计零条', async () =
 	const approve = () =>
 		success(
 			c.commentCountSchema,
-			f.request('commentBatchApprove', { data: { ids: [root, child] } }),
+			f.request('commentBatchStatus', { data: { status: 'approved', ids: [root, child] } }),
 		);
 	expect(await approve()).toEqual({ count: 1 });
 	expect(await approve()).toEqual({ count: 0 });
@@ -417,7 +423,7 @@ it('审核按权限，批量原子提交，已批准的变更在一秒内合并�
 		'commentDelete',
 		'commentReply',
 		'commentSourceSpam',
-		'commentBatchApprove',
+		'commentBatchStatus',
 		'commentBatchDelete',
 	] as const) {
 		const reading = name === 'commentList' || name === 'commentPendingCount';
@@ -436,7 +442,10 @@ it('审核按权限，批量原子提交，已批准的变更在一秒内合并�
 	await success(c.commentReceivedSchema, submit(f, { body: '另一条' }));
 	const second = await newest(f);
 	await failure(
-		f.request('commentBatchApprove', { auth: write, data: { ids: [id, 'missing'] } }),
+		f.request('commentBatchStatus', {
+			auth: write,
+			data: { status: 'approved', ids: [id, 'missing'] },
+		}),
 		404,
 		'not_found',
 	);
@@ -446,7 +455,10 @@ it('审核按权限，批量原子提交，已批准的变更在一秒内合并�
 	expect(
 		await success(
 			c.commentCountSchema,
-			f.request('commentBatchApprove', { auth: write, data: { ids: [id, second, id] } }),
+			f.request('commentBatchStatus', {
+				auth: write,
+				data: { status: 'approved', ids: [id, second, id] },
+			}),
 		),
 	).toEqual({ count: 2 });
 	await f.advance(1000);
@@ -529,3 +541,51 @@ it('隐藏顶层与隐藏文章内的审核、级联删除均不增加部署序�
 	expect((await snapshot(f)).guestbookComments).toEqual([]);
 	expect(generation()).toBe(before);
 });
+
+it('留言列表跨页补齐文章、父昵称和完整公开楼层，同刻按接收顺序，隐藏后重排', async () => {
+	const f = await fixture({ commentLimit10m: 10 });
+	await f.login();
+	const post = await success(c.postSchema, f.request('postCreate', { data: draft }), 201);
+	await success(
+		c.postSchema,
+		f.request('postPublish', { params: { id: post.id }, data: { expectedVersion: 1 } }),
+	);
+	await thread(f, null);
+	await success(c.commentReceivedSchema, submit(f, { postId: post.id, body: '首楼' }));
+	const first = await newest(f);
+	await status(f, first, 'approved');
+	const { root, child } = await thread(f, post.id);
+	const page = await list(f, '?limit=1&status=pending');
+	expect(page.posts).toEqual([{ id: post.id, title: post.title }]);
+	expect(page.items).toMatchObject([
+		{ id: child, postTitle: post.title, parentNickname: sample.nickname, floor: 2 },
+	]);
+	await status(f, first, 'spam');
+	expect((await list(f, '?limit=1')).items[0]?.floor).toBe(1);
+	await status(f, root, 'pending');
+	expect((await list(f, '?limit=1')).items[0]?.floor).toBeNull();
+});
+
+it.each(['commentBatchStatus', 'commentBatchDelete'] as const)(
+	'%s 第二条写入失败，首条、来源和操作记录一并回滚',
+	async (route) => {
+		const f = await fixture();
+		await f.login();
+		await success(c.commentReceivedSchema, submit(f));
+		const id = await newest(f);
+		await success(c.commentReceivedSchema, submit(f, { body: '另一条' }));
+		const second = await newest(f);
+		const state = () =>
+			f.db
+				.prepare('SELECT data,source_hash FROM comments UNION ALL SELECT data,NULL FROM activity')
+				.all();
+		const before = state();
+		const operation = route === 'commentBatchDelete' ? 'DELETE' : 'UPDATE';
+		f.db.exec(
+			`CREATE TRIGGER fail_second BEFORE ${operation} ON comments WHEN OLD.rowid=2 BEGIN SELECT RAISE(ABORT,'中途失败'); END;`,
+		);
+		const data = { ids: [id, second], ...(route === 'commentBatchStatus' && { status: 'spam' }) };
+		await failure(f.request(route, { data }), 500, 'internal');
+		expect(state()).toEqual(before);
+	},
+);

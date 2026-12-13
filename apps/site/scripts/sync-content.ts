@@ -1,6 +1,7 @@
 import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { buildPath, exportSnapshotSchema } from '@bakablog/contract';
+import { buildFetch } from '@bakablog/design/build-fetch';
 import { dark, light } from '@bakablog/design/code-theme';
 import { buildFixture } from '../fixtures/build.ts';
 import { publications } from '../src/data/publications.ts';
@@ -13,7 +14,7 @@ import { publishCards } from './share.ts';
 
 async function fromCms(base: string, token?: string) {
 	if (!token) throw new Error('配置了 CMS_URL 时还需要 CMS_TOKEN（只读令牌）');
-	const response = await fetch(new URL(buildPath('exportSnapshot'), base), {
+	const response = await buildFetch(new URL(buildPath('exportSnapshot'), base), {
 		headers: { Authorization: `Bearer ${token}` },
 	});
 	if (!response.ok) throw new Error(`拉取内容快照失败：HTTP ${response.status}`);

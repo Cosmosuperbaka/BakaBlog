@@ -116,7 +116,7 @@ export function createApp(deps: Dependencies) {
 		commentList: endpoint(
 			paging(contract.commentListQuerySchema),
 			contract.commentListResponseSchema,
-			comments.list,
+			(q, { identity }) => comments.list(q, identity.kind === 'session'),
 		),
 		commentPendingCount: endpoint(empty, contract.commentCountSchema, () => ({
 			count: comments.pending(),
@@ -138,11 +138,11 @@ export function createApp(deps: Dependencies) {
 		commentSourceSpam: endpoint(empty, contract.commentCountSchema, (_, { id, author }) =>
 			comments.spamSource(id, author),
 		),
-		commentBatchApprove: endpoint(
-			body(contract.commentBatchSchema),
+		commentBatchStatus: endpoint(
+			body(contract.commentBatchStatusSchema),
 			contract.commentCountSchema,
-			({ ids }, { author }) => ({
-				count: [...new Set(ids)].filter((id) => comments.moderate(id, 'approved', author)).length,
+			({ ids, status }, { author }) => ({
+				count: [...new Set(ids)].filter((id) => comments.moderate(id, status, author)).length,
 			}),
 		),
 		commentBatchDelete: endpoint(
@@ -277,6 +277,11 @@ export function createApp(deps: Dependencies) {
 			(v, { id, author }) => cms.saveProject(id, v, author),
 		),
 		projectDelete: endpoint(empty, null, (_, { id, author }) => cms.deleteProject(id, author)),
+		tagDelete: endpoint(
+			body(contract.tagDeleteRequestSchema),
+			contract.tagDeleteResponseSchema,
+			({ tag }, { author }) => cms.deleteTag(tag, author),
+		),
 		tagRename: endpoint(
 			body(contract.tagRenameRequestSchema),
 			contract.tagRenameResponseSchema,
@@ -332,14 +337,30 @@ export function createApp(deps: Dependencies) {
 		activityList: endpoint(
 			paging(contract.activityListQuerySchema),
 			contract.activityListResponseSchema,
-			(q) => ({
-				items: store.activity.list(
-					"ORDER BY data->>'createdAt' DESC,rowid DESC LIMIT ? OFFSET ?",
-					q.limit,
-					q.offset,
-				),
-				total: store.activity.count(),
-			}),
+			({ group, q, limit, offset }) => {
+				const order = "ORDER BY data->>'createdAt' DESC,rowid DESC";
+				if (!group && !q)
+					return {
+						items: store.activity.list(`${order} LIMIT ? OFFSET ?`, limit, offset),
+						total: store.activity.count(),
+					};
+				// 最多 2200 条，沿用页面的 Unicode 小写与字面子串匹配。
+				const needle = q?.toLowerCase();
+				const items: contract.Activity[] = [];
+				let total = 0;
+				for (const item of store.activity.iterate(order)) {
+					if (group && contract.activityGroup(item.action) !== group) continue;
+					if (
+						needle &&
+						!`${item.subject} ${item.actor} ${contract.actionLabel[item.action]}`
+							.toLowerCase()
+							.includes(needle)
+					)
+						continue;
+					if (total++ >= offset && items.length < limit) items.push(item);
+				}
+				return { items, total };
+			},
 		),
 		backupDownload: async ({ c, author }: Call) => {
 			await empty(c);

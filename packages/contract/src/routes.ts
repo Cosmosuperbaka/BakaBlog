@@ -40,7 +40,7 @@ export const routes = {
 	commentDelete: route('DELETE', '/api/comments/:id', 'session'),
 	commentReply: route('POST', '/api/comments/:id/reply', 'comments:write'),
 	commentSourceSpam: route('POST', '/api/comments/:id/spam-source', 'comments:write'),
-	commentBatchApprove: route('POST', '/api/comments/batch-approve', 'comments:write'),
+	commentBatchStatus: route('POST', '/api/comments/batch-status', 'comments:write'),
 	commentBatchDelete: route('POST', '/api/comments/batch-delete', 'session'),
 
 	login: route('POST', '/api/auth/login', 'public'),
@@ -97,6 +97,7 @@ export const routes = {
 	projectDelete: route('DELETE', '/api/projects/:id', 'session'),
 
 	tagList: route('GET', '/api/tags', 'content:read'),
+	tagDelete: route('POST', '/api/tags/delete', 'session'),
 	tagRename: route('POST', '/api/tags/rename', 'content:publish'),
 
 	mediaList: route('GET', '/api/media', 'content:read'),

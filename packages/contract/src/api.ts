@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { adminCommentSchema, commentStatusSchema, publicCommentSchema } from './comments.ts';
+import { activityGroupSchema } from './activity.ts';
+import { commentListItemSchema, commentStatusSchema, publicCommentSchema } from './comments.ts';
 import {
 	activitySchema,
 	albumSchema,
@@ -73,7 +74,10 @@ export const commentListQuerySchema = z
 	})
 	.refine((v) => !(v.postId && v.guestbook), '文章与留言板筛选互斥');
 export type CommentListQuery = z.infer<typeof commentListQuerySchema>;
-export const commentListResponseSchema = listResponseSchema(adminCommentSchema);
+export const commentListResponseSchema = listResponseSchema(commentListItemSchema).extend({
+	/** 登录会话用来按文章筛选，不受当前分页和状态影响。 */
+	posts: z.array(postSchema.pick({ id: true, title: true })).optional(),
+});
 
 export const postListQuerySchema = z.strictObject({
 	...pagingQuery,
@@ -118,6 +122,9 @@ export const tagRenameResponseSchema = z.strictObject({
 	/** 被改动的文章数。 */
 	updated: z.number().int().min(0),
 });
+
+export const tagDeleteRequestSchema = z.strictObject({ tag: tagSchema });
+export const tagDeleteResponseSchema = z.strictObject({ updated: z.number().int().nonnegative() });
 
 export const loginRequestSchema = z.strictObject({ password: z.string().min(1).max(200) });
 export const authResponseSchema = z.strictObject({ authenticated: z.boolean() });
@@ -172,7 +179,11 @@ export const statsResponseSchema = z.strictObject({
 });
 export type StatsResponse = z.infer<typeof statsResponseSchema>;
 
-export const activityListQuerySchema = z.strictObject(pagingQuery);
+export const activityListQuerySchema = z.strictObject({
+	...pagingQuery,
+	group: activityGroupSchema.optional(),
+	q: z.string().trim().max(80).optional(),
+});
 /** 操作记录按时间倒序。 */
 export const activityListResponseSchema = listResponseSchema(activitySchema);
 

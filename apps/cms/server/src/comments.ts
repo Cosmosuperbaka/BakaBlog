@@ -1,10 +1,11 @@
 import { createHmac } from 'node:crypto';
-import type {
-	AdminComment,
-	CommentListQuery,
-	CommentStatus,
-	CommentSubmit,
-	PublicComment,
+import {
+	type AdminComment,
+	type CommentListQuery,
+	type CommentStatus,
+	type CommentSubmit,
+	floors,
+	type PublicComment,
 } from '@bakablog/contract';
 import { activity } from './activity.ts';
 import type { Documents } from './db.ts';
@@ -103,7 +104,7 @@ export function comments(deps: Dependencies, store: Documents, changed: () => vo
 		pending,
 		moderate,
 		remove,
-		list(q: CommentListQuery) {
+		list(q: CommentListQuery, withPosts = false) {
 			const filters: string[] = [],
 				args: string[] = [];
 			if (q.status) {
@@ -116,14 +117,53 @@ export function comments(deps: Dependencies, store: Documents, changed: () => vo
 			}
 			if (q.guestbook) filters.push('post_id IS NULL');
 			const where = filters.length ? `WHERE ${filters.join(' AND ')}` : '';
+			const page = records.list(
+				`${where} ORDER BY rowid DESC LIMIT ? OFFSET ?`,
+				...args,
+				q.limit,
+				q.offset,
+			);
+			// 只读取本页涉及的讨论区的公开顶层索引，避免按条读取正文或按分页重新编号。
+			const targets = JSON.stringify([...new Set(page.map((item) => item.postId))]);
+			const roots = db
+				.prepare(`SELECT comments.id,post_id,data->>'createdAt' AS time
+				FROM json_each(?) AS target JOIN comments ON post_id IS target.value
+				WHERE parent_id IS NULL AND ${publicFilter} ORDER BY comments.rowid`)
+				.all(targets);
+			const numbers = new Map<string, number>();
+			for (const group of Map.groupBy(roots, (row) => row.post_id).values()) {
+				for (const root of floors(
+					group.map((row) => ({ id: String(row.id), parentId: null, createdAt: String(row.time) })),
+				))
+					numbers.set(root.id, root.floor);
+			}
+			const parents = new Map(
+				db
+					.prepare(
+						"SELECT id,data->>'nickname' AS nickname FROM comments WHERE id IN (SELECT value FROM json_each(?))",
+					)
+					.all(JSON.stringify(page.map((item) => item.parentId)))
+					.map((row) => [String(row.id), String(row.nickname)]),
+			);
+			const posts = db
+				.prepare(`SELECT id,data->>'title' AS title,deleted_at FROM posts WHERE
+				(? AND deleted_at IS NULL AND EXISTS (SELECT 1 FROM comments WHERE post_id=posts.id))
+				OR id IN (SELECT value FROM json_each(?)) ORDER BY data->>'updatedAt' DESC`)
+				.all(Number(withPosts), targets);
+			const titles = new Map(posts.map((row) => [String(row.id), String(row.title)]));
 			return {
-				items: records.list(
-					`${where} ORDER BY rowid DESC LIMIT ? OFFSET ?`,
-					...args,
-					q.limit,
-					q.offset,
-				),
+				items: page.map((item) => ({
+					...item,
+					postTitle: item.postId ? (titles.get(item.postId) ?? null) : null,
+					parentNickname: item.parentId ? (parents.get(item.parentId) ?? null) : null,
+					floor: numbers.get(item.parentId ?? item.id) ?? null,
+				})),
 				total: records.count(where, ...args),
+				...(withPosts && {
+					posts: posts
+						.filter((row) => row.deleted_at === null)
+						.map(({ id, title }) => ({ id: String(id), title: String(title) })),
+				}),
 			};
 		},
 		approved(postId: string | null): PublicComment[] {

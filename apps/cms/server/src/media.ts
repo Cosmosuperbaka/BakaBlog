@@ -10,9 +10,15 @@ import {
 } from 'node:fs';
 import { basename, join } from 'node:path';
 import { Readable } from 'node:stream';
-import { buildPath, type Media, type mediaListQuerySchema, mediaSchema } from '@bakablog/contract';
+import {
+	buildPath,
+	type Media,
+	maxImagePixels,
+	type mediaListQuerySchema,
+	mediaSchema,
+} from '@bakablog/contract';
 import type { Context } from 'hono';
-import { imageSize } from 'image-size';
+import sharp from 'sharp';
 import type { z } from 'zod';
 import { activity } from './activity.ts';
 import { readBytes } from './body.ts';
@@ -32,7 +38,7 @@ function isAvif(bytes: Buffer) {
 	return false;
 }
 
-function imageInfo(bytes: Buffer) {
+async function imageInfo(bytes: Buffer) {
 	let mime: Media['mime'];
 	if (bytes.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))) mime = 'image/png';
 	else if (bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) mime = 'image/jpeg';
@@ -42,12 +48,19 @@ function imageInfo(bytes: Buffer) {
 	else if (isAvif(bytes)) mime = 'image/avif';
 	else return invalid('file', '不支持此图片类型');
 	try {
-		const { width, height } = imageSize(bytes);
-		if (width > 0 && height > 0) return { mime, width, height };
-	} catch {
-		/* 损坏的图片按字段错误返回。 */
+		// 与前台使用同一解码器和首帧策略。读完像素再入库，拒绝只有合法文件头的损坏图片。
+		const image = sharp(bytes, { limitInputPixels: maxImagePixels }).autoOrient();
+		const { width, height } = await image.metadata();
+		await image.resize(1, 1, { fit: 'fill' }).raw().toBuffer();
+		return { mime, width, height };
+	} catch (error) {
+		if (error instanceof Error && error.message.includes('exceeds pixel limit'))
+			return invalid(
+				'file',
+				`图片像素超过上限（宽 × 高最多 ${maxImagePixels} 像素），请缩小尺寸后再上传`,
+			);
+		return invalid('file', '图片损坏或无法解码');
 	}
-	return invalid('file', '无法读取图片尺寸');
 }
 
 function filename(original: string, mime: Media['mime']) {
@@ -86,9 +99,9 @@ export function mediaFiles(deps: Dependencies, store: Documents) {
 		}
 	}
 	for (const { id } of db.prepare('SELECT id FROM file_cleanup').all()) cleanup(String(id));
-	function save(data: Buffer, original: string, author: string) {
+	async function save(data: Buffer, original: string, author: string) {
 		if (data.length > limit) throw new ApiError('payload_too_large', '图片超过大小限制');
-		const info = imageInfo(data);
+		const info = await imageInfo(data);
 		const sha256 = createHash('sha256').update(data).digest('hex');
 		const [existing] = store.media.list('WHERE sha256=?', sha256);
 		if (existing) return existing;

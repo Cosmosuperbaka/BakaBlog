@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { crc32, deflateSync } from 'node:zlib';
 import * as contract from '@bakablog/contract';
 import { afterEach, expect } from 'vitest';
 import type { z } from 'zod';
@@ -179,3 +180,26 @@ export function picture(label: number, filename = '图片.gif') {
 	return form;
 }
 export type Fixture = Awaited<ReturnType<typeof fixture>>;
+
+// 1 位灰度、全黑，既能完整解码，又能用不到 10 KiB 的文件覆盖像素边界。
+export function monochromePng(width = 8001, height = 8000) {
+	function chunk(type: string, data: Buffer) {
+		const result = Buffer.alloc(12 + data.length);
+		result.writeUInt32BE(data.length);
+		result.write(type, 4);
+		data.copy(result, 8);
+		result.writeUInt32BE(crc32(result.subarray(4, -4)), result.length - 4);
+		return result;
+	}
+	const header = Buffer.alloc(13);
+	header.writeUInt32BE(width);
+	header.writeUInt32BE(height, 4);
+	header[8] = 1;
+	const rows = Buffer.alloc((1 + Math.ceil(width / 8)) * height);
+	return Buffer.concat([
+		Buffer.from('89504e470d0a1a0a', 'hex'),
+		chunk('IHDR', header),
+		chunk('IDAT', deflateSync(rows)),
+		chunk('IEND', Buffer.alloc(0)),
+	]);
+}

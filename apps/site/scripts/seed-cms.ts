@@ -20,6 +20,7 @@ import {
 	type RouteName,
 	routes,
 } from '@bakablog/contract';
+import { buildFetch } from '@bakablog/design/build-fetch';
 import { buildFixture } from '../fixtures/build.ts';
 
 const { CMS_URL, CMS_TOKEN } = process.env;
@@ -29,7 +30,7 @@ async function call(
 	name: RouteName,
 	options: { params?: Record<string, string>; json?: unknown; form?: FormData } = {},
 ): Promise<unknown> {
-	const response = await fetch(new URL(buildPath(name, options.params), CMS_URL), {
+	const response = await buildFetch(new URL(buildPath(name, options.params), CMS_URL), {
 		method: routes[name].method,
 		headers: {
 			Authorization: `Bearer ${CMS_TOKEN}`,

@@ -185,9 +185,9 @@ export function createClient(options: { fetch?: Transport; onExpired?: () => voi
 		commentDelete: one('commentDelete', contract.commentCountSchema),
 		commentReply: change('commentReply', contract.commentReplySchema, contract.adminCommentSchema),
 		commentSourceSpam: one('commentSourceSpam', contract.commentCountSchema),
-		commentBatchApprove: write(
-			'commentBatchApprove',
-			contract.commentBatchSchema,
+		commentBatchStatus: write(
+			'commentBatchStatus',
+			contract.commentBatchStatusSchema,
 			contract.commentCountSchema,
 		),
 		commentBatchDelete: write(
@@ -246,6 +246,11 @@ export function createClient(options: { fetch?: Transport; onExpired?: () => voi
 		pageUpdate: change('pageUpdate', contract.pageInputSchema, contract.pageSchema),
 		pageDelete: one('pageDelete', empty),
 		tagList: read('tagList', contract.tagListResponseSchema),
+		tagDelete: write(
+			'tagDelete',
+			contract.tagDeleteRequestSchema,
+			contract.tagDeleteResponseSchema,
+		),
 		tagRename: write(
 			'tagRename',
 			contract.tagRenameRequestSchema,

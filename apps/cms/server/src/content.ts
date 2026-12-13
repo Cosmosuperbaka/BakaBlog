@@ -309,6 +309,25 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 			activity(deps, 'guide.update', author);
 			return guide();
 		},
+		deleteTag(tag: string, author: string) {
+			const clause = "WHERE EXISTS (SELECT 1 FROM json_each(data,'$.tags') WHERE value=?)";
+			let updated = 0,
+				visible = false;
+			const keep = (value: string) => value !== tag;
+			for (const post of store.posts.list(clause, tag)) {
+				writePost({ ...post, tags: post.tags.filter(keep), updatedAt: now() });
+				updated++;
+				if (!post.deletedAt && post.status === 'published') visible = true;
+			}
+			for (const project of store.projects.list(clause, tag)) {
+				store.projects.update(project.id, { ...project, tags: project.tags.filter(keep) });
+				updated++;
+				visible = true;
+			}
+			if (visible) changed(false);
+			if (updated) activity(deps, 'tag.delete', author, tag);
+			return { updated };
+		},
 		renameTag(from: string, to: string, author: string) {
 			let updated = 0,
 				visible = false;

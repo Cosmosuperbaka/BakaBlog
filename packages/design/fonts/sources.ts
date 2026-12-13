@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { mkdir, open, rename, rm, stat, truncate, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
+import { buildFetch } from '../build-fetch.ts';
 import { type Face, faces } from './faces.ts';
 
 export const defaultCache = join(import.meta.dirname, '../.cache');
@@ -156,7 +157,7 @@ async function downloadAttempt(
 
 // 同一进程的并发构建共享校验和下载，避免 Windows 同时替换同一个目标文件。
 const pending = new Map<string, Promise<void>>();
-export function ensureSource(face: Face, cacheDir: string, fetcher: typeof fetch) {
+export function ensureSource(face: Face, cacheDir: string, fetcher: typeof fetch = buildFetch) {
 	const key = `${resolve(sourcePath(face, cacheDir))}:${face.sha256}`;
 	let task = pending.get(key);
 	if (!task) {
@@ -220,5 +221,5 @@ async function verifyOrDownload(face: Face, cacheDir: string, fetcher: typeof fe
 }
 export async function ensureSources(options: { cacheDir?: string; fetch?: typeof fetch } = {}) {
 	for (const face of faces)
-		await ensureSource(face, options.cacheDir ?? defaultCache, options.fetch ?? globalThis.fetch);
+		await ensureSource(face, options.cacheDir ?? defaultCache, options.fetch);
 }

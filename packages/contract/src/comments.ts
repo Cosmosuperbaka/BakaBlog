@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { idSchema, timestampSchema } from './entities.ts';
+import { idSchema, postSchema, timestampSchema } from './entities.ts';
 
 function textLength(max: number) {
 	return (value: string) => value.isWellFormed() && value.length > 0 && [...value].length <= max;
@@ -59,6 +59,29 @@ export const publicCommentSchema = z.strictObject({
 export type PublicComment = z.infer<typeof publicCommentSchema>;
 export const adminCommentSchema = publicCommentSchema.extend({ status: commentStatusSchema });
 export type AdminComment = z.infer<typeof adminCommentSchema>;
+export const commentListItemSchema = adminCommentSchema.extend({
+	postTitle: postSchema.shape.title.nullable(),
+	parentNickname: storedNickname.nullable(),
+	/** 顶层尚未公开时没有楼层，回复沿用所在楼层。 */
+	floor: z.number().int().positive().nullable(),
+});
+export type CommentListItem = z.infer<typeof commentListItemSchema>;
+
+/** 同一处的公开留言按接收顺序传入，时间相同则保留该顺序。 */
+export function floors<T extends Pick<PublicComment, 'id' | 'parentId' | 'createdAt'>>(
+	comments: T[],
+) {
+	const ordered = comments.toSorted(
+		(left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt),
+	);
+	const replies = Map.groupBy(ordered, (item) => item.parentId);
+	return (replies.get(null) ?? []).map((item, index) => ({
+		...item,
+		floor: index + 1,
+		replies: replies.get(item.id) ?? [],
+	}));
+}
+
 export const commentSubmitSchema = z.strictObject({
 	postId: idSchema.nullable(),
 	parentId: idSchema.nullable().optional(),
@@ -79,4 +102,5 @@ export const commentReceivedSchema = z.strictObject({ message: z.literal('已收
 export const commentReplySchema = z.strictObject({ body });
 export const commentStatusInputSchema = z.strictObject({ status: commentStatusSchema });
 export const commentBatchSchema = z.strictObject({ ids: z.array(idSchema).min(1).max(100) });
+export const commentBatchStatusSchema = commentBatchSchema.extend(commentStatusInputSchema.shape);
 export const commentCountSchema = z.strictObject({ count: z.number().int().nonnegative() });

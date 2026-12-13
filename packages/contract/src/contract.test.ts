@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+	activityListQuerySchema,
 	buildPath,
+	commentBatchStatusSchema,
 	mcpTools,
 	pageSlugSchema,
 	postCreateSchema,
@@ -10,6 +12,7 @@ import {
 	routes,
 	siteSettingsSchema,
 	slugSchema,
+	tagDeleteRequestSchema,
 } from './index.ts';
 
 describe('slug', () => {
@@ -132,4 +135,23 @@ describe('MCP 工具', () => {
 	it('工具清单不提供永久删除', () => {
 		expect(Object.keys(mcpTools).filter((name) => /delete|purge|trash/.test(name))).toEqual([]);
 	});
+});
+
+it('站点标题的默认提示使用中文，筛选和批量操作严格校验', () => {
+	expect(siteSettingsSchema.shape.title.safeParse('').error?.issues[0]?.message).toContain('字符');
+	expect(activityListQuerySchema.parse({ group: 'settings', q: ' 操作者 ' })).toEqual({
+		group: 'settings',
+		q: '操作者',
+		limit: 20,
+		offset: 0,
+	});
+	expect(activityListQuerySchema.safeParse({ group: 'all' }).success).toBe(false);
+	expect(commentBatchStatusSchema.safeParse({ ids: ['a'], status: 'pending' }).success).toBe(true);
+	for (const ids of [[], Array(101).fill('a')])
+		expect(commentBatchStatusSchema.safeParse({ ids, status: 'spam' }).success).toBe(false);
+	expect(commentBatchStatusSchema.safeParse({ ids: ['a'], status: 'spam', extra: 1 }).success).toBe(
+		false,
+	);
+	expect(tagDeleteRequestSchema.safeParse({ tag: '  ' }).success).toBe(false);
+	expect(routes.tagDelete.access).toBe('session');
 });

@@ -2,7 +2,15 @@ import * as c from '@bakablog/contract';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { expect, it } from 'vitest';
-import { draft, type Fixture, failure, fixture, origin, success } from './fixture.ts';
+import {
+	draft,
+	type Fixture,
+	failure,
+	fixture,
+	monochromePng,
+	origin,
+	success,
+} from './fixture.ts';
 
 async function connect(f: Fixture, headers: Record<string, string>) {
 	const client = new Client({ name: '验收', version: '1' });
@@ -135,7 +143,10 @@ it('SDK 初始化只接受 Bearer，工具按权限列出且调用时再次检�
 		expect(invalid).toMatchObject({
 			isError: true,
 			structuredContent: {
-				error: { code: 'invalid_input', fields: { extra: '未知字段', title: expect.any(String) } },
+				error: {
+					code: 'invalid_input',
+					fields: { extra: '未知字段', title: expect.stringMatching(/字符/) },
+				},
 			},
 		});
 	} finally {
@@ -165,6 +176,20 @@ it('SDK 上传、建草稿、发布共用媒体和修订，快照只在发布后
 			mime: 'image/png',
 			dataBase64: 'R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==',
 		};
+		expect(
+			await client.callTool({
+				name: 'upload_media',
+				arguments: { ...upload, dataBase64: monochromePng().toString('base64') },
+			}),
+		).toMatchObject({
+			isError: true,
+			structuredContent: {
+				error: {
+					code: 'invalid_input',
+					fields: { file: expect.stringContaining(`最多 ${c.maxImagePixels} 像素`) },
+				},
+			},
+		});
 		const media = c.mediaSchema.parse(await call('upload_media', upload));
 		expect(media.mime).toBe('image/gif');
 		expect(await call('upload_media', upload)).toEqual(media);

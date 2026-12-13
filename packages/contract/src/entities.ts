@@ -37,6 +37,8 @@ export const mediaRefSchema = z.strictObject({
 });
 export type MediaRef = z.infer<typeof mediaRefSchema>;
 
+export const maxImagePixels = 64_000_000;
+
 export const mediaMimeSchema = z.enum([
 	'image/png',
 	'image/jpeg',
@@ -529,6 +531,7 @@ export const activityActionSchema = z.enum([
 	'media.upload',
 	'media.delete',
 	'tag.rename',
+	'tag.delete',
 	'settings.update',
 	'guide.update',
 	'token.create',

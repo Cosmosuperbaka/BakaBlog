@@ -183,7 +183,11 @@ it('备份可解包、固定读取时刻、包含回收站和历史，凭据及�
 			'media',
 		].sort(),
 	);
-	expect(content.comments).toEqual(comments);
+	expect(content.comments).toEqual(
+		comments.map(
+			({ postTitle: _title, parentNickname: _parent, floor: _floor, ...stored }) => stored,
+		),
+	);
 	expect(files.get('content.json')?.toString()).not.toContain(String(hash));
 	expect(content).toMatchObject({
 		conventions: '写作约定',

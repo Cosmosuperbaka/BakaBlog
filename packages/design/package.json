@@ -4,6 +4,7 @@
 	"private": true,
 	"type": "module",
 	"exports": {
+		"./build-fetch": "./build-fetch.ts",
 		"./code-theme": "./code-theme.ts",
 		"./flora": "./flora/index.ts",
 		"./flora.css": "./flora/flora.css",
@@ -20,7 +21,8 @@
 		"sheets:serve": "node sheets/serve.ts"
 	},
 	"dependencies": {
-		"@bakablog/typeset": "workspace:*"
+		"@bakablog/typeset": "workspace:*",
+		"undici": "^8.14.1"
 	},
 	"devDependencies": {
 		"@bakablog/markdown": "workspace:*",

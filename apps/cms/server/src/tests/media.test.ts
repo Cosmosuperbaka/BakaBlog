@@ -3,7 +3,15 @@ import { join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 import * as contract from '@bakablog/contract';
 import { expect, it, vi } from 'vitest';
-import { draft, type Fixture, failure, fixture, picture, success } from './fixture.ts';
+import {
+	draft,
+	type Fixture,
+	failure,
+	fixture,
+	monochromePng,
+	picture,
+	success,
+} from './fixture.ts';
 
 function upload(f: Fixture, label: number, name?: string) {
 	return success(
@@ -276,4 +284,23 @@ it('媒体元数据已删除时返回 204，文件清理失败保留标记与脱
 	await f.restart();
 	expect(marks()).toEqual([]);
 	expect(existsSync(path)).toBe(false);
+});
+
+it('管理上传在解码和落盘前拒绝超过像素上限的小文件', async () => {
+	const f = await fixture();
+	await f.login();
+	const form = new FormData();
+	form.append('file', new Blob([monochromePng()]), '大图.png');
+	const error = await failure(f.request('mediaUpload', { form }), 400, 'invalid_input');
+	expect(error.fields?.file).toContain(`最多 ${contract.maxImagePixels} 像素`);
+	expect(readdirSync(f.mediaDir)).toEqual([]);
+});
+
+it('恰好达到上限的真实图片仍能上传', async () => {
+	const f = await fixture();
+	await f.login();
+	const form = new FormData();
+	form.append('file', new Blob([monochromePng(8000, 8000)]), '边界.png');
+	const item = await success(contract.mediaSchema, f.request('mediaUpload', { form }), 201);
+	expect(item.width * item.height).toBe(contract.maxImagePixels);
 });

@@ -186,6 +186,13 @@ export function tags(api: Client) {
 		get updated() {
 			return updated;
 		},
+		remove: (tag: string) =>
+			action.run(async () => {
+				updated = null;
+				updated = (await api.tagDelete({ tag })).updated;
+				if (form.from === tag) form.from = form.to = '';
+				await list.load();
+			}),
 		rename: () =>
 			action.run(async () => {
 				updated = null;

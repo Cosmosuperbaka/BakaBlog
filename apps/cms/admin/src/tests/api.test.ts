@@ -41,7 +41,7 @@ it('本地拒绝嵌套错误、未知字段和互斥筛选，保留字段路径'
 		status: 0,
 		code: 'invalid_input',
 		fields: {
-			'photos.0.mediaId': expect.any(String),
+			'photos.0.mediaId': expect.stringMatching(/字符/),
 			extra: '未知字段',
 		},
 	});
