@@ -17,7 +17,7 @@ interface Props {
 	post: PostItem;
 	size?: 'feature' | 'card' | 'slip';
 	level?: 2 | 3;
-	/** 小字标签，例如「上一篇」，写在题目上方。 */
+	/** 小字标签，例如「上一篇」「其二」，写在题目上方；给了它就不再在日期旁写系列。 */
 	label?: string;
 	/** slip 默认不带摘要。 */
 	summary?: boolean;
@@ -62,7 +62,7 @@ const date = tech
 			{post.pinned && size === 'feature' && <span class="pt-seal ui-card__pin">置顶</span>}
 			{!slip && <span class="ui-card__channel">{channel}</span>}
 			<time datetime={post.publishedAt}>{date}</time>
-			{!slip && post.series && <span>{post.series.name} · 其{post.series.order}</span>}
+			{!slip && !label && post.series && <span>{post.series.name} · 其{post.series.order}</span>}
 		</p>
 		<Heading class="ui-card__title" style={names ? `view-transition-name: ${names.title}` : undefined}>
 			<a href={post.url} rel={rel}>{post.title}</a>

@@ -1,10 +1,102 @@
 ---
+import PageHead from '../../components/PageHead.astro';
 import { getData, urls } from '../../data/index.ts';
 import Page from '../../layouts/Page.astro';
 
-const { tags } = getData();
+/* 标签总览：一排石绿边的小签，文章多的签字号大一档。 */
+const { tags, posts } = getData();
+const most = Math.max(1, ...tags.map((tag) => tag.count));
+const tier = (count: number) => (count / most > 0.66 ? 3 : count / most > 0.33 ? 2 : 1);
+const latest = posts[0];
 ---
 <Page url={urls.tags}>
-	<h1>标签</h1>
-	<ul>{tags.map((group) => <li><a href={group.url}>{group.name}</a>（{group.count}）</li>)}</ul>
+	<PageHead
+		title="标签"
+		kicker={`${tags.length} 个话题`}
+		note="按话题找文章。"
+		flower={latest && { month: latest.flower.month, seed: '标签' }}
+	/>
+	<div class="ui-pagebody">
+		{tags.length > 0 ? (
+			<ul class="ui-tags" role="list">
+				{tags.map((tag) => (
+					<li>
+						<a class="ui-tag" href={tag.url} data-tier={tier(tag.count)}>
+							<span>{tag.name}</span>
+							<small aria-label={`${tag.count} 篇`}>{tag.count}</small>
+						</a>
+					</li>
+				))}
+			</ul>
+		) : (
+			<p class="ui-empty" data-font="kai">还没有标签。文章打上标签以后会出现在这里。</p>
+		)}
+	</div>
 </Page>
+
+<style>
+	.ui-tags {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: center;
+		gap: var(--s-4) var(--s-5);
+		max-inline-size: 56rem;
+		margin: 0 auto;
+		padding: 0;
+		list-style: none;
+	}
+	/* 一张横贴的小签：左边一道石绿的签头，数目落在签尾的金圈里。 */
+	.ui-tag {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.7em;
+		padding: 0.45em 0.6em 0.45em 1em;
+		border-inline-start: 0.3em solid var(--malachite);
+		color: var(--ink);
+		font-size: var(--fs-0);
+		letter-spacing: 0.08em;
+		text-decoration: none;
+		background: var(--chalk-hi);
+		box-shadow:
+			inset 0 0 0 1px var(--line),
+			var(--shadow-sheet);
+		transition:
+			translate var(--t-2) var(--ease-out),
+			box-shadow var(--t-2) var(--ease-out);
+	}
+	.ui-tag[data-tier="2"] {
+		font-size: var(--fs-1);
+	}
+	.ui-tag[data-tier="3"] {
+		font-size: var(--fs-2);
+		font-family: var(--f-display);
+		font-weight: var(--w-display);
+	}
+	.ui-tag small {
+		display: grid;
+		place-items: center;
+		min-inline-size: 1.7rem;
+		block-size: 1.7rem;
+		border: 1px solid var(--leaf-deep);
+		border-radius: 50%;
+		color: var(--ink-soft);
+		font-family: var(--f-serif);
+		font-size: var(--fs--2);
+		letter-spacing: 0;
+	}
+	.ui-tag:hover {
+		translate: 0 -2px;
+		box-shadow:
+			inset 0 0 0 1px var(--line-strong),
+			var(--shadow-float);
+	}
+	.ui-tag:hover small {
+		background: var(--leaf);
+		color: var(--ink);
+	}
+	.ui-tag:focus-visible {
+		outline: 2px solid var(--focus);
+		outline-offset: 3px;
+	}
+</style>

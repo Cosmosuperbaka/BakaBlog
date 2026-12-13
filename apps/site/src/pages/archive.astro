@@ -1,18 +1,223 @@
 ---
-import PostList from '../components/PostList.astro';
+import Flower from '../components/Flower.astro';
+import PageHead from '../components/PageHead.astro';
+import { han, hanNumber } from '../data/dates.ts';
+import { monthNames } from '../data/flower.ts';
 import { getData, urls } from '../data/index.ts';
 import Page from '../layouts/Page.astro';
 
-const { archive, stats } = getData();
+/*
+ * 归档：按年分卷，按月分行。每个月开一朵当月的花，写月令；篇目只写日、题目与栏目记号，
+ * 栏目记号靠外形区分：生活是圆的石绿记，技术是方的绀纸金字记。
+ */
+const { archive, stats, site, posts } = getData();
+const count = new Intl.NumberFormat('zh-CN');
+const day = (iso: string) =>
+	Number(
+		new Intl.DateTimeFormat('en', { timeZone: site.timezone, day: 'numeric' }).format(
+			new Date(iso),
+		),
+	);
+const latest = posts[0];
 ---
 <Page url={urls.archive}>
-	<h1>归档</h1>
-	<p>{stats.postCount} 篇，{stats.words} 字</p>
-	{archive.map((year) => <section>
-		<h2>{year.year} 年</h2>
-		{year.months.map((month) => <section>
-			<h3>{month.month} 月</h3>
-			<PostList posts={month.posts} />
-		</section>)}
-	</section>)}
+	<PageHead
+		title="归档"
+		kicker={`${stats.postCount} 篇 · ${count.format(stats.words)} 字`}
+		note={stats.startedAt ? `从 ${new Date(stats.startedAt).getFullYear()} 年写到现在，新的在前。` : undefined}
+		flower={latest && { month: latest.flower.month, seed: '归档' }}
+	/>
+	<div class="ui-pagebody ui-archive">
+		{archive.length === 0 && <p class="ui-empty" data-font="kai">还没有文章。第一篇写好以后，这里会按年月排起来。</p>}
+		{archive.map((year) => (
+			<section class="ui-year" aria-labelledby={`ui-year-${year.year}`}>
+				<h2 class="ui-year__head" id={`ui-year-${year.year}`}>
+					<span class="ui-year__num" aria-hidden="true">{han(year.year)}</span>
+					<span class="ui-sr">{year.year} 年</span>
+					<small data-font="kai">{hanNumber(year.count)}篇</small>
+				</h2>
+				{year.months.map((month) => (
+					<section class="ui-month" aria-label={`${year.year} 年 ${month.month} 月`}>
+						<div class="ui-month__side" aria-hidden="true">
+							<span class="ui-month__bloom flora-host">
+								<Flower month={month.month} seed={`${year.year}-${month.month}`} format="bloom" />
+							</span>
+							<span class="ui-month__name" data-font="kai">{monthNames[month.month - 1]}</span>
+							<span class="ui-month__num">{hanNumber(month.month)}月</span>
+						</div>
+						<ol class="ui-month__list" role="list">
+							{month.posts.map((post) => (
+								<li>
+									<time class="ui-month__day" datetime={post.publishedAt}>{day(post.publishedAt)}</time>
+									<a href={post.url}>{post.title}</a>
+									<span class="ui-mark" data-channel={post.channel} aria-hidden="true">{post.channel === 'life' ? '生' : '技'}</span>
+									<span class="ui-sr">（{post.channel === 'life' ? '生活' : '技术'}）</span>
+								</li>
+							))}
+						</ol>
+					</section>
+				))}
+			</section>
+		))}
+	</div>
 </Page>
+
+<style>
+	.ui-archive {
+		max-inline-size: 52rem;
+	}
+	.ui-year + .ui-year {
+		margin-block-start: var(--s-9);
+	}
+	/* 年份竖排一样的大字，后面一道金线拉到头。 */
+	.ui-year__head {
+		display: flex;
+		align-items: baseline;
+		gap: var(--s-4);
+		margin: 0 0 var(--s-6);
+		padding-block-end: var(--s-3);
+		font-weight: normal;
+		background: linear-gradient(90deg, var(--line-strong), var(--line) 60%, transparent) 0 100% / 100% 1px no-repeat;
+	}
+	.ui-year__num {
+		font-family: var(--f-display);
+		font-weight: var(--w-display);
+		font-size: var(--fs-5);
+		line-height: 1.1;
+		letter-spacing: 0.08em;
+		color: var(--ink);
+	}
+	.ui-year__head small {
+		color: var(--ink-soft);
+		font-family: var(--f-kai);
+		font-weight: var(--w-kai);
+		font-size: var(--fs-1);
+	}
+	.ui-month {
+		display: grid;
+		grid-template-columns: 7.5rem minmax(0, 1fr);
+		gap: var(--s-5);
+		padding-block: var(--s-5);
+		border-block-end: 1px dashed var(--line);
+	}
+	.ui-month__side {
+		display: grid;
+		grid-template-columns: auto 1fr;
+		grid-template-rows: auto auto;
+		column-gap: var(--s-3);
+		align-items: center;
+		align-self: start;
+	}
+	/* 当月的花开在一枚小金圆里。 */
+	.ui-month__bloom {
+		grid-row: 1 / 3;
+		display: grid;
+		place-items: center;
+		inline-size: 3rem;
+		aspect-ratio: 1;
+		border-radius: 50%;
+		background: color-mix(in oklab, var(--leaf) calc(45% - var(--night) * 15%), var(--chalk-hi));
+		box-shadow: 0 0 0 1px var(--line-strong);
+	}
+	.ui-month__bloom :global(.ui-flower) {
+		inline-size: 2.1rem;
+	}
+	.ui-month__bloom :global(svg) {
+		display: block;
+		inline-size: 100%;
+		block-size: auto;
+	}
+	.ui-month__name {
+		color: var(--ink);
+		font-family: var(--f-kai);
+		font-weight: var(--w-kai);
+		font-size: var(--fs-1);
+		letter-spacing: 0.15em;
+	}
+	.ui-month__num {
+		color: var(--ink-soft);
+		font-size: var(--fs--2);
+		letter-spacing: 0.15em;
+	}
+	.ui-month__list {
+		display: grid;
+		gap: var(--s-2);
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.ui-month__list li {
+		display: flex;
+		align-items: baseline;
+		gap: var(--s-4);
+		min-block-size: 2.25rem;
+	}
+	.ui-month__day {
+		flex: none;
+		inline-size: 1.75rem;
+		color: var(--ink-soft);
+		font-size: var(--fs--1);
+		text-align: end;
+		font-variant-numeric: tabular-nums;
+	}
+	.ui-month__list a {
+		min-inline-size: 0;
+		color: var(--ink);
+		font-size: var(--fs-1);
+		text-decoration: none;
+		overflow-wrap: anywhere;
+		background: linear-gradient(var(--line-strong), var(--line-strong)) 0 100% / 0 1px no-repeat;
+		transition: background-size var(--t-2) var(--ease-out);
+	}
+	.ui-month__list a:hover {
+		background-size: 100% 1px;
+	}
+	.ui-month__list a:focus-visible {
+		outline: 2px solid var(--focus);
+		outline-offset: 2px;
+	}
+	/* 栏目记号：生活是石绿圆记，技术是绀纸金字的方记。 */
+	.ui-mark {
+		flex: none;
+		display: grid;
+		place-items: center;
+		inline-size: 1.4rem;
+		block-size: 1.4rem;
+		margin-inline-start: auto;
+		font-size: var(--fs--2);
+		line-height: 1;
+		align-self: center;
+	}
+	.ui-mark[data-channel="life"] {
+		border: 1px solid var(--malachite);
+		border-radius: 50%;
+		color: var(--malachite);
+	}
+	.ui-mark[data-channel="tech"] {
+		border-radius: 1px;
+		color: var(--gilt);
+		background: var(--indigo-paper);
+		box-shadow: inset 0 0 0 2px var(--indigo-paper), inset 0 0 0 3px color-mix(in oklab, var(--gilt) 60%, transparent);
+	}
+	@media (width < 40rem) {
+		.ui-year__num {
+			font-size: var(--fs-4);
+		}
+		.ui-month {
+			grid-template-columns: minmax(0, 1fr);
+			gap: var(--s-2);
+			padding-block: var(--s-4);
+		}
+		.ui-month__side {
+			grid-template-columns: auto auto 1fr;
+			grid-template-rows: auto;
+		}
+		.ui-month__bloom {
+			grid-row: auto;
+			inline-size: 2.4rem;
+		}
+		.ui-month__bloom :global(.ui-flower) {
+			inline-size: 1.7rem;
+		}
+	}
+</style>

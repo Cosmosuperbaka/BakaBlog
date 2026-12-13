@@ -3,7 +3,9 @@
  */
 
 const digits = '〇一二三四五六七八九';
-const han = (value: number) => [...String(value)].map((digit) => digits[Number(digit)]).join('');
+/** 逐位写汉字：2026 写作「二〇二六」，年份用。 */
+export const han = (value: number) =>
+	[...String(value)].map((digit) => digits[Number(digit)]).join('');
 
 function parts(iso: string, timeZone: string) {
 	const map = Object.fromEntries(
@@ -14,8 +16,8 @@ function parts(iso: string, timeZone: string) {
 	return { year: map.year as number, month: map.month as number, day: map.day as number };
 }
 
-/** 一到三十一按旧式读法：八、十二、二十、廿三、三十、卅一。 */
-function hanNumber(value: number) {
+/** 一到九十九按旧式读法：八、十二、二十、廿三、三十、卅一。月、日与系列的序号用。 */
+export function hanNumber(value: number) {
 	if (value < 10) return han(value);
 	const tens = Math.floor(value / 10);
 	const ones = value % 10;

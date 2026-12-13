@@ -1,0 +1,63 @@
+---
+import '../styles/heads.css';
+import Flower from './Flower.astro';
+
+/*
+ * 列表页、自定义页等的题头。tone 决定底：leaf 金箔地、sutra 绀纸写经、paper 素笺。
+ * 题签（label）的形制跟着栏目走：生活竖贴石绿框，技术横贴金框，其余竖贴金框。
+ * 花是这一页的主角，按月份与种子画；leaf 与 paper 设色，sutra 金线白描。
+ */
+interface Props {
+	title: string;
+	tone?: 'leaf' | 'sutra' | 'paper';
+	label?: string;
+	labelHref?: string;
+	labelForm?: 'life' | 'tech' | 'gold';
+	kicker?: string;
+	note?: string;
+	flower?: { month: number; seed: string };
+}
+const {
+	title,
+	tone = 'paper',
+	label,
+	labelHref,
+	labelForm = tone === 'sutra' ? 'tech' : 'gold',
+	kicker,
+	note,
+	flower,
+} = Astro.props;
+const LabelTag = labelHref ? 'a' : 'span';
+---
+<header
+	class:list={[
+		'ui-pagehead',
+		`ui-pagehead--${tone}`,
+		{ 'pt-leaf': tone === 'leaf', 'ui-pagehead--flowered': flower },
+	]}
+>
+	<div class="ui-pagehead__stage" aria-hidden="true">
+		{tone === 'leaf' && <span class="pt-dust pt-dust--bl" />}
+		{tone === 'sutra' && <span class="ui-rules" />}
+		{flower && (
+			<Flower
+				class="ui-pagehead__flower flora-host"
+				month={flower.month}
+				seed={flower.seed}
+				format={tone === 'paper' ? 'sprig' : 'spray'}
+				mode={tone === 'sutra' ? 'line' : 'color'}
+			/>
+		)}
+	</div>
+	<div class="ui-pagehead__text">
+		{(label || kicker) && (
+			<p class="ui-pagehead__label">
+				{label && <LabelTag class={`ui-label ui-label--${labelForm}`} href={labelHref}>{label}</LabelTag>}
+				{kicker && <span data-font="kai">{kicker}</span>}
+			</p>
+		)}
+		<h1 class="ui-pagehead__title">{title}</h1>
+		{note && <p class="ui-pagehead__note" data-font="kai">{note}</p>}
+		<slot />
+	</div>
+</header>

@@ -1,10 +1,188 @@
 ---
+import Flower from '../../components/Flower.astro';
+import PageHead from '../../components/PageHead.astro';
+import { hanNumber } from '../../data/dates.ts';
 import { getData, urls } from '../../data/index.ts';
 import Page from '../../layouts/Page.astro';
 
-const { series } = getData();
+/* 系列总览：每个系列是一卷，卷首一根金轴，卷里按顺序列出篇目，卷尾开第一篇的花。 */
+const { series, posts } = getData();
+const latest = posts[0];
 ---
 <Page url={urls.series}>
-	<h1>系列</h1>
-	<ul>{series.map((group) => <li><a href={group.url}>{group.name}</a>（{group.count}）</li>)}</ul>
+	<PageHead
+		title="系列"
+		kicker={`${series.length} 卷`}
+		note="成组的文章，从第一篇读起。"
+		flower={latest && { month: latest.flower.month, seed: '系列' }}
+	/>
+	<div class="ui-pagebody">
+		{series.length > 0 ? (
+			<ul class="ui-scrolls" role="list">
+				{series.map((group) => {
+					const first = group.posts[0];
+					return (
+						<li class="ui-scroll flora-host">
+							<div class="ui-scroll__text">
+								<h2 class="ui-scroll__title"><a href={group.url}>{group.name}</a></h2>
+								<p class="ui-scroll__count" data-font="kai">共 {group.count} 篇</p>
+								<ol class="ui-scroll__list" role="list">
+									{group.posts.map((post, index) => (
+										<li>
+											<span class="ui-scroll__no" data-font="kai">其{hanNumber(post.series?.order ?? index + 1)}</span>
+											<a href={post.url}>{post.title}</a>
+										</li>
+									))}
+								</ol>
+							</div>
+							{first && (
+								<span class="ui-scroll__flower">
+									<Flower month={first.flower.month} seed={first.flower.seed} format="sprig" />
+								</span>
+							)}
+						</li>
+					);
+				})}
+			</ul>
+		) : (
+			<p class="ui-empty" data-font="kai">还没有成组的文章。写成系列以后会一卷卷排在这里。</p>
+		)}
+	</div>
 </Page>
+
+<style>
+	.ui-scrolls {
+		display: grid;
+		gap: var(--s-7);
+		max-inline-size: 56rem;
+		margin: 0 auto;
+		padding: 0;
+		list-style: none;
+	}
+	/* 一卷：胡粉纸，左边金轴探出上下，右边一面圆窗开第一篇的花。 */
+	.ui-scroll {
+		position: relative;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 9rem;
+		gap: var(--s-6);
+		align-items: center;
+		padding: var(--s-6) var(--s-6) var(--s-6) calc(var(--s-6) + 0.8rem);
+		background: var(--chalk-hi);
+		box-shadow:
+			inset 0 0 0 1px var(--line),
+			var(--shadow-sheet);
+	}
+	.ui-scroll::before {
+		content: "";
+		position: absolute;
+		inset: -0.6rem auto -0.6rem -0.4rem;
+		inline-size: 0.85rem;
+		border-radius: 0.45rem;
+		background: linear-gradient(90deg, var(--leaf-deep), var(--leaf-hi) 38%, var(--leaf) 62%, var(--leaf-deep));
+		box-shadow: 0 2px 4px rgb(0 0 0 / 0.25);
+	}
+	.ui-scroll::after {
+		content: "";
+		position: absolute;
+		inset: 0.5rem 0.5rem 0.5rem 1.1rem;
+		border-block: 1px solid var(--line);
+		pointer-events: none;
+	}
+	.ui-scroll__title {
+		margin: 0;
+		font-family: var(--f-display);
+		font-weight: var(--w-display);
+		font-size: var(--fs-3);
+		line-height: 1.3;
+	}
+	.ui-scroll__title a {
+		color: var(--ink);
+		text-decoration: none;
+	}
+	.ui-scroll__title a:hover {
+		color: var(--link);
+	}
+	.ui-scroll__count {
+		margin: var(--s-1) 0 var(--s-4);
+		color: var(--ink-soft);
+		font-family: var(--f-kai);
+		font-weight: var(--w-kai);
+	}
+	.ui-scroll__list {
+		display: grid;
+		gap: var(--s-2);
+		margin: 0;
+		padding: var(--s-4) 0 0;
+		border-block-start: 1px solid var(--line);
+		list-style: none;
+	}
+	.ui-scroll__list li {
+		display: flex;
+		align-items: baseline;
+		gap: var(--s-4);
+	}
+	.ui-scroll__no {
+		flex: none;
+		min-inline-size: 3em;
+		color: light-dark(var(--leaf-deep), var(--leaf-hi));
+		font-family: var(--f-kai);
+		font-weight: var(--w-kai);
+		font-size: var(--fs--1);
+		letter-spacing: 0.15em;
+	}
+	.ui-scroll__list a {
+		color: var(--ink);
+		text-decoration: none;
+		background: linear-gradient(var(--line-strong), var(--line-strong)) 0 100% / 0 1px no-repeat;
+		transition: background-size var(--t-2) var(--ease-out);
+	}
+	.ui-scroll__list a:hover {
+		background-size: 100% 1px;
+	}
+	.ui-scroll a:focus-visible {
+		outline: 2px solid var(--focus);
+		outline-offset: 2px;
+	}
+	.ui-scroll__flower {
+		display: block;
+		aspect-ratio: 1;
+		padding: 0.9rem;
+		border-radius: 50%;
+		background: color-mix(in oklab, var(--leaf) calc(30% - var(--night) * 10%), var(--chalk-hi));
+		box-shadow: 0 0 0 1px var(--line-strong);
+	}
+	.ui-scroll__flower :global(.ui-flower) {
+		display: block;
+		block-size: 100%;
+	}
+	.ui-scroll__flower :global(svg) {
+		display: block;
+		inline-size: 100%;
+		block-size: 100%;
+	}
+	@media (width < 40rem) {
+		.ui-scroll {
+			grid-template-columns: minmax(0, 1fr) 5rem;
+			gap: var(--s-4);
+			align-items: start;
+			padding: var(--s-5) var(--s-4) var(--s-5) calc(var(--s-5) + 0.6rem);
+		}
+		.ui-scroll__text {
+			display: contents;
+		}
+		.ui-scroll__title {
+			grid-area: 1 / 1;
+		}
+		.ui-scroll__count {
+			grid-area: 2 / 1;
+			margin-block-end: 0;
+		}
+		.ui-scroll__flower {
+			grid-area: 1 / 2 / 3;
+			padding: 0.5rem;
+		}
+		.ui-scroll__list {
+			grid-column: 1 / -1;
+		}
+	}
+</style>

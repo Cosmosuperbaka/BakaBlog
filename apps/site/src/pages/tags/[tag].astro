@@ -1,6 +1,7 @@
 ---
-import PostList from '../../components/PostList.astro';
-import { getData, segment } from '../../data/index.ts';
+import PageHead from '../../components/PageHead.astro';
+import PostGrid from '../../components/PostGrid.astro';
+import { getData, segment, urls } from '../../data/index.ts';
 import Page from '../../layouts/Page.astro';
 
 export function getStaticPaths() {
@@ -10,8 +11,17 @@ export function getStaticPaths() {
 	}));
 }
 const { group } = Astro.props;
+const latest = group.posts[0];
 ---
 <Page url={group.url}>
-	<h1>{group.name}</h1>
-	<PostList posts={group.posts} />
+	<PageHead
+		title={group.name}
+		label="标签"
+		labelHref={urls.tags}
+		kicker={`${group.count} 篇`}
+		flower={latest && { month: latest.flower.month, seed: group.name }}
+	/>
+	<div class="ui-pagebody">
+		<PostGrid posts={group.posts} empty="这个标签下还没有文章。" />
+	</div>
 </Page>

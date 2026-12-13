@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hanDate, numDate } from './dates.ts';
+import { han, hanDate, hanNumber, numDate } from './dates.ts';
 
 describe('日期写法', () => {
 	it('汉字按旧式读法写，按站点时区取日', () => {
@@ -16,5 +16,18 @@ describe('日期写法', () => {
 	it('数字补零，用连字符', () => {
 		expect(numDate('2026-12-07T20:00:00Z', 'Asia/Shanghai')).toBe('2026-12-08');
 		expect(numDate('2025-12-31T17:00:00Z', 'Asia/Shanghai')).toBe('2026-01-01');
+	});
+
+	it('序号与年份', () => {
+		expect([1, 10, 12, 20, 23, 31, 45].map(hanNumber)).toEqual([
+			'一',
+			'十',
+			'十二',
+			'二十',
+			'廿三',
+			'卅一',
+			'四十五',
+		]);
+		expect(han(2026)).toBe('二〇二六');
 	});
 });

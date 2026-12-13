@@ -274,6 +274,11 @@
 	grid-area: 1 / 1;
 	align-self: end;
 }
+.ui-card--tech.ui-card--card .ui-card__label {
+	grid-area: 1 / 1;
+	align-self: start;
+	margin-block-start: 0.25rem;
+}
 .ui-card--tech.ui-card--card :is(.ui-card__title, .ui-card__summary, .ui-card__foot) {
 	grid-column: 1 / -1;
 	margin: 0;
@@ -375,6 +380,9 @@
 	padding: 0;
 	list-style: none;
 }
+.ui-cards > li {
+	display: grid;
+}
 
 /* ── 小笺：文末的横向小卡。生活向的拱收成一面圆窗，经卷收成一截短轴 ─── */
 .ui-card--slip {
@@ -411,6 +419,14 @@
 }
 .ui-card--tech .ui-card__label {
 	color: var(--gilt-soft);
+}
+/* 大卡上的标签是「其一」这类序号，字号与日期一行相当。 */
+.ui-card--card .ui-card__label {
+	font-size: var(--fs-0);
+	color: var(--ink);
+}
+.ui-card--tech.ui-card--card .ui-card__label {
+	color: var(--gilt);
 }
 .ui-card--slip.ui-card--life {
 	--ui-arch: var(--r-sheet);

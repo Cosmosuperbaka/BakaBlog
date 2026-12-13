@@ -1,5 +1,6 @@
 ---
-import PostList from '../../components/PostList.astro';
+import PageHead from '../../components/PageHead.astro';
+import PostGrid from '../../components/PostGrid.astro';
 import { getData } from '../../data/index.ts';
 import Page from '../../layouts/Page.astro';
 
@@ -10,8 +11,22 @@ export function getStaticPaths() {
 	}));
 }
 const { channel } = Astro.props;
+const life = channel.key === 'life';
+// 题头的花用这一栏最新一篇的月份，种子是栏目名：每月换一种花，同一个月里不变。
+const latest = channel.posts[0];
+const first = channel.posts.at(-1);
+const kicker = latest && first ? `${channel.posts.length} 篇 · 自 ${first.year} 年` : '还没有文章';
 ---
 <Page url={channel.url}>
-	<h1>{channel.title}</h1>
-	<PostList posts={channel.posts} />
+	<PageHead
+		title={life ? '过日子时想记住的' : '写代码时弄明白的'}
+		tone={life ? 'leaf' : 'sutra'}
+		label={channel.title}
+		labelForm={life ? 'life' : 'tech'}
+		kicker={kicker}
+		flower={latest ? { month: latest.flower.month, seed: channel.title } : undefined}
+	/>
+	<div class="ui-pagebody">
+		<PostGrid posts={channel.posts} empty={`${channel.title}这一栏还没有文章，写好了会放在这里。`} />
+	</div>
 </Page>

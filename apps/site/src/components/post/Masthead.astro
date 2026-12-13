@@ -13,6 +13,7 @@ import { readingLabel } from '../../data/reading.ts';
 import { transitionNames } from '../../data/transition.ts';
 import '@bakablog/design/flora.css';
 import '@bakablog/design/patterns.css';
+import '../../styles/heads.css';
 
 interface Props {
 	post: PostView;
@@ -40,13 +41,13 @@ const names = transitionNames(post.id);
 ---
 <header class:list={['ui-head', life ? 'pt-leaf' : 'ui-head--sutra']} data-channel={post.channel}>
 	<div class="ui-head-stage" aria-hidden="true">
-		{life ? <span class="pt-dust pt-dust--bl" /> : <span class="ui-head-rules" />}
+		{life ? <span class="pt-dust pt-dust--bl" /> : <span class="ui-rules" />}
 		{life && <div class="ui-head-water" set:html={water} />}
 		<div class="ui-head-flower flora-host" style={`view-transition-name:${names.flower}`} set:html={flower.svg} />
 	</div>
 	<div class="ui-head-text">
 		<p class="ui-head-label">
-			<a class="ui-head-channel" href={urls.channel(post.channel)}>{life ? '生活' : '技术'}</a>
+			<a class={`ui-label ui-label--${post.channel}`} href={urls.channel(post.channel)}>{life ? '生活' : '技术'}</a>
 			<span class="ui-head-season" data-font="kai">{life ? `${monthNames[post.flower.month - 1]} · ${flower.name}` : `${flower.name} · 金泥`}</span>
 		</p>
 		<h1 class="ui-head-title" data-typeset="balance" style={`view-transition-name:${names.title}`}>{post.title}</h1>
@@ -84,17 +85,6 @@ const names = transitionNames(post.id);
 		background:
 			radial-gradient(120% 90% at 80% 20%, color-mix(in oklab, var(--indigo-paper) 82%, var(--gilt)), transparent 60%),
 			var(--indigo-paper);
-	}
-	/* 写经的界栏：一行一道极淡的泥金竖线，上下两道粗一点的框线。 */
-	.ui-head-rules {
-		position: absolute;
-		inset: 1.25rem 0;
-		border-block: 1px solid color-mix(in oklab, var(--gilt) 42%, transparent);
-		background: repeating-linear-gradient(
-			to right,
-			transparent 0 calc(2.75rem - 1px),
-			color-mix(in oklab, var(--gilt) 9%, transparent) calc(2.75rem - 1px) 2.75rem
-		);
 	}
 	.ui-head-stage {
 		position: absolute;
@@ -139,40 +129,6 @@ const names = transitionNames(post.id);
 		margin: 0 0 1.25rem;
 		color: var(--mast-soft);
 		font-size: var(--fs--1);
-	}
-	.ui-head-channel {
-		color: var(--accent);
-		text-decoration: none;
-		font-family: var(--f-serif);
-	}
-	/* 生活向的题签：一张竖贴的胡粉笺，石绿双框。 */
-	[data-channel="life"] .ui-head-channel {
-		writing-mode: vertical-rl;
-		padding: 0.75em 0.5em;
-		font-size: var(--fs-0);
-		background: var(--chalk-hi);
-		box-shadow:
-			inset 0 0 0 1px var(--chalk-hi),
-			inset 0 0 0 2px var(--malachite),
-			inset 0 0 0 4px var(--chalk-hi),
-			inset 0 0 0 5px color-mix(in oklab, var(--malachite) 55%, transparent);
-		letter-spacing: 0.3em;
-	}
-	/* 技术向的题签：横贴的绀纸经签，金框，四角切去。 */
-	[data-channel="tech"] .ui-head-channel {
-		padding: 0.35em 0.8em 0.35em 1.1em;
-		color: var(--gilt);
-		font-size: var(--fs-0);
-		background: color-mix(in oklab, var(--indigo-paper) 72%, #000);
-		box-shadow:
-			inset 0 0 0 1px var(--gilt),
-			inset 0 0 0 3px color-mix(in oklab, var(--indigo-paper) 72%, #000),
-			inset 0 0 0 4px color-mix(in oklab, var(--gilt) 45%, transparent);
-		letter-spacing: 0.3em;
-	}
-	.ui-head-channel:focus-visible {
-		outline: 2px solid var(--focus);
-		outline-offset: 3px;
 	}
 	.ui-head-title {
 		margin: 0;

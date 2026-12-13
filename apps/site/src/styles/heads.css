@@ -1,0 +1,226 @@
+/*
+ * 题签与页面题头。题签是贴在题头上的一张小笺，三种形制：
+ * 生活是竖贴的胡粉笺加石绿双框，技术是横贴的绀纸经签加金框，其余页面是竖贴的胡粉笺加金双框。
+ * 页面题头有三种底：leaf 是金箔地（生活栏目），sutra 是绀纸写经（技术栏目），paper 是素笺加一面金箔圆窗。
+ */
+
+.ui-label {
+	flex: none;
+	display: inline-block;
+	font-family: var(--f-serif);
+	font-size: var(--fs-0);
+	letter-spacing: 0.3em;
+	text-decoration: none;
+	color: var(--accent);
+}
+a.ui-label:focus-visible {
+	outline: 2px solid var(--focus);
+	outline-offset: 3px;
+}
+.ui-label--life,
+.ui-label--gold {
+	--ui-label-frame: var(--malachite);
+	writing-mode: vertical-rl;
+	padding: 0.75em 0.5em;
+	background: var(--chalk-hi);
+	color: var(--malachite);
+	box-shadow:
+		inset 0 0 0 1px var(--chalk-hi),
+		inset 0 0 0 2px var(--ui-label-frame),
+		inset 0 0 0 4px var(--chalk-hi),
+		inset 0 0 0 5px color-mix(in oklab, var(--ui-label-frame) 55%, transparent);
+}
+.ui-label--gold {
+	--ui-label-frame: var(--leaf-deep);
+	color: var(--ink);
+}
+.ui-label--tech {
+	padding: 0.35em 0.8em 0.35em 1.1em;
+	color: var(--gilt);
+	background: color-mix(in oklab, var(--indigo-paper) 72%, #000);
+	box-shadow:
+		inset 0 0 0 1px var(--gilt),
+		inset 0 0 0 3px color-mix(in oklab, var(--indigo-paper) 72%, #000),
+		inset 0 0 0 4px color-mix(in oklab, var(--gilt) 45%, transparent);
+}
+
+/* 写经的界栏：一行一道极淡的泥金竖线，上下两道粗一点的框线。 */
+.ui-rules {
+	position: absolute;
+	inset: 1.25rem 0;
+	border-block: 1px solid color-mix(in oklab, var(--gilt) 42%, transparent);
+	background: repeating-linear-gradient(
+		to right,
+		transparent 0 calc(2.75rem - 1px),
+		color-mix(in oklab, var(--gilt) 9%, transparent) calc(2.75rem - 1px) 2.75rem
+	);
+}
+
+/* ── 页面题头 ───────────────────────────────────────────── */
+.ui-pagehead {
+	--ph-ink: var(--ink);
+	--ph-soft: var(--ink-soft);
+	position: relative;
+	isolation: isolate;
+	overflow: clip;
+	display: grid;
+	grid-template-columns: minmax(0, 72rem);
+	justify-content: center;
+	min-block-size: 17rem;
+	padding: clamp(2.5rem, 5vw, 4rem) var(--gutter);
+	color: var(--ph-ink);
+}
+.ui-pagehead--sutra {
+	--ph-ink: var(--gilt);
+	--ph-soft: var(--gilt-soft);
+	background:
+		radial-gradient(
+			120% 90% at 80% 20%,
+			color-mix(in oklab, var(--indigo-paper) 82%, var(--gilt)),
+			transparent 60%
+		),
+		var(--indigo-paper);
+}
+/* 素笺：比纸面深半度的笺色，四边一道细金线。 */
+.ui-pagehead--paper {
+	min-block-size: 14rem;
+	background: var(--chalk-lo);
+	box-shadow: inset 0 0 0 1px var(--line);
+}
+.ui-pagehead--paper::before {
+	content: "";
+	position: absolute;
+	inset: 0.5rem;
+	z-index: -1;
+	border: 1px solid var(--line);
+	pointer-events: none;
+}
+.ui-pagehead__stage {
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	pointer-events: none;
+}
+.ui-pagehead__stage .pt-dust {
+	--pt-dust-size: clamp(10rem, 24vw, 20rem);
+}
+/* 花框的高由题头的高定，宽随比例走，整枝花完整落在框里。 */
+.ui-pagehead__flower {
+	position: absolute;
+	inset-block: clamp(1rem, 2.5vw, 2rem);
+	inset-inline-end: max(var(--gutter), calc(50% - 38rem));
+	aspect-ratio: 1;
+	max-inline-size: 40vw;
+}
+.ui-pagehead__flower svg {
+	display: block;
+	inline-size: 100%;
+	block-size: 100%;
+}
+/* 素笺上的花开在一面金箔圆窗里，像团扇。 */
+.ui-pagehead--paper .ui-pagehead__flower {
+	inset-block: 50% auto;
+	translate: 0 -50%;
+	inline-size: clamp(8rem, 16vw, 12rem);
+	padding: 1.25rem;
+	box-sizing: border-box;
+	border-radius: 50%;
+	background: color-mix(in oklab, var(--leaf) calc(55% - var(--night) * 20%), var(--chalk-hi));
+	box-shadow:
+		0 0 0 1px var(--leaf-deep),
+		0 0 0 5px var(--chalk-lo),
+		0 0 0 6px color-mix(in oklab, var(--leaf-deep) 55%, transparent);
+}
+.ui-pagehead__text {
+	align-self: end;
+	max-inline-size: 48rem;
+}
+.ui-pagehead--flowered .ui-pagehead__text {
+	max-inline-size: min(40rem, 62%);
+}
+.ui-pagehead__label {
+	display: flex;
+	align-items: center;
+	gap: 1rem;
+	margin: 0 0 1.25rem;
+	color: var(--ph-soft);
+	font-size: var(--fs--1);
+}
+.ui-pagehead__title {
+	margin: 0;
+	font-family: var(--f-display);
+	font-size: clamp(2rem, 1.2rem + 2.8vw, 3.25rem);
+	font-weight: var(--w-display);
+	line-height: 1.3;
+	text-wrap: balance;
+	overflow-wrap: anywhere;
+}
+.ui-pagehead__note {
+	max-inline-size: 30em;
+	margin: 0.75rem 0 0;
+	color: var(--ph-soft);
+	font-family: var(--f-kai);
+	font-weight: var(--w-kai);
+	font-size: var(--fs-1);
+	line-height: 1.8;
+}
+.ui-pagehead__meta {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.25rem 1.5rem;
+	margin: 1.25rem 0 0;
+	color: var(--ph-soft);
+	font-size: var(--fs--1);
+	letter-spacing: 0.06em;
+}
+@media (width < 48rem) {
+	.ui-pagehead {
+		--ph-flower: clamp(8rem, 36vw, 12rem);
+		min-block-size: 0;
+		padding-block: var(--s-6) var(--s-7);
+	}
+	.ui-pagehead--flowered .ui-pagehead__text {
+		max-inline-size: none;
+	}
+	.ui-pagehead__flower,
+	.ui-pagehead--paper .ui-pagehead__flower {
+		inset-block: var(--s-6) auto;
+		translate: none;
+		block-size: var(--ph-flower);
+		inline-size: var(--ph-flower);
+		max-inline-size: none;
+	}
+	.ui-pagehead--flowered .ui-pagehead__label {
+		flex-direction: column;
+		align-items: flex-start;
+		min-block-size: var(--ph-flower);
+		max-inline-size: calc(100% - var(--ph-flower));
+		margin-block-end: var(--s-4);
+	}
+}
+
+/* 题头下面的正文区：卡片与列表放在砂地上，宽度和首页的区块一致。 */
+.ui-pagebody {
+	max-inline-size: 74rem;
+	margin: var(--s-8) auto 0;
+}
+.ui-pagebody > * + * {
+	margin-block-start: var(--s-8);
+}
+@media (width < 48rem) {
+	.ui-pagebody {
+		margin-block-start: var(--s-7);
+	}
+}
+
+/* 空状态：一行楷体，说明这里将来会有什么。 */
+.ui-empty {
+	margin: 0;
+	padding: var(--s-8) var(--s-5);
+	text-align: center;
+	color: var(--ink-soft);
+	font-family: var(--f-kai);
+	font-weight: var(--w-kai);
+	font-size: var(--fs-1);
+	border-block: 1px dashed var(--line);
+}
