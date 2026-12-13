@@ -6,10 +6,10 @@
  */
 
 import type { Rng } from '../../seed.ts';
-import { drawLimb, limb, walk, widths } from '../branch.ts';
+import { type Limb, stem } from '../branch.ts';
 import { pearl } from '../bud.ts';
 import { buildFlower, type FlowerSpec, type Ring, strokes } from '../flower.ts';
-import { angleOf, blob, dist, type Pt, sub } from '../geom.ts';
+import { angleOf, blob, type Pt } from '../geom.ts';
 import { palmateShapes } from '../leaf.ts';
 import { type Hue, hueKey } from '../paint.ts';
 import type { View } from '../petal.ts';
@@ -130,39 +130,10 @@ const budDef = (v: Ju, r: number, w: number) =>
 		}),
 	);
 
-/** 一根茎：从 base 长到 top，微弯。 */
-function stem(
-	scene: Scene,
-	base: Pt,
-	top: Pt,
-	w0: number,
-	step: number,
-	rng: Rng,
-	o: { entry?: { W: number; H: number }; w: number; arc?: number },
-) {
-	const a = angleOf(sub(top, base));
-	const pts = walk(
-		base,
-		a + rng.sign() * rng.range(0.08, 0.2),
-		dist(base, top) * 1.03,
-		{ segs: 6, wobble: 0.04, pull: { angle: a, k: 0.3, target: top }, arc: o.arc ?? 0 },
-		rng,
-	);
-	pts[pts.length - 1] = top;
-	const l = limb(pts, widths(pts, w0, w0 * 0.6, 0), step);
-	drawLimb(scene, l, {
-		color: 'stem',
-		tension: 1,
-		...(o.entry ? { flatStart: true, entry: o.entry } : {}),
-		w: o.w,
-	});
-	return l;
-}
-
 /** 沿茎互生的叶，越往上越小；叶柄朝外斜，叶片略垂。 */
 function leavesAlong(
 	scene: Scene,
-	l: ReturnType<typeof limb>,
+	l: Limb,
 	ts: number[],
 	defs: { face: Def; back: Def },
 	rng: Rng,
