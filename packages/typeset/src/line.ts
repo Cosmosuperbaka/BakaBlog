@@ -4,6 +4,7 @@ import { K, type Paragraph, position, type Section } from './prepare.ts';
 import { ASCII_NO_END, ASCII_NO_START, ASCII_POINT } from './punctuation.ts';
 
 const tiers = (): Tiers => [0, 0, 0, 0];
+export const cube = (value: number) => value * value * value;
 const cjk = (k: number) => k >= K.han && k <= K.symbol;
 const bracket = (k: number) => k >= K.open && k <= K.stop;
 export const penaltyRules = ['', '数字接汉字', '破折省略避头', '分隔符', '紧急拆词'];
@@ -61,7 +62,7 @@ export class Geometry {
 		}
 		this.orphanAfter = content === 2 ? at : -1;
 		this.breakCost = column();
-		const prices = [0, params.digitHan, params.dashStart, params.codeBreak, params.emergency];
+		const prices = [0, params.digitHan, params.dashStart, params.separatorBreak, params.emergency];
 		for (let i = 0; i < n; i++) {
 			const k = a.kind[i]!,
 				prev = a.kind[i - 1]!,
@@ -73,7 +74,10 @@ export class Geometry {
 				i > 0 && !a.leftBarrier[i] && !a.rightBarrier[i - 1] && !style?.code && !left?.code;
 			this.penalties[i] = penaltyRules.indexOf(a.rule[i]!);
 			if (i && this.penalties[i]! < 4) this.points.push(i);
-			this.breakCost[i] = prices[this.penalties[i]!] ?? 0;
+			this.breakCost[i] =
+				left?.code && this.penalties[i] === 3
+					? params.codeBreak
+					: (prices[this.penalties[i]!] ?? 0);
 			if (
 				!style?.code &&
 				(bracket(k) || k === K.dot) &&
@@ -127,8 +131,9 @@ export class Geometry {
 			}
 			this.joint[i] = gap - discount;
 			// 一份属于前字之后；成对破折号和省略号的内部没有份额。
-			this.shares[i] =
-				Number(cjk(prev) && a.rule[i] !== '成对标点') + Number(i > 0 && !!spaceStyle);
+			this.shares[i] = params.allowStretch
+				? Number(cjk(prev) && a.rule[i] !== '成对标点') + Number(i > 0 && !!spaceStyle)
+				: 0;
 			this.slots[i + 1] = this.slots[i]! + this.shares[i]!;
 			const w = a.width[i]! + a.before[i]! + a.after[i]!;
 			this.natural[i + 1] = this.natural[i]! + w + this.joint[i]!;
@@ -234,7 +239,7 @@ export function evaluate(
 	// 没有可分配位置的短行仍有右侧缺口，按一个缺口计价。
 	const looseness = !last && !balanced ? out.slack / (Math.max(1, out.slots) * p.em) : 0;
 	out.fitness = natural > out.used ? 1 : looseness > 0 && looseness >= q.looseAt ? 2 : 0;
-	out.stretch = q.stretch * looseness ** 3;
+	out.stretch = q.stretch * cube(looseness);
 	out.orphan = last && s > 0 && s > g.orphanAfter;
 	out.breakpoint = g.breakCost[e]!;
 	if (balanced && !last) {
@@ -277,8 +282,8 @@ export function materialize(
 	w: number,
 	target: number,
 	prev: number,
+	out = new Evaluation(),
 ): Line {
-	const out = new Evaluation();
 	evaluate(g, s, e, w, target, out);
 	const { a, p } = g,
 		changes: Adjustment[] = [],
@@ -380,7 +385,7 @@ export function materialize(
 		natural: out.natural,
 		available: w,
 		used: out.used,
-		compression: out.compression,
+		compression: [...out.compression],
 		slack: out.slack,
 		slots: out.slots,
 		perSlot: out.perSlot,

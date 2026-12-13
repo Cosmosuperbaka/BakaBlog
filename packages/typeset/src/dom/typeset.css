@@ -5,11 +5,14 @@
 		text-spacing-trim: space-all;
 		text-autospace: no-autospace;
 	}
-	.bt-set wbr {
-		white-space: normal;
-	}
 	.bt-cut {
 		display: var(--bt-marker, inline);
+		white-space: normal;
+		font-size: 0;
+		line-height: 0;
+	}
+	.bt-cut::before {
+		content: " ";
 	}
 	.bt-break::before {
 		content: var(--bt-cut, "\A");

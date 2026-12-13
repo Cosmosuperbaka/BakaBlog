@@ -39,11 +39,20 @@ function selected(element: HTMLElement) {
 export function controller(
 	options: TypesetterOptions,
 	layout: Layout,
-	full?: ReadonlySet<string>,
+	capabilities: { supported: boolean; full: ReadonlySet<string>; justify: boolean },
 ): Typesetter {
 	const noop = () => {};
-	if (!full) return { supported: false, typeset: noop, reset: noop, watch: () => noop };
-	const supportedFonts = full;
+	if (!capabilities.supported)
+		return { supported: false, typeset: noop, reset: noop, watch: () => noop };
+	const supportedFonts = capabilities.full;
+	// 无汉字均排能力时尽量用已有挤压量排满，剩余空白留在行尾。
+	const parameters = capabilities.justify
+		? options.parameters
+		: {
+				...options.parameters,
+				allowStretch: false,
+				stretch: Math.max(512000, options.parameters?.stretch ?? 0),
+			};
 	const measureCache = new Map<string, Map<string, number>>();
 	const cache = new WeakMap<HTMLElement, State>();
 	const pending = new Map<HTMLElement, ((element: HTMLElement) => void) | undefined>();
@@ -104,7 +113,7 @@ export function controller(
 				previous?.prepared ??
 				prepareParagraph(source.fragments, {
 					measureCache,
-					...(options.parameters && { parameters: options.parameters }),
+					...(parameters && { parameters }),
 					...(source.wordEnds && { wordEnds: source.wordEnds }),
 				});
 			const plan = planParagraph(prepared, { widths, mode: source.mode });

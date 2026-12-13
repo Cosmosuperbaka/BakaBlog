@@ -52,7 +52,14 @@ function fixture() {
 	};
 	const read = (element: HTMLElement) =>
 		readSource(element, layout.style(element), layout, fonts, full);
-	return { layout, styles, measure, check, read, engine: controller({ fonts }, layout, full) };
+	return {
+		layout,
+		styles,
+		measure,
+		check,
+		read,
+		engine: controller({ fonts }, layout, { full, supported: true, justify: true }),
+	};
 }
 
 afterEach(() => {
@@ -91,10 +98,10 @@ describe('启动自检', () => {
 		advances: [
 			[87, 1, 24],
 			[0x201c, 1, 16],
+			[0x5929, 1, 32],
 		],
 	};
 	async function launch(fail = '') {
-		const failures: string[] = [];
 		const { layout } = fixture();
 		const load = vi.fn(async () =>
 			fail === '缺字族' ? [] : [{ status: fail === '未加载' ? 'loading' : 'loaded' }],
@@ -110,6 +117,10 @@ describe('启动自检', () => {
 					({ ...layout.style(element), whiteSpace: 'nowrap' }) as CSSStyleDeclaration,
 				box(element) {
 					const has = (name: string) => !!element.querySelector(`.bt-${name}`);
+					if (element.matches('span') && element.textContent === '天天天天')
+						return { width: fail === '均排' ? 128 : 144, height: 48 };
+					if (element.textContent === '天') return { width: 32, height: 48 };
+					if (has('cut')) expect(element.querySelector('span.bt-cut:empty')).toBeTruthy();
 					if (has('full')) {
 						expect(element.querySelector('span')?.textContent).toBe('“');
 						return {
@@ -122,20 +133,64 @@ describe('启动自检', () => {
 					return { width: fail === '字宽' ? 24.26 : 24, height: 48 };
 				},
 			},
-			failures,
 		);
 		expect(load).toHaveBeenCalledTimes(2);
 		expect(document.body.childNodes).toHaveLength(0);
-		return { result, failures };
+		return result;
 	}
 	it('单字 fwid 失败只禁用该字族，宽度允许恰好 0.25 px 偏差', async () => {
-		expect(await launch()).toEqual({ result: new Set(['Serif']), failures: [] });
+		expect(await launch()).toEqual({
+			supported: true,
+			softBreak: true,
+			forcedBreak: true,
+			justify: true,
+			full: new Set(['Serif']),
+			failures: [],
+		});
+	});
+	it('缺少原生字素切分器时启动退回', async () => {
+		vi.stubGlobal('Intl', {});
+		const { layout } = fixture();
+		const result = await probe({ Serif: widths }, layout);
+		expect(result.supported).toBe(false);
+		expect(result.failures).toEqual(['缺少 Intl.Segmenter']);
+	});
+	it('只缺汉字均排时仍接管，以排满首行优先且不手动拉字距', async () => {
+		const result = await launch('均排');
+		expect(result).toMatchObject({
+			supported: true,
+			justify: false,
+			softBreak: true,
+			forcedBreak: true,
+			failures: [],
+		});
+		const { layout, check, engine } = fixture();
+		const p = paragraph('甲乙丙丁戊');
+		engine.typeset([p]);
+		expect(check.mock.calls[0]?.[1].lines[0]?.used).toBe(48);
+		engine.reset([p]);
+		const fallback = controller({ fonts }, layout, result);
+		fallback.typeset([p]);
+		expect(check.mock.calls[1]?.[1].lines[0]?.used).toBe(64);
+		expect(p.querySelector('.bt-adjust')).toBeNull();
+		expect(p.querySelector('span.bt-cut:empty')).toBeTruthy();
+		expect(p.textContent).toBe('甲乙丙丁戊');
+		p.dataset.width = '68';
+		fallback.typeset([p]);
+		expect(check.mock.calls[2]?.[1].lines[0]).toMatchObject({
+			slots: 0,
+			perSlot: 0,
+			slack: 4,
+			costs: { stretch: 8000 },
+		});
 	});
 	it.each(['缺字族', '未加载', '字宽', 'start', 'end', 'cut', 'break'])(
 		'硬条件不成立时关闭：%s',
 		async (failure) => {
-			const { result, failures } = await launch(failure);
-			expect(result).toBeUndefined();
+			const { supported, softBreak, forcedBreak, failures } = await launch(failure);
+			expect(supported).toBe(false);
+			expect(softBreak).toBe(failure !== 'cut');
+			expect(forcedBreak).toBe(failure !== 'break');
 			expect(failures).toHaveLength(2);
 		},
 	);
@@ -280,7 +335,7 @@ describe('托管', () => {
 		expect(first.innerHTML).toBe('甲乙丙丁戊己庚辛壬癸');
 		events.show(second);
 		events.frame();
-		expect(second.querySelector('wbr')).toBeTruthy();
+		expect(second.querySelector('span.bt-cut:empty')).toBeTruthy();
 		stop();
 		expect(second.innerHTML).toBe('甲乙丙丁戊己庚辛壬癸');
 		expect(root.querySelector('style')).toBeNull();
@@ -377,8 +432,6 @@ describe('行内结构', () => {
 				{ fragment: 4, offset: 2 },
 			],
 		});
-		vi.stubGlobal('Intl', { ...Intl, Segmenter: undefined });
-		expect(read(element)?.wordEnds).toBeUndefined();
 	});
 });
 
@@ -440,7 +493,7 @@ describe('原生排版', () => {
 	});
 	it('启动失败时三个方法都不操作页面', () => {
 		const { layout } = fixture();
-		const engine = controller({ fonts }, layout);
+		const engine = controller({ fonts }, layout, { full, supported: false, justify: true });
 		const element = paragraph();
 		const html = document.documentElement.innerHTML;
 		expect(engine.supported).toBe(false);
@@ -501,7 +554,7 @@ describe('写回与复原', () => {
 		]);
 		expect(element.querySelector('.bt-full.bt-start')?.getAttribute('style')).toBeNull();
 		expect(element.querySelector('.bt-end')?.textContent).toBe('”');
-		expect(element.querySelector('wbr')?.nextSibling?.textContent).toBe('乙');
+		expect(element.querySelector('span.bt-cut:empty')?.nextSibling?.textContent).toBe('乙');
 		expect(element.querySelector('.bt-break')?.textContent).toBe('');
 		expect(
 			[...element.querySelectorAll<HTMLElement>('[style]')].map((node) =>
@@ -556,7 +609,7 @@ describe('写回与复原', () => {
 		expect(measure.mock.calls.map(([, text]) => text)).toEqual(['abc', '，']);
 		expect(
 			elements.every(
-				(element) => element.hasAttribute('data-bt-failed') && !element.querySelector('wbr,span'),
+				(element) => element.hasAttribute('data-bt-failed') && !element.querySelector('span'),
 			),
 		).toBe(true);
 		engine.typeset(elements);

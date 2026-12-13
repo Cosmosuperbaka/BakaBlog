@@ -1,16 +1,30 @@
 import { advanceOf } from '../font.ts';
+import { hasSegmenter } from '../grapheme.ts';
 import type { Layout } from './layout.ts';
 import type { Fonts } from './read.ts';
 
-export async function probe(
-	fonts: Fonts,
-	layout: Pick<Layout, 'style' | 'box'>,
-	failures: string[] = [],
-) {
+export async function probe(fonts: Fonts, layout: Pick<Layout, 'style' | 'box'>) {
+	const failures: string[] = [];
+	const full = new Set<string>();
+	const result = {
+		supported: false,
+		softBreak: false,
+		forcedBreak: false,
+		justify: false,
+		full,
+		failures,
+	};
+	if (!hasSegmenter()) {
+		failures.push('缺少 Intl.Segmenter');
+		return result;
+	}
 	const host = document.createElement('div');
 	host.style.cssText =
 		'position:fixed;inset:0 auto auto 0;visibility:hidden;pointer-events:none;contain:strict;width:0;height:0';
-	const full = new Set<string>();
+	let softCount = 0,
+		forcedCount = 0,
+		chinese = 0,
+		justified = 0;
 	const checks: (() => void)[] = [];
 	const loads: (() => Promise<void>)[] = [];
 	try {
@@ -40,7 +54,7 @@ export async function probe(
 			const letter = strings[0]?.charAt(0);
 			if (!letter) {
 				test('没有可校验的样字', false);
-				return;
+				return result;
 			}
 			const quote = sample('<span class="bt-adjust bt-full">“</span>');
 			loads.push(async () => {
@@ -52,17 +66,29 @@ export async function probe(
 				checks.push(() => test(`字宽 ${text}`, near(block, width(text))));
 			}
 			const word = letter.repeat(4);
-			const soft = sample(`${word}<wbr class="bt-cut">${word}`, `${width(word) + 1}px`);
+			const cut = '<span class="bt-cut"></span>';
+			const soft = sample(`${word}${cut}${word}`, `${width(word) + 1}px`);
 			const hard = sample(`${word}<span class="bt-break"></span>${word}`);
+			// 等宽西文字族未必含汉字。只用表内汉字量第一行实际伸展后的宽度。
+			const han = [...'天地中文'].find((ch) => width(ch))?.repeat(4);
+			if (han) {
+				chinese++;
+				const expected = width(han) + 16;
+				const block = sample(`<span>${han}</span>${cut}${han}`, `${expected}px`);
+				checks.push(() => {
+					const first = block.firstElementChild;
+					if (first && layout.box(block).height === 96 && near(first, expected)) justified++;
+				});
+			}
 			const left = sample(`${letter}<span class="bt-adjust bt-start">${letter}</span>${letter}`);
 			const right = sample(`${letter}<span class="bt-adjust bt-end">${letter}</span>${letter}`);
 			checks.push(() => {
 				if (width('“') && near(quote, 32)) full.add(family);
-				test(
-					'nowrap / wbr',
-					layout.style(soft).whiteSpace === 'nowrap' && layout.box(soft).height === 96,
-				);
-				test('强断', layout.box(hard).height === 96);
+				if (layout.style(soft).whiteSpace === 'nowrap' && layout.box(soft).height === 96)
+					softCount++;
+				else test('软断', false);
+				if (layout.box(hard).height === 96) forcedCount++;
+				else test('强断', false);
 				test('收左半', near(left, 3 * width(letter) - 16));
 				test('收右半', near(right, 3 * width(letter) - 16));
 			});
@@ -72,11 +98,14 @@ export async function probe(
 		await Promise.all(loads.map((load) => load()));
 		await document.fonts.ready;
 		for (const check of checks) check();
-		if (loads.length && !failures.length) return full;
+		result.softBreak = loads.length > 0 && softCount === loads.length;
+		result.forcedBreak = loads.length > 0 && forcedCount === loads.length;
+		result.justify = chinese > 0 && justified === chinese;
+		result.supported = result.softBreak && result.forcedBreak && !failures.length;
 	} catch {
 		failures.push('字体或测量不可用');
-		return;
 	} finally {
 		host.remove();
 	}
+	return result;
 }

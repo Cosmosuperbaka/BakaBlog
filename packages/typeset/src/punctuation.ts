@@ -34,4 +34,4 @@ export const ASCII_NO_END = '([{$¥';
 export const NUMBER_SUFFIX = '%％‰°℃℉';
 export const NUMBER_SIGN = '+-−±＋－';
 export const NUMBER_SEPARATOR = '.,．，';
-export const WORD_BREAK_AFTER = '/.-_?&=#';
+export const WORD_BREAK_AFTER = '/.-_?&=#@\\';

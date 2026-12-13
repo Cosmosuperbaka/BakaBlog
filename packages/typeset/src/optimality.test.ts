@@ -23,9 +23,83 @@ function random(seed: number) {
 		return Math.floor((seed / 4294967296) * n);
 	};
 }
+it('任意位置插入嵌套透明空元素，去掉源坐标后的几何与断法不变', () => {
+	const pick = random(912);
+	const start: Fragment = { kind: 'edge', side: 'start', width: 0, barrier: false };
+	const end: Fragment = { ...start, side: 'end' };
+	const original: Fragment[] = [
+		text('甲'),
+		{ ...start, width: 5, barrier: true },
+		text('乙。'),
+		{ kind: 'break' },
+		text('《丙'),
+		{ ...end, width: 1, barrier: true },
+		text('甲'),
+		{ kind: 'text', text: '·', font, size: 16, fullWidth: true },
+		text('A'),
+		text('e'),
+		text('\u0301丁'),
+	];
+	for (let trial = 0; trial < 100; trial++) {
+		const fragments = [...original],
+			widths = [16 + pick(45), 20 + pick(40)];
+		for (let i = 0; i < 5; i++)
+			fragments.splice(pick(fragments.length + 1), 0, start, start, end, end);
+		function shape(f: Fragment[]) {
+			const offsets = [0];
+			for (const part of f)
+				offsets.push(
+					offsets.at(-1)! +
+						(part.kind === 'text' ? part.text.length : Number(part.kind !== 'edge')),
+				);
+			const offset = (p: Position) => offsets[p.fragment]! + p.offset;
+			return typeset(f, { widths }).lines.map(({ start, end, adjustments, ...line }) => ({
+				...line,
+				start: offset(start),
+				end: offset(end),
+				adjustments: adjustments.map(({ start, end, ...a }) => ({
+					...a,
+					start: offset(start),
+					end: offset(end),
+				})),
+			}));
+		}
+		expect(shape(fragments)).toEqual(shape(original));
+	}
+});
+
+it('小规模独立枚举紧急断点，可行的变宽数字混排没有溢出', () => {
+	function feasible(s: string, widths: number[], start = 0, line = 0): boolean {
+		if (start === s.length) return true;
+		const capacity = widths[Math.min(line, widths.length - 1)]!;
+		for (let end = start + 1; end <= s.length && (end - start) * 8 <= capacity; end++) {
+			if (s[end - 1] === '1' && s[end] === '1') continue;
+			if (feasible(s, widths, end, line + 1)) return true;
+		}
+		return false;
+	}
+	for (let bits = 0; bits < 128; bits++) {
+		const s = Array.from({ length: 7 }, (_, i) => (bits & (1 << i) ? '1' : 'a')).join('');
+		for (const widths of [
+			[32, 8, 32],
+			[24, 8, 8, 24],
+			[24, 16, 32],
+			[16, 24, 8, 32],
+		]) {
+			if (!feasible(s, widths)) continue;
+			const p = typeset([text(s)], { widths });
+			expect(
+				p.lines.every((l) => !l.overflow),
+				s,
+			).toBe(true);
+			for (const l of p.lines.slice(0, -1))
+				expect(s.slice(l.end.offset - 1, l.end.offset + 1)).not.toBe('11');
+		}
+	}
+});
+
 const closing = (ch: string) => '》，。'.includes(ch);
 const punct = (ch: string) => '《》，。'.includes(ch);
-
 /** 独立逐字算账：不使用引擎的分类、断点、前缀和、候选窗口或行评分函数。 */
 function score(
 	chars: string[],

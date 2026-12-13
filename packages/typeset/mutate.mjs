@@ -18,12 +18,12 @@ const src = join(root, 'src'),
 const punctuation = readFileSync(join(src, 'punctuation.ts'), 'utf8');
 for (const match of punctuation.matchAll(/export const (\w+) = '([^']+)';/gu)) {
 	const [declaration, table, chars] = match;
-	for (const ch of chars)
+	for (const ch of chars.replaceAll('\\\\', '\\'))
 		mutants.push([
 			`${table} 删除 ${ch}`,
 			'punctuation.ts',
 			declaration,
-			declaration.replace(chars, chars.replace(ch, '')),
+			declaration.replace(chars, chars.replace(ch === '\\' ? '\\\\' : ch, '')),
 		]);
 }
 function rule(label, from, to) {
@@ -41,20 +41,127 @@ rule('拆开小数或千分组', 'punct.NUMBER_SEPARATOR.includes(left)', 'false
 rule('拆普通词不罚', "'分隔符' : '紧急拆词'", "'分隔符' : ''");
 mutants.push(['普通词容得下时也应急', 'emergency.ts', 'j > i + 1 && !fits(i, j, w)', 'j > i + 1']);
 mutants.push(['拆开附着的开始边', 'prepare.ts', 'edgeAt < 0 ? at : edgeAt', 'at']);
-mutants.push([
-	'丢弃结束边宽',
-	'prepare.ts',
-	'a.after[a.after.length - 1]! += item.width',
-	'a.after[a.after.length - 1]! += 0',
-]);
-mutants.push([
-	'拆开后备组合符',
-	'grapheme.ts',
-	'const extend = mark.test(ch)',
-	'const extend = false',
-]);
-mutants.push(['拆开后备连接表情', 'grapheme.ts', '(emojiJoin && emoji)', 'false']);
-mutants.push(['拆开旗帜', 'grapheme.ts', 'regional.test(ch) &&', 'false &&']);
+mutants.push(
+	['丢弃结束边宽', 'prepare.ts', '(empty?.width ?? 0) + item.width', '(empty?.width ?? 0)'],
+	['丢弃空盒的开始边', 'prepare.ts', 'openEdges.length >= assigned', 'false', '嵌套空盒'],
+	['重复结算已有内容的开始边', 'prepare.ts', 'openEdges.length >= assigned', 'true', '嵌套空盒'],
+	[
+		'空盒带走祖先开始边',
+		'prepare.ts',
+		'const frame = openEdges.pop();',
+		'if (a.after.length && openEdges.length > assigned) { assignStarts(); append(edge, barrier); reset(); } const frame = openEdges.pop();',
+		'嵌套透明空盒',
+	],
+	[
+		'原有换行漏传屏障',
+		'prepare.ts',
+		'append(edge, barrier)',
+		'append(edge, false)',
+		'嵌套透明空盒',
+	],
+	[
+		'行首开括号忽略屏障',
+		'line.ts',
+		'q.trimOpening && !a.leftBarrier[s]',
+		'q.trimOpening',
+		'嵌套透明空盒',
+	],
+	[
+		'透明边干扰孤引号',
+		'prepare.ts',
+		'transparent.push(transparent.at(-1)! + Number',
+		'transparent.push(0 * Number',
+		'任意位置插入',
+		'optimality.test.ts',
+	],
+	['完整表外词无下界', 'line.ts', 'run.unit * (run.end - i)', '0', '完整表外短词'],
+	['禁止利用前文余量', 'emergency.ts', 'let i = t - 2', 'let i = -1', '紧急拆词允许'],
+	['分隔符单独成行', 'emergency.ts', 'e + 1 === end', 'false', '紧急拆词允许'],
+	[
+		'不向窄行回退',
+		'emergency.ts',
+		'back = ahead',
+		'back = 0',
+		'小规模独立枚举',
+		'optimality.test.ts',
+	],
+	[
+		'仅避开一行变窄',
+		'emergency.ts',
+		'Math.min(3, last - next)',
+		'Math.min(1, last - next)',
+		'紧急拆词允许',
+	],
+	['直测不可达后缀', 'planner.ts', '&& !splits) continue', '&& false) continue', '变宽表外长词'],
+	['取消回调次数预算', 'emergency.ts', '--calls < 0', 'false', '测量预算耗尽'],
+	['取消累计长度预算', 'emergency.ts', 'units < 0', 'false', '测量预算耗尽'],
+	[
+		'强断忽略容差',
+		'planner.ts',
+		'preceding.slack + p.params.tolerance',
+		'preceding.slack',
+		'强断容差',
+	],
+	['缺少切分器静默放行', 'prepare.ts', '!hasSegmenter()', 'false', '缺少全局切分器'],
+	[
+		'快路径绕过外部注入',
+		'grapheme.ts',
+		'!segmenter && simple.test(text)',
+		'simple.test(text)',
+		'缺少全局切分器',
+	],
+	['写死代码罚分', 'line.ts', 'params.codeBreak', '12', '正文和代码分隔符'],
+	['写死普通罚分', 'line.ts', 'params.separatorBreak', '6', '正文和代码分隔符'],
+	[
+		'恢复旧软断节点',
+		'dom/write.ts',
+		"const marker = element.ownerDocument.createElement('span')",
+		"const marker = element.ownerDocument.createElement('wbr')",
+		'同一位置合并',
+		'dom/dom.test.ts',
+	],
+	[
+		'软断失效仍接管',
+		'dom/probe.ts',
+		'layout.box(soft).height === 96',
+		'true',
+		'硬条件不成立',
+		'dom/dom.test.ts',
+	],
+	[
+		'强断失效仍接管',
+		'dom/probe.ts',
+		'layout.box(hard).height === 96',
+		'true',
+		'硬条件不成立',
+		'dom/dom.test.ts',
+	],
+	[
+		'无伸展也判为均排',
+		'dom/probe.ts',
+		'near(first, expected)',
+		'true',
+		'只缺汉字均排',
+		'dom/dom.test.ts',
+	],
+	['无伸展仍采用原价', 'dom/controller.ts', '512000', '512', '只缺汉字均排', 'dom/dom.test.ts'],
+	[
+		'无伸展仍分摊空余',
+		'dom/controller.ts',
+		'allowStretch: false',
+		'allowStretch: true',
+		'只缺汉字均排',
+		'dom/dom.test.ts',
+	],
+	[
+		'无字素支持仍启动',
+		'dom/probe.ts',
+		'if (!hasSegmenter())',
+		'if (false)',
+		'缺少原生字素',
+		'dom/dom.test.ts',
+	],
+);
 // 第五项直接指定负责检出这一变异的测试；第六项可选独立的性质测试文件。
 mutants.push(
 	[
@@ -86,11 +193,10 @@ mutants.push(
 		'true',
 		'比例宽标点',
 	],
-	['丢弃空盒的开始边', 'prepare.ts', 'owner >= edgeAt', 'false', '嵌套空盒'],
-	['快路径拆开连接符', 'grapheme.ts', '\\u2000-\\u200b', '\\u2000-\\u200d', '三种字素路径'],
-	['快路径拆开回车换行', 'grapheme.ts', '\\t\\n\\f', '\\t\\r\\n\\f', '三种字素路径'],
-	['后备拆开回车换行', 'grapheme.ts', 'group && !crlf', 'group', '三种字素路径'],
-	['后备拆开谚文', 'grapheme.ts', 'syllable || extend', 'extend', '三种字素路径'],
+
+	['快路径拆开连接符', 'grapheme.ts', '\\u2000-\\u200b', '\\u2000-\\u200d', '默认与注入字素路径'],
+	['快路径拆开回车换行', 'grapheme.ts', '\\t\\n\\f', '\\t\\r\\n\\f', '默认与注入字素路径'],
+
 	[
 		'屏障清空引号栈',
 		'prepare.ts',
@@ -181,7 +287,13 @@ try {
 	for (const [i, [label, file, from, to, , testFile = 'rules.test.ts']] of mutants.entries()) {
 		const dir = join(temp, String(i));
 		mkdirSync(dir);
-		for (const name of [...files, testFile]) {
+		const copies = [...files, testFile];
+		if (testFile.startsWith('dom/')) {
+			mkdirSync(join(dir, 'dom'));
+			for (const name of readdirSync(join(src, 'dom')))
+				if (name.endsWith('.ts') && !name.endsWith('.test.ts')) copies.push(`dom/${name}`);
+		}
+		for (const name of copies) {
 			let code = readFileSync(join(src, name), 'utf8').replaceAll('\r\n', '\n');
 			if (name === file) {
 				if (code.split(from).length !== 2) throw new Error(`变异位点无法唯一定位：${label}`);
@@ -209,7 +321,9 @@ try {
 	const results = JSON.parse(readFileSync(report, 'utf8')).testResults;
 	const failures = [];
 	for (const [i, [name, , , , testName = expectedTest(name)]] of mutants.entries()) {
-		const result = results.find((r) => basename(dirname(r.name)) === String(i));
+		const result = results.find(
+			(r) => basename(dirname(r.name).replace(/[\\/]dom$/u, '')) === String(i),
+		);
 		if (
 			!result?.assertionResults.some(
 				(a) =>

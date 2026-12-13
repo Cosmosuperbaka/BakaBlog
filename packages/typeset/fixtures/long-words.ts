@@ -16,3 +16,12 @@ export function longWords() {
 		['一千互异字母', distinct],
 	] as const;
 }
+
+/** 固定种子，避免重复词命中缓存掩盖累计塑形工作量。 */
+export function auditWord(length: number) {
+	let seed = 29;
+	return Array.from({ length }, () => {
+		seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+		return String.fromCharCode(97 + ((seed >>> 16) % 26));
+	}).join('');
+}

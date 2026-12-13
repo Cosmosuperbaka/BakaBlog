@@ -19,9 +19,29 @@ try {
 	await page.goto(url);
 	await page.waitForFunction(() => window.typesetReport);
 	const report = await page.evaluate(() => window.typesetReport);
-	console.log(name, '启动自检', report.supported, '全宽字形', report.fullWidth);
+	console.log(
+		name,
+		browser.version(),
+		'启动自检',
+		report.supported,
+		'软断',
+		report.softBreak,
+		'强断',
+		report.forcedBreak,
+		'汉字两端对齐',
+		report.justify,
+		'全宽字形',
+		report.fullWidth,
+	);
 	for (const failure of report.failures) console.error(failure);
-	if (!report.supported || !report.rows.length) process.exitCode = 1;
+	if (
+		!report.supported ||
+		!report.softBreak ||
+		!report.forcedBreak ||
+		typeof report.justify !== 'boolean' ||
+		!report.rows.length
+	)
+		process.exitCode = 1;
 	for (const row of report.rows) {
 		const ok =
 			row.planned > 0 &&
@@ -30,10 +50,11 @@ try {
 			row.unchanged &&
 			!row.fallback &&
 			row.overflow <= 0 &&
-			row.rightDelta.every(
-				(delta, index) =>
-					Number.isFinite(delta) && delta <= 1 && (!row.justify[index] || delta >= -1),
-			);
+			(!report.justify ||
+				row.rightDelta.every(
+					(delta, index) =>
+						Number.isFinite(delta) && delta <= 1 && (!row.justify[index] || delta >= -1),
+				));
 		if (!ok) process.exitCode = 1;
 		console.log(
 			ok ? '通过' : '失败',

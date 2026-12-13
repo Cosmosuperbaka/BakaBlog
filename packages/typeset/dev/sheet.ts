@@ -17,8 +17,8 @@ interface Result {
 }
 
 const layout = browserLayout();
-const failures: string[] = [];
-const full = await probe(sampleFonts, layout, failures);
+const capabilities = await probe(sampleFonts, layout);
+const { failures, full, softBreak, forcedBreak, justify } = capabilities;
 const elements = [...document.querySelectorAll<HTMLElement>('.engine')];
 const originals = new Map(elements.map((element) => [element, element.textContent]));
 const results = new Map<HTMLElement, Result>();
@@ -50,7 +50,7 @@ const engine = controller(
 			return ok;
 		},
 	},
-	full,
+	capabilities,
 );
 
 function verify() {
@@ -82,13 +82,24 @@ function verify() {
 	const status = document.getElementById('status');
 	if (status) {
 		status.textContent = engine.supported
-			? `接管 ${count} / ${rows.length} 段`
+			? `接管 ${count} / ${rows.length} 段 · ${justify ? '两端对齐' : '无伸展'}`
 			: '启动自检未通过，保留原生排版';
 		status.toggleAttribute('data-fail', count !== rows.length);
-		status.title = failures.join('；');
+		status.title = [
+			`软断 ${softBreak}，强断 ${forcedBreak}，汉字两端对齐 ${justify}`,
+			...failures,
+		].join('；');
 	}
 	Object.assign(window, {
-		typesetReport: { supported: engine.supported, failures, fullWidth: [...(full ?? [])], rows },
+		typesetReport: {
+			supported: engine.supported,
+			softBreak,
+			forcedBreak,
+			justify,
+			failures,
+			fullWidth: [...full],
+			rows,
+		},
 	});
 }
 
