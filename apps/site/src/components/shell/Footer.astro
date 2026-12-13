@@ -1,0 +1,58 @@
+---
+import type { License } from '@bakablog/contract';
+import { stream } from '@bakablog/design/patterns';
+import { getData, urls } from '../../data/index.ts';
+
+const { site } = getData();
+const river = stream({ kind: 'span', seed: 'stream:footer' }).svg;
+const year = Number(
+	new Intl.DateTimeFormat('en', { timeZone: site.timezone, year: 'numeric' }).format(new Date()),
+);
+const since = site.footer.since && site.footer.since < year ? `${site.footer.since}–${year}` : year;
+const licenses: Record<Exclude<License, 'reserved'>, [string, string]> = {
+	'cc-by': ['CC BY 4.0', 'licenses/by/4.0'],
+	'cc-by-sa': ['CC BY-SA 4.0', 'licenses/by-sa/4.0'],
+	'cc-by-nd': ['CC BY-ND 4.0', 'licenses/by-nd/4.0'],
+	'cc-by-nc': ['CC BY-NC 4.0', 'licenses/by-nc/4.0'],
+	'cc-by-nc-sa': ['CC BY-NC-SA 4.0', 'licenses/by-nc-sa/4.0'],
+	'cc-by-nc-nd': ['CC BY-NC-ND 4.0', 'licenses/by-nc-nd/4.0'],
+	cc0: ['CC0 1.0', 'publicdomain/zero/1.0'],
+};
+const license = site.license === 'reserved' ? null : licenses[site.license];
+---
+<footer class="ui-foot pt-leaf">
+	<div class="ui-foot__river" aria-hidden="true" set:html={river} />
+	<div class="ui-foot__body">
+		<p class="ui-foot__sign">
+			<span class="ui-foot__name">{site.title}</span>
+			<span class="pt-seal pt-seal--tall ui-foot__seal" aria-hidden="true">庭主</span>
+		</p>
+		{site.subtitle && <p class="ui-foot__motto" data-font="kai">{site.subtitle}</p>}
+		<nav class="ui-foot__links" aria-label="页脚">
+			<a href={urls.feed('rss')}>RSS 订阅</a>
+			<a href={urls.feed('json')}>JSON Feed</a>
+			<a href={urls.tags}>标签</a>
+			<a href={urls.series}>系列</a>
+			<a href={urls.credits}>致谢与开源许可</a>
+		</nav>
+		<p class="ui-foot__fine">
+			<span>© {since} {site.author.name}</span>
+			{
+				license ? (
+					<span>
+						文字以{' '}
+						<a href={`https://creativecommons.org/${license[1]}/`} rel="license">
+							{license[0]}
+						</a>{' '}
+						授权
+					</span>
+				) : (
+					<span>保留所有权利</span>
+				)
+			}
+			{site.footer.note && <span>{site.footer.note}</span>}
+			{site.footer.icp && <a href="https://beian.miit.gov.cn/" rel="nofollow">{site.footer.icp}</a>}
+			{site.footer.police && <span>{site.footer.police}</span>}
+		</p>
+	</div>
+</footer>

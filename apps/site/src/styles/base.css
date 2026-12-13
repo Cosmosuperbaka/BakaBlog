@@ -1,0 +1,165 @@
+/*
+ * 全站的底：页面、链接、焦点、跳转链接、页面之间与昼夜之间的过渡。
+ * 颜色、字体、时长一律取设计令牌；正文的样式在 prose.css，不在这里。
+ */
+
+@view-transition {
+	navigation: auto;
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+html {
+	background-color: var(--sand);
+	color: var(--ink);
+	font-family: var(--f-serif);
+	font-weight: var(--w-serif);
+	-webkit-text-size-adjust: 100%;
+	text-size-adjust: 100%;
+	scroll-padding-block-start: var(--s-7);
+}
+html.ui-locked {
+	overflow: hidden;
+}
+
+body {
+	display: flex;
+	flex-direction: column;
+	min-block-size: 100svh;
+	margin: 0;
+	line-height: 1.7;
+}
+body > main {
+	flex: 1;
+}
+/* 内页的版心由各页自己定；这里只把题签那一栏让出来，首页的首屏通栏铺满。 */
+.ui-main:not(.ui-main--home) {
+	padding: var(--s-7) var(--gutter) 0 calc(var(--gutter) + 5.5rem);
+}
+@media (width < 64rem) {
+	.ui-main:not(.ui-main--home) {
+		padding-block-start: var(--s-5);
+		padding-inline-start: var(--gutter);
+	}
+}
+/* 主区域可被跳转链接聚焦，但它自己不画焦点框。 */
+main:focus {
+	outline: none;
+}
+
+img,
+svg,
+picture {
+	display: block;
+	max-inline-size: 100%;
+}
+img {
+	block-size: auto;
+}
+
+a {
+	color: var(--link);
+	text-underline-offset: 0.22em;
+	text-decoration-thickness: 1px;
+}
+a:hover {
+	text-decoration-thickness: 2px;
+}
+
+button {
+	font: inherit;
+	color: inherit;
+}
+
+:focus-visible {
+	outline: 2px solid var(--focus);
+	outline-offset: 3px;
+}
+
+::selection {
+	background-color: color-mix(in oklab, var(--leaf) 55%, transparent);
+	color: var(--ink);
+}
+
+.ui-sr {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+/* 跳到正文：平时藏在页顶之外，获得焦点时像一枚印落下来。 */
+.ui-skip {
+	position: fixed;
+	inset-block-start: var(--s-3);
+	inset-inline-start: var(--s-3);
+	z-index: var(--z-toast);
+	padding: var(--s-2) var(--s-4);
+	border-radius: var(--r-ctl);
+	background-color: var(--chalk-hi);
+	box-shadow: var(--shadow-float);
+	color: var(--ink);
+	text-decoration: none;
+	translate: 0 calc(-100% - var(--s-5));
+	transition: translate var(--t-2) var(--ease-out);
+}
+.ui-skip:focus-visible {
+	translate: 0 0;
+}
+
+/* ── 页面之间 ──────────────────────────────────────────── */
+/* 其余内容交叠淡入；站名、标题、花这些共享元素由各自的 view-transition-name 连续过渡。 */
+::view-transition-group(*) {
+	animation-duration: var(--t-3);
+	animation-timing-function: var(--ease-out);
+}
+::view-transition-old(root) {
+	animation: var(--t-2) var(--ease-out) both ui-fade-out;
+}
+::view-transition-new(root) {
+	animation: var(--t-3) var(--ease-out) both ui-fade-in;
+}
+@keyframes ui-fade-out {
+	to {
+		opacity: 0;
+	}
+}
+@keyframes ui-fade-in {
+	from {
+		opacity: 0;
+	}
+}
+
+/* ── 昼夜之间 ──────────────────────────────────────────── */
+/* 新的一面从切换按钮处圆形展开；旧的一面不动，被新的一面盖过去。 */
+html[data-switching]::view-transition-old(root) {
+	animation: none;
+}
+html[data-switching]::view-transition-new(root) {
+	animation: var(--t-4) var(--ease-in-out) both ui-reveal;
+}
+@keyframes ui-reveal {
+	from {
+		clip-path: circle(0 at var(--ui-reveal-x) var(--ui-reveal-y));
+	}
+	to {
+		clip-path: circle(var(--ui-reveal-r) at var(--ui-reveal-x) var(--ui-reveal-y));
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	@view-transition {
+		navigation: none;
+	}
+	::view-transition-group(*),
+	::view-transition-old(*),
+	::view-transition-new(*) {
+		animation: none !important;
+	}
+}

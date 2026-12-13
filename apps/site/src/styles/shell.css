@@ -1,0 +1,400 @@
+/*
+ * 外壳：页头（竖排站名的题签、导航、昼夜切换）与页脚。
+ * 宽屏导航横排铺开；窄屏收进一个按钮，展开后是一面屏风上挂着两排短册。
+ * 有 .js 时才把导航收起来，脚本没运行时导航照常铺开可用。
+ */
+
+.ui-mast {
+	--ui-mast-h: 4.5rem;
+	position: relative;
+	z-index: var(--z-masthead);
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--s-5);
+	min-block-size: var(--ui-mast-h);
+	padding-inline: var(--gutter);
+}
+/* 页头底下一道金线，左端让给题签。 */
+.ui-mast::after {
+	content: "";
+	position: absolute;
+	inset: auto var(--gutter) 0 calc(var(--gutter) + 5rem);
+	block-size: 1px;
+	background: linear-gradient(90deg, var(--line-strong), var(--line) 70%, transparent);
+}
+.ui-mast--home {
+	position: absolute;
+	inset: 0 0 auto;
+	justify-content: space-between;
+}
+.ui-mast--home::after {
+	content: none;
+}
+
+/* ── 题签：竖排站名加一方印，从页顶垂下来 ─────────────────── */
+.ui-mast__plate {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline-start: var(--gutter);
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--s-3);
+	padding: calc(var(--s-5) + 0.6rem) var(--s-3) var(--s-3);
+	/* 签头贴一截金箔，像裱在签条顶上的金纸。 */
+	background:
+		linear-gradient(var(--leaf-deep), var(--leaf-deep)) 0 0.6rem / 100% 1px no-repeat,
+		linear-gradient(170deg, var(--leaf-hi), var(--leaf) 60%, var(--leaf-deep)) 0 0 / 100% 0.6rem
+		no-repeat,
+		var(--chalk-hi);
+	/* 题签纸：外一道金边，内一道细的深金线，像裱过的签条。 */
+	box-shadow:
+		inset 0 0 0 3px var(--chalk-hi),
+		inset 0 0 0 4px var(--line-strong),
+		0 0 0 1px var(--line),
+		var(--shadow-sheet);
+	color: var(--ink);
+	text-decoration: none;
+	view-transition-name: ui-site-name;
+	transition: translate var(--t-2) var(--ease-settle);
+}
+.ui-mast__plate:hover {
+	translate: 0 2px;
+}
+.ui-mast__name {
+	writing-mode: vertical-rl;
+	font-family: var(--f-display);
+	font-weight: var(--w-display);
+	font-size: 1.625rem;
+	line-height: 1;
+	letter-spacing: 0.28em;
+}
+.ui-mast__seal {
+	font-size: var(--fs--1);
+}
+.ui-mast__mark {
+	font-size: var(--fs-1);
+	text-decoration: none;
+}
+
+/* ── 导航 ──────────────────────────────────────────────── */
+.ui-nav ul {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--s-1) var(--s-5);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.ui-nav a {
+	position: relative;
+	display: block;
+	padding-block: var(--s-2);
+	font-size: 0.9375rem;
+	letter-spacing: 0.16em;
+	color: var(--ink-soft);
+	text-decoration: none;
+	transition: color var(--t-2) var(--ease-out);
+}
+/* 悬停时一道金线从中间往两边展开；当前页在字上点一粒朱砂。 */
+.ui-nav a::after {
+	content: "";
+	position: absolute;
+	inset: auto 0.08em 0.2rem 0;
+	block-size: 1px;
+	background-color: var(--leaf-deep);
+	scale: 0 1;
+	transition: scale var(--t-2) var(--ease-out);
+}
+.ui-nav a:hover {
+	color: var(--ink);
+}
+.ui-nav a:hover::after {
+	scale: 1 1;
+}
+.ui-nav a[aria-current] {
+	color: var(--ink);
+}
+.ui-nav a[aria-current]::before {
+	content: "";
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline-start: calc(50% - 0.08em);
+	inline-size: 5px;
+	aspect-ratio: 1;
+	translate: -50% 0;
+	rotate: 45deg;
+	background-color: var(--cinnabar);
+}
+
+.ui-mast__tools {
+	display: flex;
+	align-items: center;
+	gap: var(--s-3);
+}
+
+/* ── 昼夜切换：一面小小的圆窗，窗里是箔地与月相 ─────────────── */
+.ui-theme {
+	position: relative;
+	display: grid;
+	place-items: center;
+	inline-size: 2.75rem;
+	block-size: 2.75rem;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: none;
+	cursor: pointer;
+	box-shadow:
+		0 0 0 1.5px var(--leaf-deep),
+		0 0 0 4px color-mix(in oklab, var(--leaf-hi) 70%, transparent),
+		0 0 0 5px var(--line),
+		var(--shadow-float);
+	transition: rotate var(--t-4) var(--ease-in-out);
+}
+.ui-theme__leaf {
+	position: absolute;
+	inset: 0;
+	border-radius: 50%;
+	overflow: hidden;
+}
+.ui-theme .pt-moon-icon {
+	position: relative;
+	inline-size: 1.9rem;
+	block-size: 1.9rem;
+}
+/* 换夜时整面圆窗转过去半圈，像翻过一面团扇。 */
+:root[data-theme="dark"] .ui-theme {
+	rotate: 180deg;
+}
+:root[data-theme="dark"] .ui-theme .pt-moon-icon {
+	rotate: -180deg;
+}
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme]) .ui-theme {
+		rotate: 180deg;
+	}
+	:root:not([data-theme]) .ui-theme .pt-moon-icon {
+		rotate: -180deg;
+	}
+}
+.ui-theme .pt-moon-icon {
+	transition: rotate var(--t-4) var(--ease-in-out);
+}
+
+/* 菜单按钮：三道长短不一的金线，展开时收成一个叉。 */
+.ui-nav-toggle {
+	display: none;
+	position: relative;
+	inline-size: 2.75rem;
+	block-size: 2.75rem;
+	padding: 0;
+	border: 1px solid var(--line-strong);
+	border-radius: var(--r-ctl);
+	background-color: var(--chalk-hi);
+	cursor: pointer;
+}
+.ui-nav-toggle span,
+.ui-nav-toggle::before,
+.ui-nav-toggle::after {
+	content: "";
+	position: absolute;
+	inset-inline-start: 0.7rem;
+	inline-size: 1.3rem;
+	block-size: 1.5px;
+	background-color: var(--ink);
+	transition:
+		translate var(--t-2) var(--ease-out),
+		rotate var(--t-2) var(--ease-out),
+		scale var(--t-2) var(--ease-out);
+}
+.ui-nav-toggle::before {
+	inset-block-start: 0.9rem;
+}
+.ui-nav-toggle span {
+	inset-block-start: calc(50% - 0.75px);
+	inline-size: 0.9rem;
+	background-color: var(--cinnabar);
+}
+.ui-nav-toggle::after {
+	inset-block-end: 0.9rem;
+	inline-size: 1.1rem;
+}
+.ui-mast[data-open] .ui-nav-toggle::before {
+	translate: 0 0.42rem;
+	rotate: 45deg;
+}
+.ui-mast[data-open] .ui-nav-toggle::after {
+	inline-size: 1.3rem;
+	translate: 0 -0.42rem;
+	rotate: -45deg;
+}
+.ui-mast[data-open] .ui-nav-toggle span {
+	scale: 0 1;
+}
+
+/* ── 窄屏：导航收进按钮 ────────────────────────────────── */
+.ui-nav__screen {
+	display: none;
+}
+@media (width < 64rem) {
+	.ui-mast {
+		align-items: flex-start;
+		justify-content: space-between;
+		padding-block: var(--s-3);
+	}
+	.ui-mast::after {
+		inset-inline-start: calc(var(--gutter) + 3.5rem);
+	}
+	.ui-mast__plate {
+		position: relative;
+		inset: auto;
+		margin-block-start: calc(var(--s-3) * -1);
+		padding: calc(var(--s-3) + 0.6rem) 0.4rem var(--s-2);
+		gap: var(--s-2);
+	}
+	.ui-mast__name {
+		font-size: 1.0625rem;
+		letter-spacing: 0.08em;
+	}
+	.ui-mast__seal {
+		font-size: var(--fs--2);
+	}
+	.ui-mast__tools {
+		margin-inline-start: auto;
+	}
+	/* 没有脚本时导航铺在页头下面，照样能用。 */
+	:root:not(.js) .ui-mast {
+		flex-wrap: wrap;
+	}
+	:root:not(.js) .ui-nav {
+		order: 3;
+		flex-basis: 100%;
+	}
+	.js .ui-nav-toggle {
+		display: block;
+	}
+	.js .ui-nav {
+		position: fixed;
+		inset: 0;
+		z-index: -1;
+		display: grid;
+		align-content: center;
+		padding: 7rem var(--gutter) var(--s-7);
+		overflow-y: auto;
+		visibility: hidden;
+		clip-path: inset(0 0 100% 0);
+		transition:
+			clip-path var(--t-3) var(--ease-in-out),
+			visibility 0s linear var(--t-3);
+	}
+	.ui-mast[data-open]::after {
+		content: none;
+	}
+	.js .ui-mast[data-open] .ui-nav {
+		visibility: visible;
+		clip-path: inset(0);
+		transition: clip-path var(--t-3) var(--ease-out);
+	}
+	.ui-nav__screen {
+		display: block;
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+	}
+	/* 屏风上两排横杆，导航项是挂在杆上的短册，字竖排。 */
+	.js .ui-nav ul {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(3.1rem, 1fr));
+		gap: var(--s-6) var(--s-3);
+		max-inline-size: 26rem;
+		margin-inline: auto;
+	}
+	.js .ui-nav li {
+		position: relative;
+		display: flex;
+		justify-content: center;
+		padding-block-start: var(--s-5);
+	}
+	.js .ui-nav li::before {
+		content: "";
+		position: absolute;
+		inset: 0 calc(var(--s-3) / -2) auto;
+		block-size: 2px;
+		background-color: var(--leaf-deep);
+	}
+	.js .ui-nav li::after {
+		content: "";
+		position: absolute;
+		inset-block-start: 0;
+		inset-inline-start: 50%;
+		inline-size: 2px;
+		block-size: var(--s-5);
+		translate: -50% 0;
+		background: repeating-linear-gradient(160deg, var(--cinnabar) 0 2px, var(--leaf) 2px 4px);
+	}
+	/* 竖排里 inline 与 block 的方向转了过来，短册的尺寸一律用物理方向写。 */
+	.js .ui-nav a {
+		writing-mode: vertical-rl;
+		min-height: 6.5rem;
+		padding: 0.9rem 0.55rem 1.4rem;
+		font-size: var(--fs-1);
+		letter-spacing: 0.24em;
+		color: var(--ink);
+		background-color: color-mix(
+			in oklab,
+			var(--malachite) calc(8% + var(--night) * 8%),
+			var(--chalk-hi)
+		);
+		box-shadow: var(--shadow-sheet);
+		transform-origin: 50% calc(var(--s-5) * -1);
+		transition: rotate var(--t-3) var(--ease-settle);
+	}
+	.js .ui-nav li:nth-child(3n + 2) a {
+		background-color: color-mix(
+			in oklab,
+			var(--ultramarine) calc(8% + var(--night) * 10%),
+			var(--chalk-hi)
+		);
+	}
+	.js .ui-nav li:nth-child(3n) a {
+		background-color: color-mix(
+			in oklab,
+			var(--leaf) calc(26% + var(--night) * 10%),
+			var(--chalk-hi)
+		);
+	}
+	.js .ui-nav a:hover {
+		rotate: 2deg;
+	}
+	.js .ui-nav a::after {
+		content: none;
+	}
+	.js .ui-nav a[aria-current] {
+		color: var(--chalk-hi);
+		background-color: var(--cinnabar);
+	}
+	.js .ui-nav a[aria-current]::before {
+		top: auto;
+		bottom: 0.55rem;
+		left: 50%;
+		background-color: var(--chalk-hi);
+	}
+	/* 短册一张张垂下来。 */
+	.js .ui-mast[data-open] .ui-nav li {
+		animation: ui-hang var(--t-3) var(--ease-settle) backwards;
+		animation-delay: calc(var(--t-1) + sibling-index() * 30ms);
+	}
+}
+@keyframes ui-hang {
+	from {
+		opacity: 0;
+		translate: 0 -0.75rem;
+	}
+}
+@media (width >= 64rem) {
+	.ui-nav-toggle {
+		display: none !important;
+	}
+}

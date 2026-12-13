@@ -32,6 +32,7 @@ export const urls = {
 	friends: '/friends/',
 	guestbook: '/guestbook/',
 	search: '/search/',
+	credits: '/credits/',
 	notFound: '/404.html',
 	feed: (format: 'rss' | 'json', channel?: Channel) =>
 		`${channel ? `/${channel}` : ''}/${format === 'rss' ? 'rss.xml' : 'feed.json'}`,

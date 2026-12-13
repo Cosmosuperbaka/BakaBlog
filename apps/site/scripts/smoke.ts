@@ -45,7 +45,8 @@ for (const url of paths) {
 	assert.match(html, /property="og:image"/u, url);
 	const tree = fromHtml(html);
 	visit(tree, 'element', ({ tagName, properties }) => {
-		if (tagName === 'script' && !properties.src)
+		// 内联脚本只允许结构化数据与首帧前定昼夜的那一段（data-early，只读本机偏好）。
+		if (tagName === 'script' && !properties.src && properties.dataEarly === undefined)
 			assert.equal(properties.type, 'application/ld+json', url);
 		if (typeof properties.src === 'string') {
 			assert.ok(

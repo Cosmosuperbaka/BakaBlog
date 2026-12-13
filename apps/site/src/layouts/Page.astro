@@ -1,24 +1,38 @@
 ---
+import '@bakablog/design/patterns.css';
+import '@bakablog/design/flora.css';
+import '../styles/base.css';
+import '../styles/shell.css';
+import '../styles/foot.css';
+import Footer from '../components/shell/Footer.astro';
+import Masthead from '../components/shell/Masthead.astro';
 import { buildHead, getData, jsonLd, urls } from '../data/index.ts';
 
 interface Props {
 	url: string;
 }
 const data = getData();
-const { site, nav } = data;
+const { site } = data;
 const { url } = Astro.props;
 const info = data.pageInfo(url);
 const head = buildHead(data, info);
 const feeds = [undefined, ...data.channels.map(({ key }) => key)];
+/*
+ * 首帧之前定好昼夜、正文字体与入场是否播过，免得闪一下。只读本机存的偏好，不发请求；
+ * 存储不可用（隐私模式等）时就跟随系统。键名与阅读设置共用。
+ */
+const early = `(()=>{const d=document.documentElement;d.classList.add('js');try{const t=localStorage.getItem('bakablog.theme');if(t==='light'||t==='dark')d.dataset.theme=t;const f=localStorage.getItem('bakablog.face');if(f==='serif'||f==='kai'||f==='system')d.dataset.face=f;if(sessionStorage.getItem('bakablog.intro'))d.dataset.intro='seen'}catch{}})()`;
 ---
 <!doctype html>
 <html lang="zh-CN">
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<script is:inline data-early set:html={early} />
 		<title>{head.title}</title>
 		<meta name="description" content={head.description} />
 		<meta name="author" content={site.author.name} />
+		<meta name="color-scheme" content="light dark" />
 		{head.noindex && <meta name="robots" content="noindex" />}
 		{site.verification.google && <meta name="google-site-verification" content={site.verification.google} />}
 		{site.verification.bing && <meta name="msvalidate.01" content={site.verification.bing} />}
@@ -38,18 +52,17 @@ const feeds = [undefined, ...data.channels.map(({ key }) => key)];
 		<link rel="stylesheet" href={urls.tokens} />
 		<link rel="stylesheet" href={urls.fontStyle(url)} />
 		<meta name="font-tables" content={urls.tables(url)} />
+		<slot name="head" />
 	</head>
-	<body>
-		<header>
-			<nav aria-label="主导航">
-				{nav.map((link) => <a href={link.url} aria-current={link.url === url ? 'page' : undefined}>{link.title}</a>)}
-			</nav>
-		</header>
-		<main><slot /></main>
-		<footer>
-			<a href={urls.tags}>标签</a> <a href={urls.series}>系列</a>
-			<a href={urls.feed('rss')}>RSS</a> <a href={urls.feed('json')}>JSON Feed</a>
-			<p>{site.author.name} {site.footer.note}</p>
-		</footer>
+	<body class="pt-sand">
+		<a class="ui-skip" href="#ui-main">跳到正文</a>
+		<Masthead url={url} />
+		<main id="ui-main" class:list={['ui-main', { 'ui-main--home': url === urls.home }]} tabindex="-1">
+			<slot />
+		</main>
+		<Footer />
+		<script>
+			import '../scripts/shell.ts';
+		</script>
 	</body>
 </html>
