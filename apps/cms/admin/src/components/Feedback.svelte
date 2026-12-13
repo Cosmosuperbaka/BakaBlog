@@ -30,10 +30,10 @@ function locate(field: string) {
 {#if task.error}
 	<Notice
 		tone="danger"
-		title={task.error.status === 0 ? '连不上服务器' : task.error.message}
+		title={task.error.code === 'network' ? '连不上服务器' : task.error.message}
 		actions={retry ? again : undefined}
 	>
-		{#if task.error.status === 0}
+		{#if task.error.code === 'network'}
 			<p>{task.error.message}。检查网络或服务是否在运行，然后重试。</p>
 		{/if}
 		{#if fields.length}

@@ -17,14 +17,23 @@ import Skeleton from './ui/Skeleton.svelte';
 
 /**
  * 页内新建与编辑的内容目录（短记、相册、作品、友链、页面）：左边是列表，右边是表单。
- * 表单字段由页面放进来；extra 是每一行额外的动作（例如发布、撤回）。
+ * 表单字段由页面放进来；extra 是每一行额外的动作（例如发布、撤回），
+ * leading 与 meta 是标题前的小件和标题下的小字；分页与筛选条由页面用 filter、pager 放进来。
  */
 let {
 	list,
 	edit,
 	title,
+	noun,
+	hint,
 	children,
 	extra,
+	leading,
+	meta,
+	filter,
+	pager,
+	total,
+	glyph,
 }: {
 	list: Task & { items: Item[]; load(): Promise<boolean> };
 	edit: {
@@ -36,8 +45,19 @@ let {
 		save(): Promise<boolean>;
 	};
 	title: (item: Item) => string;
+	/** 这一类东西的名字，用在题目、空状态与按钮上，例如「短记」。 */
+	noun: string;
+	/** 空状态里的说明：这里将来会有什么。 */
+	hint: string;
 	children: Snippet;
 	extra?: Snippet<[Item]> | undefined;
+	leading?: Snippet<[Item]> | undefined;
+	meta: Snippet<[Item]>;
+	filter?: Snippet | undefined;
+	pager?: Snippet | undefined;
+	/** 分页列表给总数；不给就用当前条数。 */
+	total?: number | undefined;
+	glyph?: string | undefined;
 } = $props();
 
 let loaded = $state(false);
@@ -46,7 +66,8 @@ onMount(() => {
 });
 
 async function save() {
-	if (await edit.save()) toast(edit.id ? '已保存' : '已新建');
+	const creating = !edit.id;
+	if (await edit.save()) toast(creating ? `已新建${noun}` : '已保存');
 }
 async function remove(item: Item) {
 	const confirmed = await ask({
@@ -60,36 +81,42 @@ async function remove(item: Item) {
 </script>
 
 <div class="catalog">
-	<Panel title={`共 ${list.items.length} 项`} flush>
+	<Panel title={noun} description={`共 ${total ?? list.items.length} 项`} flush>
 		{#snippet actions()}
-			<Button variant="ghost" size="sm" icon={RefreshCw} label="刷新" busy={list.busy} onclick={() => list.load()} />
+			<Button variant="ghost" size="sm" icon={RefreshCw} label="刷新" busy={list.busy && loaded} onclick={() => list.load()} />
 			<Button size="sm" icon={Plus} onclick={edit.reset}>新建</Button>
 		{/snippet}
+		{#if filter}<div class="filter">{@render filter()}</div>{/if}
 		<div class="feedback"><Feedback task={list} quiet retry={() => list.load()} /></div>
 		{#if !loaded && list.busy}
 			<div class="pad"><Skeleton rows={4} /></div>
-		{:else if list.items.length === 0}
-			<EmptyState compact title="这里还空着" description="在右边填好表单，新建第一项。" />
+		{:else if list.items.length === 0 && !list.error}
+			<EmptyState compact {glyph} title={`还没有${noun}`} description={hint} />
 		{:else}
-			<List label="条目" busy={list.busy}>
+			<List label={noun} busy={list.busy}>
 				{#each list.items as item (item.id)}
-					<ListRow title={title(item)} selected={edit.id === item.id}>
-						{#snippet meta()}<code>{item.id}</code>{/snippet}
-						{#snippet trailing()}
-							{@render extra?.(item)}
-							<Button variant="ghost" size="sm" icon={Pencil} label="编辑" disabled={edit.action.busy} onclick={() => edit.edit(item)} />
-							<Button variant="ghost" size="sm" danger icon={Trash2} label="删除" disabled={edit.action.busy} onclick={() => remove(item)} />
-						{/snippet}
-					</ListRow>
+					{@const name = title(item) || item.id}
+					{#snippet lead()}{@render leading?.(item)}{/snippet}
+					{#snippet sub()}{@render meta(item)}{/snippet}
+					{#snippet tail()}
+						{@render extra?.(item)}
+						<Button variant="ghost" size="sm" icon={Pencil} label={`编辑「${name}」`} disabled={edit.action.busy} onclick={() => edit.edit(item)} />
+						<Button variant="ghost" size="sm" danger icon={Trash2} label={`删除「${name}」`} disabled={edit.action.busy} onclick={() => remove(item)} />
+					{/snippet}
+					{#if leading}
+						<ListRow title={title(item)} selected={edit.id === item.id} leading={lead} meta={sub} trailing={tail} />
+					{:else}
+						<ListRow title={title(item)} selected={edit.id === item.id} meta={sub} trailing={tail} />
+					{/if}
 				{/each}
 			</List>
 		{/if}
+		{#if pager}<div class="pager">{@render pager()}</div>{/if}
 	</Panel>
 
 	<div class="form">
 		<FormSection
-			title={edit.id ? '编辑' : '新建'}
-			description={edit.id ? `正在编辑 ${edit.id}` : undefined}
+			title={edit.id ? `编辑${noun}` : `新建${noun}`}
 			disabled={edit.action.busy}
 		>
 			<Feedback task={edit.action} quiet />
@@ -113,14 +140,20 @@ async function remove(item: Item) {
 		position: sticky;
 		inset-block-start: var(--s-5);
 	}
+	.filter {
+		padding: var(--s-3) var(--s-5);
+		border-block-end: 1px solid var(--line);
+	}
 	.feedback:not(:empty) {
 		padding: var(--s-3) var(--s-5) 0;
 	}
+	.pager {
+		padding: var(--s-3) var(--s-5);
+		border-block-start: 1px solid var(--line);
+		background-color: color-mix(in oklab, var(--paper-lo) 55%, transparent);
+	}
 	.pad {
 		padding: var(--s-4) var(--s-5);
-	}
-	code {
-		font-size: var(--fs--2);
 	}
 	@media (width < 64rem) {
 		.catalog {
