@@ -184,3 +184,41 @@ export function sprout(l: Limb, t: number): Pt {
 	const { p, dir } = l.at(t);
 	return sub(p, norm(dir));
 }
+
+export interface StemOptions {
+	/** 入画的那根：切口压在画框边上。 */
+	entry?: { W: number; H: number };
+	/** 白描时的线宽。 */
+	w: number;
+	/** 每段方向的固定偏转，让茎整体弯成一道弧。 */
+	arc?: number;
+}
+
+/** 草本的一根茎：从 base 长到 top，微弯，根粗梢细。菊、蜀葵共用。 */
+export function stem(
+	scene: Scene,
+	base: Pt,
+	top: Pt,
+	w0: number,
+	step: number,
+	rng: Rng,
+	o: StemOptions,
+): Limb {
+	const a = angleOf(sub(top, base));
+	const pts = walk(
+		base,
+		a + rng.sign() * rng.range(0.08, 0.2),
+		dist(base, top) * 1.03,
+		{ segs: 6, wobble: 0.04, pull: { angle: a, k: 0.3, target: top }, arc: o.arc ?? 0 },
+		rng,
+	);
+	pts[pts.length - 1] = top;
+	const l = limb(pts, widths(pts, w0, w0 * 0.6, 0), step);
+	drawLimb(scene, l, {
+		color: 'stem',
+		tension: 1,
+		...(o.entry ? { flatStart: true, entry: o.entry } : {}),
+		w: o.w,
+	});
+	return l;
+}

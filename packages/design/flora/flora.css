@@ -17,6 +17,9 @@
 	--fl-crimson: light-dark(#b8323a, #ab4448);
 	--fl-crimson-deep: light-dark(#82192a, #7a2731);
 	--fl-crimson-edge: light-dark(#5a0f18, #e6a49c);
+	--fl-vermilion: light-dark(#e8603a, #c9603f);
+	--fl-vermilion-deep: light-dark(#c13c22, #9c3f2b);
+	--fl-vermilion-edge: light-dark(#7a2314, #f2b8a0);
 	--fl-purple: light-dark(#9a5688, #8c5a86);
 	--fl-purple-deep: light-dark(#62285a, #5e3459);
 	--fl-purple-edge: light-dark(#3e1638, #d2abca);
