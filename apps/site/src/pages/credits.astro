@@ -1,0 +1,101 @@
+---
+import { readFileSync } from 'node:fs';
+import '../styles/credits.css';
+import { urls } from '../data/index.ts';
+import Page from '../layouts/Page.astro';
+
+/*
+ * 致谢与开源许可。许可全文在构建时从设计包读出来，和随字体分发的文件是同一份。
+ * 构建从站点目录启动，路径按这个目录算（数据层读缓存也是这样）。
+ */
+const licenseDir = '../../packages/design/fonts/licenses/';
+const licenseText = (file: string) => readFileSync(licenseDir + file, 'utf8').replace(/^﻿/u, '');
+
+const fonts = [
+	{
+		name: '霞鹜新致宋',
+		role: '标题与正文',
+		by: 'LXGW（霞鹜），基于 IPA 明朝',
+		href: 'https://github.com/lxgw/LxgwNeoZhiSong',
+		license: 'IPA 字体许可 1.0',
+		file: 'IPA-1.0.txt',
+	},
+	{
+		name: '霞鹜文楷 GB',
+		role: '题词、短记与摘要',
+		by: 'LXGW（霞鹜），基于 Klee One',
+		href: 'https://github.com/lxgw/LxgwWenkaiGB',
+		license: 'SIL 开源字体许可 1.1',
+		file: 'WenKai-GB-OFL.txt',
+	},
+	{
+		name: 'LXGW Bright Code',
+		role: '代码与日期数字',
+		by: 'LXGW（霞鹜），融合 Monaspace',
+		href: 'https://github.com/lxgw/LxgwBright-Code',
+		license: 'SIL 开源字体许可 1.1',
+		file: 'Bright-Code-OFL.txt',
+	},
+];
+
+const software = [
+	['Astro', '把站点生成为静态页面', 'https://astro.build/'],
+	['unified · remark · rehype', '把 Markdown 正文转成 HTML', 'https://unifiedjs.com/'],
+	['Shiki', '代码高亮', 'https://shiki.style/'],
+	['KaTeX', '数学公式', 'https://katex.org/'],
+	['Pagefind', '静态全文搜索', 'https://pagefind.app/'],
+	['sharp', '图片的缩放与转码', 'https://sharp.pixelplumbing.com/'],
+	['Satori 与 resvg', '生成分享卡片', 'https://github.com/vercel/satori'],
+	['Zod', '前后端共用的数据校验', 'https://zod.dev/'],
+	['Hono', '内容管理后台的服务端', 'https://hono.dev/'],
+	['Svelte 与 CodeMirror', '内容管理后台的界面与编辑器', 'https://svelte.dev/'],
+	['subset-font 与 fontkit', '按页面裁切字体', 'https://github.com/papandreou/subset-font'],
+] as const;
+---
+<Page url={urls.credits}>
+	<article class="ui-credits">
+		<header class="ui-credits__head">
+			<h1>致谢与开源许可</h1>
+			<p>这座庭院是借着许多人慷慨公开的字体与软件搭起来的。下面记下它们的名字和许可。</p>
+		</header>
+
+		<section aria-labelledby="ui-credits-fonts">
+			<h2 id="ui-credits-fonts">字体</h2>
+			<ul class="ui-credits__fonts">
+				{fonts.map((font) => (
+					<li class="ui-credits__font">
+						<h3><a href={font.href}>{font.name}</a></h3>
+						<p class="ui-credits__role">{font.role}</p>
+						<p>{font.by}</p>
+						<p><a href={`#ui-license-${font.file.replace(".txt", "")}`}>{font.license}</a></p>
+					</li>
+				))}
+			</ul>
+			<p class="ui-credits__note">
+				页面上的字体都是按页裁出的子集，只转成 WOFF2 供网页显示，没有改动字形。
+			</p>
+		</section>
+
+		<section aria-labelledby="ui-credits-software">
+			<h2 id="ui-credits-software">开源软件</h2>
+			<dl class="ui-credits__software">
+				{software.map(([name, use, href]) => (
+					<div>
+						<dt><a href={href}>{name}</a></dt>
+						<dd>{use}</dd>
+					</div>
+				))}
+			</dl>
+		</section>
+
+		<section aria-labelledby="ui-credits-texts">
+			<h2 id="ui-credits-texts">许可全文</h2>
+			{fonts.map((font) => (
+				<details class="ui-credits__license" id={`ui-license-${font.file.replace(".txt", "")}`}>
+					<summary>{font.name} · {font.license}</summary>
+					<pre>{licenseText(font.file)}</pre>
+				</details>
+			))}
+		</section>
+	</article>
+</Page>

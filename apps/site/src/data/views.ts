@@ -230,6 +230,12 @@ export function createData(content: Content, publicCms?: string) {
 	const search = add(urls.search, '搜索', latest(posts));
 	search.noindex = true;
 	nav.push(search);
+	add(
+		urls.credits,
+		'致谢与开源许可',
+		generatedAt,
+		'这座庭院用到的字体与开源软件，以及它们的许可。',
+	);
 	add(urls.notFound, '页面不存在', generatedAt).noindex = true;
 	const infoByUrl = new Map(routes.map((route) => [route.url, route]));
 	function pageInfo(path: string) {
