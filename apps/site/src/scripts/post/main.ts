@@ -2,6 +2,7 @@
 import { setupShare, setupStamp } from './end.ts';
 import { setupNotes } from './notes.ts';
 import { setupReading } from './reading.ts';
+import { setupTalk } from './talk.ts';
 import { setupToc } from './toc.ts';
 import { startTypeset } from './typeset.ts';
 
@@ -12,6 +13,7 @@ if (article && prose) {
 	setupNotes(prose);
 	setupShare();
 	setupStamp();
+	setupTalk();
 	const typesetting = startTypeset(article);
 	setupReading(async () => {
 		const engine = await typesetting;

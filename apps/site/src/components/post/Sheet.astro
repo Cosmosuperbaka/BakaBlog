@@ -5,6 +5,7 @@
  */
 import { decorateBody, type PostView } from '../../data/article.ts';
 import Picture from '../Picture.astro';
+import Discussion from './Discussion.astro';
 import End from './End.astro';
 import Settings from './Settings.astro';
 import Toc from './Toc.astro';
@@ -28,7 +29,7 @@ const cover = post.cover && !post.body.html.includes(post.cover.src) ? post.cove
 		{cover && <figure class="ui-sheet-cover"><Picture image={cover} /></figure>}
 		<div class="prose ui-prose" data-channel={post.channel} data-font="body" set:html={body.html} />
 		<End post={post} />
-		<slot />
+		<Discussion discussion={post.discussion} postId={post.id} />
 	</div>
 </div>
 
