@@ -9,8 +9,8 @@
 	/* 金箔一个平铺周期的宽度；高度按素材比例。手机上箔片小一点，一屏里也能看见几行。 */
 	--pt-leaf-tile: 616px;
 	--pt-leaf-cloud: 1270px;
-	/* 夜间银箔的亮部压淡：--leaf-hi 在夜里比底色亮得多，照日间的量叠上去会花。 */
-	--pt-leaf-sheen: calc(1 - var(--night) * 0.72);
+	/* 夜间银箔的亮部压淡：--leaf-hi 在夜里比底色亮得多，照日间的量叠上去会花；压得太狠又成了一片平灰。 */
+	--pt-leaf-sheen: calc(1 - var(--night) * 0.55);
 }
 @media (width < 40rem) {
 	:root {
@@ -180,19 +180,19 @@
 	position: relative;
 	isolation: isolate;
 	inline-size: 100%;
-	aspect-ratio: 1200 / 90;
+	aspect-ratio: 1200 / 110;
 	background-color: var(--leaf-deep);
 	mask: url(./assets/mist-a.svg) 0 0 / 100% 100% no-repeat;
 	pointer-events: none;
 }
 .pt-mist--b {
 	--pt-mist-core: url(./assets/mist-b-core.svg);
-	aspect-ratio: 1200 / 160;
+	aspect-ratio: 1200 / 190;
 	mask-image: url(./assets/mist-b.svg);
 }
 .pt-mist--c {
 	--pt-mist-core: url(./assets/mist-c-core.svg);
-	aspect-ratio: 1200 / 320;
+	aspect-ratio: 1200 / 340;
 	mask-image: url(./assets/mist-c.svg);
 }
 .pt-mist::before,

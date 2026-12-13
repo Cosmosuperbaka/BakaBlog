@@ -51,7 +51,7 @@ const day: Palette = {
 };
 
 const night: Palette = {
-	background: '#121a38',
+	background: '#16224a',
 	foreground: '#dcd6c6',
 	comment: '#7f8bb3',
 	keyword: '#e48f79',

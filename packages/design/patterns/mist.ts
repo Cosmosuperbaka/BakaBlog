@@ -1,146 +1,201 @@
 /**
- * 霞：屏风画里横向的金云（すやり霞）。几条长短不一、两端浑圆的横带上下错落地叠在一起，
- * 叠出来的外形有台阶；带子边上撒一圈砂子，把金带的边化开。
+ * 霞：屏风画里横向的金云，取源氏云的画法。每朵云是一条厚实的横带，两头是一瓣瓣鼓出来的云头，
+ * 顶边上偶尔再冒出一个小云头。几朵云前后相叠，
+ * 前面那朵的轮廓压在后面那朵上，叠出层次；云边撒一圈砂子，把金的边化开。
  */
 
-import { createRng } from '../seed.ts';
+import { createRng, type Rng } from '../seed.ts';
 import { dots } from './dust.ts';
 import { maskSvg, type Pt, smooth } from './geom.ts';
 
 export type MistKind = 'a' | 'b' | 'c';
 
-interface Band {
+/** 一头的云头：各瓣占厚度的比例，以及各瓣探出去（正）或缩回来（负）多少个半径。 */
+interface End {
+	sizes: number[];
+	shifts: number[];
+}
+
+interface Cloud {
 	x0: number;
 	x1: number;
 	y: number;
 	h: number;
-	/** 左右两头收细的程度，0 是不收。 */
-	tailL: number;
-	tailR: number;
+	left: End;
+	right: End;
+	/** 顶边上冒出的小云头：位置（0 到 1）与半径。 */
+	bumps: { u: number; r: number }[];
 	wobble: number[];
 }
 
 interface MistSpec {
 	width: number;
 	height: number;
-	/** 每条带：左端、右端（占宽度的比例）、中线高度（占高度的比例）、带宽。 */
-	bands: readonly (readonly [number, number, number, number])[];
+	/** 每朵云：左端、右端（占宽度的比例）、中线高度（占高度的比例）、厚度。按从后到前的次序。 */
+	clouds: readonly (readonly [number, number, number, number])[];
 }
 
 /**
  * 三种变体的大致布局手工定，细处由种子抖动：
- * a 最疏，两条带，作区块之间的分隔；b 三四条，作较重的分隔；c 最密，作内页页头的底。
+ * a 最疏，两朵，作区块之间的分隔；b 三四朵，作较重的分隔；c 最密，作内页页头与首屏的底。
  */
 export const MIST: Record<MistKind, MistSpec> = {
 	a: {
 		width: 1200,
-		height: 90,
-		bands: [
-			[0.04, 0.6, 0.38, 32],
-			[0.4, 0.95, 0.64, 26],
+		height: 110,
+		clouds: [
+			[0.05, 0.56, 0.4, 44],
+			[0.38, 0.93, 0.62, 40],
 		],
 	},
 	b: {
 		width: 1200,
-		height: 160,
-		bands: [
-			[0.2, 0.6, 0.24, 30],
-			[0.02, 0.46, 0.44, 40],
-			[0.34, 0.9, 0.6, 38],
-			[0.6, 0.97, 0.8, 30],
+		height: 190,
+		clouds: [
+			[0.24, 0.62, 0.26, 46],
+			[0.03, 0.44, 0.47, 54],
+			[0.6, 0.96, 0.7, 46],
+			[0.33, 0.8, 0.64, 56],
 		],
 	},
 	// 页头的字在左下，云都推到右边与上边，读字的地方留空。
 	c: {
 		width: 1200,
-		height: 320,
-		bands: [
-			[0.22, 0.62, 0.11, 34],
-			[0.46, 0.99, 0.22, 46],
-			[0.32, 0.8, 0.36, 42],
-			[0.6, 1.02, 0.48, 48],
-			[0.5, 0.86, 0.63, 36],
-			[0.72, 1.02, 0.76, 42],
+		height: 340,
+		clouds: [
+			[0.24, 0.6, 0.13, 50],
+			[0.5, 0.99, 0.24, 60],
+			[0.34, 0.78, 0.4, 58],
+			[0.64, 1.04, 0.5, 62],
+			[0.5, 0.86, 0.68, 52],
+			[0.74, 1.04, 0.83, 56],
 		],
 	},
 };
 
 /**
- * 一条霞：上下两条边略有起伏，两头浑圆，一头常常收细，像拖出去的云尾。
- * inset 大于 0 时整条往里收，得到内芯：外形用深金、内芯用金，叠出一圈细边。
+ * 一头的云头：把厚度分成两三瓣，每瓣是一个比本分略大的圆，鼓出云身的上下边，
+ * 瓣与瓣前后错开，像如意头那样一团一团地堆着。
  */
-function bandShape(band: Band, inset: number): Pt[] {
-	const { x0, x1, y, h, tailL, tailR, wobble } = band;
+function planEnd(rng: Rng): End {
+	const n = rng.chance(0.6) ? 2 : 3;
+	const raw = Array.from({ length: n }, () => rng.range(0.8, 1.25));
+	const sum = raw.reduce((a, b) => a + b, 0);
+	const lead = rng.int(0, n - 1);
+	return {
+		sizes: raw.map((v) => v / sum),
+		// 总有一瓣明显探出去，其余往回缩，云头才不像一截切平的木头。
+		shifts: raw.map((_, i) => (i === lead ? rng.range(0.5, 0.9) : rng.range(-0.7, -0.1))),
+	};
+}
+
+function arc(cx: number, cy: number, r: number, from: number, to: number, steps: number): Pt[] {
+	return Array.from({ length: steps + 1 }, (_, i) => {
+		const a = from + ((to - from) * i) / steps;
+		return [cx + Math.cos(a) * r, cy + Math.sin(a) * r] as Pt;
+	});
+}
+
+/**
+ * 一头的轮廓，从顶边走到底边。dir 为 1 是右头（向右鼓），-1 是左头。
+ * 瓣与瓣相接处的点重复一次：smooth() 不经过中间的点，重复的点才能把凹口留尖。
+ */
+function endShape(end: End, x: number, top: number, bottom: number, dir: 1 | -1): Pt[] {
+	const h = bottom - top;
 	const pts: Pt[] = [];
-	const thick = (u: number) => (h / 2) * (1 - tailL * (1 - u) ** 3 - tailR * u ** 3) - inset;
-	const len = x1 - x0;
-	const rL = thick(0);
-	const rR = thick(1);
-	const steps = Math.max(4, Math.round(len / 45));
-	for (let i = 0; i <= steps; i++) {
-		const u = i / steps;
-		const x = x0 + rL + (len - rL - rR) * u;
-		pts.push([x, y - thick(u) + (wobble[i % wobble.length] as number) * 0.6]);
-	}
-	for (let k = 1; k < 6; k++) {
-		const a = -Math.PI / 2 + (k / 6) * Math.PI;
-		pts.push([x1 - rR + Math.cos(a) * rR, y + Math.sin(a) * rR]);
-	}
-	for (let i = steps; i >= 0; i--) {
-		const u = i / steps;
-		const x = x0 + rL + (len - rL - rR) * u;
-		pts.push([x, y + thick(u) + (wobble[(i + 3) % wobble.length] as number) * 0.6]);
-	}
-	for (let k = 1; k < 6; k++) {
-		const a = Math.PI / 2 + (k / 6) * Math.PI;
-		pts.push([x0 + rL + Math.cos(a) * rL, y + Math.sin(a) * rL]);
-	}
+	let y = top;
+	end.sizes.forEach((size, i) => {
+		const seg = h * size;
+		// 瓣比本分大三成，上下都鼓出云身一点；相邻两瓣在凹口处相交。
+		const r = (seg / 2) * 1.3;
+		const cx = x + dir * (end.shifts[i] as number) * r;
+		const cy = y + seg / 2;
+		const reach = Math.asin(Math.min(1, seg / 2 / r));
+		const from = dir === 1 ? -reach : Math.PI + reach;
+		const to = dir === 1 ? reach : Math.PI - reach;
+		const head = i === 0 ? -Math.PI / 2 : 0;
+		const tail = i === end.sizes.length - 1 ? Math.PI / 2 : 0;
+		const piece = arc(cx, cy, r, from + dir * head, to + dir * tail, 5);
+		if (i > 0) pts.push(piece[0] as Pt);
+		pts.push(...piece);
+		if (i < end.sizes.length - 1) pts.push(piece[piece.length - 1] as Pt);
+		y += seg;
+	});
 	return pts;
 }
 
-function planMist(kind: MistKind, seed: string): Band[] {
-	const spec = MIST[kind];
-	const rng = createRng(seed);
-	return spec.bands.map(([a, b, c, h]) => ({
-		x0: (a + rng.range(-0.015, 0.015)) * spec.width,
-		x1: (b + rng.range(-0.015, 0.015)) * spec.width,
-		y: c * spec.height + rng.range(-2, 2),
-		h: h + rng.range(-2, 2),
-		tailL: rng.chance(0.5) ? rng.range(0.25, 0.45) : rng.range(0, 0.1),
-		tailR: rng.chance(0.5) ? rng.range(0.25, 0.45) : rng.range(0, 0.1),
-		wobble: Array.from({ length: 7 }, () => rng.range(-1, 1)),
-	}));
+function outline(c: Cloud): Pt[] {
+	const top = c.y - c.h / 2;
+	const bottom = c.y + c.h / 2;
+	const len = c.x1 - c.x0;
+	const steps = Math.max(4, Math.round(len / 60));
+	const wob = (i: number, k: number) => (c.wobble[(i + k) % c.wobble.length] as number) * 1.2;
+	const pts: Pt[] = [];
+	for (let i = 0; i <= steps; i++) {
+		const x = c.x0 + (len * i) / steps;
+		const bump = c.bumps.find((b) => Math.abs(c.x0 + b.u * len - x) < len / steps / 2);
+		if (bump) {
+			const piece = arc(
+				c.x0 + bump.u * len,
+				top + bump.r * 0.5,
+				bump.r,
+				Math.PI * 1.1,
+				Math.PI * 1.9,
+				6,
+			);
+			pts.push(piece[0] as Pt, ...piece, piece[piece.length - 1] as Pt);
+		} else pts.push([x, top + wob(i, 0)]);
+	}
+	pts.push(...endShape(c.right, c.x1, top, bottom, 1));
+	for (let i = steps; i >= 0; i--) pts.push([c.x0 + (len * i) / steps, bottom + wob(i, 3)]);
+	pts.push(...endShape(c.left, c.x0, top, bottom, -1).reverse());
+	return pts;
 }
 
-/** 霞的外形与边上的砂子。叠的颜色是 --leaf-deep：砂子与那一圈细边都用它。 */
+function planMist(kind: MistKind, seed: string): Cloud[] {
+	const spec = MIST[kind];
+	const rng = createRng(seed);
+	return spec.clouds.map(([a, b, c, h]) => {
+		const thick = h + rng.range(-3, 3);
+		return {
+			x0: (a + rng.range(-0.015, 0.015)) * spec.width,
+			x1: (b + rng.range(-0.015, 0.015)) * spec.width,
+			y: c * spec.height + rng.range(-2, 2),
+			h: thick,
+			left: planEnd(rng),
+			right: planEnd(rng),
+			bumps: rng.chance(0.5) ? [{ u: rng.range(0.5, 0.8), r: thick * rng.range(0.42, 0.55) }] : [],
+			wobble: Array.from({ length: 7 }, () => rng.range(-1, 1)),
+		};
+	});
+}
+
+/** 霞的外形与边上的砂子。叠的颜色是 --leaf-deep：砂子与轮廓线都用它。 */
 export function mist(kind: MistKind, seed = `mist:${kind}`): string {
 	const spec = MIST[kind];
-	const bands = planMist(kind, seed);
-	// 砂子贴着带边撒，离边越远越稀；两端多撒一些，带头像是化开的。
+	const clouds = planMist(kind, seed);
+	// 砂子贴着云的上下边撒，离边越远越稀；两头多撒一些，云头像是化开的。
 	const grains: { x: number; y: number; r: number }[] = [];
 	const sandRng = createRng(`${seed}:sand`);
-	for (const band of bands) {
-		const count = Math.round((band.x1 - band.x0) / 9);
+	for (const c of clouds) {
+		const count = Math.round((c.x1 - c.x0) / 11);
 		for (let i = 0; i < count; i++) {
+			const off = 3 + 22 * sandRng() ** 2;
 			const atEnd = sandRng.chance(0.3);
-			const off = 2 + 18 * sandRng() ** 2;
-			let x: number;
-			let y: number;
-			if (atEnd) {
-				const left = sandRng.chance(0.5);
-				const t = sandRng.range(-Math.PI / 2, Math.PI / 2);
-				const r = band.h / 2 + off;
-				x = left ? band.x0 + band.h / 2 - Math.cos(t) * r : band.x1 - band.h / 2 + Math.cos(t) * r;
-				y = band.y + Math.sin(t) * r;
-			} else {
-				x = sandRng.range(band.x0 + band.h / 2, band.x1 - band.h / 2);
-				y = band.y + sandRng.sign() * (band.h / 2 + off);
-			}
+			const side = sandRng.chance(0.5);
+			const x = atEnd
+				? side
+					? c.x0 - c.h * 0.4 - off
+					: c.x1 + c.h * 0.4 + off
+				: sandRng.range(c.x0, c.x1);
+			const y = atEnd
+				? c.y + sandRng.range(-c.h / 2, c.h / 2)
+				: c.y + sandRng.sign() * (c.h / 2 + off);
 			if (y < 2 || y > spec.height - 2 || x < 2 || x > spec.width - 2) continue;
 			grains.push({ x, y, r: sandRng.pick([1.2, 1.8, 1.8, 2.6]) });
 		}
 	}
-	const outer = bands.map((b) => smooth(bandShape(b, 0), true)).join('');
+	const outer = clouds.map((c) => smooth(outline(c), true)).join('');
 	return maskSvg(
 		spec.width,
 		spec.height,
@@ -148,11 +203,18 @@ export function mist(kind: MistKind, seed = `mist:${kind}`): string {
 	);
 }
 
-/** 霞的内芯：比外形往里收一圈，叠的颜色是 --leaf。 */
+/**
+ * 霞的内芯，叠的颜色是 --leaf。从后到前一朵朵画进蒙版：白的是云身，黑的描边把云身往里收一圈，
+ * 也在后面那朵云上划出前面这朵的轮廓，叠出一层压一层的样子。
+ */
 export function mistCore(kind: MistKind, seed = `mist:${kind}`): string {
-	const spec = MIST[kind];
-	const core = planMist(kind, seed)
-		.map((b) => smooth(bandShape(b, 1.4), true))
+	const { width, height } = MIST[kind];
+	const paths = planMist(kind, seed)
+		.map((c) => `<path d="${smooth(outline(c), true)}"/>`)
 		.join('');
-	return maskSvg(spec.width, spec.height, `<path d="${core}"/>`);
+	return maskSvg(
+		width,
+		height,
+		`<mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="${width}" height="${height}"><g fill="#fff" stroke="#000" stroke-width="3.2" stroke-linejoin="round">${paths}</g></mask><rect width="${width}" height="${height}" mask="url(#m)"/>`,
+	);
 }

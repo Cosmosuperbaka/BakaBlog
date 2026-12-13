@@ -12,10 +12,10 @@
 	--night: 0;
 
 	/* ── 颜料（日间 / 夜间）────────────────────────────── */
-	/* 箔：日间是金，夜间是氧化后的银。屏风的地、题头、金笺。 */
-	--leaf: light-dark(#d2b266, #474c57);
-	--leaf-deep: light-dark(#a9853a, #3b3f49);
-	--leaf-hi: light-dark(#ebd69a, #a9b0bc);
+	/* 箔：日间是金，夜间是氧化后的银。屏风的地、题头、金笺。夜里的银偏冷偏深，箔片之间要拉得开明暗。 */
+	--leaf: light-dark(#d2b266, #363d50);
+	--leaf-deep: light-dark(#a9853a, #1d2231);
+	--leaf-hi: light-dark(#ebd69a, #a7b4cf);
 	/* 砂地：页面底。 */
 	--sand: light-dark(#e9dcb6, #111319);
 	/* 胡粉：正文纸面；hi 是抬起的纸与花瓣的白，lo 是压下去的纸。 */
@@ -29,6 +29,8 @@
 	/* 群青：流水、链接、技术向。 */
 	--ultramarine: light-dark(#22356f, #8ea6e8);
 	--ultramarine-deep: light-dark(#141f45, #0b0f1e);
+	/* 偏亮的群青：淡底上的小字、栏目名这类要一眼看出是蓝的地方；深的那档在小字上近乎墨色。 */
+	--ultramarine-hi: light-dark(#2c4796, #a9bcf2);
 	/* 石绿：叶、标签、引文竖线、生活向、成功状态。 */
 	--malachite: light-dark(#2e7a64, #72bfa2);
 	/* 朱砂：印章、花蕊、着重号、危险操作。面积要小。 */
@@ -36,7 +38,7 @@
 	/* 藤黄：提醒。 */
 	--gamboge: light-dark(#8f6a12, #d9b45a);
 	/* 绀纸与泥金：技术向的题头与卡片、全部代码块。夜间泥金换成泥银。 */
-	--indigo-paper: light-dark(#1b2856, #121a38);
+	--indigo-paper: light-dark(#1b2856, #16224a);
 	--gilt: light-dark(#e8d394, #d9dce4);
 	--gilt-soft: light-dark(#b9ae8a, #9aa2b6);
 	/* 流水的两端：群青到墨。 */

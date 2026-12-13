@@ -98,7 +98,7 @@ const night: FloraPalette = {
 	gold: '#d9b45a',
 	filament: '#d6cba6',
 	line: '#d9dce4',
-	ground: '#121a38',
+	ground: '#16224a',
 };
 
 /** 现成的调色板：日间与夜间。白描模式用其中的 line 与 ground。 */

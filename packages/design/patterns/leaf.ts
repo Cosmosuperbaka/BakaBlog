@@ -310,7 +310,7 @@ export function leafArt({ width, height, palette, scheme, scale = 1 }: LeafArtOp
 	const plan = planLeaf();
 	const id = (part: string) => uid('leaf-art', part);
 	// 与 --pt-leaf-sheen 一致：夜间银箔的亮部压淡。
-	const sheen = scheme === 'dark' ? 0.28 : 1;
+	const sheen = scheme === 'dark' ? 0.45 : 1;
 	const tile = (name: string, w: number, h: number, body: string) =>
 		`<pattern id="${id(name)}" patternUnits="userSpaceOnUse" width="${w}" height="${h}" patternTransform="scale(${num(scale, 2)})">${body}</pattern>`;
 	const defs =
