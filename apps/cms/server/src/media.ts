@@ -18,7 +18,7 @@ import {
 	mediaSchema,
 } from '@bakablog/contract';
 import type { Context } from 'hono';
-import sharp from 'sharp';
+import sharp, { type Metadata } from 'sharp';
 import type { z } from 'zod';
 import { activity } from './activity.ts';
 import { readBytes } from './body.ts';
@@ -47,20 +47,30 @@ async function imageInfo(bytes: Buffer) {
 		mime = 'image/webp';
 	else if (isAvif(bytes)) mime = 'image/avif';
 	else return invalid('file', '不支持此图片类型');
+	// 仅在读取文件头时放开限制，以便按显示方向记录尺寸并显式判断像素总数。
+	let metadata: Metadata;
 	try {
-		// 与前台使用同一解码器和首帧策略。读完像素再入库，拒绝只有合法文件头的损坏图片。
-		const image = sharp(bytes, { limitInputPixels: maxImagePixels }).autoOrient();
-		const { width, height } = await image.metadata();
-		await image.resize(1, 1, { fit: 'fill' }).raw().toBuffer();
-		return { mime, width, height };
-	} catch (error) {
-		if (error instanceof Error && error.message.includes('exceeds pixel limit'))
-			return invalid(
-				'file',
-				`图片像素超过上限（宽 × 高最多 ${maxImagePixels} 像素），请缩小尺寸后再上传`,
-			);
+		metadata = await sharp(bytes, { limitInputPixels: false }).metadata();
+	} catch {
 		return invalid('file', '图片损坏或无法解码');
 	}
+	const { width, height } = metadata.autoOrient;
+	if (width * height > maxImagePixels)
+		return invalid(
+			'file',
+			`图片像素超过上限（宽 × 高最多 ${maxImagePixels} 像素），请缩小尺寸后再上传`,
+		);
+	// 用带硬上限的新实例实际解码首帧，拒绝只有合法文件头的损坏图片。
+	try {
+		await sharp(bytes, { limitInputPixels: maxImagePixels })
+			.autoOrient()
+			.resize(1, 1, { fit: 'fill' })
+			.raw()
+			.toBuffer();
+	} catch {
+		return invalid('file', '图片损坏或无法解码');
+	}
+	return { mime, width, height };
 }
 
 function filename(original: string, mime: Media['mime']) {
@@ -103,8 +113,16 @@ export function mediaFiles(deps: Dependencies, store: Documents) {
 		if (data.length > limit) throw new ApiError('payload_too_large', '图片超过大小限制');
 		const info = await imageInfo(data);
 		const sha256 = createHash('sha256').update(data).digest('hex');
-		const [existing] = store.media.list('WHERE sha256=?', sha256);
-		if (existing) return existing;
+		function findExisting() {
+			const [existing] = store.media.list('WHERE sha256=?', sha256);
+			if (!existing || (existing.width === info.width && existing.height === info.height))
+				return existing;
+			return store.media.update(existing.id, {
+				...existing,
+				width: info.width,
+				height: info.height,
+			});
+		}
 		const id = deps.newId();
 		const path = filePath(id);
 		const name = filename(original, info.mime);
@@ -119,16 +137,19 @@ export function mediaFiles(deps: Dependencies, store: Documents) {
 		});
 		// 写文件前提交清理标记。中断时 SQLite 回滚元数据，重启后可准确回收文件。
 		for (;;) {
-			transaction(db, () => {
+			const existing = transaction(db, () => {
+				const duplicate = findExisting();
+				if (duplicate) return duplicate;
 				if (existsSync(path) || store.media.count('WHERE id=?', id))
 					throw new Error('生成的媒体 ID 已存在');
 				db.prepare('INSERT INTO file_cleanup VALUES(?)').run(id);
 			});
+			if (existing) return existing;
 			try {
 				const saved = transaction(db, () => {
 					// 另一实例可能刚启动并已回收这个标记，此时重新登记。
 					if (!db.prepare('DELETE FROM file_cleanup WHERE id=?').run(id).changes) return;
-					const [duplicate] = store.media.list('WHERE sha256=?', sha256);
+					const duplicate = findExisting();
 					if (duplicate) return duplicate;
 					const fd = openSync(path, 'wx');
 					try {

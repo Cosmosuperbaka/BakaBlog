@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readdirSync, rmdirSync, rmSync, writeFileSync } 
 import { join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 import * as contract from '@bakablog/contract';
+import sharp from 'sharp';
 import { expect, it, vi } from 'vitest';
 import {
 	draft,
@@ -42,6 +43,30 @@ it.each(Object.entries(samples))('识别真实 %s 图片的尺寸和类型', asy
 	const record = await success(contract.mediaSchema, f.request('mediaUpload', { form }), 201);
 	expect(record).toMatchObject({ mime, width: 2, height: 3 });
 });
+it('按 EXIF 方向入库，重传同一照片时修正历史尺寸并保留原记录', async () => {
+	const f = await fixture();
+	await f.login();
+	const bytes = await sharp({ create: { width: 840, height: 420, channels: 3, background: 'red' } })
+		.withMetadata({ orientation: 6 })
+		.jpeg()
+		.toBuffer();
+	const send = (name: string) => {
+		const form = new FormData();
+		form.append('file', new Blob([new Uint8Array(bytes)]), name);
+		return success(contract.mediaSchema, f.request('mediaUpload', { form }), 201);
+	};
+	const first = await send('原图.jpg');
+	expect(first).toMatchObject({ width: 420, height: 840 });
+	f.db
+		.prepare('UPDATE media SET data=? WHERE id=?')
+		.run(JSON.stringify({ ...first, width: 840, height: 420 }), first.id);
+	expect(await send('重传.jpg')).toEqual(first);
+	expect((await success(contract.mediaListResponseSchema, f.request('mediaList'))).items).toEqual([
+		first,
+	]);
+	expect(readdirSync(f.mediaDir)).toEqual([first.id]);
+});
+
 it('按文件头识别与内容去重，路径穿越文件名不能决定磁盘位置', async () => {
 	const f = await fixture();
 	await f.login();
@@ -293,6 +318,34 @@ it('管理上传在解码和落盘前拒绝超过像素上限的小文件', asyn
 	form.append('file', new Blob([monochromePng()]), '大图.png');
 	const error = await failure(f.request('mediaUpload', { form }), 400, 'invalid_input');
 	expect(error.fields?.file).toContain(`最多 ${contract.maxImagePixels} 像素`);
+	expect(readdirSync(f.mediaDir)).toEqual([]);
+});
+
+it('元数据已经超限时不尝试解码，错误分类不依赖解码器措辞', async () => {
+	const f = await fixture();
+	await f.login();
+	const bytes = monochromePng();
+	const metadata = await sharp(bytes, { limitInputPixels: false }).metadata();
+	using header = vi.spyOn(sharp.prototype, 'metadata').mockResolvedValueOnce(metadata);
+	using decode = vi.spyOn(sharp.prototype, 'toBuffer').mockRejectedValueOnce(new Error('解码失败'));
+	const form = new FormData();
+	form.append('file', new Blob([bytes]), '超限.png');
+	const error = await failure(f.request('mediaUpload', { form }), 400, 'invalid_input');
+	expect(header).toHaveBeenCalledOnce();
+	expect(decode).not.toHaveBeenCalled();
+	expect(error.fields?.file).toContain('图片像素超过上限');
+});
+
+it('即使读到的尺寸偏小，实际解码仍受像素硬上限保护', async () => {
+	const f = await fixture();
+	await f.login();
+	const small = await sharp(monochromePng(2, 3)).metadata();
+	using header = vi.spyOn(sharp.prototype, 'metadata').mockResolvedValueOnce(small);
+	const form = new FormData();
+	form.append('file', new Blob([monochromePng()]), '大图.png');
+	const error = await failure(f.request('mediaUpload', { form }), 400, 'invalid_input');
+	expect(header).toHaveBeenCalledOnce();
+	expect(error.fields?.file).toBe('图片损坏或无法解码');
 	expect(readdirSync(f.mediaDir)).toEqual([]);
 });
 
