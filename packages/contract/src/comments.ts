@@ -26,7 +26,7 @@ const storedWebsite = z
 function readerText(schema: typeof storedBody | typeof storedNickname) {
 	return schema
 		.refine((v) => !/[\u202a-\u202e\u2066-\u2069]/u.test(v), '含方向控制符')
-		.refine((v) => /[^\s\p{Cf}\p{Default_Ignorable_Code_Point}]/u.test(v), '需要可见内容')
+		.refine((v) => /[^\s\u2800\p{Cf}\p{Default_Ignorable_Code_Point}]/u.test(v), '需要可见内容')
 		.refine((v) => !/\p{M}{7}/u.test(v), '组合附加符最多连续 6 个');
 }
 const nickname = readerText(storedNickname);

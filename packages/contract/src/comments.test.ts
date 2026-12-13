@@ -1,5 +1,10 @@
 import { expect, it } from 'vitest';
-import { adminCommentSchema, commentSubmitSchema, publicCommentSchema } from './index.ts';
+import {
+	adminCommentSchema,
+	commentReplySchema,
+	commentSubmitSchema,
+	publicCommentSchema,
+} from './index.ts';
 
 const input = { postId: null, nickname: '读者', body: '正文' };
 it('规范化纯文本，按 Unicode 码点计算边界', () => {
@@ -42,6 +47,17 @@ it('规范化纯文本，按 Unicode 码点计算边界', () => {
 	}
 	for (const value of ['\t字', '名\n', '名\r'])
 		expect(commentSubmitSchema.safeParse({ ...input, nickname: value }).success).toBe(false);
+});
+it('昵称、正文和站主回复拒绝纯盲文空格，保留盲文中的空格', () => {
+	for (const blank of ['\u2800', '\u2800 \u2800']) {
+		expect(commentSubmitSchema.safeParse({ ...input, nickname: blank }).success).toBe(false);
+		expect(commentSubmitSchema.safeParse({ ...input, body: blank }).success).toBe(false);
+		expect(commentReplySchema.safeParse({ body: blank }).success).toBe(false);
+	}
+	const text = '⠁\u2800⠃';
+	const submission = { ...input, nickname: text, body: text };
+	expect(commentSubmitSchema.parse(submission)).toEqual(submission);
+	expect(commentReplySchema.parse({ body: text })).toEqual({ body: text });
 });
 it('网址限 HTTP(S) 与 200 字符，提交、公开及管理视图拒绝未知字段', () => {
 	const url = 'https://example.com/'.padEnd(200, 'a');
