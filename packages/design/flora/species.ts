@@ -6,6 +6,7 @@
 import type { Rng } from '../seed.ts';
 import type { Pt } from './geom.ts';
 import type { Scene } from './scene.ts';
+import { gui } from './species/gui.ts';
 import { he } from './species/he.ts';
 import { ju } from './species/ju.ts';
 import { mei } from './species/mei.ts';
@@ -59,7 +60,7 @@ export const table: readonly Entry[] = [
 	{ month: 5, name: '石榴', draw: as(shiliu) },
 	{ month: 6, name: '荷', draw: as(he) },
 	{ month: 7, name: '蜀葵', draw: as(shukui) },
-	{ month: 8, name: '桂' },
+	{ month: 8, name: '桂', draw: as(gui) },
 	{ month: 9, name: '菊', draw: as(ju) },
 	{ month: 10, name: '芙蓉' },
 	{ month: 11, name: '山茶' },
