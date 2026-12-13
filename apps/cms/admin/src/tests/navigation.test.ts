@@ -9,7 +9,7 @@ import { published } from './post.ts';
 import { localBackups } from './storage.ts';
 import { watchEditor } from './watch.svelte.ts';
 
-function environment(path: string) {
+function environment(path: string, readerOrigin: string | null = null) {
 	const location = new URL(path, 'https://example.com');
 	const confirm = vi.fn(() => false);
 	const stack = [location.href];
@@ -36,7 +36,9 @@ function environment(path: string) {
 	const send: Transport = async (url) => {
 		if (url === buildPath('login')) authenticated = true;
 		if (url === buildPath('logout')) authenticated = false;
-		if ([buildPath('session'), buildPath('login'), buildPath('logout')].includes(url))
+		if (url === buildPath('session'))
+			return Response.json({ authenticated, readerOrigin: authenticated ? readerOrigin : null });
+		if (url === buildPath('login') || url === buildPath('logout'))
 			return Response.json({ authenticated });
 		if (url === buildPath('commentPendingCount') && authenticated)
 			return Response.json({ count: 2 });
@@ -76,17 +78,21 @@ it('静态与动态路由双向匹配，拒绝额外路径和损坏的转义', (
 
 it('直接打开深层地址，登录后保留查询与锚点，退出回登录页', async () => {
 	const path = '/posts/one/revisions/two?tab=1#part';
-	const { admin, location, login } = environment(path);
+	const readerOrigin = 'https://blog.example.com';
+	const { admin, location, login } = environment(path, readerOrigin);
 	await admin.start();
+	expect(admin.readerOrigin).toBeNull();
 	expect(location.pathname).toBe(paths.login);
 	expect(location.searchParams.get('next')).toBe(path);
 	await login();
 	expect(admin.authenticated).toBe(true);
+	expect(admin.readerOrigin).toBe(readerOrigin);
 	expect(admin.password).toBe('');
 	expect(admin.route.revisionId).toBe('two');
 	expect(location.pathname + location.search + location.hash).toBe(path);
 	await admin.logout();
 	expect(admin.authenticated).toBe(false);
+	expect(admin.readerOrigin).toBeNull();
 	expect(location.pathname).toBe(paths.login);
 });
 
@@ -136,6 +142,8 @@ it('登录回跳仅接受本站路径', async () => {
 	const { admin, location, login } = environment('/login?next=//other.example.com/posts');
 	await admin.start();
 	await login();
+	expect(admin.authenticated).toBe(true);
+	expect(admin.readerOrigin).toBeNull();
 	expect(location.href).toBe('https://example.com/');
 });
 

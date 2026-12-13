@@ -61,6 +61,7 @@ export function createAdmin(browser: Window, transport?: Transport) {
 	const address = () => location.pathname + location.search + location.hash;
 	const auth = new Task();
 	let authenticated = $state<boolean | null>(null);
+	let readerOrigin = $state<string | null>(null);
 	let password = $state('');
 	let route = $state.raw(match(location.pathname));
 	let version = $state(0);
@@ -86,6 +87,7 @@ export function createAdmin(browser: Window, transport?: Transport) {
 			editor.pause();
 		}
 		authenticated = false;
+		readerOrigin = null;
 		if (match(location.pathname).page !== 'login')
 			replace(`${paths.login}?next=${encodeURIComponent(address())}`);
 	}
@@ -155,11 +157,15 @@ export function createAdmin(browser: Window, transport?: Transport) {
 			event.returnValue = true;
 		}
 	}
+	async function refreshSession() {
+		const session = await api.session();
+		if (session.authenticated) {
+			readerOrigin = session.readerOrigin;
+			enter();
+		} else expire();
+	}
 	function check() {
-		return auth.run(async () => {
-			if ((await api.session()).authenticated) enter();
-			else expire();
-		});
+		return auth.run(refreshSession);
 	}
 	return {
 		api,
@@ -179,6 +185,9 @@ export function createAdmin(browser: Window, transport?: Transport) {
 		get authenticated() {
 			return authenticated;
 		},
+		get readerOrigin() {
+			return readerOrigin;
+		},
 		get password() {
 			return password;
 		},
@@ -192,7 +201,7 @@ export function createAdmin(browser: Window, transport?: Transport) {
 		login: () =>
 			auth.run(async () => {
 				try {
-					if ((await api.login({ password })).authenticated) enter();
+					if ((await api.login({ password })).authenticated) await refreshSession();
 				} finally {
 					password = '';
 				}
@@ -202,6 +211,7 @@ export function createAdmin(browser: Window, transport?: Transport) {
 			return auth.run(async () => {
 				await api.logout();
 				authenticated = false;
+				readerOrigin = null;
 				replace(paths.login);
 			});
 		},

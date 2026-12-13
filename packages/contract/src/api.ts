@@ -120,7 +120,13 @@ export const tagRenameResponseSchema = z.strictObject({
 });
 
 export const loginRequestSchema = z.strictObject({ password: z.string().min(1).max(200) });
-export const sessionResponseSchema = z.strictObject({ authenticated: z.boolean() });
+export const authResponseSchema = z.strictObject({ authenticated: z.boolean() });
+export const sessionResponseSchema = authResponseSchema.extend({
+	readerOrigin: z
+		.url({ protocol: /^https?$/ })
+		.refine((value) => URL.parse(value)?.origin === value)
+		.nullable(),
+});
 
 /** 明文令牌只在创建的这一次响应里出现。 */
 export const apiTokenCreatedSchema = z.strictObject({

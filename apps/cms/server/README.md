@@ -4,6 +4,8 @@
 
 ## 身份与写权限
 
+`GET /api/auth/session` 返回 `authenticated` 和 `readerOrigin`。有效管理员会话可读取 `CMS_READER_ORIGIN` 指定的前台来源，供管理界面侧栏使用。未登录或未配置时，`readerOrigin` 为 `null`。登录和退出接口只返回 `authenticated`。
+
 管理员密码使用带独立盐的 scrypt 哈希。生成工具通过隐藏输入或标准输入读取密码。登录尝试先在数据库占用名额，再异步校验密码。单管理员共用失败窗口，因此反向代理传来的地址不会影响限流。会话和 API 令牌都只持久化摘要，服务端以数据库中的有效期和权限决定是否放行。令牌记录保留短前缀供管理员辨认。
 
 管理界面同源托管。登录和使用会话的写请求都必须提供与配置一致的 Origin，避免信任请求中的 Host 或转发头。Cookie 使用 HttpOnly 和 SameSite，生产模式要求 HTTPS 并使用主机限定的安全 Cookie。显式提供 Bearer 的请求始终使用该令牌的身份。不可恢复的删除只允许登录会话执行。留言的批准与站主回复由 `comments:write` 单独授权。令牌写入页面、作品、友链或改名标签需要 `content:publish`。令牌编辑草稿需要 `content:write`，修改定时中或已发布的文章（含移入回收站和恢复历史版本），以及修改已发布短记或相册，还需要 `content:publish`。直接创建已发布短记同样需要这两项权限。HTTP 与 MCP 共用这些业务判断。

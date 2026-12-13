@@ -10,7 +10,7 @@ import { groups, type Screen, titles } from './nav.ts';
 
 /** 侧栏：题头、分组导航、底部的昼夜、前台与退出。宽窗口常驻，窄窗口装进抽屉。 */
 let { current }: { current: Screen | null } = $props();
-const site = import.meta.env.VITE_SITE_URL;
+const site = $derived(admin.readerOrigin);
 const pending = $derived(admin.badge.count ?? 0);
 </script>
 

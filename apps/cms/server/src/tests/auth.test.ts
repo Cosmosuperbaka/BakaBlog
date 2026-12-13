@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import * as contract from '@bakablog/contract';
 import { expect, it } from 'vitest';
 import { z } from 'zod';
-import { draft, failure, fixture, origin, success } from './fixture.ts';
+import { draft, failure, fixture, origin, readerOrigin, success } from './fixture.ts';
 
 it('注册本轮契约的每一种方法与路径', async () => {
 	const f = await fixture();
@@ -35,6 +35,7 @@ it('会话 Cookie 有生产属性，登录和会话写入校验固定来源，�
 		expect(cookie).toContain(part);
 	expect(await success(contract.sessionResponseSchema, f.request('session'))).toEqual({
 		authenticated: true,
+		readerOrigin,
 	});
 	for (const badOrigin of [null, 'https://other.example.com', 'null']) {
 		await failure(f.request('postCreate', { data: draft, origin: badOrigin }), 403, 'forbidden');
@@ -42,11 +43,20 @@ it('会话 Cookie 有生产属性，登录和会话写入校验固定来源，�
 	await success(contract.postSchema, f.request('postCreate', { data: draft, origin }), 201);
 	const logout = await f.request('logout');
 	expect(logout.headers.get('set-cookie')).toContain('Max-Age=0');
-	expect(await success(contract.sessionResponseSchema, logout)).toEqual({ authenticated: false });
+	expect(await success(contract.authResponseSchema, logout)).toEqual({ authenticated: false });
 	expect(await success(contract.sessionResponseSchema, f.request('session'))).toEqual({
 		authenticated: false,
+		readerOrigin: null,
 	});
 	await failure(f.request('stats'), 401, 'unauthenticated');
+});
+it('未配置前台来源时，登录后的会话明确返回空值', async () => {
+	const f = await fixture({ readerOrigin: '' });
+	await f.login();
+	expect(await success(contract.sessionResponseSchema, f.request('session'))).toEqual({
+		authenticated: true,
+		readerOrigin: null,
+	});
 });
 it('失败窗口限制登录，注入时钟可推进到下一窗口及会话过期点', async () => {
 	const f = await fixture();

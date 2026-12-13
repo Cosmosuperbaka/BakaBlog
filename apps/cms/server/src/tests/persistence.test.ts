@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { mediaSchema } from '@bakablog/contract';
 import { expect, it } from 'vitest';
 import { createApp } from '../app.ts';
-import { fixture, origin, picture } from './fixture.ts';
+import { fixture, origin, picture, readerOrigin } from './fixture.ts';
 
 it('文件库开启外键与 WAL，重新打开保留会话和媒体并清理中断的文件操作', async () => {
 	const f = await fixture();
@@ -38,7 +38,7 @@ it('文件库开启外键与 WAL，重新打开保留会话和媒体并清理中
 		expect(db.prepare('SELECT count(*) AS n FROM file_cleanup').get()?.n).toBe(0);
 		expect(
 			await (await reopened.request('/api/auth/session', { headers: { cookie } })).json(),
-		).toEqual({ authenticated: true });
+		).toEqual({ authenticated: true, readerOrigin });
 		const bytes = await reopened.request(record.path);
 		expect(bytes.status).toBe(200);
 		expect((await bytes.arrayBuffer()).byteLength).toBe(record.size);

@@ -4,6 +4,8 @@
 
 ## 接口与状态
 
+管理界面启动和登录成功后都会查询会话。侧栏从 `admin.readerOrigin` 读取服务端配置的前台地址，值为 `null` 时隐藏「前台」链接。退出或会话失效时清空地址。管理界面构建时无需配置前台地址。
+
 - `api.ts`：`createClient({ fetch?, onExpired? })` 返回 `Client`，方法与 `@bakablog/contract` 的 `routes` 同名。列表接收可选查询对象，新增接收输入对象，单项操作先传 ID，再传输入或修订 ID。`mediaFile(id, filename)` 和 `backupDownload()` 返回 `Blob`；`mediaUpload(file, { signal?, progress? })` 发送一个 `file`，浏览器传进度回调时使用同源 XHR，进度为 0 到 1。注入的 `fetch` 用于联调，不提供上传进度事件。
 - 请求体和查询在发出前按契约校验，响应在客户端入口校验。异常为 `ApiError`，含 `status`、`code`、`message`、`fields`，文章序号冲突时另有 `version`。未取得 HTTP 响应时状态为 0；本地校验与服务端字段错误都按字段路径取值，例如 `photos.0.mediaId`。`Feedback` 通过同名控件定位错误。
 - `state`：`Task` 暴露 `busy/error/fields`，`run` 阻止重复提交，`latest` 只接纳最新读取。`Collection` 提供 `items/load()`；`PagedList` 另有 `filters/apply()/go(page)/page/pages/total/limit/offset`，提交筛选回到第一页，翻页沿用已提交条件。`Schedule` 接收回调与毫秒数，返回取消函数。

@@ -152,14 +152,15 @@ export function createApp(deps: Dependencies) {
 		),
 		login: async ({ c }: Call) => {
 			const { password } = await body(contract.loginRequestSchema)(c);
-			return c.json(contract.sessionResponseSchema.parse(await auth.login(c, password)));
+			return c.json(contract.authResponseSchema.parse(await auth.login(c, password)));
 		},
-		logout: endpoint(empty, contract.sessionResponseSchema, (_, { c, identity }) =>
+		logout: endpoint(empty, contract.authResponseSchema, (_, { c, identity }) =>
 			auth.logout(c, identity),
 		),
-		session: endpoint(empty, contract.sessionResponseSchema, (_, { c }) => ({
-			authenticated: auth.session(c).kind === 'session',
-		})),
+		session: endpoint(empty, contract.sessionResponseSchema, (_, { c }) => {
+			const authenticated = auth.session(c).kind === 'session';
+			return { authenticated, readerOrigin: (authenticated && deps.config.readerOrigin) || null };
+		}),
 		postList: endpoint(paging(contract.postListQuerySchema), contract.postListResponseSchema, (q) =>
 			cms.listPosts(q),
 		),

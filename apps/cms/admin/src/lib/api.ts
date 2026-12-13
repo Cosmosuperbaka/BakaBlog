@@ -158,8 +158,8 @@ export function createClient(options: { fetch?: Transport; onExpired?: () => voi
 	const empty = z.void();
 	const binary = z.instanceof(Blob);
 	return {
-		login: write('login', contract.loginRequestSchema, contract.sessionResponseSchema),
-		logout: read('logout', contract.sessionResponseSchema),
+		login: write('login', contract.loginRequestSchema, contract.authResponseSchema),
+		logout: read('logout', contract.authResponseSchema),
 		session: read('session', contract.sessionResponseSchema),
 		commentSubmit: write(
 			'commentSubmit',
