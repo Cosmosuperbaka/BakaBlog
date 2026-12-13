@@ -1,0 +1,149 @@
+/*
+ * 管理界面的全局样式：只放根元素、通用元素的底子与管理界面自己的派生令牌。
+ * 颜料、字体、间距、动效一律引用 @bakablog/design/tokens.css；控件的样式写在各自组件里。
+ */
+
+:root {
+	/* 界面文字比前台正文小一档、行距紧一些：工具要密。 */
+	--fs-ui: 0.9375rem;
+	--lh-ui: 1.6;
+	/* 控件高度：默认一档、紧凑一档（表格行内、工具栏）。 */
+	--ctl-h: 2.25rem;
+	--ctl-h-sm: 1.875rem;
+	--ctl-px: 0.875rem;
+	/* 纸面的三层：工作区的纸、抬起的纸（输入框、浮层）、压下去的纸（表头、悬停）。 */
+	--paper: var(--chalk);
+	--paper-hi: var(--chalk-hi);
+	--paper-lo: var(--chalk-lo);
+	/* 金线：分隔区块的细线，比 --line 更有金气。 */
+	--gold-line: light-dark(rgb(169 133 58 / 0.45), rgb(169 176 188 / 0.28));
+	/* 状态的淡底：矿物色兑水，只作底色，字仍用原色。 */
+	--tint-ok: color-mix(in oklab, var(--malachite) 13%, transparent);
+	--tint-warn: color-mix(in oklab, var(--gamboge) 15%, transparent);
+	--tint-danger: color-mix(in oklab, var(--cinnabar) 12%, transparent);
+	--tint-info: color-mix(in oklab, var(--ultramarine) 11%, transparent);
+	--hover: color-mix(in oklab, var(--ink) 6%, transparent);
+	--press: color-mix(in oklab, var(--ink) 10%, transparent);
+	--sidebar-w: 15.5rem;
+	--topbar-h: 3.5rem;
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+html {
+	background-color: var(--sand);
+	color: var(--ink);
+	font-family: var(--f-serif);
+	font-weight: var(--w-serif);
+	font-size: 100%;
+	line-height: var(--lh-ui);
+	-webkit-text-size-adjust: 100%;
+	text-size-adjust: 100%;
+	scrollbar-color: var(--line-strong) transparent;
+	/* 主题切换时颜色整体缓一缓，月相同时盈亏。 */
+	transition:
+		background-color var(--t-3) var(--ease-in-out),
+		color var(--t-3) var(--ease-in-out);
+}
+
+body {
+	margin: 0;
+	min-block-size: 100dvh;
+	font-size: var(--fs-ui);
+}
+
+h1,
+h2,
+h3,
+h4,
+p,
+figure,
+blockquote,
+dl,
+dd {
+	margin: 0;
+}
+
+h1,
+h2,
+h3,
+h4 {
+	font-family: var(--f-display);
+	font-weight: var(--w-serif);
+	line-height: 1.35;
+	text-wrap: balance;
+}
+
+a {
+	color: var(--link);
+	text-decoration-thickness: 1px;
+	text-underline-offset: 0.2em;
+}
+
+button,
+input,
+select,
+textarea {
+	font: inherit;
+	color: inherit;
+	letter-spacing: inherit;
+}
+
+:focus-visible {
+	outline: 2px solid var(--focus);
+	outline-offset: 2px;
+}
+
+::selection {
+	background-color: color-mix(in oklab, var(--ultramarine) 24%, transparent);
+}
+
+/* 等宽：编号、令牌前缀、字节数这类要对齐的东西。 */
+code,
+kbd,
+samp {
+	font-family: var(--f-mono);
+	font-size: 0.92em;
+}
+
+/* 只给读屏的文字。 */
+.sr-only {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+	border: 0;
+}
+
+/* 数字列：等宽数字，增减时不跳动。 */
+.num {
+	font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-iteration-count: 1 !important;
+		scroll-behavior: auto !important;
+	}
+}
+
+/*
+ * 还没换成通用控件的原生表单元素先有一个不刺眼的底子。用 :where 把优先级压到零，
+ * 通用控件自己的类总能盖过它。
+ */
+:where(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea) {
+	padding: 0.3rem 0.5rem;
+	border: 1px solid var(--line-strong);
+	border-radius: var(--r-ctl);
+	background-color: var(--paper-hi);
+}

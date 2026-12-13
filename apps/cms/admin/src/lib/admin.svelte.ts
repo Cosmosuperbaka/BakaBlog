@@ -211,6 +211,7 @@ export function createAdmin(browser: Window, transport?: Transport) {
 				resume ?? postEditor(api, route.id ?? null, (id) => replace(editPath(id), false));
 			editor = model;
 			retained = null;
+			browser.addEventListener('storage', model.onStorage);
 			return {
 				model,
 				async load() {
@@ -224,6 +225,7 @@ export function createAdmin(browser: Window, transport?: Transport) {
 					}
 				},
 				close() {
+					browser.removeEventListener('storage', model.onStorage);
 					if (editor === model) editor = null;
 					if (retained !== model) model.dispose();
 				},

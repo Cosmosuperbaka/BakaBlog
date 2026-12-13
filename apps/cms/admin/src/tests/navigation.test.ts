@@ -1,7 +1,13 @@
+// @vitest-environment svelte-client
+
 import { buildPath } from '@bakablog/contract';
+import { flushSync } from 'svelte';
 import { expect, it, vi } from 'vitest';
 import { createAdmin, editPath, match, paths, revisionPath } from '../lib/admin.svelte.ts';
 import type { Transport } from '../lib/api.ts';
+import { published } from './post.ts';
+import { localBackups } from './storage.ts';
+import { watchEditor } from './watch.svelte.ts';
 
 function environment(path: string) {
 	const location = new URL(path, 'https://example.com');
@@ -39,12 +45,14 @@ function environment(path: string) {
 			{ status: 401 },
 		);
 	};
-	const admin = createAdmin({ location, history, confirm } as unknown as Window, send);
+	const browser = Object.assign(new EventTarget(), { location, history, confirm });
+	const transport = vi.fn(send);
+	const admin = createAdmin(browser as unknown as Window, transport);
 	async function login() {
 		admin.password = '测试';
 		await admin.login();
 	}
-	return { admin, confirm, history, location, login };
+	return { admin, confirm, history, location, login, browser, transport };
 }
 
 it('静态与动态路由双向匹配，拒绝额外路径和损坏的转义', () => {
@@ -129,4 +137,88 @@ it('登录回跳仅接受本站路径', async () => {
 	await admin.start();
 	await login();
 	expect(location.href).toBe('https://example.com/');
+});
+
+it('己：已发布文章输入不足一秒就离页，补写当前正文、基线与序号，阻止离页且零远端请求', async ({
+	onTestFinished,
+}) => {
+	vi.useFakeTimers();
+	const { data, onlyBackup } = localBackups();
+	const { admin, transport, confirm } = environment(editPath(published.id));
+	transport.mockResolvedValueOnce(Response.json(published));
+	const { model, load, close } = admin.openEditor();
+	const stop = watchEditor(model);
+	onTestFinished(() => {
+		stop();
+		close();
+		vi.useRealTimers();
+		vi.unstubAllGlobals();
+	});
+	await load();
+	transport.mockClear();
+	model.form.body = '立即离开';
+	flushSync();
+	await vi.advanceTimersByTimeAsync(300);
+	expect(data.size).toBe(0);
+	const event = { preventDefault: vi.fn(), returnValue: false };
+	admin.beforeUnload(event as unknown as BeforeUnloadEvent);
+	expect(event.preventDefault).toHaveBeenCalledOnce();
+	expect(event.returnValue).toBe(true);
+	expect(onlyBackup()).toMatchObject({
+		version: published.version,
+		base: { body: published.body },
+		form: { body: '立即离开' },
+	});
+	admin.go(paths.posts);
+	expect(confirm).toHaveBeenCalledOnce();
+	expect(admin.route.page).toBe('edit');
+	expect(transport).not.toHaveBeenCalled();
+});
+
+it('戊：其他页更改或丢弃备份及时通知，打开中的候选会刷新，关闭编辑器后停止监听', async ({
+	onTestFinished,
+}) => {
+	const { data, onlyKey, onlyBackup, storage } = localBackups();
+	onTestFinished(() => {
+		vi.unstubAllGlobals();
+	});
+	function tab() {
+		const { admin, browser, transport } = environment(editPath(published.id));
+		transport.mockResolvedValueOnce(Response.json(published));
+		const editor = admin.openEditor();
+		function notify(key: string | null, newValue: string | null) {
+			browser.dispatchEvent(
+				Object.assign(new Event('storage'), { key, newValue, storageArea: storage }),
+			);
+		}
+		return { ...editor, notify };
+	}
+	const a = tab();
+	await a.load();
+	a.model.form.body = '甲';
+	a.model.flushBackup();
+	const key = onlyKey();
+	const b = tab();
+	await b.load();
+	expect(b.model.backups[0]?.fields.local).toEqual(['body']);
+	b.notify('bakablog:published:other:1', null);
+	expect(b.model.backupWarning).toBeNull();
+	a.model.form.title = '再编辑';
+	a.model.flushBackup();
+	b.notify(key, data.get(key) ?? '');
+	expect(b.model.backupWarning).toContain('更改');
+	expect(b.model.backups[0]?.fields.local).toEqual(['title', 'body']);
+	expect(onlyBackup().form.title).toBe('再编辑');
+	expect(b.model.discardBackup(key)).toBe(true);
+	a.notify(key, null);
+	expect(a.model.backupWarning).toContain('删除');
+	expect(a.model.form.body).toBe('甲');
+	expect(data.size).toBe(0);
+	a.model.form.body = '删除后继续';
+	a.model.flushBackup();
+	expect(onlyBackup().form.body).toBe('删除后继续');
+	b.close();
+	b.notify(null, null);
+	expect(b.model.backupWarning).toContain('更改');
+	a.close();
 });

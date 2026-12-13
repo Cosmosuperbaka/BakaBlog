@@ -1,7 +1,9 @@
 import { mount } from 'svelte';
 import App from './App.svelte';
 import '@bakablog/design/tokens.css';
+import '@bakablog/design/patterns.css';
 import fontsUrl from './generated/fonts.css?url';
+import './styles/base.css';
 
 const target = document.getElementById('app');
 if (!target) throw new Error('缺少挂载点');
