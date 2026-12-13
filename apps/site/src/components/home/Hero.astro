@@ -26,7 +26,7 @@ const river = stream({ kind: 'fall', seed: 'stream:hero' }).svg;
 	<div class="ui-hero__river" aria-hidden="true" set:html={river} />
 	<span class="ui-hero__mist ui-hero__mist--low pt-mist pt-mist--a" aria-hidden="true"></span>
 	<Flower class="ui-hero__flower flora-grow" month={month} seed={seed} aspect="tall" />
-	<p class="ui-hero__month">
+	<p class="ui-hero__month" data-font="kai">
 		<span class="ui-hero__month-name">{monthNames[month - 1]}</span>
 		<span>{name}开</span>
 	</p>

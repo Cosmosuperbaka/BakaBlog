@@ -15,7 +15,7 @@ const tints = ['', 'pt-tanzaku--malachite', 'pt-tanzaku--cinnabar'];
 			<SectionHead id="ui-notes" title="短记" note="随手记下的几句" more={{ href: urls.notes, label: '全部短记' }} />
 			<ol class="ui-notes__rod">
 				{shown.map((note, index) => (
-					<li class={`pt-tanzaku ui-notes__slip ${tints[index % tints.length]}`} style={`--ui-i: ${index}`}>
+					<li data-font="kai" class={`pt-tanzaku ui-notes__slip ${tints[index % tints.length]}`} style={`--ui-i: ${index}`}>
 						<time datetime={note.publishedAt}>{hanDate(note.publishedAt, site.timezone)}</time>
 						<p>{plainText(note.body.html, 40)}</p>
 					</li>

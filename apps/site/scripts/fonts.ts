@@ -1,8 +1,10 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { getData } from '../src/data/index.ts';
-import { cache, dist, output } from './files.ts';
+import { urls } from '../src/data/urls.ts';
+import { builtFile, cache, dist, output } from './files.ts';
 import { emitFonts, pageTexts, sharedText, writeStyles } from './font-plan.ts';
+import { withFontPreload } from './preload.ts';
 
 const data = getData();
 if (process.argv.includes('--dev')) {
@@ -12,5 +14,12 @@ if (process.argv.includes('--dev')) {
 } else {
 	const pages = pageTexts(data);
 	const shared = sharedText(data, pages);
-	for (const [url, usage] of pages) writeStyles(dist, url, await emitFonts(dist, usage, shared));
+	for (const [url, usage] of pages) {
+		const fonts = await emitFonts(dist, usage, shared);
+		writeStyles(dist, url, fonts);
+		const main = fonts.files.find((file) => file.id === 'shared');
+		if (!main) continue;
+		const file = builtFile(url);
+		writeFileSync(file, withFontPreload(readFileSync(file, 'utf8'), urls.fontStyle(url), main.url));
+	}
 }
