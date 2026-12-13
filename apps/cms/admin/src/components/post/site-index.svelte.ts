@@ -9,6 +9,8 @@ import type { Client } from '../../lib/api.ts';
 class SiteIndex {
 	media = $state.raw<ReadonlyMap<string, MediaInfo>>(new Map());
 	posts = $state.raw<ReadonlyMap<string, PostCard>>(new Map());
+	/** 用过的标签，按用得多少排，给标签输入做提示。 */
+	tags = $state.raw<string[]>([]);
 	ready = $state(false);
 	private loading: Promise<void> | null = null;
 
@@ -27,6 +29,10 @@ class SiteIndex {
 			([media, posts]) => {
 				this.media = new Map(media.map((item) => [item.path, size(item)]));
 				this.posts = new Map(posts.map((item) => [item.slug, card(item)]));
+				const counts = new Map<string, number>();
+				for (const tag of posts.flatMap((item) => item.tags))
+					counts.set(tag, (counts.get(tag) ?? 0) + 1);
+				this.tags = [...counts].sort((a, b) => b[1] - a[1]).map(([tag]) => tag);
 				this.ready = true;
 			},
 			() => {

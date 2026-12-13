@@ -1,134 +1,395 @@
 <script lang="ts">
-import { channelNotes, channelSchema, type PostForm } from '@bakablog/contract';
+import type { LintIssue } from '@bakablog/contract';
+import { lintPost } from '@bakablog/markdown/lint';
+import History from '@lucide/svelte/icons/history';
+import ListChecks from '@lucide/svelte/icons/list-checks';
+import PanelRightClose from '@lucide/svelte/icons/panel-right-close';
+import PanelRightOpen from '@lucide/svelte/icons/panel-right-open';
+import Upload from '@lucide/svelte/icons/upload';
 import { onMount } from 'svelte';
 import Body from '../components/Body.svelte';
 import Feedback from '../components/Feedback.svelte';
-import MediaRef from '../components/MediaRef.svelte';
-import OptionalText from '../components/OptionalText.svelte';
-import TagsInput from '../components/TagsInput.svelte';
-import { editPath, revisionPath } from '../lib/admin.svelte.ts';
+import BackupPanel from '../components/post/BackupPanel.svelte';
+import CheckPanel from '../components/post/CheckPanel.svelte';
+import ConflictPanel from '../components/post/ConflictPanel.svelte';
+import Meta from '../components/post/Meta.svelte';
+import PublishBox from '../components/post/PublishBox.svelte';
+import Revisions from '../components/post/Revisions.svelte';
+import SaveStatus from '../components/post/SaveStatus.svelte';
+import { siteIndex } from '../components/post/site-index.svelte.ts';
+import Button from '../components/ui/Button.svelte';
+import EmptyState from '../components/ui/EmptyState.svelte';
+import Notice from '../components/ui/Notice.svelte';
+import { ask, toast } from '../components/ui/overlays.svelte.ts';
+import SealButton from '../components/ui/SealButton.svelte';
+import Skeleton from '../components/ui/Skeleton.svelte';
+import { paths, revisionPath } from '../lib/admin.svelte.ts';
 import { admin } from '../lib/app.ts';
 
 const { model, load, close } = admin.openEditor();
-const fieldNames = {
-	commentsEnabled: '开放留言',
-	slug: '地址',
-	title: '标题',
-	summary: '摘要',
-	channel: '栏目',
-	tags: '标签',
-	series: '系列',
-	cover: '封面',
-	body: '正文',
-	pinned: '置顶',
-	canonicalUrl: '规范链接',
-} satisfies Record<keyof PostForm, string>;
-const labels = (fields: (keyof PostForm)[]) =>
-	fields.map((key) => fieldNames[key]).join('、') || '无';
-const form = $derived(model.form);
-let body = $state<Body>();
 model.watch();
 onMount(() => {
 	void load();
 	return close;
 });
+
+const form = $derived(model.form);
+const post = $derived(model.post);
+const revisions = admin.route.page === 'revisions';
+/** 冲突与本地备份要先处理，处理前不让写。 */
+const locked = $derived(model.status === 'conflict' || model.backups.length > 0);
+const errors = $derived({ ...model.saving.fields, ...model.action.fields });
+const published = $derived(post?.status === 'published');
+
+let offline = $state(typeof navigator !== 'undefined' && !navigator.onLine);
+let body = $state<Body>();
+let stamped = $state(false);
+
+/* ── 侧栏开合：记在本机，下次打开照旧 ── */
+const asideKey = 'bakablog:admin:post-aside';
+let aside = $state(localStorage.getItem(asideKey) !== 'closed');
+$effect(() => {
+	localStorage.setItem(asideKey, aside ? 'open' : 'closed');
+});
+
+/* ── 边写边查：停笔一会儿在本地跑一遍发布前检查；服务器复核过就以复核结果为准 ── */
+let live = $state.raw<LintIssue[]>([]);
+$effect(() => {
+	const input = { summary: form.summary, tags: [...form.tags], body: form.body };
+	const context = {
+		mediaPaths: siteIndex.mediaPaths,
+		postSlugs: new Set([...siteIndex.postSlugs, form.slug]),
+	};
+	if (!siteIndex.ready) return;
+	const timer = setTimeout(() => (live = lintPost(input, context)), 500);
+	return () => clearTimeout(timer);
+});
+const issues = $derived(model.check ? model.check.issues : live);
+const blocking = $derived(issues.filter((issue) => issue.level === 'error').length);
+
+const saveState = $derived.by(() => {
+	if (!post) return undefined;
+	switch (model.status) {
+		case 'saving':
+			return 'saving';
+		case 'failed':
+		case 'conflict':
+			return 'error';
+		case 'idle':
+			return 'saved';
+		default:
+			return 'dirty';
+	}
+});
+
+/** 保存快捷键：草稿立即保存，已发布文章就是「更新已发布文章」。 */
+function commit() {
+	if (locked) return;
+	if (published) void update();
+	else void model.save();
+}
+
+async function update() {
+	if (await model.updatePublished()) toast('已更新，部署后读者就能看到');
+}
+
+async function publish() {
+	if (
+		blocking &&
+		!(await ask({
+			title: '还有问题没改，仍然发布？',
+			message: `发布前检查发现 ${blocking} 处要改的地方。`,
+			confirm: '仍然发布',
+			danger: true,
+		}))
+	)
+		return;
+	stamped = false;
+	if (await model.publish()) {
+		stamped = true;
+		toast('已发布，部署后读者就能看到');
+	}
+}
+
+let checking = $state(false);
+async function inspect() {
+	aside = true;
+	checking = true;
+	await model.inspect();
+	checking = false;
+}
+
+function onkeydown(event: KeyboardEvent) {
+	if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 's') {
+		// 编辑区里的保存键由编辑器自己接，这里管侧栏与标题。
+		if (event.defaultPrevented) return;
+		event.preventDefault();
+		commit();
+	}
+}
 </script>
 
-<Feedback task={model.loading} />
-<Feedback task={model.saving} />
-<Feedback task={model.action} />
-{#if model.backupWarning}<p role="alert">{model.backupWarning}</p>{/if}
-{#if model.remote}
-	<h2>其他位置修改了文章</h2>
-	<pre>{JSON.stringify(model.remote, null, 2)}</pre>
-	{#if model.conflictFields}
-		{#if model.conflictFields.local.length}<p>我修改了 {labels(model.conflictFields.local)}。</p>{/if}
-		{#if model.conflictFields.remote.length}<p>对方修改了 {labels(model.conflictFields.remote)}。</p>{/if}
-		{#if model.conflictFields.overwritten.length}
-			<p>用我的覆盖会回退对方修改的 {labels(model.conflictFields.overwritten)}。</p>
-		{/if}
+<svelte:window {onkeydown} ononline={() => (offline = false)} onoffline={() => (offline = true)} />
+
+{#if revisions}
+	<Revisions {model} />
+{:else if admin.route.id && !post}
+	{#if model.loading.error}
+		<Feedback task={model.loading} retry={load} />
+		<EmptyState title="打不开这篇文章" description="它可能已经移进回收站，或者地址写错了。">
+			{#snippet actions()}<Button href={paths.posts}>回到文章列表</Button>{/snippet}
+		</EmptyState>
+	{:else}
+		<Skeleton block="24rem" label="正在打开文章" />
 	{/if}
-	<button onclick={() => model.resolve(false)}>载入对方的版本</button>
-	{#if model.canRetry}
-		<button onclick={() => model.resolve(true)}>在最新版本上重试操作</button>
-	{:else if model.dirty}
-		<button onclick={() => model.resolve(true)}>{model.conflictFields?.overwritten.length ? '用我的覆盖' : '合并我的修改'}</button>
-	{/if}
-{:else if model.status === 'conflict'}
-	<button disabled={model.loading.busy} onclick={model.loadRemote}>重新读取对方的版本</button>
-{:else if model.backups.length}
-	<p role="status">这篇文章有以下本地备份。</p>
-	{#each model.backups as backup (backup.key)}
-		<p>序号 {backup.version}，保存于 {new Date(backup.savedAt).toLocaleString()}，修改了 {labels(backup.fields.local)}。</p>
-		{#if backup.fields.overwritten.length}
-			<p>恢复会覆盖对方修改的 {labels(backup.fields.overwritten)}。</p>
-		{/if}
-		<button onclick={() => model.recoverBackup(backup.key)}>在最新版本上恢复这份修改</button>
-		<button onclick={() => model.discardBackup(backup.key)}>丢弃这份备份</button>
-	{/each}
-	<button onclick={model.skipBackups}>保留备份，继续编辑当前版本</button>
+{:else}
+	<div class="edit" class:aside-open={aside}>
+		<header class="bar">
+			<SaveStatus status={model.status} saved={post?.updatedAt} {offline} created={!!post} />
+			<div class="tools">
+				{#if post}
+					<Button variant="ghost" size="sm" icon={History} href={revisionPath(post.id)}>历史版本</Button>
+				{/if}
+				<Button
+					variant="ghost"
+					size="sm"
+					icon={ListChecks}
+					busy={checking}
+					disabled={locked || !post || (published && model.dirty) || model.action.busy}
+					onclick={inspect}
+				>发布前检查</Button>
+				<Button
+					variant="ghost"
+					size="sm"
+					icon={aside ? PanelRightClose : PanelRightOpen}
+					label={aside ? '收起资料栏' : '展开资料栏'}
+					onclick={() => (aside = !aside)}
+				/>
+				<span class="sep" aria-hidden="true"></span>
+				{#if published}
+					<Button
+						variant="primary"
+						icon={Upload}
+						busy={model.saving.busy}
+						disabled={locked || !model.dirty || offline}
+						title="Ctrl+S"
+						onclick={update}
+					>更新已发布文章</Button>
+				{:else}
+					<SealButton
+						busy={model.action.busy}
+						disabled={locked || !form.title.trim() || offline}
+						{stamped}
+						onclick={publish}
+					>发布</SealButton>
+				{/if}
+			</div>
+		</header>
+
+		<div class="alerts">
+			{#if model.status === 'conflict'}<ConflictPanel {model} />{/if}
+			{#if model.backups.length}<BackupPanel {model} />{/if}
+			{#if model.backupWarning}<Notice tone="warn">{model.backupWarning}</Notice>{/if}
+			{#if published && model.dirty && !locked}
+				<Notice tone="info">这些修改只存在本机。按「更新已发布文章」（Ctrl+S）之后，读者才会在下次部署后看到。</Notice>
+			{/if}
+			<!-- 冲突时由冲突面板说明，不再重复报一遍 409。 -->
+			{#if model.status !== 'conflict'}
+				<Feedback task={model.saving} quiet retry={published ? update : model.save} />
+				<Feedback task={model.action} quiet />
+			{/if}
+		</div>
+
+		<div class="work">
+			<div class="writing" inert={locked}>
+				<label class="title">
+					<span class="sr-only">标题</span>
+					<input name="title" bind:value={form.title} placeholder="标题" maxlength={120} aria-invalid={!!errors.title} autocomplete="off" />
+				</label>
+				{#if errors.title}<p class="title-error">{errors.title}</p>{/if}
+				<Body
+					bind:this={body}
+					bind:value={form.body}
+					hideLabel
+					channel={form.channel}
+					placeholder="从这里开始写。输入 / 插入图片、表格、公式……"
+					{issues}
+					{saveState}
+					onsave={commit}
+				/>
+			</div>
+			{#if aside}
+				<aside class="side" aria-label="文章资料" inert={locked}>
+					<section class="block">
+						<h2>发布</h2>
+						<PublishBox {model} {locked} />
+					</section>
+					<section class="block">
+						<h2>检查{#if model.check}<span class="tag">已复核</span>{/if}</h2>
+						<CheckPanel {issues} stats={model.check?.stats} onlocate={(line) => body?.locate(line)} />
+					</section>
+					<section class="block flush">
+						<h2>资料</h2>
+						<Meta {form} {post} {errors} />
+					</section>
+				</aside>
+			{/if}
+		</div>
+	</div>
 {/if}
-{#if admin.route.page === 'revisions'}
-	<h1>修订记录</h1>
-	<Feedback task={model.history} />
-	{#if model.restoredId}<p role="status">已恢复版本 {model.restoredId}</p>{/if}
-	{#if model.post}
-		<a href={editPath(model.post.id)}>返回文章</a>
-		{#each model.revisions as item}
-			<p><a href={revisionPath(item.postId, item.id)}>{item.title}</a> {item.createdAt} {item.author} {item.words} 字</p>
-		{/each}
-		{#if model.revision}
-			{@const revision = model.revision}
-			<h2>{revision.title}</h2><pre>{revision.body}</pre>
-			<button disabled={model.action.busy || model.status === 'conflict' || !!model.backups.length || model.dirty} onclick={() => confirm('恢复该版本的标题和正文？') && model.restore(revision.id)}>恢复版本</button>
-		{/if}
-	{/if}
-{:else if !admin.route.id || model.post}
-	<h1>编辑文章</h1>
-	<p role="status">保存状态：{model.status === 'unpublished' ? '有未发布的修改' : model.status}</p>
-	{#if model.post}
-		{@const post = model.post}
-		<p>{post.status} {post.scheduledAt ?? ''} {post.scheduledBy ?? ''} 首发：{post.publishedAt ?? '无'} 曾用地址：{post.previousSlugs.join('、')}</p>
-		{#if post.status === 'published'}<p>修改仅在本地备份，点击「更新已发布文章」后才会公开。</p>{/if}
-		<a href={revisionPath(post.id)}>修订记录</a>
-	{/if}
-	<fieldset disabled={model.action.busy || !!model.backups.length || model.status === 'conflict'}>
-		<label>标题<input name="title" bind:value={form.title} /></label>
-		<label>地址<input name="slug" bind:value={form.slug} /></label>
-		<label>栏目<select name="channel" bind:value={form.channel}>
-			{#each channelSchema.options as key}<option value={key}>{channelNotes[key].name}</option>{/each}
-		</select></label>
-		<label>摘要<textarea name="summary" bind:value={form.summary}></textarea></label>
-		<TagsInput bind:value={form.tags} />
-		<label><input type="checkbox" checked={!!form.series} onchange={(event) => form.series = event.currentTarget.checked ? { name: '', order: 1 } : null} />系列</label>
-		{#if form.series}
-			<label>名称<input name="series.name" bind:value={form.series.name} /></label>
-			<label>顺序<input type="number" name="series.order" bind:value={form.series.order} /></label>
-		{/if}
-		<MediaRef bind:value={form.cover} />
-		<OptionalText name="canonicalUrl" label="规范链接" bind:value={form.canonicalUrl} />
-		<label><input type="checkbox" name="pinned" bind:checked={form.pinned} />置顶</label>
-		<label><input type="checkbox" name="commentsEnabled" bind:checked={form.commentsEnabled} />开放留言</label>
-		<Body bind:this={body} bind:value={form.body} />
-		{#if model.post?.status === 'published'}
-			<button disabled={model.saving.busy || !model.dirty} onclick={model.updatePublished}>更新已发布文章</button>
-		{:else}
-			<button disabled={model.saving.busy} onclick={model.save}>保存</button>
-			<button onclick={model.publish}>发布</button>
-		{/if}
-		<button disabled={model.post?.status === 'published' && model.dirty} onclick={model.inspect}>发布前检查</button>
-		{#if model.post && model.post.status !== 'draft'}<button disabled={model.post.status === 'published' && model.dirty} onclick={model.unpublish}>撤回或取消定时</button>{/if}
-		{#if model.post?.status !== 'published'}
-			<label>本地时间<input name="at" type="datetime-local" bind:value={model.at} /></label>
-			<button onclick={model.schedule}>定时发布</button>
-		{/if}
-	</fieldset>
-	{#if model.check}
-		<p>{model.check.stats.words} 字，{model.check.stats.images} 张图，约 {model.check.stats.readingMinutes} 分钟</p>
-		{#each model.issues as issue}
-			<p>{issue.level} {issue.code}
-				{#if issue.line}<button onclick={() => issue.line && body?.locate(issue.line)}>{issue.label}</button>{:else}{issue.label}{/if}
-			</p>
-		{/each}
-	{/if}
-{/if}
+
+<style>
+	.edit {
+		display: grid;
+		gap: var(--s-3);
+	}
+	.bar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--s-2) var(--s-4);
+		margin-block-start: calc(-1 * var(--s-3));
+	}
+	.tools {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--s-1);
+	}
+	.sep {
+		inline-size: 1px;
+		block-size: 1.5rem;
+		margin-inline: var(--s-2);
+		background: var(--gold-line);
+	}
+	.alerts:empty {
+		display: none;
+	}
+	.alerts {
+		display: grid;
+		gap: var(--s-3);
+	}
+	.work {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--s-5);
+		align-items: start;
+	}
+	.aside-open .work {
+		grid-template-columns: minmax(0, 1fr) 19.5rem;
+	}
+	.writing {
+		display: grid;
+		gap: var(--s-3);
+		min-inline-size: 0;
+		--body-h: max(32rem, calc(100dvh - 15rem));
+	}
+	.title input {
+		inline-size: 100%;
+		padding: 0.15em 0 0.3em;
+		border: 0;
+		border-block-end: 1px solid var(--gold-line);
+		background: none;
+		color: var(--ink);
+		font-family: var(--f-display);
+		font-weight: var(--w-display);
+		font-size: var(--fs-4);
+		line-height: 1.35;
+		letter-spacing: 0.03em;
+		outline: none;
+		transition: border-color var(--t-2) var(--ease-out);
+	}
+	.title input::placeholder {
+		color: var(--ink-faint);
+	}
+	.title input:focus-visible {
+		border-block-end-color: var(--focus);
+		box-shadow: 0 1px 0 0 var(--focus);
+	}
+	.title input[aria-invalid='true'] {
+		border-block-end-color: var(--cinnabar);
+	}
+	.title-error {
+		margin-block-start: calc(-1 * var(--s-2));
+		color: var(--cinnabar);
+		font-size: var(--fs--1);
+	}
+	.side {
+		position: sticky;
+		inset-block-start: var(--s-4);
+		display: grid;
+		max-block-size: calc(100dvh - 2 * var(--s-4));
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		border: 1px solid var(--line);
+		border-radius: var(--r-sheet);
+		background: var(--paper);
+		box-shadow: var(--shadow-sheet);
+		scrollbar-width: thin;
+		animation: side-in var(--t-2) var(--ease-out);
+	}
+	.block {
+		display: grid;
+		gap: var(--s-3);
+		padding: var(--s-4);
+	}
+	.block + .block {
+		border-block-start: 1px solid var(--gold-line);
+	}
+	.block.flush {
+		gap: 0;
+		padding-inline: 0;
+		padding-block-end: 0;
+	}
+	.block.flush h2 {
+		padding-inline: var(--s-4);
+	}
+	h2 {
+		display: flex;
+		align-items: center;
+		gap: var(--s-2);
+		color: var(--ink-soft);
+		font-size: var(--fs--1);
+		font-weight: var(--w-serif);
+		letter-spacing: 0.3em;
+	}
+	.tag {
+		color: var(--malachite);
+		font-size: var(--fs--2);
+		letter-spacing: 0.08em;
+	}
+	.sr-only {
+		position: absolute;
+		inline-size: 1px;
+		block-size: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+	@keyframes side-in {
+		from {
+			opacity: 0;
+			transform: translateX(8px);
+		}
+	}
+	@media (width < 80rem) {
+		.aside-open .work {
+			grid-template-columns: minmax(0, 1fr) 17rem;
+		}
+	}
+	@media (width < 60rem) {
+		.aside-open .work {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.side {
+			position: static;
+			max-block-size: none;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.side {
+			animation: none;
+		}
+	}
+</style>
