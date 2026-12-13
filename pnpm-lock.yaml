@@ -5,8 +5,9 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  css-what: 8.1.0
-  katex: 0.19.1
+  micromark-extension-math@3.1.0>katex: ^0.19.1
+  css-select@6.0.0>css-what: ^8.1.0
+  svgo@4.1.0>css-what: ^8.1.0
 
 importers:
 
@@ -58,7 +59,7 @@ importers:
         specifier: ^1.91.0
         version: 1.91.0(svelte@5.60.2)
       katex:
-        specifier: 0.19.1
+        specifier: ^0.19.1
         version: 0.19.1
       zod:
         specifier: ^4.6.7
@@ -147,7 +148,7 @@ importers:
         specifier: ^9.0.7
         version: 9.0.7
       katex:
-        specifier: 0.19.1
+        specifier: ^0.19.1
         version: 0.19.1
       pagefind:
         specifier: ^1.6.0
@@ -240,7 +241,7 @@ importers:
         specifier: ^9.0.3
         version: 9.0.3
       katex:
-        specifier: 0.19.1
+        specifier: ^0.19.1
         version: 0.19.1
       mdast-util-directive:
         specifier: ^3.2.1
