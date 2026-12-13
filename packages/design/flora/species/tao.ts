@@ -111,7 +111,15 @@ function flowerSpec(
 			r0: size * 0.12,
 			jitter: 0.4,
 			colors: { body: v.body, edge: v.edge, tint: v.tint },
-			...(level > 0 ? { tint: { region: 'root' as const, amount: v.body === 'white' ? 0.62 : 0.42, opacity: 0.85 } } : {}),
+			...(level > 0
+				? {
+						tint: {
+							region: 'root' as const,
+							amount: v.body === 'white' ? 0.62 : 0.42,
+							opacity: 0.85,
+						},
+					}
+				: {}),
 			w,
 		},
 	];
