@@ -1,9 +1,14 @@
 import { advanceOf } from '../font.ts';
 import { hasSegmenter } from '../grapheme.ts';
+import { probeGroups, probeHan, probeQuote } from '../probe-text.ts';
 import type { Layout } from './layout.ts';
 import type { Fonts } from './read.ts';
 
-export async function probe(fonts: Fonts, layout: Pick<Layout, 'style' | 'box'>) {
+export async function probe(
+	fonts: Fonts,
+	layout: Pick<Layout, 'style' | 'box'>,
+	weights: Readonly<Record<string, number>> = {},
+) {
 	const failures: string[] = [];
 	const full = new Set<string>();
 	const result = {
@@ -32,7 +37,7 @@ export async function probe(fonts: Fonts, layout: Pick<Layout, 'style' | 'box'>)
 	const loads: (() => Promise<void>)[] = [];
 	try {
 		for (const [family, table] of Object.entries(fonts)) {
-			const font = `32px ${JSON.stringify(family)}`;
+			const font = `${weights[family] ?? 400} 32px ${JSON.stringify(family)}`;
 			const width = (text: string) =>
 				[...text].reduce(
 					(total, char) => total + (advanceOf(table, char.charCodeAt(0)) ?? 0) * 32,
@@ -51,7 +56,7 @@ export async function probe(fonts: Fonts, layout: Pick<Layout, 'style' | 'box'>)
 			const test = (name: string, passed: boolean) => {
 				if (!passed) failures.push(`${family}: ${name}`);
 			};
-			const strings = ['WiAM09', 'az.?!48', '《》，。', '天地中文']
+			const strings = probeGroups
 				.map((text) => [...text].filter((char) => width(char)).join(''))
 				.filter(Boolean);
 			const letter = strings[0]?.charAt(0);
@@ -59,9 +64,10 @@ export async function probe(fonts: Fonts, layout: Pick<Layout, 'style' | 'box'>)
 				test('没有可校验的样字', false);
 				return result;
 			}
-			const quote = sample('<span class="bt-adjust bt-full">“</span>');
+			const quote = sample(`<span class="bt-adjust bt-full">${probeQuote}</span>`);
 			loads.push(async () => {
-				const faces = await document.fonts.load(font, strings.join('') + (width('“') ? '“' : ''));
+				const text = strings.join('') + (width(probeQuote) ? probeQuote : '');
+				const faces = await document.fonts.load(font, text);
 				test('字体加载', faces.length > 0 && faces.every((face) => face.status === 'loaded'));
 			});
 			for (const text of strings) {
@@ -73,7 +79,7 @@ export async function probe(fonts: Fonts, layout: Pick<Layout, 'style' | 'box'>)
 			const soft = sample(`${word}${cut}${word}`, `${width(word) + 1}px`);
 			const hard = sample(`${word}<span class="bt-break"></span>${word}`);
 			// 等宽西文字族未必含汉字。只用表内汉字量第一行实际伸展后的宽度。
-			const han = [...'天地中文'].find((ch) => width(ch))?.repeat(4);
+			const han = [...probeHan].find((ch) => width(ch))?.repeat(4);
 			if (han) {
 				chinese++;
 				const expected = width(han) + 16;
@@ -98,7 +104,7 @@ export async function probe(fonts: Fonts, layout: Pick<Layout, 'style' | 'box'>)
 			const left = sample(`${letter}<span class="bt-adjust bt-start">${letter}</span>${letter}`);
 			const right = sample(`${letter}<span class="bt-adjust bt-end">${letter}</span>${letter}`);
 			checks.push(() => {
-				if (width('“') && near(quote, 32)) full.add(family);
+				if (width(probeQuote) && near(quote, 32)) full.add(family);
 				if (layout.style(soft).whiteSpace === 'nowrap' && layout.box(soft).height === 96)
 					softCount++;
 				else test('软断', false);

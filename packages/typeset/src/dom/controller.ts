@@ -7,6 +7,8 @@ import { edits, write } from './write.ts';
 
 export interface TypesetterOptions {
 	fonts: Fonts;
+	/** 同族各档共用字宽表，自检只加载当前使用的字重。 */
+	probeWeights?: Readonly<Record<string, number>>;
 	parameters?: Partial<Parameters>;
 }
 

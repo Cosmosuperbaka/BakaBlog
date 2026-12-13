@@ -151,8 +151,11 @@ describe('启动自检', () => {
 					return { width: fail === '字宽' ? 24.26 : 24, height: 48 };
 				},
 			},
+			{ Serif: 300, Kai: 500 },
 		);
 		expect(load).toHaveBeenCalledTimes(2);
+		expect(load).toHaveBeenCalledWith('300 32px "Serif"', 'W天“');
+		expect(load).toHaveBeenCalledWith('500 32px "Kai"', 'W天“');
 		expect(document.body.childNodes).toHaveLength(0);
 		return result;
 	}

@@ -6,5 +6,5 @@ export type { Typesetter, TypesetterOptions } from './controller.ts';
 
 export async function createTypesetter(options: TypesetterOptions): Promise<Typesetter> {
 	const layout = browserLayout();
-	return controller(options, layout, await probe(options.fonts, layout));
+	return controller(options, layout, await probe(options.fonts, layout, options.probeWeights));
 }
