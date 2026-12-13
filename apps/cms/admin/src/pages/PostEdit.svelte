@@ -22,11 +22,18 @@ onMount(() => {
 <Feedback task={model.loading} />
 <Feedback task={model.saving} />
 <Feedback task={model.action} />
+{#if model.backupWarning}<p role="alert">{model.backupWarning}</p>{/if}
 {#if model.remote}
 	<h2>其他位置修改了文章</h2>
 	<pre>{JSON.stringify(model.remote, null, 2)}</pre>
-	<button onclick={() => model.resolve(false)}>放弃本地修改，使用远端</button>
-	{#if model.dirty}<button onclick={() => model.resolve(true)}>保留本地表单并覆盖远端</button>{/if}
+	<button onclick={() => model.resolve(false)}>载入对方的版本</button>
+	<button onclick={() => model.resolve(true)}>{model.backup ? '在最新版本上恢复我的修改' : model.dirty ? '用我的覆盖' : '在最新版本上重试操作'}</button>
+{:else if model.status === 'conflict'}
+	<button disabled={model.loading.busy} onclick={model.loadRemote}>重新读取对方的版本</button>
+{:else if model.backup}
+	<p role="status">这篇文章有未发布的本地备份。</p>
+	<button onclick={() => model.resolve(true)}>恢复我的修改</button>
+	<button onclick={() => model.resolve(false)}>丢弃本地备份</button>
 {/if}
 {#if admin.route.page === 'revisions'}
 	<h1>修订记录</h1>
@@ -40,19 +47,19 @@ onMount(() => {
 		{#if model.revision}
 			{@const revision = model.revision}
 			<h2>{revision.title}</h2><pre>{revision.body}</pre>
-			<button disabled={model.action.busy || !!model.remote} onclick={() => confirm('恢复该版本的标题和正文？') && model.restore(revision.id)}>恢复版本</button>
+			<button disabled={model.action.busy || model.status === 'conflict' || !!model.backup || model.dirty} onclick={() => confirm('恢复该版本的标题和正文？') && model.restore(revision.id)}>恢复版本</button>
 		{/if}
 	{/if}
 {:else if !admin.route.id || model.post}
 	<h1>编辑文章</h1>
-	<p role="status">保存状态：{model.status}</p>
+	<p role="status">保存状态：{model.status === 'unpublished' ? '有未发布的修改' : model.status}</p>
 	{#if model.post}
 		{@const post = model.post}
 		<p>{post.status} {post.scheduledAt ?? ''} {post.scheduledBy ?? ''} 首发：{post.publishedAt ?? '无'} 曾用地址：{post.previousSlugs.join('、')}</p>
-		{#if post.status === 'published'}<p>自动保存会直接更新已发布内容。</p>{/if}
+		{#if post.status === 'published'}<p>修改仅在本地备份，点击「更新已发布文章」后才会公开。</p>{/if}
 		<a href={revisionPath(post.id)}>修订记录</a>
 	{/if}
-	<fieldset disabled={model.action.busy}>
+	<fieldset disabled={model.action.busy || !!model.backup || model.status === 'conflict'}>
 		<label>标题<input name="title" bind:value={form.title} /></label>
 		<label>地址<input name="slug" bind:value={form.slug} /></label>
 		<label>栏目<select name="channel" bind:value={form.channel}>
@@ -70,10 +77,14 @@ onMount(() => {
 		<label><input type="checkbox" name="pinned" bind:checked={form.pinned} />置顶</label>
 		<label><input type="checkbox" name="commentsEnabled" bind:checked={form.commentsEnabled} />开放留言</label>
 		<Body bind:this={body} bind:value={form.body} />
-		<button disabled={model.saving.busy || !!model.remote} onclick={model.save}>保存</button>
-		<button onclick={model.inspect}>发布前检查</button>
-		<button onclick={model.publish}>发布</button>
-		{#if model.post && model.post.status !== 'draft'}<button onclick={model.unpublish}>撤回或取消定时</button>{/if}
+		{#if model.post?.status === 'published'}
+			<button disabled={model.saving.busy || !model.dirty} onclick={model.updatePublished}>更新已发布文章</button>
+		{:else}
+			<button disabled={model.saving.busy} onclick={model.save}>保存</button>
+			<button onclick={model.publish}>发布</button>
+		{/if}
+		<button disabled={model.post?.status === 'published' && model.dirty} onclick={model.inspect}>发布前检查</button>
+		{#if model.post && model.post.status !== 'draft'}<button disabled={model.post.status === 'published' && model.dirty} onclick={model.unpublish}>撤回或取消定时</button>{/if}
 		{#if model.post?.status !== 'published'}
 			<label>本地时间<input name="at" type="datetime-local" bind:value={model.at} /></label>
 			<button onclick={model.schedule}>定时发布</button>

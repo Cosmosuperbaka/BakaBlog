@@ -17,10 +17,12 @@ export const statusCodes = {
 export class ApiError extends Error {
 	readonly code: ErrorCode;
 	readonly fields?: Record<string, string>;
-	constructor(code: ErrorCode, message: string, fields?: Record<string, string>) {
+	readonly version?: number;
+	constructor(code: ErrorCode, message: string, fields?: Record<string, string>, version?: number) {
 		super(message);
 		this.code = code;
 		if (fields) this.fields = fields;
+		if (version !== undefined) this.version = version;
 	}
 }
 
@@ -84,6 +86,7 @@ export function problemBody(problem: ApiError) {
 		error: {
 			code: problem.code,
 			message: problem.message,
+			...(problem.version !== undefined && { version: problem.version }),
 			...(problem.fields && { fields: problem.fields }),
 		},
 	};

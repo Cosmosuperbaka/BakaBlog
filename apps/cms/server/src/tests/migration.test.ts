@@ -47,13 +47,14 @@ it('版本一升级保留文章与站点数据，补齐开关，重复启动保�
 		);
 		const deps = { db, now: () => new Date(0), newId: () => 'unused' };
 		initialize(deps);
-		expect(db.prepare('PRAGMA user_version').get()?.user_version).toBe(2);
+		expect(db.prepare('PRAGMA user_version').get()?.user_version).toBe(3);
 		const site = () =>
 			JSON.parse(String(db.prepare("SELECT data FROM settings WHERE id='site'").get()?.data));
 		expect(site()).toEqual({ title: '旧站点', commentsEnabled: true, guestbookEnabled: true });
 		expect(JSON.parse(String(db.prepare('SELECT data FROM posts').get()?.data))).toEqual({
 			title: '旧文章',
 			slug: 'old',
+			version: 1,
 			commentsEnabled: true,
 		});
 		db.exec("UPDATE settings SET data=json_set(data,'$.commentsEnabled',json('false'))");
@@ -64,14 +65,49 @@ it('版本一升级保留文章与站点数据，补齐开关，重复启动保�
 	}
 });
 
+it('从版本二升级时已有文章和回收站都从 1 起算，重启不重置', () => {
+	const db = new DatabaseSync(':memory:');
+	try {
+		for (const name of ['001-initial', '002-comments'])
+			db.exec(readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8'));
+		db.exec('PRAGMA user_version=2');
+		for (const slug of ['active', 'trash'])
+			db.prepare('INSERT INTO posts(id,data) VALUES(?,?)').run(
+				slug,
+				JSON.stringify({
+					slug,
+					commentsEnabled: false,
+					deletedAt: slug === 'trash' ? '2026-01-01T00:00:00Z' : null,
+				}),
+			);
+		const deps = { db, now: () => new Date(0), newId: () => 'unused' };
+		initialize(deps);
+		const versions = () =>
+			db
+				.prepare(
+					"SELECT data->>'version' AS version,data->>'commentsEnabled' AS enabled FROM posts",
+				)
+				.all();
+		expect(versions()).toEqual([
+			{ version: 1, enabled: 0 },
+			{ version: 1, enabled: 0 },
+		]);
+		db.exec("UPDATE posts SET data=json_set(data,'$.version',7)");
+		initialize(deps);
+		expect(versions().map((row) => row.version)).toEqual([7, 7]);
+	} finally {
+		db.close();
+	}
+});
+
 it('数据库版本高于当前服务时拒绝启动', () => {
 	const db = new DatabaseSync(':memory:');
 	try {
-		db.exec('PRAGMA user_version=3');
+		db.exec('PRAGMA user_version=4');
 		expect(() => initialize({ db, now: () => new Date(), newId: () => 'id' })).toThrow(
 			'数据库版本高于当前服务',
 		);
-		expect(db.prepare('PRAGMA user_version').get()?.user_version).toBe(3);
+		expect(db.prepare('PRAGMA user_version').get()?.user_version).toBe(4);
 		expect(db.prepare('SELECT name FROM sqlite_master').all()).toEqual([]);
 	} finally {
 		db.close();

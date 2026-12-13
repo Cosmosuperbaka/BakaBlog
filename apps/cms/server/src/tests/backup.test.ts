@@ -95,7 +95,10 @@ it('备份可解包、固定读取时刻、包含回收站和历史，凭据及�
 	);
 	const params = { id: post.id };
 	f.tick(600_001);
-	await success(c.postSchema, f.request('postUpdate', { params, data: { body: '第二版' } }));
+	await success(
+		c.postSchema,
+		f.request('postUpdate', { params, data: { expectedVersion: 1, body: '第二版' } }),
+	);
 	expect((await f.request('postDelete', { params })).status).toBe(204);
 	const media = await success(
 		c.mediaSchema,

@@ -58,7 +58,7 @@ export function mcpEndpoint(
 		get_site: () => ({ site: store.settings.get('site'), stats: cms.stats() }),
 		get_writing_guide: cms.guide,
 		check_post: ({ id }) => cms.checkPost(id),
-		schedule_post: ({ id, at }, t) => cms.schedulePost(id, at, t.name),
+		schedule_post: ({ id, ...input }, t) => cms.schedulePost(id, input, t.name),
 		list_posts: (q) => cms.listPosts(q),
 		get_post: (ref) =>
 			'id' in ref
@@ -66,12 +66,14 @@ export function mcpEndpoint(
 				: (store.posts.list('WHERE slug=? AND deleted_at IS NULL', ref.slug)[0] ?? missing()),
 		list_tags: cms.tags,
 		create_post: (value, t) => cms.createPost(value, t),
-		update_post: (value, t) => cms.updatePost(value.id, value.patch, t),
+		update_post: ({ id, expectedVersion, patch }, t) =>
+			cms.updatePost(id, { ...patch, expectedVersion }, t),
 		list_post_revisions: (ref) => cms.listRevisions(ref.id),
 		get_post_revision: ({ id, revisionId }) => cms.revisionById(id, revisionId),
-		restore_post_revision: ({ id, revisionId }, t) => cms.restore(id, revisionId, t),
-		publish_post: (ref, t) => cms.publishPost(ref.id, 'published', t.name),
-		unpublish_post: (ref, t) => cms.publishPost(ref.id, 'draft', t.name),
+		restore_post_revision: ({ id, revisionId, expectedVersion }, t) =>
+			cms.restore(id, revisionId, expectedVersion, t),
+		publish_post: (ref, t) => cms.publishPost(ref.id, ref.expectedVersion, t.name),
+		unpublish_post: (ref, t) => cms.unpublishPost(ref.id, t.name),
 		list_notes: cms.listNotes,
 		create_note: cms.createNote,
 		update_note: ({ id, patch }, t) => cms.updateNote(id, patch, t),

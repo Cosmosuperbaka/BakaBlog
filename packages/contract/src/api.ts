@@ -16,6 +16,7 @@ import {
 	postSchema,
 	postStatusSchema,
 	postSummarySchema,
+	postVersionSchema,
 	projectSchema,
 	publishStatusSchema,
 	siteSettingsSchema,
@@ -41,6 +42,8 @@ export const errorResponseSchema = z.strictObject({
 	error: z.strictObject({
 		code: errorCodeSchema,
 		message: z.string(),
+		/** 文章写入前提不匹配时返回当前序号。 */
+		version: postVersionSchema.optional(),
 		/** invalid_input 时逐字段给出问题，键是字段路径。 */
 		fields: z.record(z.string(), z.string()).optional(),
 	}),

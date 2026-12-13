@@ -188,10 +188,19 @@ it('SDK 上传、建草稿、发布共用媒体和修订，快照只在发布后
 		);
 		expect(await call('list_media', { q: '图' })).toEqual({ items: [media], total: 1 });
 		const scheduled = c.postSchema.parse(
-			await call('schedule_post', { id: post.id, at: '2027-01-01T00:00:00Z' }),
+			await call('schedule_post', {
+				id: post.id,
+				expectedVersion: post.version,
+				at: '2027-01-01T00:00:00Z',
+			}),
 		);
 		expect(scheduled.status).toBe('scheduled');
-		await call('publish_post', { id: post.id });
+		expect(post.version).toBe(1);
+		expect(scheduled.version).toBe(2);
+		const published = c.postSchema.parse(
+			await call('publish_post', { id: post.id, expectedVersion: scheduled.version }),
+		);
+		expect(published.version).toBe(3);
 		expect(await snapshot()).toMatchObject({ posts: [{ id: post.id }], media: [media] });
 		expect(await call('get_post', { slug: post.slug })).toMatchObject({ id: post.id });
 		const history = c.postRevisionListResponseSchema.parse(
@@ -202,11 +211,42 @@ it('SDK 上传、建草稿、发布共用媒体和修订，快照只在发布后
 		expect(await call('get_post_revision', revision)).toEqual(
 			await success(c.postRevisionSchema, f.request('postRevisionGet', { params: revision })),
 		);
-		await call('update_post', { id: post.id, patch: { title: '改后标题' } });
-		expect(await call('restore_post_revision', revision)).toMatchObject({
+		for (const [name, args] of [
+			['update_post', { id: post.id, patch: { title: '修改' } }],
+			['schedule_post', { id: post.id, at: '2027-01-01T00:00:00Z' }],
+			['publish_post', { id: post.id }],
+			['restore_post_revision', revision],
+		] as const) {
+			expect(c.mcpTools[name].description).toContain('先读取文章拿到 version 再写');
+			expect(await client.callTool({ name, arguments: args })).toMatchObject({
+				isError: true,
+				structuredContent: {
+					error: { code: 'invalid_input', fields: { expectedVersion: expect.any(String) } },
+				},
+			});
+			expect(
+				await client.callTool({ name, arguments: { ...args, expectedVersion: 1 } }),
+			).toMatchObject({
+				isError: true,
+				structuredContent: { error: { code: 'conflict', version: published.version } },
+			});
+		}
+		const updated = c.postSchema.parse(
+			await call('update_post', {
+				id: post.id,
+				expectedVersion: published.version,
+				patch: { title: '改后标题' },
+			}),
+		);
+		expect(updated.version).toBe(4);
+		expect(
+			await call('restore_post_revision', { ...revision, expectedVersion: updated.version }),
+		).toMatchObject({
+			version: 5,
 			title: draft.title,
 			body: post.body,
 		});
+		expect(await call('unpublish_post', { id: post.id })).toMatchObject({ version: 6 });
 		const note = c.noteSchema.parse(
 			await call('create_note', { body: '草稿短记', status: 'draft' }),
 		);
@@ -264,15 +304,22 @@ it('MCP 拒绝未知查询参数，修改非草稿对象或恢复定时文章时
 		);
 		await success(
 			c.postSchema,
-			f.request('postUpdate', { params, auth: writer, data: { body: '定时稿' } }),
+			f.request('postUpdate', {
+				params,
+				auth: writer,
+				data: { expectedVersion: 1, body: '定时稿' },
+			}),
 		);
 		await success(
 			c.postSchema,
-			f.request('postSchedule', { params, data: { at: '2027-01-01T00:00:00Z' } }),
+			f.request('postSchedule', {
+				params,
+				data: { expectedVersion: 2, at: '2027-01-01T00:00:00Z' },
+			}),
 		);
-		const revision = { ...params, revisionId: items[0]?.id ?? '' };
+		const revision = { ...params, expectedVersion: 3, revisionId: items[0]?.id ?? '' };
 		for (const [name, args] of [
-			['update_post', { ...params, patch: { body: '越权修改' } }],
+			['update_post', { ...params, expectedVersion: 3, patch: { body: '越权修改' } }],
 			['restore_post_revision', revision],
 		] as const) {
 			expect(await limited.callTool({ name, arguments: args })).toMatchObject({
@@ -302,18 +349,32 @@ it('MCP 拒绝未知查询参数，修改非草稿对象或恢复定时文章时
 			[note.id, 'update_note', 'notePublish', 'body'],
 			[album.id, 'update_album', 'albumPublish', 'title'],
 		] as const) {
-			const edit = (client: Client, text: string) =>
-				client.callTool({ name, arguments: { id, patch: { [field]: text } } });
-			expect(await edit(limited, '改草稿')).toMatchObject({
+			const edit = (client: Client, text: string, expectedVersion: number) =>
+				client.callTool({
+					name,
+					arguments: {
+						id,
+						...(name === 'update_post' && { expectedVersion }),
+						patch: { [field]: text },
+					},
+				});
+			expect(await edit(limited, '改草稿', 5)).toMatchObject({
 				isError: false,
 				structuredContent: { [field]: '改草稿' },
 			});
-			expect((await f.request(publish, { params: { id } })).status).toBe(200);
-			expect(await edit(limited, '公开更新')).toMatchObject({
+			expect(
+				(
+					await f.request(publish, {
+						params: { id },
+						...(publish === 'postPublish' && { data: { expectedVersion: 6 } }),
+					})
+				).status,
+			).toBe(200);
+			expect(await edit(limited, '公开更新', 7)).toMatchObject({
 				isError: true,
 				structuredContent: { error: { code: 'forbidden' } },
 			});
-			expect(await edit(allowed, '公开更新')).toMatchObject({
+			expect(await edit(allowed, '公开更新', 7)).toMatchObject({
 				isError: false,
 				structuredContent: { [field]: '公开更新' },
 			});

@@ -81,8 +81,11 @@ it('提交后合并公开变更，失败保留待部署状态，新变更不会�
 	const post = await success(c.postSchema, f.request('postCreate', { data: draft }), 201);
 	const params = { id: post.id };
 	expect(jobs.size).toBe(0);
-	await success(c.postSchema, f.request('postPublish', { params }));
-	await success(c.postSchema, f.request('postUpdate', { params, data: { body: '修改' } }));
+	await success(c.postSchema, f.request('postPublish', { data: { expectedVersion: 1 }, params }));
+	await success(
+		c.postSchema,
+		f.request('postUpdate', { params, data: { expectedVersion: 2, body: '修改' } }),
+	);
 	expect(upstream).not.toHaveBeenCalled();
 	expect((await stats()).pendingDeploy).toBe(true);
 	await flush();
@@ -151,7 +154,7 @@ it('定时发布已提交但队列随进程丢失时，重启以设定人补发�
 		f.request('postSchedule', {
 			params,
 			auth,
-			data: { at: new Date(+f.deps.now() + 50).toISOString() },
+			data: { expectedVersion: 1, at: new Date(+f.deps.now() + 50).toISOString() },
 		}),
 	);
 	await f.advance(50);
