@@ -33,6 +33,13 @@ async function newest(f: Fixture) {
 function status(f: Fixture, id: string, status: c.CommentStatus) {
 	return f.request('commentStatus', { params: { id }, data: { status } });
 }
+async function thread(f: Fixture, postId: string | null) {
+	await success(c.commentReceivedSchema, submit(f, { postId }));
+	const root = await newest(f);
+	expect((await status(f, root, 'approved')).status).toBe(204);
+	await success(c.commentReceivedSchema, submit(f, { postId, parentId: root }));
+	return { root, child: await newest(f) };
+}
 
 it('Node HTTP 适配器提供真实连接地址，未配置前台来源时关闭读者入口', async () => {
 	const f = await fixture({ commentLimit10m: 1 });
@@ -133,6 +140,7 @@ it('公开入口只接受指定 Origin 与 JSON，预检只允许 POST 和 Conte
 		await failure(res, code === 'payload_too_large' ? 413 : 400, code);
 	}
 	await failure(submit(f, {}, { data: { ...sample, isOwner: true } }), 400, 'invalid_input');
+	await failure(submit(f, {}, { data: { ...sample, honeypot: '' } }), 400, 'invalid_input');
 	await failure(
 		submit(f, {}, { data: { ...sample, subject: '填了', email: '未知字段' } }),
 		400,
@@ -216,7 +224,35 @@ it('文章和留言板分别检查开关，只接受同处已批准的上级，�
 	expect((await list(f, `?postId=${post.id}`)).total).toBe(0);
 });
 
-it('滚动十分钟、一天与独立队列上限；重复、删除、重启不重置额度', async () => {
+it('待审已满仍可撤回批准，超限后拒绝新投稿', async () => {
+	const f = await fixture({ commentPendingLimit: 1 });
+	await f.login();
+	await success(c.commentReceivedSchema, submit(f));
+	const id = await newest(f);
+	expect((await status(f, id, 'approved')).status).toBe(204);
+	await success(c.commentReceivedSchema, submit(f, { body: '占满待审名额' }));
+	expect((await status(f, id, 'pending')).status).toBe(204);
+	expect(await success(c.commentCountSchema, f.request('commentPendingCount'))).toEqual({
+		count: 2,
+	});
+	await failure(submit(f, { body: '新投稿' }), 429, 'rate_limited');
+});
+
+it('每日维护只清理已满一天的收据', async () => {
+	const f = await fixture();
+	const receipts = () =>
+		f.db.prepare('SELECT received_at FROM comment_receipts ORDER BY received_at').all();
+	const start = f.deps.now().getTime();
+	await success(c.commentReceivedSchema, submit(f));
+	await f.advance(1);
+	await success(c.commentReceivedSchema, submit(f, { body: '晚一毫秒' }));
+	await f.advance(86_400_000 - 2);
+	expect(receipts()).toEqual([{ received_at: start }, { received_at: start + 1 }]);
+	await f.advance(1);
+	expect(receipts()).toEqual([{ received_at: start + 1 }]);
+});
+
+it('滚动十分钟、一天与新投稿待审上限；重复、删除、重启不重置额度', async () => {
 	const f = await fixture({ commentLimitDay: 4, commentPendingLimit: 3 });
 	await f.login();
 	for (const body of ['一', '二', '三'])
@@ -309,10 +345,69 @@ it.each([commentHashKey, '0a'.repeat(32)])(
 	},
 );
 
-it('审核按权限，批量原子提交，已批准的变更在一秒内合并部署', async () => {
+it('单删回复后管理列表与公开快照仍保留父留言和兄弟回复', async () => {
+	const f = await fixture();
+	await f.login();
+	const { root, child } = await thread(f, null);
+	expect((await status(f, child, 'approved')).status).toBe(204);
+	await success(c.commentReceivedSchema, submit(f, { parentId: root, body: '兄弟回复' }));
+	const sibling = await newest(f);
+	expect((await status(f, sibling, 'approved')).status).toBe(204);
+	expect((await snapshot(f)).guestbookComments.map((item) => item.id)).toEqual([
+		root,
+		child,
+		sibling,
+	]);
+	expect(
+		await success(c.commentCountSchema, f.request('commentDelete', { params: { id: child } })),
+	).toEqual({ count: 1 });
+	const parent = { id: root, parentId: null };
+	const reply = { id: sibling, parentId: root };
+	expect(await list(f)).toMatchObject({ total: 2, items: [reply, parent] });
+	expect((await snapshot(f)).guestbookComments).toMatchObject([parent, reply]);
+});
+
+it('批量批准只计实际改变的留言，重复批准计零条', async () => {
+	const f = await fixture();
+	await f.login();
+	const { root, child } = await thread(f, null);
+	const approve = () =>
+		success(
+			c.commentCountSchema,
+			f.request('commentBatchApprove', { data: { ids: [root, child] } }),
+		);
+	expect(await approve()).toEqual({ count: 1 });
+	expect(await approve()).toEqual({ count: 0 });
+});
+
+async function withDeployHook() {
 	const hook = vi.fn(async () => new Response());
 	const f = await fixture({ hookOrigins: ['https://example.com'] }, { fetch: hook });
 	await f.login();
+	await success(
+		c.deploySettingsSchema,
+		f.request('deploySettingsUpdate', {
+			data: { autoDeploy: true, hookUrl: 'https://example.com/hook' },
+		}),
+	);
+	return { f, hook };
+}
+
+it('父留言公开时批准、撤回子回复各触发一次部署', async () => {
+	const { f, hook } = await withDeployHook();
+	const { child } = await thread(f, null);
+	await f.advance(1000);
+	expect(hook).toHaveBeenCalledTimes(1);
+	expect((await status(f, child, 'approved')).status).toBe(204);
+	await f.advance(1000);
+	expect(hook).toHaveBeenCalledTimes(2);
+	expect((await status(f, child, 'pending')).status).toBe(204);
+	await f.advance(1000);
+	expect(hook).toHaveBeenCalledTimes(3);
+});
+
+it('审核按权限，批量原子提交，已批准的变更在一秒内合并部署', async () => {
+	const { f, hook } = await withDeployHook();
 	const read = `Bearer ${(await f.token(['comments:read'])).token}`;
 	const write = `Bearer ${(await f.token(['comments:write'])).token}`;
 	for (const name of [
@@ -336,12 +431,6 @@ it('审核按权限，批量原子提交，已批准的变更在一秒内合并�
 			'forbidden',
 		);
 	}
-	await success(
-		c.deploySettingsSchema,
-		f.request('deploySettingsUpdate', {
-			data: { autoDeploy: true, hookUrl: 'https://example.com/hook' },
-		}),
-	);
 	await success(c.commentReceivedSchema, submit(f));
 	const id = await newest(f);
 	await success(c.commentReceivedSchema, submit(f, { body: '另一条' }));
@@ -416,19 +505,12 @@ it('隐藏顶层与隐藏文章内的审核、级联删除均不增加部署序�
 	const f = await fixture({ commentLimit10m: 10 });
 	await f.login();
 	const generation = () => f.db.prepare('SELECT published FROM deploy_progress').get()?.published;
-	async function thread(postId: string | null) {
-		await success(c.commentReceivedSchema, submit(f, { postId }));
-		const root = await newest(f);
-		expect((await status(f, root, 'approved')).status).toBe(204);
-		await success(c.commentReceivedSchema, submit(f, { postId, parentId: root }));
-		return { root, child: await newest(f) };
-	}
-	const guestbook = await thread(null);
+	const guestbook = await thread(f, null);
 	expect((await status(f, guestbook.root, 'spam')).status).toBe(204);
 	const post = await success(c.postSchema, f.request('postCreate', { data: draft }), 201);
 	const params = { id: post.id };
 	await success(c.postSchema, f.request('postPublish', { params }));
-	const article = await thread(post.id);
+	const article = await thread(f, post.id);
 	await success(c.postSchema, f.request('postUnpublish', { params }));
 	let before = generation();
 	expect((await status(f, article.child, 'approved')).status).toBe(204);

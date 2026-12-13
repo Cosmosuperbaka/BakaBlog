@@ -82,6 +82,15 @@ it('留言工具按权限发现和调用，不可信文本只放在有提示的�
 			const result = await writer.callTool({ name, arguments: args });
 			expect(result.isError).toBe(false);
 			expect(JSON.stringify(result.structuredContent)).not.toContain('读者文本');
+			if (name === 'reply_comment') {
+				const { guestbookComments } = await success(
+					c.exportSnapshotSchema,
+					f.request('exportSnapshot'),
+				);
+				const reply = guestbookComments.find((item) => item.isOwner && item.parentId === id);
+				if (!reply) throw new Error('公开快照缺少站主回复');
+				expect(result.structuredContent).toEqual({ id: reply.id });
+			}
 		}
 		expect(
 			(await success(c.exportSnapshotSchema, f.request('exportSnapshot'))).guestbookComments,

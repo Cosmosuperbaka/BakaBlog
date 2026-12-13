@@ -65,6 +65,7 @@ export function comments(deps: Dependencies, store: Documents, changed: () => vo
 		return parent.parentId ?? parent.id;
 	}
 	function moderate(id: string, status: CommentStatus, author: string) {
+		// 待审上限只限制新投稿，队列已满时站主仍可撤回误批的留言。
 		const item = records.get(id);
 		if (status === item.status) return false;
 		records.update(id, { ...item, status });
