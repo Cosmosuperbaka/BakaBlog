@@ -6,7 +6,7 @@
 import type { PostView } from '../../data/article.ts';
 import { hanDate, numDate } from '../../data/dates.ts';
 import { getData } from '../../data/index.ts';
-import Card from './Card.astro';
+import PostCard from '../PostCard.astro';
 
 interface Props {
 	post: PostView;
@@ -18,6 +18,10 @@ const date = life
 	? hanDate(post.publishedAt, site.timezone, true)
 	: numDate(post.publishedAt, site.timezone);
 const collection = series.find((group) => group.name === post.series?.name);
+// 相邻的两篇已经各有一张小笺，相关文章里不再重复（同一页里一篇只能有一组共享元素名）。
+const related = post.related.filter(
+	(item) => item.id !== post.previous?.id && item.id !== post.next?.id,
+);
 ---
 <footer class="ui-end" data-pagefind-ignore>
 	<div class="ui-colophon">
@@ -47,14 +51,14 @@ const collection = series.find((group) => group.name === post.series?.name);
 	</nav>}
 
 	{(post.previous || post.next) && <nav class="ui-adjacent" aria-label="相邻文章">
-		{post.previous ? <Card post={post.previous} label="上一篇" rel="prev" /> : <span />}
-		{post.next ? <Card post={post.next} label="下一篇" rel="next" /> : <span />}
+		{post.previous ? <PostCard post={post.previous} size="slip" label="上一篇" rel="prev" /> : <span />}
+		{post.next ? <PostCard post={post.next} size="slip" label="下一篇" rel="next" /> : <span />}
 	</nav>}
 
-	{post.related.length > 0 && <section class="ui-related" aria-labelledby="ui-related-head">
+	{related.length > 0 && <section class="ui-related" aria-labelledby="ui-related-head">
 		<h2 class="ui-end-head" id="ui-related-head">相关文章</h2>
 		<ul>
-			{post.related.map((item) => <li><Card post={item} summary /></li>)}
+			{related.map((item) => <li><PostCard post={item} size="slip" summary /></li>)}
 		</ul>
 	</section>}
 </footer>
@@ -196,14 +200,16 @@ const collection = series.find((group) => group.name === post.series?.name);
 	.ui-series-step a[rel="next"] {
 		margin-inline-start: auto;
 	}
+	/* 版心窄时两张小笺上下叠，题目不至于被挤成两三字一行。 */
 	.ui-adjacent {
 		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: var(--s-4);
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+		gap: var(--s-5);
 	}
+	/* 经卷的金轴上下各探出一截，行距要留够，免得两轴相接。 */
 	.ui-related ul {
 		display: grid;
-		gap: var(--s-3);
+		gap: var(--s-5);
 		margin: 0;
 		padding: 0;
 		list-style: none;
@@ -213,12 +219,7 @@ const collection = series.find((group) => group.name === post.series?.name);
 		outline: 2px solid var(--focus);
 		outline-offset: 2px;
 	}
-	@media (width < 40rem) {
-		.ui-adjacent {
-			grid-template-columns: minmax(0, 1fr);
-		}
-		.ui-adjacent > span:empty {
-			display: none;
-		}
+	.ui-adjacent > span:empty {
+		display: none;
 	}
 </style>

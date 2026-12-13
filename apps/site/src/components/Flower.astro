@@ -1,6 +1,6 @@
 ---
 import type { FloraOptions } from '@bakablog/design/flora';
-import { drawFlower } from '../data/flower.ts';
+import { flora } from '@bakablog/design/flora';
 
 /** 一枝折枝花，构建时画成内联 SVG。花是装饰，默认对读屏隐藏。 */
 interface Props extends FloraOptions {
@@ -9,7 +9,7 @@ interface Props extends FloraOptions {
 	transition?: string;
 }
 const { class: className, transition, ...options } = Astro.props;
-const { svg } = drawFlower(options);
+const { svg } = flora(options);
 ---
 <span
 	class:list={['ui-flower', className]}

@@ -1,6 +1,6 @@
 ---
 import { getData, urls } from '../../data/index.ts';
-import PostCard from './PostCard.astro';
+import PostCard from '../PostCard.astro';
 import SectionHead from './SectionHead.astro';
 
 /*
@@ -19,7 +19,7 @@ const filters = [
 		<section class="ui-sect ui-sect--pinned" aria-labelledby="ui-pinned">
 			<h2 id="ui-pinned" class="ui-sr">置顶</h2>
 			{pinned.map((post) => (
-				<PostCard post={post} feature />
+				<PostCard post={post} size="feature" />
 			))}
 		</section>
 	)
@@ -38,7 +38,7 @@ const filters = [
 					))}
 				</fieldset>
 			</SectionHead>
-			<div class="ui-latest__grid">
+			<div class="ui-cards ui-latest__grid">
 				{latest.map((post) => (
 					<PostCard post={post} />
 				))}

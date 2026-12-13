@@ -1,4 +1,5 @@
 ---
+import { flora } from '@bakablog/design/flora';
 /**
  * 文章题头：生活向是金箔地上的设色折枝，背后一段流水；技术向是绀纸上的金线白描，纸上有写经的界栏。
  * 花与标题是跨页共享的元素（View Transitions），名字由 transitionNames 给出，卡片那边用同一套。
@@ -6,7 +7,7 @@
 import { stream } from '@bakablog/design/patterns';
 import type { PostView } from '../../data/article.ts';
 import { hanDate, numDate } from '../../data/dates.ts';
-import { drawFlower, monthNames } from '../../data/flower.ts';
+import { monthNames } from '../../data/flower.ts';
 import { getData, urls } from '../../data/index.ts';
 import { readingLabel } from '../../data/reading.ts';
 import { transitionNames } from '../../data/transition.ts';
@@ -19,7 +20,7 @@ interface Props {
 const { post } = Astro.props;
 const { site, series: allSeries } = getData();
 const life = post.channel === 'life';
-const flower = drawFlower({
+const flower = flora({
 	month: post.flower.month,
 	seed: post.flower.seed,
 	aspect: 'square',
@@ -114,12 +115,13 @@ const names = transitionNames(post.id);
 		inline-size: 100%;
 		block-size: 100%;
 	}
+	/* 花框的高由题头的高定（上下两个 inset），宽随比例走：题头再矮，整枝花也完整地落在框里，花头不会被上沿裁掉。 */
 	.ui-head-flower {
 		position: absolute;
-		inset-block-end: clamp(1.5rem, 5vw, 4.5rem);
+		inset-block: clamp(1.25rem, 3vw, 2.5rem) var(--mast-pad-end);
 		inset-inline-end: max(var(--gutter), calc(50% - 40rem));
-		inline-size: clamp(16rem, 40vw, 36rem);
 		aspect-ratio: 1;
+		max-inline-size: 42vw;
 	}
 	.ui-head-flower :global(svg) {
 		display: block;
@@ -228,25 +230,41 @@ const names = transitionNames(post.id);
 		background: currentColor;
 		rotate: 45deg;
 	}
-	/* 窄屏：花挂在右上角，字从花下方起排，不叠在花上。 */
+	/*
+	 * 窄屏：题签从题头上沿挂下来，花在它右边，两者同高；标题从花下方起排，不叠在花上。
+	 * 题签一行的高度就是花框的高度，所以题签上方不会空出一截。
+	 */
 	@media (width < 48rem) {
 		.ui-head {
+			--mast-flower: clamp(10rem, 46vw, 15rem);
 			min-block-size: 0;
-			padding-block: clamp(10rem, 44vw, 14rem) var(--s-8);
+			padding-block: var(--s-6) var(--s-8);
 		}
 		.ui-head-text {
 			max-inline-size: none;
 		}
 		.ui-head-flower {
-			inset-block: var(--s-4) auto;
-			inline-size: clamp(11rem, 52vw, 16rem);
+			inset-block: var(--s-6) auto;
+			block-size: var(--mast-flower);
+			max-inline-size: none;
 		}
 		/* 窄屏上流水会压到字，只留花。 */
 		.ui-head-water {
 			display: none;
 		}
 		.ui-head-label {
+			align-items: flex-start;
+			min-block-size: var(--mast-flower);
+			max-inline-size: calc(100% - var(--mast-flower));
 			margin-block-end: var(--s-4);
+		}
+		/* 生活向的月令也竖写，和题签并排挂着。 */
+		[data-channel="life"] .ui-head-season {
+			writing-mode: vertical-rl;
+			letter-spacing: 0.2em;
+		}
+		[data-channel="tech"] .ui-head-label {
+			flex-direction: column;
 		}
 	}
 	:is(.ui-head-meta, .ui-head-tags) a:focus-visible {

@@ -1,6 +1,7 @@
 ---
+import { flora } from '@bakablog/design/flora';
 import { leafLay, stream } from '@bakablog/design/patterns';
-import { blossomMonth, drawFlower, monthNames } from '../../data/flower.ts';
+import { monthNames } from '../../data/flower.ts';
 import { getData, urls } from '../../data/index.ts';
 import { siteNameTransition } from '../../data/transition.ts';
 import Flower from '../Flower.astro';
@@ -15,7 +16,7 @@ const part = (unit: 'year' | 'month') =>
 	Number(new Intl.DateTimeFormat('en', { timeZone: site.timezone, [unit]: 'numeric' }).format(now));
 const month = part('month');
 const seed = `${site.title} ${part('year')}`;
-const { name } = drawFlower({ month: blossomMonth(month), seed, format: 'bloom' });
+const { name } = flora({ month, seed, format: 'bloom' });
 const river = stream({ kind: 'fall', seed: 'stream:hero' }).svg;
 ---
 <section class="ui-hero pt-leaf pt-enter" aria-labelledby="ui-hero-title">

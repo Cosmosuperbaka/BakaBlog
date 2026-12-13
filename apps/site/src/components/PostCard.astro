@@ -1,0 +1,76 @@
+---
+import '../styles/cards.css';
+import { hanDate, numDate } from '../data/dates.ts';
+import { getData, type PostItem } from '../data/index.ts';
+import { readingLabel } from '../data/reading.ts';
+import { transitionNames } from '../data/transition.ts';
+import Flower from './Flower.astro';
+
+/*
+ * 全站唯一的文章卡片。两个栏目的形制不同：生活向是一张拱顶的色纸，花设色开在拱里；
+ * 技术向是一轴绀纸经卷，左边一根金轴，花是金线白描，框在双线的方窗里。
+ * 三种大小共用同一份结构：feature 是置顶横幅，花换成完整的折枝；card 是列表里的一张；
+ * slip 是文末那种横向的小笺，拱顶收成一面圆窗，经卷收成一截。
+ * 标题、花与文章页同名的 view-transition-name，跳过去时连续过渡；同一页里同一篇只能有一张卡带过渡名。
+ */
+interface Props {
+	post: PostItem;
+	size?: 'feature' | 'card' | 'slip';
+	level?: 2 | 3;
+	/** 小字标签，例如「上一篇」，写在题目上方。 */
+	label?: string;
+	/** slip 默认不带摘要。 */
+	summary?: boolean;
+	rel?: 'prev' | 'next';
+	transition?: boolean;
+}
+const {
+	post,
+	size = 'card',
+	level = 3,
+	label,
+	summary = size !== 'slip',
+	rel,
+	transition = true,
+} = Astro.props;
+const { site, channels } = getData();
+const channel = channels.find((item) => item.key === post.channel)?.title;
+const tech = post.channel === 'tech';
+const slip = size === 'slip';
+const Heading = `h${level}` as const;
+const names = transition ? transitionNames(post.id) : null;
+const date = tech
+	? numDate(post.publishedAt, site.timezone)
+	: hanDate(post.publishedAt, site.timezone, slip);
+---
+<article
+	class:list={['ui-card', `ui-card--${post.channel}`, `ui-card--${size}`, 'flora-host']}
+	data-channel={post.channel}
+>
+	<Flower
+		class="ui-card__flower"
+		month={post.flower.month}
+		seed={post.flower.seed}
+		format={size === 'feature' ? 'spray' : 'sprig'}
+		aspect="wide"
+		mode={tech ? 'line' : 'color'}
+		transition={names?.flower}
+	/>
+	<div class="ui-card__text">
+		{label && <p class="ui-card__label" data-font="kai">{label}</p>}
+		<p class="ui-card__meta">
+			{post.pinned && size === 'feature' && <span class="pt-seal ui-card__pin">置顶</span>}
+			{!slip && <span class="ui-card__channel">{channel}</span>}
+			<time datetime={post.publishedAt}>{date}</time>
+			{!slip && post.series && <span>{post.series.name} · 其{post.series.order}</span>}
+		</p>
+		<Heading class="ui-card__title" style={names ? `view-transition-name: ${names.title}` : undefined}>
+			<a href={post.url} rel={rel}>{post.title}</a>
+		</Heading>
+		{summary && post.summary && <p class="ui-card__summary" data-font={tech ? undefined : 'kai'}>{post.summary}</p>}
+		{!slip && <p class="ui-card__foot">
+			{post.tags.slice(0, 3).map((tag) => <span>{tag}</span>)}
+			<span class="ui-card__time">{readingLabel(post)}</span>
+		</p>}
+	</div>
+</article>

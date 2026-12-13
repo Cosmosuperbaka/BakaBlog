@@ -256,35 +256,35 @@
 	outline-offset: 3px;
 }
 /* 方窗只和日期那一行并排，题目、摘要拿到整行宽度。 */
-.ui-card--tech:not(.ui-card--feature) {
+.ui-card--tech.ui-card--card {
 	display: grid;
 	grid-template: auto auto auto 1fr / minmax(0, 1fr) auto;
 	gap: var(--s-2) var(--s-4);
 }
-.ui-card--tech:not(.ui-card--feature) .ui-card__text {
+.ui-card--tech.ui-card--card .ui-card__text {
 	display: contents;
 }
-.ui-card--tech:not(.ui-card--feature) .ui-card__flower {
+.ui-card--tech.ui-card--card .ui-card__flower {
 	grid-area: 1 / 2;
 	inline-size: 4.25rem;
 	aspect-ratio: 1;
 	margin: 0.25rem 0.25rem var(--s-1) 0;
 }
-.ui-card--tech:not(.ui-card--feature) .ui-card__meta {
+.ui-card--tech.ui-card--card .ui-card__meta {
 	grid-area: 1 / 1;
 	align-self: end;
 }
-.ui-card--tech:not(.ui-card--feature) :is(.ui-card__title, .ui-card__summary, .ui-card__foot) {
+.ui-card--tech.ui-card--card :is(.ui-card__title, .ui-card__summary, .ui-card__foot) {
 	grid-column: 1 / -1;
 	margin: 0;
 }
-.ui-card--tech:not(.ui-card--feature) .ui-card__title {
+.ui-card--tech.ui-card--card .ui-card__title {
 	grid-row: 2;
 }
-.ui-card--tech:not(.ui-card--feature) .ui-card__summary {
+.ui-card--tech.ui-card--card .ui-card__summary {
 	grid-row: 3;
 }
-.ui-card--tech:not(.ui-card--feature) .ui-card__foot {
+.ui-card--tech.ui-card--card .ui-card__foot {
 	grid-row: 4;
 	align-self: end;
 }
@@ -304,4 +304,136 @@
 .ui-card--tech:hover,
 .ui-card--tech:focus-within {
 	box-shadow: var(--shadow-float);
+}
+
+/* ── 置顶：横幅，左字右花 ─────────────────────────────── */
+.ui-card--feature {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+	align-items: center;
+	gap: var(--s-6);
+	min-block-size: 20rem;
+}
+.ui-card--feature + .ui-card--feature {
+	margin-block-start: var(--s-7);
+}
+.ui-card--feature .ui-card__flower {
+	order: 2;
+	inline-size: 100%;
+	aspect-ratio: 3 / 2;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	outline: 0;
+}
+.ui-card--feature.ui-card--life .ui-card__flower::before {
+	inset: 6% 22%;
+}
+.ui-card--feature .ui-card__text {
+	padding: var(--s-4) 0 var(--s-2) var(--s-4);
+}
+.ui-card--feature .ui-card__title {
+	max-inline-size: none;
+	font-size: var(--fs-4);
+	line-height: 1.3;
+}
+.ui-card--feature .ui-card__summary {
+	font-size: var(--fs-1);
+	-webkit-line-clamp: 4;
+	line-clamp: 4;
+}
+.ui-card--feature.ui-card--life {
+	--ui-arch: 3rem;
+}
+.ui-card__pin {
+	font-size: var(--fs--2);
+	letter-spacing: 0.1em;
+}
+@media (width < 48rem) {
+	.ui-card--feature {
+		grid-template-columns: 1fr;
+		gap: 0;
+	}
+	.ui-card--feature .ui-card__flower {
+		order: 0;
+	}
+	.ui-card--feature .ui-card__text {
+		padding: 0;
+	}
+	.ui-card--feature .ui-card__title {
+		font-size: var(--fs-3);
+	}
+}
+
+/* ── 列表：首页近作与各列表页共用的卡片栅格 ─────────────────── */
+.ui-cards {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+	align-content: start;
+	gap: var(--s-7) var(--s-6);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+/* ── 小笺：文末的横向小卡。生活向的拱收成一面圆窗，经卷收成一截短轴 ─── */
+.ui-card--slip {
+	display: grid;
+	grid-template-columns: 4.5rem minmax(0, 1fr);
+	align-items: center;
+	gap: var(--s-4);
+	block-size: 100%;
+	box-sizing: border-box;
+	padding: var(--s-4) var(--s-5);
+}
+.ui-card--slip .ui-card__text {
+	gap: var(--s-1);
+}
+.ui-card--slip .ui-card__title {
+	font-size: var(--fs-1);
+	line-height: 1.45;
+}
+.ui-card--slip .ui-card__summary {
+	font-size: var(--fs--1);
+	line-height: 1.7;
+	-webkit-line-clamp: 2;
+	line-clamp: 2;
+}
+.ui-card--slip .ui-card__meta {
+	order: 1;
+	font-size: var(--fs--2);
+}
+.ui-card__label {
+	margin: 0;
+	font-size: var(--fs--2);
+	letter-spacing: 0.3em;
+	color: var(--ink-soft);
+}
+.ui-card--tech .ui-card__label {
+	color: var(--gilt-soft);
+}
+.ui-card--slip.ui-card--life {
+	--ui-arch: var(--r-sheet);
+	padding-inline-start: var(--s-4);
+}
+.ui-card--slip.ui-card--life::before {
+	display: none;
+}
+.ui-card--slip.ui-card--life .ui-card__flower {
+	inline-size: 4.5rem;
+	margin: 0;
+}
+.ui-card--slip.ui-card--life .ui-card__flower::before {
+	inset: 4%;
+}
+.ui-card--slip.ui-card--tech {
+	padding-inline-start: calc(var(--s-4) + 0.6rem);
+}
+.ui-card--slip.ui-card--tech .ui-card__flower {
+	inline-size: 3.75rem;
+	aspect-ratio: 1;
+	margin: 0.25rem;
+}
+.ui-card--slip.ui-card--tech::after {
+	inset: 0.4rem 0.4rem 0.4rem 1rem;
 }
