@@ -1,0 +1,12 @@
+---
+import { type ImageView, srcset } from '../data/index.ts';
+
+interface Props {
+	image: ImageView;
+}
+const { image } = Astro.props;
+---
+<picture>
+	<source type="image/avif" srcset={srcset(image, 'avif')} />
+	<img src={image.src} srcset={srcset(image, 'webp')} width={image.width} height={image.height} alt={image.alt} loading="lazy" decoding="async" data-placeholder={image.placeholder} />
+</picture>

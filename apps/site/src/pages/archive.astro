@@ -1,15 +1,18 @@
 ---
-import YearIndex from '../components/YearIndex.astro';
-import Base from '../layouts/Base.astro';
-import { byChannel, posts } from '../lib/posts.ts';
----
+import PostList from '../components/PostList.astro';
+import { getData, urls } from '../data/index.ts';
+import Page from '../layouts/Page.astro';
 
-<Base title="归档" description="全部文章，按时间排列。">
-	<header class="page-head">
-		<h1>归档</h1>
-		<p>
-			一共 {posts.length} 篇，生活 {byChannel('life').length} 篇，技术 {byChannel('tech').length} 篇。
-		</p>
-	</header>
-	<YearIndex posts={posts} />
-</Base>
+const { archive, stats } = getData();
+---
+<Page url={urls.archive}>
+	<h1>归档</h1>
+	<p>{stats.postCount} 篇，{stats.words} 字</p>
+	{archive.map((year) => <section>
+		<h2>{year.year} 年</h2>
+		{year.months.map((month) => <section>
+			<h3>{month.month} 月</h3>
+			<PostList posts={month.posts} />
+		</section>)}
+	</section>)}
+</Page>

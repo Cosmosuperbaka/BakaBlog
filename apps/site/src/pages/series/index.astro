@@ -1,0 +1,10 @@
+---
+import { getData, urls } from '../../data/index.ts';
+import Page from '../../layouts/Page.astro';
+
+const { series } = getData();
+---
+<Page url={urls.series}>
+	<h1>系列</h1>
+	<ul>{series.map((group) => <li><a href={group.url}>{group.name}</a>（{group.count}）</li>)}</ul>
+</Page>

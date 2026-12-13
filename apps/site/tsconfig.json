@@ -5,6 +5,13 @@
 		"noUncheckedIndexedAccess": true,
 		"resolveJsonModule": true
 	},
-	"include": [".astro/types.d.ts", "src", "scripts", "fixtures", "astro.config.ts"],
+	"include": [
+		".astro/types.d.ts",
+		"src",
+		"scripts",
+		"fixtures",
+		"astro.config.ts",
+		"../../packages/design/fonts/libraries.d.ts"
+	],
 	"exclude": ["dist"]
 }

@@ -1,53 +1,8 @@
 ---
-import Base from '../layouts/Base.astro';
+import { urls } from '../data/index.ts';
+import Page from '../layouts/Page.astro';
 ---
-
-<Base title="找不到这一页" noindex>
-	<section class="lost">
-		<h1 aria-label="此页已被忘却">
-			{[...'此页已被忘却'].map((char, index) => <span style={`--i:${index}`}>{char}</span>)}
-		</h1>
-		<p>这个地址下没有内容，可能是链接写错了，或者文章已经撤下。</p>
-		<p><a href="/">回到首页</a>，或者按 <kbd>/</kbd> 搜一下。</p>
-	</section>
-</Base>
-
-<style>
-	.lost {
-		padding-block: clamp(4rem, 16vh, 10rem);
-	}
-	h1 {
-		font-size: clamp(var(--step-3), 8vw, var(--step-5));
-		font-weight: 900;
-		letter-spacing: 0.12em;
-		margin-bottom: 1.5rem;
-	}
-	/* 字一个个淡下去又浮回来，像快要记不起来。 */
-	h1 span {
-		display: inline-block;
-		animation: fade-away 4.2s var(--ease-in-out) infinite;
-		animation-delay: calc(var(--i) * 260ms);
-	}
-	@keyframes fade-away {
-		0%,
-		55%,
-		100% {
-			opacity: 1;
-			filter: blur(0);
-		}
-		75% {
-			opacity: 0.18;
-			filter: blur(5px);
-		}
-	}
-	p {
-		color: var(--ink-soft);
-	}
-	kbd {
-		font-family: var(--mono);
-		font-size: 0.8em;
-		border: 1px solid var(--rule);
-		border-radius: 4px;
-		padding: 0 0.4em;
-	}
-</style>
+<Page url={urls.notFound}>
+	<h1>页面不存在</h1>
+	<a href={urls.home}>首页</a>
+</Page>

@@ -1,18 +1,22 @@
-// 把仓库里的示例内容导入一个空的 CMS：图片、文章、短记、友链与关于页。
+// 把示例内容导入空的 CMS，不代替读者提交留言。
 // 需要 CMS_URL 与带 content:write、content:publish、media:write 的 CMS_TOKEN。
 // 站点设置只能在管理界面里改，这里不导入。已存在同名 slug 的文章会跳过，可以重复运行。
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+	albumListResponseSchema,
+	albumSchema,
 	buildPath,
 	friendListResponseSchema,
 	type Media,
 	type MediaRef,
 	mediaSchema,
 	noteListResponseSchema,
+	pageListResponseSchema,
 	postListResponseSchema,
 	postSchema,
+	projectListResponseSchema,
 	type RouteName,
 	routes,
 } from '@bakablog/contract';
@@ -81,6 +85,7 @@ try {
 					cover: post.cover ? ref(post.cover) : null,
 					body: rewrite(post.body),
 					pinned: post.pinned,
+					commentsEnabled: post.commentsEnabled,
 				},
 			}),
 		);
@@ -91,7 +96,9 @@ try {
 	let notes = 0;
 	if (noteListResponseSchema.parse(await call('noteList')).total === 0) {
 		for (const note of fixture.notes.toReversed()) {
-			await call('noteCreate', { json: { body: note.body, images: note.images.map(ref) } });
+			await call('noteCreate', {
+				json: { body: rewrite(note.body), images: note.images.map(ref) },
+			});
 			notes++;
 		}
 	}
@@ -104,11 +111,43 @@ try {
 		}
 	}
 
-	for (const page of fixture.pages)
-		await call('pageUpdate', {
-			params: { key: page.key },
-			json: { title: page.title, body: rewrite(page.body) },
-		});
+	if (albumListResponseSchema.parse(await call('albumList')).total === 0) {
+		for (const {
+			slug,
+			title,
+			description,
+			period,
+			place,
+			cover,
+			photos,
+		} of fixture.albums.toReversed()) {
+			const album = albumSchema.parse(
+				await call('albumCreate', {
+					json: {
+						slug,
+						title,
+						description,
+						period,
+						place,
+						cover: cover && ref(cover),
+						photos: photos.map((photo) => ({ ...ref(photo), caption: photo.caption })),
+					},
+				}),
+			);
+			await call('albumPublish', { params: { id: album.id } });
+		}
+	}
+	if (projectListResponseSchema.parse(await call('projectList')).items.length === 0) {
+		for (const { id: _, cover, ...project } of fixture.projects)
+			await call('projectCreate', { json: { ...project, cover: cover && ref(cover) } });
+	}
+	const pages = pageListResponseSchema.parse(await call('pageList')).items;
+	for (const { slug, title, body, showInNav, sort } of fixture.pages) {
+		const existing = pages.find((page) => page.slug === slug);
+		const json = { slug, title, body: rewrite(body), showInNav, sort };
+		if (existing) await call('pageUpdate', { params: { id: existing.id }, json });
+		else await call('pageCreate', { json });
+	}
 
 	console.log(
 		`已导入：${uploaded.size} 张图片，${posts} 篇文章，${notes} 条短记，${friends} 条友链，${fixture.pages.length} 个页面`,

@@ -1,0 +1,15 @@
+---
+import type { PostItem } from '../data/index.ts';
+
+interface Props {
+	posts: PostItem[];
+}
+const { posts } = Astro.props;
+---
+<ol>
+	{posts.map((post) => <li>
+		<time datetime={post.publishedAt}>{post.dateText}</time>
+		<a href={post.url}>{post.title}</a>
+		<p>{post.summary}</p>
+	</li>)}
+</ol>

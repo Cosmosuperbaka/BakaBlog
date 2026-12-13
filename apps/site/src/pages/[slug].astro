@@ -1,0 +1,12 @@
+---
+import { getData } from '../data/index.ts';
+import Page from '../layouts/Page.astro';
+
+export function getStaticPaths() {
+	return getData().pages.map((page) => ({ params: { slug: page.slug }, props: { page } }));
+}
+const { page } = Astro.props;
+---
+<Page url={page.url}>
+	<article data-pagefind-body><h1>{page.title}</h1><div set:html={page.body.html} /></article>
+</Page>

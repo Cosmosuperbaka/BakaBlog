@@ -1,452 +1,54 @@
 ---
-import { getEntry, render } from 'astro:content';
-import type { Post } from '@bakablog/contract';
-import Base from '../../layouts/Base.astro';
-import { hanDate, isoDate } from '../../lib/format.ts';
-import {
-	channels,
-	neighbours,
-	postPath,
-	posts,
-	publishedAt,
-	readingMinutes,
-	seriesPath,
-	seriesPosts,
-	tagPath,
-} from '../../lib/posts.ts';
-import { resolveMedia, site } from '../../lib/snapshot.ts';
-import '../../styles/prose.css';
+import Comments from '../../components/Comments.astro';
+import Picture from '../../components/Picture.astro';
+import PostList from '../../components/PostList.astro';
+import { absolute, getData, urls } from '../../data/index.ts';
+import Page from '../../layouts/Page.astro';
 
 export function getStaticPaths() {
-	return posts.map((post) => ({ params: { slug: post.slug }, props: { post } }));
+	const { posts, redirects } = getData();
+	return [
+		...posts.map(({ slug }) => ({ params: { slug }, props: { slug, redirect: null } })),
+		...redirects.map((redirect) => ({
+			params: { slug: redirect.slug },
+			props: { slug: redirect.slug, redirect },
+		})),
+	];
 }
-
-interface Props {
-	post: Post;
-}
-const { post } = Astro.props;
-const entry = await getEntry('posts', post.slug);
-if (!entry) throw new Error(`内容仓库里没有文章 ${post.slug}`);
-const { Content, headings } = await render(entry);
-
-const channel = channels[post.channel];
-const date = publishedAt(post);
-const cover = post.cover ? resolveMedia(post.cover) : undefined;
-const minutes = readingMinutes(post.body);
-// 脚注区的标题是给读屏用的隐藏标题，不进目录。
-const toc = headings.filter(
-	(heading) => (heading.depth === 2 || heading.depth === 3) && heading.slug !== 'footnote-label',
-);
-const showToc = toc.length >= 3;
-const series = post.series ? seriesPosts(post.series.name) : [];
-const { newer, older } = neighbours(post);
-
-const url = new URL(postPath(post), Astro.site).href;
-const ogImage = `/og/${post.slug}.png`;
-const shareText = `${post.title} | ${site.title}`;
-const weibo = `https://service.weibo.com/share/share.php?url=${encodeURIComponent(url)}&title=${encodeURIComponent(shareText)}`;
-const x = `https://x.com/intent/post?url=${encodeURIComponent(url)}&text=${encodeURIComponent(shareText)}`;
-
-const jsonLd = [
-	{
-		'@context': 'https://schema.org',
-		'@type': 'BlogPosting',
-		headline: post.title,
-		description: post.summary,
-		datePublished: date,
-		dateModified: post.updatedAt,
-		inLanguage: 'zh-CN',
-		articleSection: channel.name,
-		keywords: post.tags.join(','),
-		wordCount: post.body.length,
-		image: new URL(ogImage, Astro.site).href,
-		mainEntityOfPage: url,
-		author: { '@type': 'Person', name: site.author.name, url: Astro.site?.href },
-		publisher: { '@type': 'Person', name: site.author.name },
-	},
-	{
-		'@context': 'https://schema.org',
-		'@type': 'BreadcrumbList',
-		itemListElement: [
-			{ '@type': 'ListItem', position: 1, name: site.title, item: Astro.site?.href },
-			{
-				'@type': 'ListItem',
-				position: 2,
-				name: channel.name,
-				item: new URL(channel.path, Astro.site).href,
-			},
-			{ '@type': 'ListItem', position: 3, name: post.title, item: url },
-		],
-	},
-];
+const { slug, redirect } = Astro.props;
+const data = getData();
+const post = redirect ? null : data.post(slug);
 ---
-
-<Base
-	title={post.title}
-	description={post.summary || undefined}
-	image={ogImage}
-	channel={post.channel}
-	article={{
-		publishedTime: date,
-		modifiedTime: post.updatedAt,
-		tags: post.tags,
-		section: channel.name,
-	}}
-	jsonLd={jsonLd}
-	progress
->
-	<article class="post" data-pagefind-body>
-		<header class="post-head">
-			<p class="where">
-				<a href={channel.path}><span class="mark" aria-hidden="true"></span>{channel.name}</a>
-				{
-					post.series && (
-						<a href={seriesPath(post.series.name)} class="kai">
-							{post.series.name}，第 {post.series.order} 篇
-						</a>
-					)
-				}
-			</p>
-			<h1 transition:name={`title-${post.slug}`} data-pagefind-meta="title">{post.title}</h1>
-			{post.summary && <p class="summary kai">{post.summary}</p>}
-			<p class="meta" data-pagefind-ignore>
-				<time datetime={date}>{post.channel === 'life' ? hanDate(date) : isoDate(date)}</time>
-				<span>约 {minutes} 分钟读完</span>
-			</p>
-		</header>
-
-		{
-			cover && (
-				<img
-					class="cover"
-					src={cover.path}
-					alt={cover.alt}
-					width={cover.width}
-					height={cover.height}
-					transition:name={`cover-${post.slug}`}
-					data-zoomable
-				/>
-			)
-		}
-
-		<div class="post-body">
-			<div class="prose">
-				<Content />
-			</div>
-
-			{
-				showToc && (
-					<nav class="toc" aria-label="本文目录" data-toc data-pagefind-ignore>
-						<p>目录</p>
-						<ol>
-							{toc.map((heading) => (
-								<li data-depth={heading.depth}>
-									<a href={`#${heading.slug}`}>{heading.text}</a>
-								</li>
-							))}
-						</ol>
-					</nav>
-				)
-			}
-		</div>
-
-		<footer class="post-foot" data-pagefind-ignore>
-			{
-				post.tags.length > 0 && (
-					<ul class="tags" aria-label="标签">
-						{post.tags.map((tag) => (
-							<li>
-								<a class="tag" href={tagPath(tag)}>
-									{tag}
-								</a>
-							</li>
-						))}
-					</ul>
-				)
-			}
-
-			{
-				series.length > 1 && post.series && (
-					<section class="series" aria-labelledby="series-heading">
-						<h2 id="series-heading">
-							<a href={seriesPath(post.series.name)}>{post.series.name}</a>
-						</h2>
-						<ol>
-							{series.map((item) => (
-								<li aria-current={item.id === post.id ? 'true' : undefined}>
-									{item.id === post.id ? item.title : <a href={postPath(item)}>{item.title}</a>}
-								</li>
-							))}
-						</ol>
-					</section>
-				)
-			}
-
-			<section class="share" aria-label="分享这篇文章">
-				<button type="button" data-copy-link={url}><span data-label>复制链接</span></button>
-				<a href={weibo} target="_blank" rel="noopener">分享到微博</a>
-				<a href={x} target="_blank" rel="noopener">分享到 X</a>
-				<a href={`/og/${post.slug}-card.png`} download={`${post.slug}.png`}>保存分享卡片</a>
-			</section>
-
-			<nav class="neighbours" aria-label="相邻文章">
-				{
-					older && (
-						<a href={postPath(older)} class="older">
-							<span>上一篇</span>
-							<strong>{older.title}</strong>
-						</a>
-					)
-				}
-				{
-					newer && (
-						<a href={postPath(newer)} class="newer">
-							<span>下一篇</span>
-							<strong>{newer.title}</strong>
-						</a>
-					)
-				}
-			</nav>
-		</footer>
+{redirect && <html lang="zh-CN">
+	<head>
+		<meta charset="utf-8" />
+		<title>{redirect.title}</title>
+		<link rel="canonical" href={absolute(redirect.to, data.origin)} />
+		<meta http-equiv="refresh" content={`0;url=${redirect.to}`} />
+	</head>
+	<body><a href={redirect.to}>{redirect.title}</a></body>
+</html>}
+{post && <Page url={post.url}>
+	<article data-pagefind-body>
+		<h1>{post.title}</h1>
+		<time datetime={post.publishedAt}>{post.dateText}</time>
+		<p>{post.words} 字，约 {post.readingMinutes} 分钟</p>
+		{post.cover && <Picture image={post.cover} />}
+		{post.body.headings.length > 0 && <nav aria-label="目录" data-pagefind-ignore><ol>
+			{post.body.headings.map((heading) => <li><a href={`#${heading.id}`}>{heading.text}</a></li>)}
+		</ol></nav>}
+		<div set:html={post.body.html} />
+		<footer>{post.tags.map((tag) => <a href={urls.tag(tag)}>{tag}</a>)}</footer>
 	</article>
-</Base>
-
-<style>
-	.post-head {
-		padding-block: clamp(2rem, 7vw, 4.5rem) 2.2rem;
-		max-width: 44rem;
-	}
-	.where {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.3rem 1.4rem;
-		font-size: var(--step--1);
-		color: var(--ink-soft);
-	}
-	.where a {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.6em;
-		text-decoration: none;
-	}
-	.where a:first-child {
-		color: var(--accent);
-		letter-spacing: 0.12em;
-	}
-	h1 {
-		font-size: clamp(var(--step-3), 5.2vw, var(--step-5));
-		font-weight: 900;
-		line-height: 1.25;
-		margin-block: 0.7rem 0.9rem;
-		width: fit-content;
-	}
-	.summary {
-		font-size: var(--step-1);
-		color: var(--ink-soft);
-		line-height: 1.6;
-		max-width: 30em;
-	}
-	.meta {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.2rem 1.6rem;
-		margin-top: 1.2rem;
-		font-size: var(--step--1);
-		color: var(--ink-soft);
-	}
-
-	/* 生活向：标题居中，像一篇独立的随笔。 */
-	[data-channel='life'] .post-head {
-		text-align: center;
-		margin-inline: auto;
-	}
-	[data-channel='life'] .where,
-	[data-channel='life'] .meta {
-		justify-content: center;
-	}
-	[data-channel='life'] h1,
-	[data-channel='life'] .summary {
-		margin-inline: auto;
-	}
-	[data-channel='life'] .post-body {
-		justify-content: center;
-	}
-
-	.cover {
-		width: min(100%, 44rem);
-		max-height: 70dvh;
-		object-fit: cover;
-		border-radius: 3px;
-		margin-bottom: 2.6rem;
-	}
-	[data-channel='life'] .cover {
-		margin-inline: auto;
-	}
-
-	.post-body {
-		display: grid;
-		grid-template-columns: minmax(0, var(--measure));
-		gap: 3.5rem;
-		align-items: start;
-	}
-	.post-body .prose {
-		min-width: 0;
-	}
-
-	/* 目录：窄屏排在正文前，宽屏固定在右侧并跟随阅读位置。 */
-	.toc {
-		order: -1;
-		position: relative;
-		font-size: var(--step--1);
-		line-height: 1.6;
-		border-block: 1px solid var(--rule);
-		padding-block: 1rem;
-	}
-	.toc p {
-		color: var(--ink-soft);
-		letter-spacing: 0.3em;
-		margin-bottom: 0.5rem;
-	}
-	.toc li a {
-		display: block;
-		padding: 0.22rem 0 0.22rem 1rem;
-		color: var(--ink-soft);
-		text-decoration: none;
-		transition: color var(--fast) ease;
-	}
-	.toc li[data-depth='3'] a {
-		padding-left: 2rem;
-	}
-	.toc li a:hover,
-	.toc li a[aria-current] {
-		color: var(--ink);
-	}
-	.toc ol {
-		position: relative;
-		border-left: 1px solid var(--rule);
-	}
-	.toc ol::before {
-		content: '';
-		position: absolute;
-		left: -1px;
-		top: 0;
-		width: 2px;
-		height: var(--marker-height, 0);
-		translate: 0 var(--marker-top, 0);
-		background: var(--accent);
-		opacity: 0;
-		transition:
-			translate var(--base) var(--ease-out),
-			height var(--base) var(--ease-out),
-			opacity var(--fast) ease;
-	}
-	.toc[data-active] ol::before {
-		opacity: 1;
-	}
-	@media (min-width: 68em) {
-		.post-body {
-			grid-template-columns: minmax(0, var(--measure)) minmax(11rem, 15rem);
-		}
-		.toc {
-			order: 0;
-			position: sticky;
-			top: 2rem;
-			border: 0;
-			padding: 0;
-			max-height: calc(100dvh - 4rem);
-			overflow-y: auto;
-		}
-	}
-
-	.post-foot {
-		max-width: var(--measure);
-		margin-top: 4rem;
-		display: grid;
-		gap: 2.4rem;
-	}
-	[data-channel='life'] .post-foot {
-		margin-inline: auto;
-	}
-	.tags {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.5rem;
-	}
-
-	.series {
-		border: 1px solid var(--rule);
-		border-radius: 8px;
-		padding: 1.2rem 1.4rem;
-	}
-	.series h2 {
-		font-size: var(--step-0);
-		margin-bottom: 0.5rem;
-	}
-	.series h2 a {
-		text-decoration: none;
-	}
-	.series ol {
-		list-style: decimal;
-		padding-left: 1.3em;
-		color: var(--ink-soft);
-	}
-	.series li::marker {
-		font-variant-numeric: oldstyle-nums;
-	}
-	.series li[aria-current] {
-		color: var(--accent);
-		font-weight: 700;
-	}
-
-	.share {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.5rem 1.6rem;
-		padding-block: 1.1rem;
-		border-block: 1px solid var(--rule);
-		font-size: var(--step--1);
-	}
-	.share a,
-	.share button {
-		color: var(--ink-soft);
-		text-decoration: none;
-		background: linear-gradient(currentColor, currentColor) no-repeat 0 100% / 0 1px;
-		transition:
-			color var(--fast) ease,
-			background-size var(--base) var(--ease-out);
-	}
-	.share a:hover,
-	.share button:hover {
-		color: var(--accent);
-		background-size: 100% 1px;
-	}
-
-	.neighbours {
-		display: grid;
-		gap: 1.5rem;
-		grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
-	}
-	.neighbours a {
-		text-decoration: none;
-		display: block;
-	}
-	.neighbours span {
-		display: block;
-		font-size: var(--step--1);
-		color: var(--ink-soft);
-	}
-	.neighbours strong {
-		display: inline-block;
-		transition: translate var(--base) var(--ease-out);
-	}
-	.neighbours .newer {
-		text-align: right;
-	}
-	.neighbours .older:hover strong {
-		translate: -0.3em 0;
-	}
-	.neighbours .newer:hover strong {
-		translate: 0.3em 0;
-	}
-</style>
+	{post.series && <nav aria-label="系列">
+		<a href={urls.collection(post.series.name)}>{post.series.name}</a>
+		{post.seriesPrevious && <a href={post.seriesPrevious.url}>{post.seriesPrevious.title}</a>}
+		{post.seriesNext && <a href={post.seriesNext.url}>{post.seriesNext.title}</a>}
+	</nav>}
+	<nav aria-label="相邻文章">
+		{post.previous && <a rel="prev" href={post.previous.url}>上一篇：{post.previous.title}</a>}
+		{post.next && <a rel="next" href={post.next.url}>下一篇：{post.next.title}</a>}
+	</nav>
+	<section><h2>相关文章</h2><PostList posts={post.related} /></section>
+	<section><h2>留言</h2><Comments discussion={post.discussion} /></section>
+</Page>}

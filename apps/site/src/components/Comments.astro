@@ -1,0 +1,22 @@
+---
+import type { Discussion } from '../data/index.ts';
+
+interface Props {
+	discussion: Discussion;
+}
+const { discussion } = Astro.props;
+---
+<ol data-pagefind-ignore>
+	{discussion.floors.map((floor) => <li>
+		<article>
+			<header>{floor.nickname}{floor.isOwner && '（站主）'} <time datetime={floor.createdAt}>{floor.createdAt}</time></header>
+			<p>{floor.body}</p>
+		</article>
+		{floor.replies.length > 0 && <ol>{floor.replies.map((reply) => <li>
+			<article>
+				<header>{reply.nickname}{reply.isOwner && '（站主）'} <time datetime={reply.createdAt}>{reply.createdAt}</time></header>
+				<p>{reply.body}</p>
+			</article>
+		</li>)}</ol>}
+	</li>)}
+</ol>

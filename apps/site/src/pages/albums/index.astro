@@ -1,0 +1,15 @@
+---
+import Picture from '../../components/Picture.astro';
+import { getData, urls } from '../../data/index.ts';
+import Page from '../../layouts/Page.astro';
+
+const { albums } = getData();
+---
+<Page url={urls.albums}>
+	<h1>相册</h1>
+	{albums.map((album) => <article>
+		<h2><a href={album.url}>{album.title}</a></h2>
+		{album.cover && <Picture image={album.cover} />}
+		<p>{album.description}</p>
+	</article>)}
+</Page>

@@ -1,0 +1,11 @@
+---
+import Comments from '../components/Comments.astro';
+import { getData, urls } from '../data/index.ts';
+import Page from '../layouts/Page.astro';
+
+const { guestbook } = getData();
+---
+<Page url={urls.guestbook}>
+	<h1>留言板</h1>
+	<Comments discussion={guestbook} />
+</Page>

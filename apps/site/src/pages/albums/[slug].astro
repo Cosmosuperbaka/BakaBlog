@@ -1,0 +1,21 @@
+---
+import Picture from '../../components/Picture.astro';
+import { getData } from '../../data/index.ts';
+import Page from '../../layouts/Page.astro';
+
+export function getStaticPaths() {
+	return getData().albums.map((album) => ({ params: { slug: album.slug }, props: { album } }));
+}
+const { album } = Astro.props;
+---
+<Page url={album.url}>
+	<article data-pagefind-body>
+		<h1>{album.title}</h1>
+		<p>{album.period}</p>
+		<p>{album.description}</p>
+		{album.photos.map((photo) => <figure>
+			<Picture image={photo} />
+			{photo.caption && <figcaption>{photo.caption}</figcaption>}
+		</figure>)}
+	</article>
+</Page>

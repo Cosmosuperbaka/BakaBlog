@@ -1,0 +1,12 @@
+---
+import { urls } from '../data/index.ts';
+import Page from '../layouts/Page.astro';
+---
+<Page url={urls.search}>
+	<h1>搜索</h1>
+	<form role="search" action={urls.search}>
+		<label>关键词 <input type="search" name="q" /></label>
+		<button type="submit">搜索</button>
+	</form>
+	<section aria-label="搜索结果" aria-live="polite"></section>
+</Page>

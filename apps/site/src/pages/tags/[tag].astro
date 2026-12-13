@@ -1,20 +1,17 @@
 ---
-import YearIndex from '../../components/YearIndex.astro';
-import Base from '../../layouts/Base.astro';
-import { posts, tagCounts } from '../../lib/posts.ts';
+import PostList from '../../components/PostList.astro';
+import { getData, segment } from '../../data/index.ts';
+import Page from '../../layouts/Page.astro';
 
 export function getStaticPaths() {
-	return tagCounts().map(({ tag }) => ({ params: { tag } }));
+	return getData().tags.map((group) => ({
+		params: { tag: segment(group.name) },
+		props: { group },
+	}));
 }
-
-const tag = Astro.params.tag as string;
-const list = posts.filter((post) => post.tags.includes(tag));
+const { group } = Astro.props;
 ---
-
-<Base title={`标签：${tag}`} description={`带有「${tag}」标签的 ${list.length} 篇文章。`}>
-	<header class="page-head">
-		<h1>{tag}</h1>
-		<p>{list.length} 篇文章带有这个标签。<a href="/tags/">看全部标签</a></p>
-	</header>
-	<YearIndex posts={list} />
-</Base>
+<Page url={group.url}>
+	<h1>{group.name}</h1>
+	<PostList posts={group.posts} />
+</Page>

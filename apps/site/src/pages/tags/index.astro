@@ -1,55 +1,10 @@
 ---
-import Base from '../../layouts/Base.astro';
-import { tagCounts, tagPath } from '../../lib/posts.ts';
+import { getData, urls } from '../../data/index.ts';
+import Page from '../../layouts/Page.astro';
 
-const tags = tagCounts();
-const most = tags[0]?.count ?? 1;
+const { tags } = getData();
 ---
-
-<Base title="标签" description="按标签浏览全部文章。">
-	<header class="page-head">
-		<h1>标签</h1>
-		<p>共 {tags.length} 个，字越大文章越多。</p>
-	</header>
-	<ul class="cloud">
-		{
-			tags.map((item, index) => (
-				<li data-reveal style={`--i:${Math.min(index, 12)}`}>
-					<a href={tagPath(item.tag)} style={`--weight:${item.count / most}`}>
-						{item.tag}
-						<sup>{item.count}</sup>
-					</a>
-				</li>
-			))
-		}
-	</ul>
-</Base>
-
-<style>
-	.cloud {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		gap: 0.6rem 2rem;
-		max-width: 44rem;
-	}
-	.cloud a {
-		font-size: calc(var(--step-0) + var(--weight) * 1.2rem);
-		font-weight: 700;
-		text-decoration: none;
-		display: inline-block;
-		transition:
-			color var(--fast) ease,
-			translate var(--base) var(--ease-out);
-	}
-	.cloud a:hover {
-		translate: 0 -0.15em;
-	}
-	.cloud sup {
-		font-size: 0.7rem;
-		font-weight: 400;
-		color: var(--ink-soft);
-		margin-left: 0.2em;
-		font-variant-numeric: lining-nums;
-	}
-</style>
+<Page url={urls.tags}>
+	<h1>标签</h1>
+	<ul>{tags.map((group) => <li><a href={group.url}>{group.name}</a>（{group.count}）</li>)}</ul>
+</Page>

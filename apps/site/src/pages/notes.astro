@@ -1,128 +1,17 @@
 ---
-import { getCollection, render } from 'astro:content';
-import type { Note } from '@bakablog/contract';
-import Base from '../layouts/Base.astro';
-import { hanDate } from '../lib/format.ts';
-import { resolveMedia } from '../lib/snapshot.ts';
-import '../styles/prose.css';
+import Picture from '../components/Picture.astro';
+import { getData, urls } from '../data/index.ts';
+import Page from '../layouts/Page.astro';
 
-const entries = (await getCollection('notes')).sort((a, b) =>
-	(b.data.publishedAt ?? '').localeCompare(a.data.publishedAt ?? ''),
-);
-const notes = await Promise.all(
-	entries.map(async (entry) => {
-		const data = entry.data as Note;
-		return {
-			id: data.id,
-			date: data.publishedAt ?? data.createdAt,
-			images: data.images.map(resolveMedia),
-			Content: (await render(entry)).Content,
-		};
-	}),
-);
+const { notes } = getData();
 ---
-
-<Base title="短记" description="不成篇的生活片段。" channel="life">
-	<header class="page-head">
+<Page url={urls.notes}>
+	<section data-pagefind-body>
 		<h1>短记</h1>
-		<p>不成篇的片段，想到就记一笔。</p>
-	</header>
-
-	{notes.length === 0 && <p class="empty kai">还没有短记。</p>}
-	<ol class="notes">
-		{
-			notes.map((note, index) => (
-				<li id={note.id} data-reveal style={`--i:${Math.min(index, 6)}`}>
-					<time datetime={note.date}>{hanDate(note.date)}</time>
-					<div class="prose kai">
-						<note.Content />
-					</div>
-					{note.images.length > 0 && (
-						<ul class="images" data-count={Math.min(note.images.length, 3)}>
-							{note.images.map((image) => (
-								<li>
-									<img
-										src={image.path}
-										alt={image.alt}
-										width={image.width}
-										height={image.height}
-										loading="lazy"
-										decoding="async"
-										data-zoomable
-									/>
-								</li>
-							))}
-						</ul>
-					)}
-				</li>
-			))
-		}
-	</ol>
-</Base>
-
-<style>
-	.empty {
-		color: var(--ink-soft);
-		font-size: var(--step-1);
-	}
-	.notes {
-		max-width: 36rem;
-		border-left: 1px solid var(--rule);
-	}
-	.notes > li {
-		position: relative;
-		padding: 0 0 2.8rem 1.8rem;
-	}
-	/* 时间线上的节点。 */
-	.notes > li::before {
-		content: '';
-		position: absolute;
-		left: -0.28rem;
-		top: 0.72rem;
-		width: 0.5rem;
-		height: 0.5rem;
-		border-radius: 50%;
-		background: var(--paper);
-		border: 1px solid var(--accent);
-		transition: background-color var(--base) ease;
-	}
-	.notes > li:hover::before {
-		background: var(--accent);
-	}
-	.notes time {
-		font-size: var(--step--1);
-		color: var(--ink-soft);
-	}
-	.notes .prose {
-		font-size: var(--step-1);
-		line-height: 1.75;
-		margin-top: 0.3rem;
-	}
-	/* 短记不分栏目版式，段落不缩进。 */
-	.notes .prose :global(p) {
-		text-indent: 0;
-	}
-	.images {
-		display: grid;
-		gap: 0.4rem;
-		margin-top: 0.9rem;
-		grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
-		max-width: 26rem;
-	}
-	.images[data-count='1'] {
-		--columns: 1;
-		max-width: 16rem;
-	}
-	.images[data-count='2'] {
-		--columns: 2;
-	}
-	.images[data-count='3'] {
-		--columns: 3;
-	}
-	.images img {
-		width: 100%;
-		aspect-ratio: 1;
-		object-fit: cover;
-		border-radius: 3px;
-	}
-</style>
+		{notes.map((note) => <article data-font="kai">
+			<time datetime={note.publishedAt}>{note.publishedAt}</time>
+			<div set:html={note.body.html} />
+			{note.images.map((image) => <Picture image={image} />)}
+		</article>)}
+	</section>
+</Page>
