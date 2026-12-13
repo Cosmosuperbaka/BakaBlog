@@ -1,0 +1,55 @@
+---
+import { leafLay, stream } from '@bakablog/design/patterns';
+import { blossomMonth, drawFlower, monthNames } from '../../data/flower.ts';
+import { getData, urls } from '../../data/index.ts';
+import Flower from '../Flower.astro';
+
+/*
+ * 首屏：一整面泥金屏风。左边当月的花神折枝立在昼月前，一条群青流水斜穿屏风，
+ * 右边竖排站名与题词，钤一方「庭主」。金云从屏风上下两角压进来，收住画面。
+ */
+const { site, channels } = getData();
+const now = new Date();
+const part = (unit: 'year' | 'month') =>
+	Number(new Intl.DateTimeFormat('en', { timeZone: site.timezone, [unit]: 'numeric' }).format(now));
+const month = part('month');
+const seed = `${site.title} ${part('year')}`;
+const { name } = drawFlower({ month: blossomMonth(month), seed, format: 'bloom' });
+const river = stream({ kind: 'fall', seed: 'stream:hero' }).svg;
+---
+<section class="ui-hero pt-leaf pt-enter" aria-labelledby="ui-hero-title">
+	<Fragment set:html={leafLay} />
+	<span class="pt-dust" aria-hidden="true"></span>
+	<span class="pt-dust pt-dust--br" aria-hidden="true"></span>
+	<span class="ui-hero__mist ui-hero__mist--top pt-mist pt-mist--b" aria-hidden="true"></span>
+	<span class="pt-moon ui-hero__moon" aria-hidden="true"></span>
+	<div class="ui-hero__river" aria-hidden="true" set:html={river} />
+	<span class="ui-hero__mist ui-hero__mist--low pt-mist pt-mist--a" aria-hidden="true"></span>
+	<Flower class="ui-hero__flower flora-grow" month={month} seed={seed} aspect="tall" />
+	<p class="ui-hero__month">
+		<span class="ui-hero__month-name">{monthNames[month - 1]}</span>
+		<span>{name}开</span>
+	</p>
+	<div class="ui-hero__name">
+		<h1 id="ui-hero-title">{site.title}</h1>
+		<div class="ui-hero__motto">
+			{site.subtitle && <p data-font="kai">{site.subtitle}</p>}
+			<span class="pt-seal pt-seal--tall ui-hero__seal" aria-hidden="true">庭主</span>
+		</div>
+	</div>
+	{
+		site.description && (
+			<div class="ui-hero__note">
+				<p data-font="kai">{site.description}</p>
+				<p class="ui-hero__doors">
+					{channels.map((channel) => (
+						<a href={channel.url} data-channel={channel.key}>
+							{channel.title}
+						</a>
+					))}
+					<a href={urls.archive}>归档</a>
+				</p>
+			</div>
+		)
+	}
+</section>

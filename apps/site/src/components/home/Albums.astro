@@ -1,0 +1,32 @@
+---
+import { getData, urls } from '../../data/index.ts';
+import Picture from '../Picture.astro';
+import SectionHead from './SectionHead.astro';
+
+/* 相册：封面装在金箔边的色纸框里，像屏风上贴的扇面小画。 */
+const { albums } = getData();
+const shown = albums.filter((album) => album.cover).slice(0, 3);
+---
+{
+	shown.length > 0 && (
+		<section class="ui-sect ui-albums" aria-labelledby="ui-albums">
+			<SectionHead id="ui-albums" title="相册" note="出门时拍下的" more={{ href: urls.albums, label: '全部相册' }} />
+			<ul class="ui-albums__list">
+				{shown.map((album) => (
+					<li class="ui-album ui-reveal">
+						<a href={album.url}>
+							<span class="ui-album__frame">
+								{album.cover && <Picture image={album.cover} sizes="(width < 40rem) 90vw, 24rem" />}
+							</span>
+							<span class="ui-album__title">{album.title}</span>
+							<span class="ui-album__meta">
+								{album.period && <span>{album.period}</span>}
+								<span>{album.photos.length} 张</span>
+							</span>
+						</a>
+					</li>
+				))}
+			</ul>
+		</section>
+	)
+}

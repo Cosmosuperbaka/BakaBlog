@@ -1,0 +1,323 @@
+/* 首页首屏以下：置顶横幅、近作与栏目筛选。 */
+
+/* ── 置顶：横幅，左字右花 ─────────────────────────────── */
+.ui-card--feature {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+	align-items: center;
+	gap: var(--s-6);
+	min-block-size: 20rem;
+}
+.ui-card--feature + .ui-card--feature {
+	margin-block-start: var(--s-7);
+}
+.ui-card--feature .ui-card__flower {
+	order: 2;
+	inline-size: 100%;
+	aspect-ratio: 3 / 2;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	outline: 0;
+}
+.ui-card--feature.ui-card--life .ui-card__flower::before {
+	inset: 6% 22%;
+}
+.ui-card--feature .ui-card__text {
+	padding: var(--s-4) 0 var(--s-2) var(--s-4);
+}
+.ui-card--feature .ui-card__title {
+	max-inline-size: none;
+	font-size: var(--fs-4);
+	line-height: 1.3;
+}
+.ui-card--feature .ui-card__summary {
+	font-size: var(--fs-1);
+	-webkit-line-clamp: 4;
+	line-clamp: 4;
+}
+.ui-card--feature.ui-card--life {
+	--ui-arch: 3rem;
+}
+.ui-card__pin {
+	font-size: var(--fs--2);
+	letter-spacing: 0.1em;
+}
+@media (width < 48rem) {
+	.ui-card--feature {
+		grid-template-columns: 1fr;
+		gap: 0;
+	}
+	.ui-card--feature .ui-card__flower {
+		order: 0;
+	}
+	.ui-card--feature .ui-card__text {
+		padding: 0;
+	}
+	.ui-card--feature .ui-card__title {
+		font-size: var(--fs-3);
+	}
+}
+
+/* ── 近作 ──────────────────────────────────────────── */
+.ui-latest__grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+	align-content: start;
+	gap: var(--s-7) var(--s-6);
+}
+.ui-latest__empty {
+	display: none;
+	margin: 0;
+	padding-block: var(--s-7);
+	text-align: center;
+	font-family: var(--f-kai);
+	color: var(--ink-soft);
+}
+
+/* 筛选：三枚题签，选中的那枚贴上金箔。 */
+.ui-filter {
+	display: flex;
+	gap: var(--s-2);
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+.ui-filter__item {
+	position: relative;
+	cursor: pointer;
+}
+.ui-filter__item input {
+	position: absolute;
+	inset: 0;
+	margin: 0;
+	opacity: 0;
+	cursor: pointer;
+}
+.ui-filter__item span {
+	display: block;
+	padding: 0.3rem 0.9rem;
+	border: 1px solid var(--line-strong);
+	border-radius: var(--r-sheet);
+	background-color: var(--chalk-hi);
+	font-size: var(--fs--1);
+	letter-spacing: 0.24em;
+	color: var(--ink-soft);
+	transition:
+		background-color var(--t-2) var(--ease-out),
+		color var(--t-2) var(--ease-out);
+}
+.ui-filter__item:hover span {
+	color: var(--ink);
+}
+.ui-filter__item input:checked + span {
+	background-color: var(--leaf);
+	border-color: var(--leaf-deep);
+	color: var(--ink);
+	box-shadow: inset 0 -2px var(--leaf-deep);
+}
+.ui-filter__item input:focus-visible + span {
+	outline: 2px solid var(--focus);
+	outline-offset: 2px;
+}
+
+.ui-latest:has(input[value="life"]:checked) .ui-card:not([data-channel="life"]),
+.ui-latest:has(input[value="tech"]:checked) .ui-card:not([data-channel="tech"]) {
+	display: none;
+}
+.ui-latest:has(input[value="life"]:checked)
+	.ui-latest__grid:not(:has([data-channel="life"]))
+	+ .ui-latest__empty,
+.ui-latest:has(input[value="tech"]:checked)
+	.ui-latest__grid:not(:has([data-channel="tech"]))
+	+ .ui-latest__empty {
+	display: block;
+}
+/* 脚本量好「全部」时的高度后，筛选只在这个高度里重排，下面的版面不动。 */
+.ui-latest__grid[style*="--ui-hold"] {
+	min-block-size: var(--ui-hold);
+}
+
+/* ── 滚动入场：只给卡片与装饰，正文不加 ──────────────────── */
+@supports (animation-timeline: view()) {
+	@media (prefers-reduced-motion: no-preference) {
+		.ui-main--home :is(.ui-card, .ui-reveal) {
+			animation: ui-rise linear both;
+			animation-timeline: view();
+			animation-range: entry 0% entry 35%;
+		}
+	}
+}
+@keyframes ui-rise {
+	from {
+		opacity: 0;
+		transform: translateY(2rem);
+	}
+}
+
+/* ── 短记：金竿上挂短册，从右往左 ────────────────────────── */
+.ui-notes__rod {
+	position: relative;
+	display: flex;
+	flex-direction: row-reverse;
+	justify-content: center;
+	align-items: flex-start;
+	gap: clamp(1.25rem, 4vw, 3.5rem);
+	margin: 0;
+	padding: 0 var(--s-4) var(--s-4);
+	list-style: none;
+	overflow-x: auto;
+}
+.ui-notes__rod::before {
+	content: "";
+	position: absolute;
+	inset: 0 0 auto;
+	block-size: 3px;
+	border-radius: 2px;
+	background: linear-gradient(
+		90deg,
+		transparent,
+		var(--leaf-deep) 6%,
+		var(--leaf) 50%,
+		var(--leaf-deep) 94%,
+		transparent
+	);
+}
+/* 短册的宽随字数长，高定死；竖排里尺寸一律用物理方向写。 */
+.ui-notes__slip.pt-tanzaku {
+	flex: none;
+	width: auto;
+	min-width: 4.5rem;
+	height: 17rem;
+	min-height: 0;
+	padding: 2.6rem 1rem 1.25rem;
+	font-size: var(--fs-0);
+	animation-delay: calc(var(--ui-i) * 60ms);
+}
+.ui-notes__slip:nth-child(even) {
+	margin-top: calc(var(--pt-tanzaku-cord) + 1.5rem);
+}
+.ui-notes__slip time {
+	display: block;
+	margin-block-end: var(--s-2);
+	font-size: var(--fs--1);
+	color: var(--cinnabar);
+	letter-spacing: 0.2em;
+}
+.ui-notes__slip p {
+	margin: 0;
+}
+
+/* ── 相册：金箔边的色纸框 ───────────────────────────────── */
+.ui-albums__list {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+	gap: var(--s-7) var(--s-6);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+@media (width < 40rem) {
+	.ui-albums__list {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: var(--s-5) var(--s-4);
+	}
+	.ui-album__frame {
+		padding: 0.45rem;
+	}
+}
+.ui-album a {
+	display: grid;
+	gap: var(--s-2);
+	color: var(--ink);
+	text-decoration: none;
+}
+.ui-album__frame {
+	display: block;
+	padding: 0.7rem;
+	background: linear-gradient(135deg, var(--leaf-hi), var(--leaf) 35%, var(--leaf-deep) 100%);
+	box-shadow:
+		inset 0 0 0 1px var(--leaf-deep),
+		var(--shadow-sheet);
+	transition:
+		translate var(--t-3) var(--ease-out),
+		box-shadow var(--t-3) var(--ease-out);
+}
+.ui-album__frame img {
+	inline-size: 100%;
+	aspect-ratio: 4 / 3;
+	object-fit: cover;
+	box-shadow:
+		0 0 0 1px var(--leaf-deep),
+		0 0 0 4px var(--chalk-hi);
+}
+.ui-album a:hover .ui-album__frame,
+.ui-album a:focus-visible .ui-album__frame {
+	translate: 0 -4px;
+	box-shadow:
+		inset 0 0 0 1px var(--leaf-deep),
+		var(--shadow-float);
+}
+.ui-album__title {
+	margin-block-start: var(--s-2);
+	font-size: var(--fs-1);
+	letter-spacing: 0.1em;
+}
+.ui-album__meta {
+	display: flex;
+	gap: var(--s-3);
+	font-size: var(--fs--1);
+	color: var(--ink-soft);
+}
+
+/* ── 花历：十二枚团扇 ───────────────────────────────────── */
+.ui-calendar__fans {
+	display: grid;
+	grid-template-columns: repeat(12, minmax(0, 1fr));
+	gap: var(--s-4) var(--s-2);
+	margin: 0;
+	padding: var(--s-3) 0 0;
+	list-style: none;
+	text-align: center;
+}
+.ui-calendar__month {
+	display: grid;
+	justify-items: center;
+	gap: var(--s-1);
+}
+.ui-calendar__month .pt-fan {
+	--pt-fan-size: min(4.75rem, 100%);
+	color: inherit;
+}
+.ui-calendar__month .pt-fan__face .ui-flower {
+	inline-size: 62%;
+}
+.ui-calendar__month .pt-fan__face svg {
+	inline-size: 100%;
+	block-size: auto;
+}
+/* 扇柄占去扇面一半的高，名字往上收一点。 */
+.ui-calendar__name {
+	margin-block-start: calc(var(--s-2) * -1);
+	font-size: var(--fs--1);
+	letter-spacing: 0.2em;
+}
+.ui-calendar__count {
+	font-size: var(--fs--2);
+	color: var(--ink-soft);
+}
+.ui-calendar__month.is-now .pt-fan {
+	transform: translateY(-0.6rem) scale(1.08);
+}
+.ui-calendar__month.is-now .ui-calendar__name {
+	color: var(--cinnabar);
+}
+@media (width < 48rem) {
+	.ui-calendar__fans {
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		row-gap: var(--s-6);
+	}
+	.ui-calendar__month .pt-fan {
+		--pt-fan-size: 4.25rem;
+	}
+}

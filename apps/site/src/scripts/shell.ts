@@ -3,9 +3,10 @@
  * 昼夜跟随系统，导航直接铺开（见 shell.css 里 .js 的条件）。
  */
 
+import { calm } from './motion.ts';
+
 const root = document.documentElement;
 const dark = matchMedia('(prefers-color-scheme: dark)');
-const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 function isNight() {
 	const chosen = root.dataset.theme;

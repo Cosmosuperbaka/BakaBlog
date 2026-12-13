@@ -1,0 +1,50 @@
+---
+import { species } from '@bakablog/design/flora';
+import { monthNames } from '../../data/flower.ts';
+import { getData, urls } from '../../data/index.ts';
+import Flower from '../Flower.astro';
+import SectionHead from './SectionHead.astro';
+
+/*
+ * 花历：十二枚团扇，各开一月的花，扇柄下写这个月写了几篇。当月那枚立起来。
+ * 整排是通往归档的入口。花用 bloom 小图，十二枚加起来也不重。
+ */
+const { site, stats } = getData();
+const now = new Date();
+const year = Number(
+	new Intl.DateTimeFormat('en', { timeZone: site.timezone, year: 'numeric' }).format(now),
+);
+const month = Number(
+	new Intl.DateTimeFormat('en', { timeZone: site.timezone, month: 'numeric' }).format(now),
+);
+const counts = stats.years.find((entry) => entry.year === year)?.months ?? Array(12).fill(0);
+---
+{
+	stats.postCount > 0 && (
+		<section class="ui-sect ui-calendar" aria-labelledby="ui-calendar">
+			<SectionHead
+				id="ui-calendar"
+				title="花历"
+				note={`${year} 年，每月一种花`}
+				more={{ href: urls.archive, label: `归档 · 共 ${stats.postCount} 篇` }}
+			/>
+			<ol class="ui-calendar__fans">
+				{species.map((entry, index) => (
+					<li class:list={['ui-calendar__month', { 'is-now': entry.month === month }]}>
+						<a href={urls.archive} class="pt-fan" aria-label={`${monthNames[index]}，${entry.name}，${counts[index]} 篇`}>
+							<span class="pt-fan__face">
+								<Flower month={entry.month} seed={`花历 ${entry.month}`} format="bloom" />
+							</span>
+						</a>
+						<span class="ui-calendar__name" aria-hidden="true">
+							{monthNames[index]}
+						</span>
+						<span class="ui-calendar__count" aria-hidden="true">
+							{counts[index] > 0 ? `${counts[index]} 篇` : '　'}
+						</span>
+					</li>
+				))}
+			</ol>
+		</section>
+	)
+}
