@@ -50,7 +50,9 @@ async function remove(item: { tag: string; count: number }) {
 		danger: true,
 	});
 	if (confirmed && (await model.remove(fresh.tag))) {
-		toast(model.updated ? `已删除标签，改动了 ${model.updated} 项内容` : '已删除标签，没有内容需要改动');
+		toast(
+			model.updated ? `已删除标签，改动了 ${model.updated} 项内容` : '已删除标签，没有内容需要改动',
+		);
 	}
 }
 
