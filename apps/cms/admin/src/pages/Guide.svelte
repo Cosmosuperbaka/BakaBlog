@@ -12,7 +12,10 @@ import { writingGuide } from '../lib/settings.svelte.ts';
 
 const model = writingGuide(api);
 // 只有 conventions 会被提交，其余是系统给出的事实；比对时也只看它。
-const tracker = trackDirty(() => (model.form ? { conventions: model.form.conventions } : null));
+const tracker = trackDirty(
+	() => model.form,
+	(form) => ({ conventions: form.conventions }),
+);
 
 onMount(() => {
 	void model.load();
