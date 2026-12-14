@@ -33,6 +33,32 @@ it('路由、编码、筛选、权限和请求体都使用契约', async () => {
 	expect(await api.login({ password: '测试' })).toEqual({ authenticated: true });
 });
 
+it('表单提示指出缺少的内容、网址写法和当前字段的字数上限', async () => {
+	const send = vi.fn<Transport>();
+	const api = createClient({ fetch: send });
+	const friend = { name: '  ', url: 'example.com', avatarUrl: null, description: '', sort: 0 };
+	await expect(api.friendCreate(friend)).rejects.toMatchObject({
+		fields: { name: '请填写名字', url: '网址格式不对，例如 https://example.com' },
+	});
+	await expect(
+		api.friendCreate({ ...friend, name: '字'.repeat(41), url: '' }),
+	).rejects.toMatchObject({
+		fields: { name: '最多 40 个字', url: '请填写网址' },
+	});
+	await expect(api.albumCreate({ title: '字'.repeat(81) })).rejects.toMatchObject({
+		fields: { title: '最多 80 个字' },
+	});
+	await expect(api.noteCreate({ body: '  ' })).rejects.toMatchObject({
+		fields: { body: '请填写正文' },
+	});
+	await expect(
+		api.pageCreate({ title: '', slug: 'posts', body: '', showInNav: false, sort: 0 }),
+	).rejects.toMatchObject({
+		fields: { title: '请填写标题', slug: '这个地址已被站点的固定页面占用' },
+	});
+	expect(send).not.toHaveBeenCalled();
+});
+
 it('本地拒绝嵌套错误、未知字段和互斥筛选，保留字段路径', async () => {
 	const send = vi.fn<Transport>();
 	const api = createClient({ fetch: send });
@@ -41,7 +67,7 @@ it('本地拒绝嵌套错误、未知字段和互斥筛选，保留字段路径'
 		status: 0,
 		code: 'invalid_input',
 		fields: {
-			'photos.0.mediaId': expect.stringMatching(/字符/),
+			'photos.0.mediaId': '请选择图片',
 			extra: '未知字段',
 		},
 	});

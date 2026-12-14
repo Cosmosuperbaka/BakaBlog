@@ -189,7 +189,7 @@ it('SDK 初始化只接受 Bearer，工具按权限列出且调用时再次检�
 			structuredContent: {
 				error: {
 					code: 'invalid_input',
-					fields: { extra: '未知字段', title: expect.stringMatching(/字符/) },
+					fields: { extra: '未知字段', title: '请填写标题' },
 				},
 			},
 		});

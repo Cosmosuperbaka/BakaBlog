@@ -138,7 +138,7 @@ it('每种实际变更都有记录，失败登录匿名，失败写入随事务�
 		400,
 		'invalid_input',
 	);
-	expect(invalid.fields?.title).toContain('字符');
+	expect(invalid.fields?.title).toBe('请填写标题');
 	await unchanged('siteSettingsUpdate', { data: site });
 	await ok('siteSettingsUpdate', { data: { ...site, subtitle: '简介' } });
 	const hookUrl = 'https://example.com/private-test-hook';

@@ -5,6 +5,7 @@ import {
 	buildPath,
 	commentBatchStatusSchema,
 	contentPreconditionSchema,
+	friendInputSchema,
 	mcpTools,
 	pageSlugSchema,
 	postCreateSchema,
@@ -157,8 +158,14 @@ describe('MCP 工具', () => {
 	});
 });
 
-it('站点标题的默认提示使用中文，筛选和批量操作严格校验', () => {
-	expect(siteSettingsSchema.shape.title.safeParse('').error?.issues[0]?.message).toContain('字符');
+it('表单提示沿用字段限制，友链仍接受其他协议的网址', () => {
+	const title = siteSettingsSchema.pick({ title: true });
+	expect(title.safeParse({ title: '  ' }).error?.issues[0]?.message).toBe('请填写标题');
+	const friend = friendInputSchema.pick({ name: true, url: true });
+	expect(friend.safeParse({ name: '字'.repeat(40), url: 'ftp://example.com' }).success).toBe(true);
+});
+
+it('筛选和批量操作严格校验', () => {
 	expect(activityListQuerySchema.parse({ group: 'settings', q: ' 操作者 ' })).toEqual({
 		group: 'settings',
 		q: '操作者',
