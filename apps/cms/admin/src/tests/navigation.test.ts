@@ -1,13 +1,14 @@
 // @vitest-environment svelte-client
 
 import { buildPath } from '@bakablog/contract';
-import { flushSync } from 'svelte';
+import { flushSync, tick } from 'svelte';
 import { expect, it, vi } from 'vitest';
 import { createAdmin, editPath, match, paths, revisionPath } from '../lib/admin.svelte.ts';
 import type { Transport } from '../lib/api.ts';
+import { leaveMessage } from '../lib/leave-guard.svelte.ts';
 import { published } from './post.ts';
 import { localBackups } from './storage.ts';
-import { watchEditor } from './watch.svelte.ts';
+import { watchEditor, watchGuard } from './watch.svelte.ts';
 
 function environment(path: string, readerOrigin: string | null = null) {
 	const location = new URL(path, 'https://example.com');
@@ -229,4 +230,26 @@ it('戊：其他页更改或丢弃备份及时通知，打开中的候选会刷�
 	b.notify(null, null);
 	expect(b.model.backupWarning).toContain('更改');
 	a.close();
+});
+
+it('页面登记了未保存的改动时，关闭、跳转与注销都先确认，销毁后不再拦截', async () => {
+	const { admin, confirm, login } = environment(paths.site);
+	await admin.start();
+	await login();
+	let unsaved = true;
+	const stop = watchGuard(() => unsaved);
+	await tick();
+	const event = { preventDefault: vi.fn(), returnValue: false };
+	admin.beforeUnload(event as unknown as BeforeUnloadEvent);
+	expect(event.preventDefault).toHaveBeenCalledOnce();
+	admin.go(paths.notes);
+	expect(confirm).toHaveBeenCalledWith(leaveMessage);
+	expect(admin.route.page).toBe('site');
+	unsaved = false;
+	admin.go(paths.notes);
+	expect(admin.route.page).toBe('notes');
+	unsaved = true;
+	stop();
+	admin.go(paths.tags);
+	expect(admin.route.page).toBe('tags');
 });

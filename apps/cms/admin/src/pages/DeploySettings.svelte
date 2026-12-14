@@ -39,8 +39,6 @@ async function test() {
 }
 </script>
 
-<svelte:window onbeforeunload={(event) => tracker.dirty && event.preventDefault()} />
-
 <div class="page">
 	<Feedback task={model.task} quiet retry={model.load} />
 

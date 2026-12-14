@@ -19,8 +19,6 @@ onMount(() => {
 });
 </script>
 
-<svelte:window onbeforeunload={(event) => tracker.dirty && event.preventDefault()} />
-
 <div class="page">
 	<p class="lede">这是写给 Agent 的说明书：Agent 在发文前会先读到你的约定，再加上下面由系统给出的写法与已有的标签。</p>
 	<Feedback task={model.task} quiet retry={model.load} />

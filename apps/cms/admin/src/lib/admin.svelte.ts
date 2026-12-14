@@ -1,5 +1,6 @@
 import { createClient, type Transport } from './api.ts';
 import { pendingCount } from './comments.svelte.ts';
+import { hasUnsaved, leaveMessage } from './leave-guard.svelte.ts';
 import { postEditor } from './post-editor.svelte.ts';
 import { Task } from './state.svelte.ts';
 
@@ -109,7 +110,8 @@ export function createAdmin(browser: Window, transport?: Transport) {
 		void badge.load();
 	}
 	function canLeave() {
-		return !editor?.needsConfirmation || browser.confirm('文章尚未保存或正在操作，确定离开？');
+		if (editor?.needsConfirmation) return browser.confirm('文章尚未保存或正在操作，确定离开？');
+		return !hasUnsaved() || browser.confirm(leaveMessage);
 	}
 	function go(path: string) {
 		if (address() === path || !canLeave()) return;
@@ -152,7 +154,7 @@ export function createAdmin(browser: Window, transport?: Transport) {
 	}
 	function beforeUnload(event: BeforeUnloadEvent) {
 		editor?.flushBackup();
-		if (editor?.needsConfirmation || retained?.needsConfirmation) {
+		if (editor?.needsConfirmation || retained?.needsConfirmation || hasUnsaved()) {
 			event.preventDefault();
 			event.returnValue = true;
 		}

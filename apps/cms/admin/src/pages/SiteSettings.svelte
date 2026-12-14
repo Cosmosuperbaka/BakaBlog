@@ -31,8 +31,6 @@ onMount(() => {
 });
 </script>
 
-<svelte:window onbeforeunload={(event) => tracker.dirty && event.preventDefault()} />
-
 <div class="page">
 	<Feedback task={site.task} quiet retry={site.load} />
 
