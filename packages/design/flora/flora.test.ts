@@ -177,6 +177,19 @@ describe('折枝花', () => {
 		}
 	});
 
+	it('空枝只有枝、叶与花苞，不开花；仍然收在画框里', () => {
+		for (const month of drawn) {
+			for (const format of ['spray', 'sprig'] as const) {
+				const bare = flora({ month, seed: '冬至', format, bare: true, mode: 'line' });
+				expect(bare.svg, `${month} 月 ${format}`).not.toContain('class="fl-f"');
+				expect(bare.svg).toContain('class="fl-b"');
+				checkInside(bare.svg, ...frame(format, 'square'));
+				expect(flora({ month, seed: '冬至', format, mode: 'line' }).svg).toContain('class="fl-f"');
+			}
+		}
+		expect(() => flora({ month: 1, seed: '冬至', format: 'bloom', bare: true })).toThrow();
+	});
+
 	it('id 都以 ui- 开头，两幅不同输入的图 id 不相交', () => {
 		const ids = (svg: string) => [...svg.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
 		for (const month of drawn) {

@@ -30,6 +30,8 @@ export interface FloraOptions {
 	colors?: 'vars' | FloraPalette;
 	/** 给读屏用的说明。给了就输出 role="img" 与 title，不给就 aria-hidden。 */
 	label?: string;
+	/** 空枝：开着的花一朵不画，只留枝、叶与花苞。404 这类「花还没开」的地方用。默认 false。 */
+	bare?: boolean;
 }
 
 export interface Flora extends Drawing {
@@ -73,6 +75,7 @@ export function flora(options: FloraOptions): Flora {
 		aspect = 'square',
 		mode = 'color',
 		colors = 'vars',
+		bare = false,
 	} = options;
 	const entry = table.find((e) => e.month === month);
 	if (!entry) throw new RangeError(`月份必须是 1 到 12 的整数，收到 ${month}`);
@@ -88,6 +91,7 @@ export function flora(options: FloraOptions): Flora {
 	let best: { scene: Scene; anchor: Pt; scale: number; spill: number } | undefined;
 	// 单朵没有入画的枝，不必重长：按着墨的大小摆正撑满，一列小花才一样大。
 	if (format === 'bloom') {
+		if (bare) throw new Error('单朵没有空枝的画法');
 		const scene = new Scene(W, H);
 		draw.bloom({ scene, rng: base, format, aspect, W, H }, variety);
 		best = { scene, anchor: fillFrame(scene, margin), scale: 1, spill: 0 };
@@ -104,7 +108,10 @@ export function flora(options: FloraOptions): Flora {
 			W,
 			H,
 		};
-		const fitted = fitFrame(scene, draw[format](ctx, variety), margin);
+		const anchor = draw[format](ctx, variety);
+		// 空枝先拿掉开着的花再收框，免得按花的位置留出一块空。
+		if (bare) scene.prune('flower');
+		const fitted = fitFrame(scene, anchor, margin);
 		if (!best || better(fitted, best)) best = { scene, ...fitted };
 		if (fitted.spill === 0 && fitted.scale > 0.92) break;
 	}
@@ -116,7 +123,7 @@ export function flora(options: FloraOptions): Flora {
 		colors,
 		lineScale,
 		anchor,
-		idParts: [month, seed, format, aspect, mode, colorTag],
+		idParts: [month, seed, format, aspect, mode, colorTag, bare ? 'bare' : ''],
 		...(options.label === undefined ? {} : { label: options.label }),
 	});
 	return { svg, width: W, height: H, name: entry.name, variety: variety.label, steps };

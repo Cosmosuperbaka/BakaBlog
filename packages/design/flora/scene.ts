@@ -122,6 +122,12 @@ export class Scene {
 		return box;
 	}
 
+	/** 拿掉某一类元素，例如空枝不要开着的花。 */
+	prune(kind: ItemKind): void {
+		for (let i = this.items.length - 1; i >= 0; i--)
+			if (this.items[i]?.kind === kind) this.items.splice(i, 1);
+	}
+
 	/** 着墨的外包框：复用的元素按实际的形量，不按外接圆估，给需要贴着画框摆正的小图用。 */
 	inkBounds(): Box {
 		const box = emptyBox();
