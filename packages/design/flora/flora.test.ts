@@ -65,35 +65,44 @@ function pathPoints(d: string): [number, number][] {
 
 function checkInside(svg: string, W: number, H: number): void {
 	const defs = svg.match(/<defs>(.*)<\/defs>/)?.[1] ?? '';
-	const radius = new Map<string, number>();
+	const points = new Map<string, [number, number][]>();
 	for (const g of defs.split('<g id="').slice(1)) {
 		const id = g.slice(0, g.indexOf('"'));
-		let r = 0;
-		for (const [, d] of g.matchAll(/ d="([^"]+)"/g)) {
-			for (const [x, y] of pathPoints(d as string)) r = Math.max(r, Math.hypot(x, y));
-		}
-		radius.set(id, r);
+		points.set(
+			id,
+			[...g.matchAll(/ d="([^"]+)"/g)].flatMap(([, d]) => pathPoints(d as string)),
+		);
 	}
 	const body = svg.replace(/<defs>.*<\/defs>/, '');
 	const tol = 0.6;
-	for (const [, d] of body.matchAll(/ d="([^"]+)"/g)) {
-		for (const [x, y] of pathPoints(d as string)) {
-			expect(x).toBeGreaterThanOrEqual(-tol);
-			expect(y).toBeGreaterThanOrEqual(-tol);
-			expect(x).toBeLessThanOrEqual(W + tol);
-			expect(y).toBeLessThanOrEqual(H + tol);
+	const box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+	const inside = ([x, y]: [number, number]) => {
+		box.x0 = Math.min(box.x0, x);
+		box.y0 = Math.min(box.y0, y);
+		box.x1 = Math.max(box.x1, x);
+		box.y1 = Math.max(box.y1, y);
+	};
+	for (const [, d] of body.matchAll(/ d="([^"]+)"/g)) pathPoints(d as string).forEach(inside);
+	// 复用的元素：把 defs 里的每个点按 use 的平移、旋转、缩放（含翻转）放到画上再量。
+	for (const [, id, tx, ty, rot, sx, sy] of body.matchAll(
+		/href="#([^"]+)" transform="translate\(([-\d.]+) ([-\d.]+)\)(?:rotate\(([-\d.]+)\))?scale\((-?[\d.]+)(?: (-?[\d.]+))?\)/g,
+	)) {
+		const a = (Number(rot ?? 0) * Math.PI) / 180;
+		const kx = Number(sx);
+		const ky = sy === undefined ? kx : Number(sy);
+		for (const [x, y] of points.get(id as string) ?? []) {
+			const px = x * kx;
+			const py = y * ky;
+			inside([
+				Number(tx) + px * Math.cos(a) - py * Math.sin(a),
+				Number(ty) + px * Math.sin(a) + py * Math.cos(a),
+			]);
 		}
 	}
-	// 复用的元素：以平移点为圆心、按 defs 里的最远点乘缩放估一个圆，圆不出框。
-	for (const [, id, tx, ty, s] of body.matchAll(
-		/href="#([^"]+)" transform="translate\(([-\d.]+) ([-\d.]+)\)(?:rotate\([-\d.]+\))?scale\((-?[\d.]+)/g,
-	)) {
-		const r = (radius.get(id as string) ?? 0) * Math.abs(Number(s));
-		expect(Number(tx) - r).toBeGreaterThanOrEqual(-tol);
-		expect(Number(ty) - r).toBeGreaterThanOrEqual(-tol);
-		expect(Number(tx) + r).toBeLessThanOrEqual(W + tol);
-		expect(Number(ty) + r).toBeLessThanOrEqual(H + tol);
-	}
+	expect(box.x0).toBeGreaterThanOrEqual(-tol);
+	expect(box.y0).toBeGreaterThanOrEqual(-tol);
+	expect(box.x1).toBeLessThanOrEqual(W + tol);
+	expect(box.y1).toBeLessThanOrEqual(H + tol);
 }
 
 describe('折枝花', () => {

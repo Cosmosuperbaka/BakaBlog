@@ -602,9 +602,12 @@ function sprig(ctx: Ctx, v: Shiliu): Pt {
 	return anchor;
 }
 
-/** 单朵：筒状的萼托六个尖，上面一圈皱起的瓣；线相对粗，小图里只留一圈瓣与花心。 */
+/**
+ * 单朵：斜俯着看，萼筒的尖托着一圈皱起的瓣，花心露出来；小图里只留一圈瓣与花心。
+ * 这个角度的花比正面的圆花瘦，尺寸放大些，收进画框时就不必再放大、线也不会跟着变粗。
+ */
 function bloom(ctx: Ctx, v: Shiliu): Pt {
-	const size = 12.6;
+	const size = 17;
 	ctx.scene.add({
 		kind: 'flower',
 		step: 0,
@@ -612,7 +615,7 @@ function bloom(ctx: Ctx, v: Shiliu): Pt {
 		z: 0,
 		uses: [
 			{
-				def: flowerDef('f', v, size, 1, { tilt: 1.0, turn: 0 }, -1, ctx.rng),
+				def: flowerDef('f', v, size, 1, { tilt: 0.5, turn: 0 }, -1, ctx.rng),
 				at: [16, 19],
 				rot: ctx.rng.range(-0.5, 0.5),
 			},

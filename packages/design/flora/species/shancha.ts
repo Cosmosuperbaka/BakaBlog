@@ -485,7 +485,7 @@ function sprig(ctx: Ctx, v: Shancha): Pt {
 	return anchor;
 }
 
-/** 单朵：五片圆瓣围着一团金黄的花蕊；重瓣的改画两圈瓣。线相对粗，瓣数不能多。 */
+/** 单朵：五片圆瓣围着一大团金黄的花蕊（和芙蓉深色的小花心分得开）；重瓣的改画两圈瓣。线相对粗，瓣数不能多。 */
 function bloom(ctx: Ctx, v: Shancha): Pt {
 	const size = 13;
 	const edge = hueKey(v.hue, 'edge');
@@ -527,7 +527,7 @@ function bloom(ctx: Ctx, v: Shancha): Pt {
 						dot: 2,
 						w: 0.5,
 					},
-					disk: { r: size * 0.22, z0: size * 0.02, color: 'yellow' },
+					disk: { r: size * 0.28, z0: size * 0.02, color: 'yellow' },
 				};
 	const built = buildFlower(spec, { tilt: 0.12, turn: 0 }, ctx.rng);
 	ctx.scene.add({

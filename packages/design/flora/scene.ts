@@ -122,6 +122,26 @@ export class Scene {
 		return box;
 	}
 
+	/** 着墨的外包框：复用的元素按实际的形量，不按外接圆估，给需要贴着画框摆正的小图用。 */
+	inkBounds(): Box {
+		const box = emptyBox();
+		for (const item of this.items) {
+			for (const shape of item.shapes ?? []) mergeBox(box, shape.path.bounds());
+			for (const u of item.uses ?? []) {
+				const s = u.scale ?? 1;
+				const cos = Math.cos(u.rot ?? 0);
+				const sin = Math.sin(u.rot ?? 0);
+				const place = (p: Pt): Pt => {
+					const x = (u.flip ? -p[0] : p[0]) * s;
+					const y = p[1] * s;
+					return [u.at[0] + x * cos - y * sin, u.at[1] + x * sin + y * cos];
+				};
+				for (const shape of u.def.shapes) mergeBox(box, shape.path.map(place).bounds());
+			}
+		}
+		return box;
+	}
+
 	/** 以 anchor 为中心整体缩放，线宽一起缩。 */
 	scaleAbout(anchor: Pt, s: number): void {
 		const f = (p: Pt): Pt => [
@@ -193,6 +213,20 @@ export function fitFrame(
 	const rest = scene.bounds(true);
 	const spill = Math.max(0, onLeft ? -rest.x0 : 0) + Math.max(0, onBottom ? rest.y1 - H : 0);
 	return { scale: s, anchor: [anchor[0] + dx, anchor[1] + dy], spill };
+}
+
+/**
+ * 单朵的小图：按着墨的外包框把花放大或缩小到长边占满画框（留 margin），再移到正中。
+ * 正面的圆花、侧面的花、成簇的花这样收出来大小一致，并排成一列时不会有的大有的小。
+ */
+export function fillFrame(scene: Scene, margin: number): Pt {
+	const box = scene.inkBounds();
+	const extent = Math.max(box.x1 - box.x0, box.y1 - box.y0);
+	const room = Math.min(scene.width, scene.height) - margin * 2;
+	const center: Pt = [(box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2];
+	if (extent > 1e-6) scene.scaleAbout(center, room / extent);
+	scene.translate(scene.width / 2 - center[0], scene.height / 2 - center[1]);
+	return [scene.width / 2, scene.height / 2];
 }
 
 const kindClass: Record<ItemKind, string> = {

@@ -577,7 +577,7 @@ function sprig(ctx: Ctx, v: Fu): Pt {
 	return anchor;
 }
 
-/** 单朵：五片宽圆的瓣围着花心，一簇花丝；线相对粗，瓣数不能多。 */
+/** 单朵：五片宽圆的瓣围着深色的花心，伸出一簇长花丝；线相对粗，瓣数不能多。 */
 function bloom(ctx: Ctx, v: Fu): Pt {
 	const size = 12.8;
 	const spec: FlowerSpec = {
@@ -602,7 +602,7 @@ function bloom(ctx: Ctx, v: Fu): Pt {
 		],
 		stamens: {
 			count: 3,
-			length: size * 0.42,
+			length: size * 0.5,
 			lift: 1.1,
 			z0: size * 0.3,
 			filament: 'filament',

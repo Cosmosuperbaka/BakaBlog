@@ -7,7 +7,7 @@ import { createRng } from '../seed.ts';
 import type { Drawing } from '../svg.ts';
 import type { Pt } from './geom.ts';
 import { type FloraPalette, palettes } from './paint.ts';
-import { fitFrame, render, Scene } from './scene.ts';
+import { fillFrame, fitFrame, render, Scene } from './scene.ts';
 import { type Ctx, type FloraAspect, type FloraFormat, table } from './species.ts';
 
 export type { FloraPalette } from './paint.ts';
@@ -86,9 +86,15 @@ export function flora(options: FloraOptions): Flora {
 	// 枝势是随机长出来的，偶尔会长得太开、收进画框后缩得太小，或者有枝叶越过入画的那条边。
 	// 那就换一路随机重长：先要不越界，再取缩得最少的一次。试的次数与每次的种子都是定的，结果仍然只由输入决定。
 	let best: { scene: Scene; anchor: Pt; scale: number; spill: number } | undefined;
+	// 单朵没有入画的枝，不必重长：按着墨的大小摆正撑满，一列小花才一样大。
+	if (format === 'bloom') {
+		const scene = new Scene(W, H);
+		draw.bloom({ scene, rng: base, format, aspect, W, H }, variety);
+		best = { scene, anchor: fillFrame(scene, margin), scale: 1, spill: 0 };
+	}
 	const better = (a: { scale: number; spill: number }, b: { scale: number; spill: number }) =>
 		a.spill < b.spill - 1e-6 || (Math.abs(a.spill - b.spill) <= 1e-6 && a.scale > b.scale);
-	for (let attempt = 0; attempt < 8; attempt++) {
+	for (let attempt = 0; format !== 'bloom' && attempt < 8; attempt++) {
 		const scene = new Scene(W, H);
 		const ctx: Ctx = {
 			scene,

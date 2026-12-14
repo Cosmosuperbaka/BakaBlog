@@ -351,8 +351,9 @@ function sprig(ctx: Ctx, v: He): Pt {
 	return anchor;
 }
 
+/** 单朵：从斜上方看一朵开足的荷，几层尖瓣围成浅碗。小图要认得出是荷，不画成侧面的一束。 */
 function bloom(ctx: Ctx, v: He): Pt {
-	const def = flowerDef(flowerSpec(v, 14.5, 0.9, 0), { tilt: 0.85, turn: 0 }, ctx.rng);
+	const def = flowerDef(flowerSpec(v, 14.5, 0.9, 0), { tilt: 0.55, turn: 0 }, ctx.rng);
 	ctx.scene.add({
 		kind: 'flower',
 		step: 0,

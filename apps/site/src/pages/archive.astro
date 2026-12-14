@@ -7,8 +7,8 @@ import { getData, urls } from '../data/index.ts';
 import Page from '../layouts/Page.astro';
 
 /*
- * 归档：按年分卷，按月分行。每个月开一朵当月的花，写月令；篇目只写日、题目与栏目记号，
- * 栏目记号靠外形区分：生活是圆的石绿记，技术是方的绀纸金字记。
+ * 归档：按年分卷，按月分行。每个月开一朵当月的花（和首页花历同一个种子，同一个月全站是同一朵），写月令；
+ * 篇目只写日、题目与栏目记号。栏目记号靠外形区分：生活是圆的石绿记，技术是方的绀纸金字记。
  */
 const { archive, stats, site, posts } = getData();
 const count = new Intl.NumberFormat('zh-CN');
@@ -40,7 +40,7 @@ const latest = posts[0];
 					<div class="ui-month" role="group" aria-label={`${year.year} 年 ${month.month} 月`}>
 						<div class="ui-month__side" aria-hidden="true">
 							<span class="ui-month__bloom flora-host">
-								<Flower month={month.month} seed={`${year.year}-${month.month}`} format="bloom" />
+								<Flower month={month.month} seed={`花历 ${month.month}`} format="bloom" />
 							</span>
 							<span class="ui-month__name" data-font="kai">{monthNames[month.month - 1]}</span>
 							<span class="ui-month__num">{hanNumber(month.month)}月</span>
