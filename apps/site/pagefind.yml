@@ -1,0 +1,3 @@
+# 脚注返回键是导航控件，正文用伪元素把原符号换成了上箭头，纯文本摘要不会做这层替换。
+exclude_selectors:
+  - "[data-footnote-backref]"

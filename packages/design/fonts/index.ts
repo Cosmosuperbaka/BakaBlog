@@ -1,6 +1,6 @@
 import { advanceOf, type FontTable } from '@bakablog/typeset/font';
 import { measureFace, prepareFace } from './assets.ts';
-import { points } from './charset.ts';
+import { points, unicodeRange } from './charset.ts';
 import { type Face, type FamilyName, faces, type Weight } from './faces.ts';
 import { fallbackCss, publisher } from './output.ts';
 import { defaultCache, ensureSource, ensureSources } from './sources.ts';
@@ -28,6 +28,8 @@ export type SubsetSpec = {
 	sourceWeight?: Weight;
 	/** CSS 族名，默认使用源字面的角色族名。 */
 	as?: string;
+	/** 只为请求的码位声明 unicode-range，让浏览器按需下载同一字面的各片。 */
+	ranged?: boolean;
 } & (
 	| { family: Exclude<FamilyName, 'Baka Mono'>; text: string }
 	/** 等宽字面始终整份输出，文字仅用于缺字报告和字宽表。 */
@@ -94,7 +96,11 @@ export async function buildSubsets(
 		files.push({
 			id: spec.id,
 			missing,
-			...(await publish(prepared, asset, spec.as ?? face.family)),
+			...(await publish(
+				prepared,
+				spec.ranged ? { ...asset, range: unicodeRange(chars) } : asset,
+				spec.as ?? face.family,
+			)),
 		});
 	}
 	const entries = Array.from(measured, ([face, table]) => ({ face, table }));

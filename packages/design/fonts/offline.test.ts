@@ -89,8 +89,14 @@ test('公开入口冷构建、热构建换地址、精确分片和许可分发',
 		const hot = { ...options, outDir: hotDir, publicPath: '/static/fonts' };
 		const next = await buildSubsets({
 			...hot,
-			subsets: subsets.map((s) => (s.family === 'Baka Serif' ? { ...s, text: 'éAA' } : s)),
+			subsets: subsets.map((s) =>
+				s.family === 'Baka Serif' ? { ...s, text: 'éAA\n', ranged: true } : s,
+			),
 		});
+		for (const file of next.files) {
+			if (file.family === 'Baka Serif') expect(file.rule).toContain('unicode-range: U+41,U+E9;');
+			else expect(file.rule).not.toContain('unicode-range:');
+		}
 		const nextFull = await buildFullFonts(hot);
 		expect(next.tables).toEqual(site.tables);
 		expect(nextFull.tables).toEqual(full.tables);
