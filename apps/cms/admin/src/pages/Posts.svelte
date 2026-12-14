@@ -6,7 +6,6 @@ import { onMount } from 'svelte';
 import Feedback from '../components/Feedback.svelte';
 import Pager from '../components/Pager.svelte';
 import PostRow from '../components/post/PostRow.svelte';
-import { siteIndex } from '../components/post/site-index.svelte.ts';
 import TrashRow from '../components/post/TrashRow.svelte';
 import Button from '../components/ui/Button.svelte';
 import EmptyState from '../components/ui/EmptyState.svelte';
@@ -19,6 +18,7 @@ import Table from '../components/ui/Table.svelte';
 import { editPath } from '../lib/admin.svelte.ts';
 import { admin, api } from '../lib/app.ts';
 import { posts } from '../lib/posts.svelte.ts';
+import { siteIndex } from '../lib/site-index.svelte.ts';
 
 const trash = admin.route.page === 'trash';
 const model = posts(api, trash);
@@ -26,7 +26,7 @@ const { list, action } = model;
 let loaded = $state(false);
 onMount(() => {
 	void list.load().then(() => (loaded = true));
-	void siteIndex.load(api);
+	void siteIndex.load();
 });
 
 const statuses: { value: PostStatus | undefined; label: string }[] = [

@@ -1,5 +1,6 @@
 <script lang="ts">
 import { channelNotes, channelSchema, type Post, type PostForm } from '@bakablog/contract';
+import { siteIndex } from '../../lib/site-index.svelte.ts';
 import MediaRef from '../MediaRef.svelte';
 import OptionalText from '../OptionalText.svelte';
 import TagsInput from '../TagsInput.svelte';
@@ -8,7 +9,6 @@ import Field from '../ui/Field.svelte';
 import Input from '../ui/Input.svelte';
 import Segmented from '../ui/Segmented.svelte';
 import Textarea from '../ui/Textarea.svelte';
-import { siteIndex } from './site-index.svelte.ts';
 
 /** 编辑页侧栏里的文章资料：除标题与正文外的全部字段，分成几组，字段名与接口的路径一致。 */
 let {

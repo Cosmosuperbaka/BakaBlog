@@ -6,7 +6,6 @@ import Body from '../components/Body.svelte';
 import Catalog from '../components/Catalog.svelte';
 import StatusFilter from '../components/content/StatusFilter.svelte';
 import ImageList from '../components/media/ImageList.svelte';
-import { mediaIndex } from '../components/media/media-index.svelte.ts';
 import Pager from '../components/Pager.svelte';
 import { statusLabel, statusTone } from '../components/status.ts';
 import { fullTime, when } from '../components/time.ts';
@@ -17,6 +16,7 @@ import { toast } from '../components/ui/overlays.svelte.ts';
 import Select from '../components/ui/Select.svelte';
 import { api } from '../lib/app.ts';
 import { notes } from '../lib/catalog.svelte.ts';
+import { mediaIndex } from '../lib/media-index.svelte.ts';
 
 const model = notes(api);
 const { list, edit } = model;

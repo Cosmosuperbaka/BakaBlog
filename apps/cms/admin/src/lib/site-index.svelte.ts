@@ -1,7 +1,7 @@
 import { channelNotes, type Media, type PostSummary } from '@bakablog/contract';
 import type { MediaInfo, PostCard } from '@bakablog/markdown/render';
-import type { Client } from '../../lib/api.ts';
-import { mediaIndex } from '../media/media-index.svelte.ts';
+import { api } from './app.ts';
+import { mediaIndex } from './media-index.svelte.ts';
 
 /**
  * 编辑器预览与发布前检查要用的站内现状：全部媒体的尺寸、全部文章的卡片。
@@ -25,7 +25,7 @@ class SiteIndex {
 		return new Set(this.posts.keys());
 	}
 
-	load(api: Client) {
+	load() {
 		this.loading ??= Promise.all([
 			mediaIndex.load().then((ok) => {
 				if (!ok) throw new Error('媒体列表读取失败');

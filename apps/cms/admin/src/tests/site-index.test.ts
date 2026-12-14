@@ -1,0 +1,80 @@
+// @vitest-environment svelte-client
+
+import type { Media } from '@bakablog/contract';
+import { expect, it, vi } from 'vitest';
+import { ApiError } from '../lib/api.ts';
+import { api } from '../lib/app.ts';
+import { mediaIndex } from '../lib/media-index.svelte.ts';
+import { siteIndex } from '../lib/site-index.svelte.ts';
+import { original, time } from './post.ts';
+
+vi.mock('../lib/app.ts', async () => ({ api: (await import('../lib/api.ts')).createClient() }));
+
+const image: Media = {
+	id: 'photo',
+	filename: 'photo.png',
+	mime: 'image/png',
+	size: 10,
+	width: 32,
+	height: 16,
+	path: '/media/photo/photo.png',
+	sha256: '0'.repeat(64),
+	createdAt: time,
+};
+
+it('站内索引失败可重试，多个编辑区共用分页读取的媒体和文章', async () => {
+	api.mediaList = vi
+		.fn()
+		.mockRejectedValueOnce(new Error())
+		.mockResolvedValueOnce({
+			items: Array.from({ length: 100 }, (_, i) => ({ ...image, id: String(i), path: String(i) })),
+			total: 101,
+		})
+		.mockResolvedValueOnce({ items: [image], total: 101 });
+	api.postList = vi
+		.fn()
+		.mockResolvedValueOnce({ items: [], total: 0 })
+		.mockResolvedValueOnce({
+			items: Array.from({ length: 100 }, (_, i) => ({
+				...original,
+				slug: String(i),
+				tags: ['日记'],
+			})),
+			total: 101,
+		})
+		.mockResolvedValueOnce({ items: [{ ...original, tags: ['随笔'] }], total: 101 });
+	await siteIndex.load();
+	expect(siteIndex.ready).toBe(false);
+	await Promise.all([siteIndex.load(), siteIndex.load()]);
+	await siteIndex.load();
+	for (const read of [api.mediaList, api.postList]) {
+		expect(read).toHaveBeenCalledTimes(3);
+		expect(read).toHaveBeenNthCalledWith(2, { limit: 100, offset: 0 });
+		expect(read).toHaveBeenLastCalledWith({ limit: 100, offset: 100 });
+	}
+	expect(siteIndex.ready).toBe(true);
+	expect(mediaIndex.find(image.id)).toEqual(image);
+	expect(siteIndex.media.get(image.path)).toEqual({ width: 32, height: 16 });
+	expect(siteIndex.posts.get(original.slug)?.title).toBe(original.title);
+	expect(siteIndex.tags).toEqual(['日记', '随笔']);
+});
+
+it('正文上传按原文件名生成替代文字，预览立即可用，失败和取消原样传给编辑器', async () => {
+	const file = new File(['x'], '海边.傍晚.png');
+	const media = { ...image, id: 'new', path: '/media/new/photo.png' };
+	const failure = new ApiError(413, 'payload_too_large', '图片太大');
+	const cancelled = new ApiError(0, 'cancelled', '已取消');
+	api.mediaUpload = vi
+		.fn()
+		.mockRejectedValueOnce(failure)
+		.mockRejectedValueOnce(cancelled)
+		.mockResolvedValue(media);
+	const { upload } = mediaIndex;
+	await expect(upload(file)).rejects.toBe(failure);
+	await expect(upload(file)).rejects.toBe(cancelled);
+	expect(mediaIndex.find(media.id)).toBeUndefined();
+	await expect(upload(file)).resolves.toEqual({ path: media.path, alt: '海边.傍晚' });
+	expect(api.mediaUpload).toHaveBeenLastCalledWith(file);
+	expect(mediaIndex.find(media.id)).toEqual(media);
+	expect(siteIndex.mediaPaths.has(media.path)).toBe(true);
+});

@@ -16,7 +16,6 @@ import Meta from '../components/post/Meta.svelte';
 import PublishBox from '../components/post/PublishBox.svelte';
 import Revisions from '../components/post/Revisions.svelte';
 import SaveStatus from '../components/post/SaveStatus.svelte';
-import { siteIndex } from '../components/post/site-index.svelte.ts';
 import Button from '../components/ui/Button.svelte';
 import EmptyState from '../components/ui/EmptyState.svelte';
 import Notice from '../components/ui/Notice.svelte';
@@ -25,6 +24,7 @@ import SealButton from '../components/ui/SealButton.svelte';
 import Skeleton from '../components/ui/Skeleton.svelte';
 import { paths, revisionPath } from '../lib/admin.svelte.ts';
 import { admin } from '../lib/app.ts';
+import { siteIndex } from '../lib/site-index.svelte.ts';
 
 const { model, load, close } = admin.openEditor();
 model.watch();

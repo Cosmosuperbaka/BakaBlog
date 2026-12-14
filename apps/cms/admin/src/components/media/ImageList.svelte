@@ -4,11 +4,11 @@ import ArrowUp from '@lucide/svelte/icons/arrow-up';
 import ImagePlus from '@lucide/svelte/icons/image-plus';
 import Replace from '@lucide/svelte/icons/replace';
 import X from '@lucide/svelte/icons/x';
+import { mediaIndex } from '../../lib/media-index.svelte.ts';
 import Button from '../ui/Button.svelte';
 import Field from '../ui/Field.svelte';
 import Input from '../ui/Input.svelte';
 import MediaPicker from './MediaPicker.svelte';
-import { mediaIndex } from './media-index.svelte.ts';
 import Thumb from './Thumb.svelte';
 
 type Entry = { mediaId: string; alt: string; caption?: string };

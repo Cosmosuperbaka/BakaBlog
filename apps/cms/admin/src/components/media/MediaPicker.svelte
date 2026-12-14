@@ -3,6 +3,7 @@ import type { Media } from '@bakablog/contract';
 import Search from '@lucide/svelte/icons/search';
 import { api } from '../../lib/app.ts';
 import { mediaLibrary } from '../../lib/media.svelte.ts';
+import { mediaIndex } from '../../lib/media-index.svelte.ts';
 import Feedback from '../Feedback.svelte';
 import Pager from '../Pager.svelte';
 import { bytes } from '../time.ts';
@@ -12,7 +13,6 @@ import EmptyState from '../ui/EmptyState.svelte';
 import Input from '../ui/Input.svelte';
 import Skeleton from '../ui/Skeleton.svelte';
 import MediaGrid from './MediaGrid.svelte';
-import { mediaIndex } from './media-index.svelte.ts';
 import Uploader from './Uploader.svelte';
 
 /**

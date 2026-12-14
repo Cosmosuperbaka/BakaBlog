@@ -2,7 +2,6 @@
 import { type ProjectInput, projectInputSchema } from '@bakablog/contract';
 import Catalog from '../components/Catalog.svelte';
 import MediaRef from '../components/MediaRef.svelte';
-import { mediaIndex } from '../components/media/media-index.svelte.ts';
 import Thumb from '../components/media/Thumb.svelte';
 import OptionalText from '../components/OptionalText.svelte';
 import { listReorder, nextSort } from '../components/reorder.ts';
@@ -14,6 +13,7 @@ import Select from '../components/ui/Select.svelte';
 import Textarea from '../components/ui/Textarea.svelte';
 import { api } from '../lib/app.ts';
 import { projects } from '../lib/catalog.svelte.ts';
+import { mediaIndex } from '../lib/media-index.svelte.ts';
 
 const { list, edit } = projects(api);
 const form = $derived(edit.form);

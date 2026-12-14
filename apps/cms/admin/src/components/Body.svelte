@@ -2,10 +2,9 @@
 import type { Channel, LintIssue } from '@bakablog/contract';
 import { onMount } from 'svelte';
 import type { EditorVariant, PickedImage, SaveState } from '../editor/index.ts';
-import { api } from '../lib/app.ts';
+import { mediaIndex } from '../lib/media-index.svelte.ts';
+import { siteIndex } from '../lib/site-index.svelte.ts';
 import MediaPicker from './media/MediaPicker.svelte';
-import { mediaIndex } from './media/media-index.svelte.ts';
-import { siteIndex } from './post/site-index.svelte.ts';
 import Button from './ui/Button.svelte';
 import Notice from './ui/Notice.svelte';
 import Skeleton from './ui/Skeleton.svelte';
@@ -74,12 +73,6 @@ export async function locate(line: number) {
 	v.focus();
 }
 
-async function upload(file: File): Promise<PickedImage> {
-	const media = await api.mediaUpload(file);
-	mediaIndex.add(media);
-	return { path: media.path, alt: file.name.replace(/\.[^.]+$/, '') };
-}
-
 // 编辑器要一个返回所选图片的函数；对话框是声明式的，用一个待兑现的 resolve 把两边接起来。
 let picking = $state(false);
 let settle: ((picked: PickedImage | null) => void) | null = null;
@@ -105,7 +98,7 @@ $effect(() => {
 });
 
 onMount(() => {
-	void siteIndex.load(api);
+	void siteIndex.load();
 });
 </script>
 
@@ -123,7 +116,7 @@ onMount(() => {
 				{issues}
 				{...saveState && { saveState }}
 				{...onsave && { onsave }}
-				{upload}
+				upload={mediaIndex.upload}
 				{pickMedia}
 				media={siteIndex.media}
 				posts={siteIndex.posts}

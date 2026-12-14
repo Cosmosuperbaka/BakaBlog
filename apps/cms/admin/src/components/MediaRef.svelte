@@ -2,8 +2,8 @@
 import type { MediaRef } from '@bakablog/contract';
 import ImagePlus from '@lucide/svelte/icons/image-plus';
 import { onMount } from 'svelte';
+import { mediaIndex } from '../lib/media-index.svelte.ts';
 import MediaPicker from './media/MediaPicker.svelte';
-import { mediaIndex } from './media/media-index.svelte.ts';
 import Button from './ui/Button.svelte';
 import Field from './ui/Field.svelte';
 import Input from './ui/Input.svelte';

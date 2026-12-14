@@ -5,7 +5,6 @@ import Catalog from '../components/Catalog.svelte';
 import StatusFilter from '../components/content/StatusFilter.svelte';
 import MediaRef from '../components/MediaRef.svelte';
 import ImageList from '../components/media/ImageList.svelte';
-import { mediaIndex } from '../components/media/media-index.svelte.ts';
 import Thumb from '../components/media/Thumb.svelte';
 import Pager from '../components/Pager.svelte';
 import { statusLabel, statusTone } from '../components/status.ts';
@@ -17,6 +16,7 @@ import { toast } from '../components/ui/overlays.svelte.ts';
 import Textarea from '../components/ui/Textarea.svelte';
 import { api } from '../lib/app.ts';
 import { albums } from '../lib/catalog.svelte.ts';
+import { mediaIndex } from '../lib/media-index.svelte.ts';
 
 const model = albums(api);
 const { list, edit } = model;

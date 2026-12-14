@@ -1,6 +1,6 @@
 import type { Media } from '@bakablog/contract';
-import { api } from '../../lib/app.ts';
-import { Task } from '../../lib/state.svelte.ts';
+import { api } from './app.ts';
+import { Task } from './state.svelte.ts';
 
 /**
  * 缩略图、封面、预览里的图片尺寸都要按媒体 ID 或路径找图：整个后台共用这一份读到的媒体列表，
@@ -34,6 +34,11 @@ export const mediaIndex = {
 	find: (id: string) => byId.get(id),
 	add(media: Media) {
 		if (!byId.has(media.id)) items = [media, ...items];
+	},
+	async upload(file: File) {
+		const media = await api.mediaUpload(file);
+		mediaIndex.add(media);
+		return { path: media.path, alt: file.name.replace(/\.[^.]+$/, '') };
 	},
 	/** 每次进入页面读一次；已读过时在后台静默刷新，不让缩略图闪回占位。 */
 	load() {
