@@ -1,58 +1,55 @@
-# 管理界面逻辑与骨架
+# CMS 管理界面
 
-`src/main.ts` 只引入共用令牌与生成的字体。`src/App.svelte` 绑定登录态、导航和页面，`src/pages` 绑定各功能模型；替换外壳和组件时保留下列接口即可。模块放在 `src/lib`，除 `api.ts`、`app.ts`、`post-backup.ts` 外，文件后缀都是 `.svelte.ts`。同文件的工厂各自创建独立状态。
+## 界面与逻辑分层
 
-## 接口与状态
+页面和组件只绑定模型、展示反馈并转交用户操作。新增业务请求应由模型通过共享客户端发起，界面不直接调用接口。这样保存、重试和快捷键都能沿用同一套校验、并发控制和错误处理。
 
-管理界面启动和登录成功后都会查询会话。侧栏从 `admin.readerOrigin` 读取服务端配置的前台地址，值为 `null` 时隐藏「前台」链接。退出或会话失效时清空地址。管理界面构建时无需配置前台地址。
+- 模型负责表单、请求状态和操作结果。读取或保存后模型可能替换整个表单，界面须持续绑定当前表单，不能缓存初次取得的对象。
+- 同一写操作进行中禁止重复提交。并发读取只接受最新请求的结果和错误，避免迟到的响应覆盖新页面。翻页沿用已提交的筛选条件，不能把尚未提交的输入带入查询。
+- 会话状态由应用统一管理。前台链接取自有效会话，退出或会话失效时清空。受保护的请求失去登录态时统一转到登录页，登录后只允许回到本站地址。
 
-- `api.ts`：`createClient({ fetch?, onExpired? })` 返回 `Client`，方法与 `@bakablog/contract` 的 `routes` 同名。列表接收可选查询对象，新增接收输入对象，单项操作先传 ID，再传输入或修订 ID。`mediaFile(id, filename)` 和 `backupDownload()` 返回 `Blob`；`mediaUpload(file, { signal?, progress? })` 发送一个 `file`，浏览器传进度回调时使用同源 XHR，进度为 0 到 1。注入的 `fetch` 用于联调，不提供上传进度事件。
-- 请求体和查询在发出前按契约校验，响应在客户端入口校验。异常为 `ApiError`，含 `status`、`code`、`message`、`fields`，文章序号冲突时另有 `version`。未取得 HTTP 响应时状态为 0；本地校验与服务端字段错误都按字段路径取值，例如 `photos.0.mediaId`。`Feedback` 通过同名控件定位错误。
-- `state`：`Task` 暴露 `busy/error/fields`，`run` 阻止重复提交，`latest` 只接纳最新读取。`Collection` 提供 `items/load()`；`PagedList` 另有 `filters/apply()/go(page)/page/pages/total/limit/offset`，提交筛选回到第一页，翻页沿用已提交条件。`Schedule` 接收回调与毫秒数，返回取消函数。
-- `app.ts`：导出浏览器单例 `admin` 和 `api`。`admin` 模块的 `createAdmin(window, transport?)` 提供 `start/check/login/logout`、`auth/authenticated/password`、`route/version/go/click/pop/beforeUnload`、`badge` 和 `openEditor()`。根组件绑定 `popstate`、`beforeunload` 与同源链接点击，按 `version` 重新挂载页面。创建文章后替换当前地址，不重新挂载。受保护的请求返回 401 时跳到 `/login?next=…`，同页重新登录可恢复内存中的未保存文章；刷新或关闭标签页后，可以从本机恢复已发布文章的修改和进入冲突时写下的副本。
+## 契约与反馈
 
-## 页面与动作
+路由、请求和响应结构以共享契约为准。客户端在发送前校验查询和 JSON 请求体，在接收时校验响应。保留本地校验和服务端错误的完整字段路径，控件按相同路径命名，便于定位嵌套字段。改动契约时同步检查客户端、模型、表单和联调测试。
 
-下表组件名均相对 `src/pages`，省略 `.svelte`。地址由 `admin` 模块的 `paths`、`editPath`、`revisionPath` 和 `match` 管理。服务端保留 `/api`、`/mcp` 和 `/media`，媒体库因此用 `/library`。
+操作结果以服务端确认为准。留言可能级联删除，数量不能按选中项推算。媒体使用位置不列历史修订，列表为空仍须保留服务端拒绝删除的原因。部署钩子收到请求后，不能据此提示前台已上线。
 
-| 地址                                                       | 骨架                     | 模型和主要接口                                                                                                                                                                                |
-| ---------------------------------------------------------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/login`                                                   | Login                    | `admin.password`、`login()`；外壳负责会话检查与退出                                                                                                                                           |
-| `/`                                                        | Dashboard                | `operations.dashboard(api, admin.badge)`：`load()` 更新 `stats/badge/deploys/activity`                                                                                                        |
-| `/posts`、`/trash`                                         | Posts                    | `posts.posts(api, trash)`：`list` 按 `channel/status/tag/q` 筛选，`remove/restore/purge`                                                                                                      |
-| `/posts/new`、`/posts/:id`                                 | PostEdit                 | `post-editor.postEditor`：`form/post/dirty/status/remote/conflictFields/backups`、`save/updatePublished/resolve/publish/unpublish/schedule/inspect`                                           |
-| `/posts/:id/revisions`、`/posts/:id/revisions/:revisionId` | PostEdit                 | `listRevisions/view/restore`，`revisions` 只有摘要，`revision` 是完整版本，`restoredId` 标识恢复结果                                                                                          |
-| `/notes`                                                   | Notes                    | `catalog.notes(api)`：`list/edit/publish`、`addImage/removeImage/moveImage`                                                                                                                   |
-| `/albums`                                                  | Albums                   | `catalog.albums(api)`：`list/edit/publish`、`addPhoto/removePhoto/movePhoto`                                                                                                                  |
-| `/projects`、`/friends`、`/pages`                          | Projects、Friends、Pages | `catalog.projects/friends/pages`：`list/edit`，页内新建和编辑                                                                                                                                 |
-| `/tags`                                                    | Tags                     | `catalog.tags(api)`：`list.items` 含数量，`form.from/to`、`rename()`、`remove(tag)`、`updated`                                                                                                |
-| `/library`                                                 | Media                    | `media.mediaLibrary(api)`：`list/inspect(id)/references/remove(id)`，`queue.enqueue(files)`、`items[].cancel()`、`clear/dispose`                                                              |
-| `/comments`                                                | Comments                 | `comments.comments(api, admin.badge)`：`owner/postId/list.filters.status`、`apply/go/selected/selectAll/moderate/startReply/reply/approve/reject/remove/spamSource`、`posts`、可写的 `result` |
-| `/settings`                                                | SiteSettings             | `settings.siteSettings(api)`：`site`、`addLink/removeLink/analytics`                                                                                                                          |
-| `/settings/deploy`、`/guide`                               | DeploySettings、Guide    | `settings.deploySettings/writingGuide`，约定只提交 `conventions`                                                                                                                              |
-| `/tokens`                                                  | Tokens                   | `settings.tokens(api)`：`list/form/create/remove`，仅创建响应有 `secret`，关闭或卸载调用 `dismiss()`                                                                                          |
-| `/deploy`                                                  | Deploy                   | `operations.deployments(api, later?)`：`list/trigger/action/last`，卸载调用 `dispose()`                                                                                                       |
-| `/activity`、`/backup`                                     | Activity、Backup         | `operations.activityLog(api)` 返回分页列表，设置 `filters.group/q` 后调用 `apply()`。`operations.backup(api, download?)` 提供 `task/download()`                                               |
+## 保存与并发冲突
 
-### 绑定约定
+更新、发布、定时和恢复修订使用所依据内容的写入序号。只有冲突错误带回当前序号时才进入版本冲突处理，不能按提示文案判断。地址占用等不带序号的冲突保留原始错误，不提供覆盖输入的重新载入操作。
 
-- 文章组件初始化时从 `admin.openEditor()` 取 `{ model, load, close }`，在组件初始化阶段调用 `model.watch()`，挂载时调用 `load()`，卸载时调用 `close()`。`form` 会随加载和保存被替换，用 `model.form` 或 `$derived(model.form)` 绑定，不要只取一次。`src/components/Body.svelte` 是普通文本框，保留 `bind:value`、`name` 和 `locate(line)` 即可替换；`issues` 含可显示的 `label` 和从 1 开始的 `line`，全局提示为 `null`。
-- `postEditor(api, initialId, created, later?)` 在新建、草稿和定时中停顿 1 秒后自动保存到服务端。状态为 `idle/pending/saving/failed/conflict`，在途修改合并到下一轮。定时发布的 `at` 和令牌到期时间用浏览器本地时间输入，提交为 UTC。
-- 已发布文章有改动时为 `unpublished`。停顿 1 秒后只写本机 `localStorage`，切页、关闭和会话失效暂停前补写，`needsConfirmation` 仍提示离页。只有点击「更新已发布文章」才通过 `updatePublished()` 提交表单。成功时只清理本实例的备份，在途新增输入按新序号和新基线继续备份，仍须手动更新。修改期间暂停检查、撤回等依赖服务端内容的操作。
-- 每个编辑实例独立使用 `bakablog:published:<编码后的文章 ID>:<随机实例 ID>`，存储 `{ version, savedAt, base, form }`。读写都校验正整数序号、UTC 保存时间和两份完整表单。打开文章时删除该文的旧单键，丢弃损坏的副本。表单无效或写入失败会保留上次有效副本并显示 `backupWarning`。编辑器打开期间监听 `storage`，其他页改写或删除相关备份时提示，选择中的列表同步刷新。
-- 打开文章后，`backups` 按保存时间倒序列出各实例的 `key/version/savedAt/fields`。只要有候选即为 `recoverable`，先处理选择再编辑。`discardBackup(key)` 只丢弃选中项，`skipBackups()` 保留各份并继续编辑当前版本。`recoverBackup(key)` 把所选副本相对 `base` 的改动合到当前文章，恢复本身不发请求。先写本实例的副本，再清理未变化的原件。若合并后已无差异，直接清理所选原件。恢复后按当前文章状态决定自动保存或等待明确更新。
-- 内容模型的 `edit` 提供 `id/form/action/edit(item)/reset()/save()/remove(id)`；`publish(id, visible)` 切换发布状态。站点的 `site`、部署设置、写作约定共用 `form/task/load()/save()/saved`。
-- 留言的 `owner` 取 `all/guestbook/post`，指定文章时填写 `postId`。用模型的 `apply/go` 而非直接操作分页，以便重置选择。`remove(id)` 删单条，`remove()` 删除选择，均包含回复，显示 `result.count`，不要用选择数推断。`pendingCount(api)` 的 `count/load()` 由概览、导航和审核共用。
-- `uploadQueue(upload, refresh)` 串行处理，单项有 `status/progress/media/error/cancel()`，离开媒体页时 `dispose()` 取消在途及排队项。媒体引用目前用媒体 ID 填写，不依赖正文编辑器。
+### 目录表单
 
-## 契约边界
+表单保存使用打开时的序号，刷新列表不能替旧表单接受新序号。版本过期时由模型设置 `versionConflict`，保留输入。用户确认重新载入且读取成功后，才用最新内容和序号替换冲突表单。列表上的发布和排序使用列表项自己的序号。
 
-- 更新、发布、定时、恢复历史版本均带 `expectedVersion`，取自上次读取或成功写入返回的文章 `version`。收到带 `error.version` 的 409 时暂停远端写入，立即按原序号和原基线补写本地改动，保留本地备份计时器。对方的文章放在 `remote`，读取失败用 `loadRemote()` 重试。地址占用等无序号的 409 按普通失败处理。`previousSlugs` 由服务端维护。
-- 在线冲突的 `conflictFields` 和每份候选的 `fields` 均按契约表单的顶层字段比较。`local/remote/both` 分别列出我改过、对方改过和双方都改过的字段，`overwritten` 只列双方改成不同值的字段。标签、封面和系列各按一个字段处理。在线比较以请求发出时的基线和当前输入为准，包含在途新增和撤销的修改。
-- 输入已撤销且没有待重试操作时，直接载入最新文章，结束冲突。其余情况用 `resolve(false)` 采用对方版本，或用 `resolve(true)` 在最新文章上应用本地差异，仅在重叠处取本地值。只有发布、定时和恢复历史版本冲突时 `canRetry` 为真，重试沿用原操作与最新序号。普通保存遇到文章已发布，合并后仅按新序号备份，等待「更新已发布文章」。本来就由该按钮发起的更新可在确认合并后重发。再次冲突仍需选择。
-- 部署记录是钩子的调用结果，不代表平台构建完成。手动触发请求期间每 2 秒刷新记录，结束再刷新一次。媒体引用接口不列具体历史修订，删除冲突时保留服务端原因。留言支持全部、留言板或一篇文章，不能只列全部文章留言；缺少待审来源时由服务端报错。
-- 读者投稿和预检属于公开路由，只在客户端与联调覆盖，不是后台操作入口。浏览器真实跨域预检由浏览器发起。管理界面不加载第三方脚本或字体。
+### 文章编辑
+
+新建文章、草稿和定时文章允许自动保存到服务端。保存期间继续输入的改动须保留到下一轮。新建成功只替换当前地址，避免重新挂载编辑器丢失输入。
+
+已发布文章的修改只自动备份到本机。用户通过更新按钮或编辑器保存快捷键明确提交后，才能写回已发布文章。请求期间新增的输入以返回的新序号和内容为基线继续备份，不能自动追加公开写入。有本地修改时暂停依赖服务端内容的检查和撤回。
+
+- 发生版本冲突时暂停远端写入，按原序号和原基线补写本机改动，再读取最新文章。读取失败仍保留输入和备份，允许重读。若输入已撤销且没有操作待重试，可直接接受最新文章。
+- 比较请求发出时的基线、当前输入和最新文章，按契约表单的顶层字段判断差异。双方都改过且结果不同才提示覆盖。选择合并时只把本地差异应用到最新文章，保留对方独有的修改。
+- 重试发布、定时或恢复修订须使用最新序号，再次冲突仍由用户选择。自动保存遇到文章已发布时，选择合并只更新本机备份。原本明确提交的公开更新才可在确认合并后重发。
+
+## 本机备份与离页
+
+备份按文章和编辑实例隔离，读写时校验序号、保存时间、基线和表单。校验或写入失败须提示用户，保留上次有效副本，不能改为自动提交。其他标签页改变副本时须提示，清理前复核原件，避免误删别处的新输入。
+
+打开文章发现备份时，先让用户选择恢复、丢弃或暂时跳过。恢复只把所选副本相对自身基线的改动合到当前文章，后续按文章当前状态决定保存方式。仍有差异时先写好本实例的副本，再清理未变化的原件。跳过须保留候选副本。
+
+普通表单统一在 [离页登记处](src/lib/leave-guard.svelte.ts) 声明是否有未保存的修改，随组件销毁注销。文章编辑器另向应用提供未保存和操作中状态。应用统一处理站内跳转、前进后退、退出登录和浏览器卸载，页面不自行安装全局拦截。
+
+本机备份不能免除离页确认。编辑器关闭、浏览器卸载或会话失效暂停编辑时，须尝试补写已发布文章和冲突中的改动。同一标签页重新登录并回到原地址时可继续编辑，刷新或关闭后只能依靠已成功写入的副本恢复本机改动。
+
+## 按需加载与媒体
+
+登录页以外的页面按路由加载。正文编辑区按需加载 Markdown 编辑器和预览，避免将编辑器依赖引入应用入口。页面和编辑器加载期间须有占位，失败时提供重试。正文编辑区须保留字段定位、按行跳转和保存回调，快捷键沿用页面的保存规则。
+
+选图统一使用 `MediaPicker`。结构化字段保存媒体标识，正文插图使用媒体路径。编辑器通过回调接收选图和上传结果，不自行管理媒体库。脚本、字体和媒体须符合服务端的同源资源策略。
 
 ## 验证
 
-从仓库根运行 `pnpm exec biome check apps/cms/admin` 和 `pnpm --filter @bakablog/cms-admin` 后接 `typecheck`、`test`、`build`。开发和构建会生成字体，也可单独运行 `fonts`。`editor.test.ts` 和 `navigation.test.ts` 通过 `vitest.config.ts` 的测试环境使用 Svelte 客户端编译，`watchEditor()` 在真实响应式作用域中挂载监听。`concurrency.test.ts` 通过临时 SQLite 和进程内 CMS 验证编辑冲突、回滚和定时清理。`src/tests/integration.test.ts` 通过 `createApp`、内存 SQLite 和临时媒体目录跑完整路由表，模拟浏览器的 Cookie 与来源头；外部部署钩子用假响应，不触发真实部署。
+按仓库统一验证流程检查静态规则、类型、测试和构建。改动编辑或导航逻辑时，在真实的响应式作用域中验证输入、离页和销毁，覆盖保存期间继续输入、跨标签页恢复、会话失效及冲突重试。
+
+改动契约或写入行为时，用进程内 CMS、隔离的 SQLite 数据库和临时媒体目录联调。模拟浏览器会话和来源，核对契约路由覆盖、并发写入和事务回滚。部署钩子使用模拟响应，避免触发真实构建。
