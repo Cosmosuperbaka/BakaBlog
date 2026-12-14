@@ -9,7 +9,7 @@ import Page from '../layouts/Page.astro';
  */
 ---
 <Page url={urls.search}>
-	<PageHead title="搜索" note="在这座庭院里找一句话、一个词。">
+	<PageHead title="搜索" note="在这座庭院里找一句话、一个词。" flower={{ month: 6, seed: '搜索' }}>
 		<form class="ui-seek" role="search" action={urls.search} data-seek data-needs-js>
 			<label class="ui-sr" for="ui-seek-q">关键词</label>
 			<input

@@ -1,6 +1,7 @@
 ---
 import PageHead from '../../components/PageHead.astro';
 import Picture from '../../components/Picture.astro';
+import { monthOf } from '../../data/dates.ts';
 import { type Camera, getData, urls } from '../../data/index.ts';
 import Page from '../../layouts/Page.astro';
 
@@ -12,6 +13,7 @@ export function getStaticPaths() {
 	return getData().albums.map((album) => ({ params: { slug: album.slug }, props: { album } }));
 }
 const { album } = Astro.props;
+const flower = { month: monthOf(album.publishedAt, getData().site.timezone), seed: album.slug };
 function gear(camera?: Camera) {
 	if (!camera) return '';
 	const shutter = camera.exposureSeconds
@@ -32,7 +34,13 @@ function gear(camera?: Camera) {
 ---
 <Page url={album.url}>
 	<div data-pagefind-body data-pagefind-meta="kind:相册">
-	<PageHead title={album.title} label="相册" labelHref={urls.albums} note={album.description || undefined}>
+	<PageHead
+		title={album.title}
+		label="相册"
+		labelHref={urls.albums}
+		note={album.description || undefined}
+		flower={flower}
+	>
 		<Fragment slot="kicker">{album.period}<span data-pagefind-ignore>{album.period && ' · '}{album.photos.length} 张</span></Fragment>
 	</PageHead>
 	<div class="ui-pagebody ui-gallery">
