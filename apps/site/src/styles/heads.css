@@ -49,11 +49,14 @@ a.ui-label:focus-visible {
 	position: absolute;
 	inset: 1.25rem 0;
 	border-block: 1px solid color-mix(in oklab, var(--gilt) 42%, transparent);
-	background: repeating-linear-gradient(
-		to right,
-		transparent 0 calc(2.75rem - 1px),
-		color-mix(in oklab, var(--gilt) 9%, transparent) calc(2.75rem - 1px) 2.75rem
-	);
+	/* 用平铺的一格画一道细线：Firefox 里 repeating 渐变配 transparent 会把整面铺成一层淡金。 */
+	background:
+		linear-gradient(
+			to right,
+			transparent calc(100% - 1px),
+			color-mix(in oklab, var(--gilt) 9%, transparent) 0
+		)
+		0 0 / 2.75rem 100% repeat-x;
 }
 
 /* ── 页面题头 ───────────────────────────────────────────── */
@@ -70,16 +73,21 @@ a.ui-label:focus-visible {
 	padding: clamp(2.5rem, 5vw, 4rem) var(--gutter);
 	color: var(--ph-ink);
 }
+/* 绀纸地：右上一抹泥金晕。晕的尽头写成同色的全透明，免得各浏览器对 transparent 的插值各不相同。 */
+:root {
+	--ui-sutra-glow: color-mix(in oklab, var(--indigo-paper) 82%, var(--gilt));
+	--ui-sutra-ground:
+		radial-gradient(
+			120% 90% at 80% 20%,
+			var(--ui-sutra-glow),
+			rgb(from var(--ui-sutra-glow) r g b / 0) 60%
+		),
+		var(--indigo-paper);
+}
 .ui-pagehead--sutra {
 	--ph-ink: var(--gilt);
 	--ph-soft: var(--gilt-soft);
-	background:
-		radial-gradient(
-			120% 90% at 80% 20%,
-			color-mix(in oklab, var(--indigo-paper) 82%, var(--gilt)),
-			transparent 60%
-		),
-		var(--indigo-paper);
+	background: var(--ui-sutra-ground);
 }
 /* 素笺：比纸面深半度的笺色，四边一道细金线。 */
 .ui-pagehead--paper {
@@ -119,9 +127,12 @@ a.ui-label:focus-visible {
 }
 /* 素笺上的花开在一面金箔圆窗里，像团扇。 */
 .ui-pagehead--paper .ui-pagehead__flower {
+	/* WebKit 对带内边距的 aspect-ratio 方框会多算内边距，宽高各写一次。 */
+	--ui-window: clamp(8rem, 16vw, 12rem);
 	inset-block: 50% auto;
 	translate: 0 -50%;
-	inline-size: clamp(8rem, 16vw, 12rem);
+	inline-size: var(--ui-window);
+	block-size: var(--ui-window);
 	padding: 1.25rem;
 	box-sizing: border-box;
 	border-radius: 50%;

@@ -144,16 +144,19 @@ const latest = posts[0];
 		outline-offset: 2px;
 	}
 	.ui-scroll__flower {
+		/* 花留白用内层绝对定位，不靠 padding：WebKit 里带 padding 的 aspect-ratio 方框会被拉长。 */
+		--ui-inset: 0.9rem;
+		position: relative;
 		display: block;
 		aspect-ratio: 1;
-		padding: 0.9rem;
 		border-radius: 50%;
 		background: color-mix(in oklab, var(--leaf) calc(30% - var(--night) * 10%), var(--chalk-hi));
 		box-shadow: 0 0 0 1px var(--line-strong);
 	}
 	.ui-scroll__flower :global(.ui-flower) {
+		position: absolute;
+		inset: var(--ui-inset);
 		display: block;
-		block-size: 100%;
 	}
 	.ui-scroll__flower :global(svg) {
 		display: block;
@@ -179,7 +182,7 @@ const latest = posts[0];
 		}
 		.ui-scroll__flower {
 			grid-area: 1 / 2 / 3;
-			padding: 0.5rem;
+			--ui-inset: 0.5rem;
 		}
 		.ui-scroll__list {
 			grid-column: 1 / -1;

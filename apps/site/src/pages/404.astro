@@ -47,6 +47,8 @@ import Page from '../layouts/Page.astro';
 	.ui-lost {
 		position: relative;
 		display: grid;
+		/* Firefox 里 auto 列会被枝条的固有宽度撑开，列宽锁在容器以内。 */
+		grid-template-columns: minmax(0, 1fr);
 		justify-items: center;
 		gap: var(--s-4);
 		max-inline-size: 40rem;
@@ -146,6 +148,9 @@ import Page from '../layouts/Page.astro';
 			inset 0 0 0 1px var(--line),
 			inset 0 -2px 0 light-dark(var(--leaf-deep), var(--leaf-hi));
 		appearance: none;
+	}
+	.ui-lost__seek input::-webkit-search-cancel-button {
+		display: none;
 	}
 	.ui-lost__seek :is(input, button):focus-visible {
 		outline: 2px solid var(--focus);

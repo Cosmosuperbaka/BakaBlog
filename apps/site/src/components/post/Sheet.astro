@@ -167,6 +167,10 @@ const cover = post.cover && !post.body.html.includes(post.cover.src) ? post.cove
 	}
 	/* 窄屏：只剩正文一栏，边注退回文末注释。 */
 	@media (width < 64rem) {
+		/* 正文离视口边的真实距离是页面与纸面各一道内边距，宽图只能伸到这里。 */
+		.ui-prose {
+			--prose-bleed: calc(var(--gutter) * 2);
+		}
 		.ui-sheet {
 			grid-template-columns: [main] minmax(0, var(--measure));
 			inline-size: 100%;

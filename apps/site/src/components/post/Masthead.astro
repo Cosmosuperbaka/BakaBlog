@@ -82,9 +82,7 @@ const names = transitionNames(post.id);
 	.ui-head--sutra {
 		--mast-ink: var(--gilt);
 		--mast-soft: var(--gilt-soft);
-		background:
-			radial-gradient(120% 90% at 80% 20%, color-mix(in oklab, var(--indigo-paper) 82%, var(--gilt)), transparent 60%),
-			var(--indigo-paper);
+		background: var(--ui-sutra-ground);
 	}
 	.ui-head-stage {
 		position: absolute;
@@ -112,6 +110,8 @@ const names = transitionNames(post.id);
 		inset-inline-end: max(var(--gutter), calc(50% - 40rem));
 		aspect-ratio: 1;
 		max-inline-size: 42vw;
+		/* 标题很长时题头会长高，花框跟着长高会向左压到字上，封个顶。 */
+		max-block-size: min(21rem, 34vw);
 	}
 	.ui-head-flower :global(svg) {
 		display: block;

@@ -68,6 +68,10 @@ import Page from '../layouts/Page.astro';
 			inset 0 -2px 0 light-dark(var(--leaf-deep), var(--leaf-hi));
 		appearance: none;
 	}
+	/* WebKit 自带的清除钮样式不合金笺，去掉；清空靠删字。 */
+	.ui-seek__input::-webkit-search-cancel-button {
+		display: none;
+	}
 	.ui-seek__input::placeholder {
 		color: var(--ink-faint);
 	}

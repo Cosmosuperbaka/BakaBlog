@@ -267,6 +267,7 @@
 .ui-card--tech.ui-card--card .ui-card__flower {
 	grid-area: 1 / 2;
 	inline-size: 4.25rem;
+	block-size: 4.25rem;
 	aspect-ratio: 1;
 	margin: 0.25rem 0.25rem var(--s-1) 0;
 }
@@ -447,6 +448,7 @@
 }
 .ui-card--slip.ui-card--tech .ui-card__flower {
 	inline-size: 3.75rem;
+	block-size: 3.75rem;
 	aspect-ratio: 1;
 	margin: 0.25rem;
 }
