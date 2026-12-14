@@ -82,8 +82,8 @@ function publish() {
 			<Badge tone="ok" dot>已发布</Badge>
 			<Badge tone="danger" dot>失败</Badge>
 			<Badge tone="info">技术</Badge>
-			<Badge tone="danger" count>3</Badge>
-			<Badge tone="neutral" count>12</Badge>
+			<Badge tone="danger" solid>3</Badge>
+			<Badge tone="neutral" solid>12</Badge>
 		</div>
 	</Panel>
 </div>

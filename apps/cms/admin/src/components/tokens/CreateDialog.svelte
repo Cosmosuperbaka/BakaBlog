@@ -30,7 +30,7 @@ function toggle(scope: TokenScope, on: boolean) {
 
 <Dialog bind:open title="新建令牌" description="给 Agent 或脚本用的访问凭证。只给它做事需要的权限。" size="md" busy={model.action.busy}>
 	<div class="form">
-		<Feedback task={model.action} quiet />
+		<Feedback task={model.action} quiet inline />
 		<Field label="名称" required hint="写清用在哪里，例如「写作 Agent」。" error={model.action.fields.name}>
 			<Input name="name" bind:value={form.name} autocomplete="off" />
 		</Field>

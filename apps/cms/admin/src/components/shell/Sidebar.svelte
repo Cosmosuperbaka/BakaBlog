@@ -27,7 +27,7 @@ const pending = $derived(admin.badge.count ?? 0);
 								<item.icon size={16} strokeWidth={1.6} aria-hidden="true" />
 								<span class="text">{titles[item.key]}</span>
 								{#if item.key === 'comments' && pending > 0}
-									<Badge tone="danger" count><span class="sr-only">待审 </span>{pending}</Badge>
+									<Badge tone="danger" solid><span class="sr-only">待审 </span>{pending}</Badge>
 								{/if}
 							</a>
 						</li>

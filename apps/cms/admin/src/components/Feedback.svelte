@@ -8,17 +8,20 @@ import Spinner from './ui/Spinner.svelte';
  * 一个任务的反馈：处理中的小字、出错的提示条。字段错误逐条列出，按下就聚焦同名控件
  * （控件的 name 写成接口的字段路径）。给 retry 时提示条上多一个「重试」。
  * quiet 时不显示处理中（按钮自己已经在转圈的场合）。
+ * inline 用于字段下方已经各自显示错误的表单：有字段错误时不再出现提示条，免得同一条错误说两遍。
  */
 let {
 	task,
 	retry,
 	retryLabel = '重试',
 	quiet = false,
+	inline = false,
 }: {
 	task: Task;
 	retry?: (() => unknown) | undefined;
 	retryLabel?: string;
 	quiet?: boolean | undefined;
+	inline?: boolean | undefined;
 } = $props();
 
 const fields = $derived(Object.entries(task.fields));
@@ -33,7 +36,7 @@ function locate(field: string) {
 {#if task.busy && !quiet}
 	<span class="busy" role="status"><Spinner size="0.875rem" />处理中…</span>
 {/if}
-{#if task.error}
+{#if task.error && !(inline && fields.length)}
 	<Notice
 		tone="danger"
 		title={task.error.code === 'network' ? '连不上服务器' : task.error.message}

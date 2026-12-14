@@ -5,23 +5,23 @@ import type { Snippet } from 'svelte';
  * 徽标：状态（草稿、已发布、待审…）与计数。颜色按颜料的角色取：
  * ok 石绿（已发布、成功）、warn 藤黄（定时、待处理）、danger 朱砂（失败、垃圾）、
  * info 群青（技术向、进行中）、neutral 淡墨（草稿、其余）。
- * count 是导航里的数字角标，圆形、实底。
+ * solid 是导航里的数字角标样式：圆形、实底。
  */
 let {
 	tone = 'neutral',
-	count = false,
+	solid = false,
 	/** 前面一个小圆点，用在表格的状态列里。 */
 	dot = false,
 	children,
 }: {
 	tone?: 'neutral' | 'ok' | 'warn' | 'danger' | 'info' | undefined;
-	count?: boolean | undefined;
+	solid?: boolean | undefined;
 	dot?: boolean | undefined;
 	children: Snippet;
 } = $props();
 </script>
 
-<span class={['badge', tone, count && 'count']}>
+<span class={['badge', tone, solid && 'solid']}>
 	{#if dot}<span class="dot" aria-hidden="true"></span>{/if}{@render children()}
 </span>
 
@@ -67,8 +67,8 @@ let {
 		border-radius: 50%;
 		background-color: currentColor;
 	}
-	/* 计数角标：实底，字用纸色。朱砂只在有待办时出现，面积小。 */
-	.count {
+	/* 数字角标：实底，字用纸色。朱砂只在有待办时出现，面积小。 */
+	.solid {
 		justify-content: center;
 		min-inline-size: 1.25rem;
 		block-size: 1.25rem;
