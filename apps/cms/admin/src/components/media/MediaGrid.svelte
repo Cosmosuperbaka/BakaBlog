@@ -5,10 +5,12 @@ import Check from '@lucide/svelte/icons/check';
 /**
  * 缩略图网格：每张一个按钮，按下即选中。方向键在格子之间移动，回车或空格选中。
  * 媒体库页与选择器共用；选择器里双击等于「使用这张」。
+ * 多选时传 order（按选中先后排的 ID），选中的格子上显示序号。
  */
 let {
 	items,
 	selected = null,
+	order,
 	busy = false,
 	label,
 	onselect,
@@ -16,6 +18,7 @@ let {
 }: {
 	items: readonly Media[];
 	selected?: string | null | undefined;
+	order?: readonly string[] | undefined;
 	busy?: boolean | undefined;
 	label: string;
 	onselect: (item: Media) => void;
@@ -41,11 +44,12 @@ function onkeydown(event: KeyboardEvent) {
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <ul class="grid" class:busy bind:this={grid} aria-label={label} aria-busy={busy || undefined} {onkeydown}>
 	{#each items as item (item.id)}
+		{@const rank = order ? order.indexOf(item.id) : selected === item.id ? 0 : -1}
 		<li>
 			<button
 				type="button"
 				class="cell"
-				aria-pressed={selected === item.id}
+				aria-pressed={rank >= 0}
 				title={item.filename}
 				onclick={() => onselect(item)}
 				ondblclick={() => onpick?.(item)}
@@ -54,7 +58,11 @@ function onkeydown(event: KeyboardEvent) {
 					<img src={item.path} alt="" width={item.width} height={item.height} loading="lazy" decoding="async" />
 				</span>
 				<span class="name">{item.filename}</span>
-				{#if selected === item.id}<span class="tick" aria-hidden="true"><Check size={13} strokeWidth={2.4} /></span>{/if}
+				{#if rank >= 0}
+					<span class="tick" aria-hidden="true">
+						{#if order}<span class="rank">{rank + 1}</span>{:else}<Check size={13} strokeWidth={2.4} />{/if}
+					</span>
+				{/if}
 			</button>
 		</li>
 	{/each}
@@ -137,6 +145,11 @@ function onkeydown(event: KeyboardEvent) {
 		color: var(--chalk-hi);
 		box-shadow: 0 0 0 2px var(--paper-hi);
 		animation: pop var(--t-2) var(--ease-settle);
+	}
+	.rank {
+		font-size: var(--fs--2);
+		font-variant-numeric: tabular-nums;
+		line-height: 1;
 	}
 	@keyframes pop {
 		from {

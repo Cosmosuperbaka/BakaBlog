@@ -1,15 +1,17 @@
 import { channelNotes, type Media, type PostSummary } from '@bakablog/contract';
 import type { MediaInfo, PostCard } from '@bakablog/markdown/render';
 import type { Client } from '../../lib/api.ts';
+import { mediaIndex } from '../media/media-index.svelte.ts';
 
 /**
  * 编辑器预览与发布前检查要用的站内现状：全部媒体的尺寸、全部文章的卡片。
  * 一个页面会话里只拉一次，各个正文编辑区共用；上传了新图就地补进去，不必重拉。
  */
 class SiteIndex {
-	media = $state.raw<ReadonlyMap<string, MediaInfo>>(new Map());
-	/** 按 ID 查媒体，封面这类只存了 ID 的引用靠它显示缩略图。 */
-	mediaById = $state.raw<ReadonlyMap<string, Media>>(new Map());
+	/** 按路径查图片尺寸；媒体列表本身由 mediaIndex 统一维护。 */
+	media = $derived<ReadonlyMap<string, MediaInfo>>(
+		new Map(mediaIndex.items.map((item) => [item.path, size(item)])),
+	);
 	posts = $state.raw<ReadonlyMap<string, PostCard>>(new Map());
 	/** 用过的标签，按用得多少排，给标签输入做提示。 */
 	tags = $state.raw<string[]>([]);
@@ -25,12 +27,12 @@ class SiteIndex {
 
 	load(api: Client) {
 		this.loading ??= Promise.all([
-			readAll((offset) => api.mediaList({ limit: 100, offset })),
+			mediaIndex.load().then((ok) => {
+				if (!ok) throw new Error('媒体列表读取失败');
+			}),
 			readAll((offset) => api.postList({ limit: 100, offset })),
 		]).then(
-			([media, posts]) => {
-				this.media = new Map(media.map((item) => [item.path, size(item)]));
-				this.mediaById = new Map(media.map((item) => [item.id, item]));
+			([, posts]) => {
 				this.posts = new Map(posts.map((item) => [item.slug, card(item)]));
 				const counts = new Map<string, number>();
 				for (const tag of posts.flatMap((item) => item.tags))
@@ -44,11 +46,6 @@ class SiteIndex {
 			},
 		);
 		return this.loading;
-	}
-
-	addMedia(item: Media) {
-		this.media = new Map(this.media).set(item.path, size(item));
-		this.mediaById = new Map(this.mediaById).set(item.id, item);
 	}
 }
 

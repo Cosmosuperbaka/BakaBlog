@@ -12,40 +12,48 @@ import EmptyState from '../ui/EmptyState.svelte';
 import Input from '../ui/Input.svelte';
 import Skeleton from '../ui/Skeleton.svelte';
 import MediaGrid from './MediaGrid.svelte';
+import { mediaIndex } from './media-index.svelte.ts';
 import Uploader from './Uploader.svelte';
 
 /**
- * 从媒体库挑一张图，或当场上传再挑。打开时才读媒体库，关掉就把上传队列收掉。
- * 刚传完的图会自动选上，省得再去网格里找。
+ * 从媒体库挑图，或当场上传再挑，全站只有这一个选图对话框。
+ * 单选：点一张再「使用这张」，双击直接用；多选（multiple）：点选与取消，按选的先后交出全部。
+ * 打开时才读媒体库，关掉就把上传队列收掉；刚传完的图会自动选上，省得再去网格里找。
+ * 选出的图会顺手补进共用的媒体索引，缩略图与预览立刻认得。
  */
 let {
 	open = $bindable(false),
 	title = '选一张图',
 	initial = null,
+	multiple = false,
 	onpick,
 	onclose,
 }: {
 	open?: boolean | undefined;
 	title?: string | undefined;
-	/** 打开时预先选中的媒体 ID。 */
+	/** 打开时预先选中的媒体 ID（单选）。 */
 	initial?: string | null | undefined;
-	onpick: (media: Media) => void;
+	multiple?: boolean | undefined;
+	/** 单选时数组里只有一张。 */
+	onpick: (media: Media[]) => void;
 	/** 关上时调用，不论选没选。 */
 	onclose?: (() => void) | undefined;
 } = $props();
 
 let model = $state<ReturnType<typeof mediaLibrary> | null>(null);
-let chosen = $state<Media | null>(null);
+let chosen = $state.raw<Media[]>([]);
 let seen = 0;
+const order = $derived(chosen.map((item) => item.id));
 
 $effect(() => {
 	if (!open) return;
 	const library = mediaLibrary(api);
 	model = library;
-	chosen = null;
+	chosen = [];
 	seen = 0;
 	void library.list.load(0).then(() => {
-		chosen ??= library.list.items.find((item) => item.id === initial) ?? null;
+		const first = library.list.items.find((item) => item.id === initial);
+		if (first && !multiple && chosen.length === 0) chosen = [first];
 	});
 	return () => {
 		library.queue.dispose();
@@ -53,14 +61,28 @@ $effect(() => {
 	};
 });
 
-// 新传完一张就选中它。
+// 新传完的图补进索引并选中：单选取最后一张，多选全部追加。
 $effect(() => {
-	const done = model?.queue.items.filter((item) => item.status === 'done' && item.media) ?? [];
-	if (done.length > seen) {
-		seen = done.length;
-		chosen = done.at(-1)?.media ?? chosen;
-	}
+	const done =
+		model?.queue.items.flatMap((item) =>
+			item.status === 'done' && item.media ? [item.media] : [],
+		) ?? [];
+	if (done.length <= seen) return;
+	const fresh = done.slice(seen);
+	seen = done.length;
+	for (const media of fresh) mediaIndex.add(media);
+	chosen = multiple
+		? [...chosen, ...fresh.filter((media) => !order.includes(media.id))]
+		: [fresh.at(-1) as Media];
 });
+
+function select(item: Media) {
+	if (!multiple) chosen = [item];
+	else
+		chosen = order.includes(item.id)
+			? chosen.filter((other) => other.id !== item.id)
+			: [...chosen, item];
+}
 
 let typing: ReturnType<typeof setTimeout> | undefined;
 function search() {
@@ -68,8 +90,9 @@ function search() {
 	typing = setTimeout(() => void model?.list.apply(), 400);
 }
 
-function use(media: Media) {
-	onpick(media);
+function use(picked: Media[]) {
+	for (const media of picked) mediaIndex.add(media);
+	onpick(picked);
 	open = false;
 }
 </script>
@@ -94,11 +117,12 @@ function use(media: Media) {
 				{:else}
 					<MediaGrid
 						items={list.items}
-						selected={chosen?.id ?? null}
+						selected={chosen[0]?.id ?? null}
+						order={multiple ? order : undefined}
 						busy={list.busy}
 						label="可选的图片"
-						onselect={(item) => (chosen = item)}
-						onpick={use}
+						onselect={select}
+						onpick={multiple ? undefined : (item) => use([item])}
 					/>
 				{/if}
 			</div>
@@ -107,15 +131,18 @@ function use(media: Media) {
 	{/if}
 	{#snippet actions()}
 		<p class="chosen" aria-live="polite">
-			{#if chosen}
-				<span class="file">{chosen.filename}</span>
-				<span class="meta">{chosen.width} × {chosen.height} · {bytes(chosen.size)}</span>
+			{#if multiple}
+				<span class="file">{chosen.length ? `已选 ${chosen.length} 张` : '还没选'}</span>
+				<span class="meta">{chosen.length ? '按选的先后加入' : '点图选中，再点取消，可以选几张'}</span>
+			{:else if chosen[0]}
+				<span class="file">{chosen[0].filename}</span>
+				<span class="meta">{chosen[0].width} × {chosen[0].height} · {bytes(chosen[0].size)}</span>
 			{:else}
 				<span class="meta">还没选</span>
 			{/if}
 		</p>
 		<Button onclick={() => (open = false)}>取消</Button>
-		<Button variant="primary" disabled={!chosen} onclick={() => chosen && use(chosen)}>使用这张</Button>
+		<Button variant="primary" disabled={chosen.length === 0} onclick={() => use(chosen)}>{multiple ? `添加${chosen.length ? ` ${chosen.length} 张` : ''}` : '使用这张'}</Button>
 	{/snippet}
 </Dialog>
 

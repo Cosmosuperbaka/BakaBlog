@@ -2,17 +2,20 @@
 import ArrowDown from '@lucide/svelte/icons/arrow-down';
 import ArrowUp from '@lucide/svelte/icons/arrow-up';
 import ImagePlus from '@lucide/svelte/icons/image-plus';
+import Replace from '@lucide/svelte/icons/replace';
 import X from '@lucide/svelte/icons/x';
 import Button from '../ui/Button.svelte';
 import Field from '../ui/Field.svelte';
 import Input from '../ui/Input.svelte';
 import MediaPicker from './MediaPicker.svelte';
+import { mediaIndex } from './media-index.svelte.ts';
 import Thumb from './Thumb.svelte';
 
 type Entry = { mediaId: string; alt: string; caption?: string };
 
 /**
- * 一组可以增删、排序的图片（短记配图、相册照片）。图在上、文字在下，
+ * 一组可以增删、排序的图片（短记配图、相册照片）。图在左、文字在右，
+ * 图从统一的选图对话框里挑或当场上传，点缩略图可以换一张；不再手填媒体 ID。
  * 字段名按接口的路径写成 <prefix>.<序号>.<字段>，出错时能从提示里直接定位。
  */
 let {
@@ -31,34 +34,51 @@ let {
 	caption?: boolean;
 	errors?: Record<string, string>;
 	addLabel?: string;
+	/** 新挑的图，按选的先后给出，页面负责生成带默认值的条目。 */
 	onadd: (ids: string[]) => void;
 	onmove: (from: number, to: number) => void;
 	onremove: (index: number) => void;
 } = $props();
 
 let picking = $state(false);
+let replacing = $state<number | null>(null);
+let replacingOpen = $state(false);
+
+function replace(index: number) {
+	replacing = index;
+	replacingOpen = true;
+}
 </script>
 
 <div class="images">
 	{#if items.length}
 		<ol class="rows">
 			{#each items as entry, index (index)}
+				{@const missing = !mediaIndex.find(entry.mediaId) && mediaIndex.ready}
 				<li class="row">
 					<span class="no num" aria-hidden="true">{index + 1}</span>
-					<Thumb id={entry.mediaId} size="4.5rem" />
+					<button
+						type="button"
+						class="pick"
+						name={`${prefix}.${index}.mediaId`}
+						aria-label={`换第 ${index + 1} 张图`}
+						aria-describedby={errors[`${prefix}.${index}.mediaId`] || missing ? `${prefix}-${index}-error` : undefined}
+						onclick={() => replace(index)}
+					>
+						<Thumb id={entry.mediaId} size="5rem" />
+						<span class="swap" aria-hidden="true"><Replace size={14} strokeWidth={1.8} />换图</span>
+					</button>
 					<div class="fields">
-						<Field label="媒体 ID" error={errors[`${prefix}.${index}.mediaId`]}>
-							<Input name={`${prefix}.${index}.mediaId`} class="mono" bind:value={entry.mediaId} />
-						</Field>
 						<Field label="替代文字" error={errors[`${prefix}.${index}.alt`]}>
 							<Input name={`${prefix}.${index}.alt`} bind:value={entry.alt} />
 						</Field>
 						{#if caption}
-							<div class="wide">
-								<Field label="说明" error={errors[`${prefix}.${index}.caption`]}>
-									<Input name={`${prefix}.${index}.caption`} bind:value={entry.caption} />
-								</Field>
-							</div>
+							<Field label="说明" error={errors[`${prefix}.${index}.caption`]}>
+								<Input name={`${prefix}.${index}.caption`} bind:value={entry.caption} />
+							</Field>
+						{/if}
+						{#if errors[`${prefix}.${index}.mediaId`] || missing}
+							<p class="error wide" id={`${prefix}-${index}-error`} role="alert">{errors[`${prefix}.${index}.mediaId`] ?? '媒体库里找不到这张图，换一张吧。'}</p>
 						{/if}
 					</div>
 					<div class="tools">
@@ -75,7 +95,16 @@ let picking = $state(false);
 	</div>
 </div>
 
-<MediaPicker bind:open={picking} onpick={onadd} />
+<MediaPicker bind:open={picking} multiple title={addLabel} onpick={(picked) => onadd(picked.map((media) => media.id))} />
+<MediaPicker
+	bind:open={replacingOpen}
+	title="换一张图"
+	initial={replacing === null ? null : (items[replacing]?.mediaId ?? null)}
+	onpick={([picked]) => {
+		const entry = replacing === null ? undefined : items[replacing];
+		if (entry && picked) entry.mediaId = picked.id;
+	}}
+/>
 
 <style>
 	.images {
@@ -108,15 +137,48 @@ let picking = $state(false);
 	}
 	.fields {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+		grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
 		gap: var(--s-2) var(--s-3);
 	}
 	.wide {
 		grid-column: 1 / -1;
 	}
-	.fields :global(.mono input) {
-		font-family: var(--f-mono);
-		font-size: 0.8125rem;
+	.error {
+		margin: 0;
+		color: var(--cinnabar);
+		font-size: var(--fs--1);
+	}
+	.pick {
+		position: relative;
+		display: block;
+		padding: 0;
+		border: 0;
+		background: none;
+		cursor: pointer;
+	}
+	.pick:focus-visible {
+		outline: 2px solid var(--focus);
+		outline-offset: 2px;
+		border-radius: var(--r-seal);
+	}
+	/* 悬停或聚焦时罩一层「换图」，告诉人这里可以点。 */
+	.swap {
+		position: absolute;
+		inset: 0;
+		display: grid;
+		place-content: center;
+		justify-items: center;
+		gap: 0.15rem;
+		border-radius: var(--r-seal);
+		background-color: rgb(26 22 16 / 0.55);
+		color: var(--chalk-hi);
+		font-size: var(--fs--2);
+		opacity: 0;
+		transition: opacity var(--t-1) var(--ease-out);
+	}
+	.pick:hover .swap,
+	.pick:focus-visible .swap {
+		opacity: 1;
 	}
 	.tools {
 		display: flex;

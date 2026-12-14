@@ -1,9 +1,9 @@
 <script lang="ts">
 import { type ProjectInput, projectInputSchema } from '@bakablog/contract';
 import Catalog from '../components/Catalog.svelte';
-import { mediaIndex } from '../components/content/media-index.svelte.ts';
-import Thumb from '../components/content/Thumb.svelte';
 import MediaRef from '../components/MediaRef.svelte';
+import { mediaIndex } from '../components/media/media-index.svelte.ts';
+import Thumb from '../components/media/Thumb.svelte';
 import OptionalText from '../components/OptionalText.svelte';
 import TagsInput from '../components/TagsInput.svelte';
 import Badge from '../components/ui/Badge.svelte';

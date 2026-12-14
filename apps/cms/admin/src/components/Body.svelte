@@ -11,6 +11,7 @@ import {
 } from '../editor/index.ts';
 import { api } from '../lib/app.ts';
 import MediaPicker from './media/MediaPicker.svelte';
+import { mediaIndex } from './media/media-index.svelte.ts';
 import { siteIndex } from './post/site-index.svelte.ts';
 
 /**
@@ -65,7 +66,7 @@ export function locate(line: number) {
 
 async function upload(file: File): Promise<PickedImage> {
 	const media = await api.mediaUpload(file);
-	siteIndex.addMedia(media);
+	mediaIndex.add(media);
 	return { path: media.path, alt: file.name.replace(/\.[^.]+$/, '') };
 }
 
@@ -120,10 +121,7 @@ onMount(() => {
 <MediaPicker
 	bind:open={picking}
 	title="插入一张图"
-	onpick={(media) => {
-		siteIndex.addMedia(media);
-		finish({ path: media.path, alt: media.filename.replace(/\.[^.]+$/, '') });
-	}}
+	onpick={([media]) => media && finish({ path: media.path, alt: media.filename.replace(/\.[^.]+$/, '') })}
 	onclose={() => finish(null)}
 />
 

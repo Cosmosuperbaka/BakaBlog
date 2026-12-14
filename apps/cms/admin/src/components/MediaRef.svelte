@@ -2,9 +2,8 @@
 import type { MediaRef } from '@bakablog/contract';
 import ImagePlus from '@lucide/svelte/icons/image-plus';
 import { onMount } from 'svelte';
-import { api } from '../lib/app.ts';
 import MediaPicker from './media/MediaPicker.svelte';
-import { siteIndex } from './post/site-index.svelte.ts';
+import { mediaIndex } from './media/media-index.svelte.ts';
 import Button from './ui/Button.svelte';
 import Field from './ui/Field.svelte';
 import Input from './ui/Input.svelte';
@@ -29,11 +28,11 @@ let {
 
 const uid = $props.id();
 let picking = $state(false);
-const media = $derived(value?.mediaId ? siteIndex.mediaById.get(value.mediaId) : undefined);
+const media = $derived(value?.mediaId ? mediaIndex.find(value.mediaId) : undefined);
 const idError = $derived(errors[`${name}.mediaId`]);
 
 onMount(() => {
-	void siteIndex.load(api);
+	void mediaIndex.load();
 });
 </script>
 
@@ -82,9 +81,8 @@ onMount(() => {
 	bind:open={picking}
 	title={`选${label}`}
 	initial={value?.mediaId ?? null}
-	onpick={(picked) => {
-		siteIndex.addMedia(picked);
-		value = { mediaId: picked.id, alt: value?.alt || picked.filename.replace(/\.[^.]+$/, '') };
+	onpick={([picked]) => {
+		if (picked) value = { mediaId: picked.id, alt: value?.alt || picked.filename.replace(/\.[^.]+$/, '') };
 	}}
 />
 

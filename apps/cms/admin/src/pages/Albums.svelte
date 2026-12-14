@@ -2,11 +2,11 @@
 import Eye from '@lucide/svelte/icons/eye';
 import EyeOff from '@lucide/svelte/icons/eye-off';
 import Catalog from '../components/Catalog.svelte';
-import ImageList from '../components/content/ImageList.svelte';
-import { mediaIndex } from '../components/content/media-index.svelte.ts';
 import StatusFilter from '../components/content/StatusFilter.svelte';
-import Thumb from '../components/content/Thumb.svelte';
 import MediaRef from '../components/MediaRef.svelte';
+import ImageList from '../components/media/ImageList.svelte';
+import { mediaIndex } from '../components/media/media-index.svelte.ts';
+import Thumb from '../components/media/Thumb.svelte';
 import Pager from '../components/Pager.svelte';
 import { statusLabel, statusTone } from '../components/status.ts';
 import Badge from '../components/ui/Badge.svelte';
