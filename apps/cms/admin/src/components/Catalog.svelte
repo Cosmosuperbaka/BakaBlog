@@ -6,6 +6,7 @@ import Plus from '@lucide/svelte/icons/plus';
 import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 import Trash2 from '@lucide/svelte/icons/trash-2';
 import { onMount, type Snippet, tick, untrack } from 'svelte';
+import type { CatalogVersionConflict } from '../lib/catalog.svelte.ts';
 import { guardUnsaved } from '../lib/leave-guard.svelte.ts';
 import type { Task } from '../lib/state.svelte.ts';
 import Feedback from './Feedback.svelte';
@@ -43,7 +44,7 @@ let {
 	list: Task & { items: Item[]; load(): Promise<boolean> };
 	edit: {
 		action: Task;
-		reload: (() => Promise<boolean>) | undefined;
+		versionConflict: CatalogVersionConflict | null;
 		id: string | null;
 		form: object;
 		reset(): void;
@@ -121,8 +122,8 @@ async function save() {
 }
 /** 冲突后的「重新载入」：正在编辑时先说清表单里没保存的输入会被替换。 */
 async function reload() {
-	const again = edit.reload;
-	if (!again) return;
+	const conflict = edit.versionConflict;
+	if (!conflict) return;
 	if (
 		edit.id &&
 		!(await ask({
@@ -133,7 +134,7 @@ async function reload() {
 		}))
 	)
 		return;
-	await again();
+	await conflict.reload();
 }
 /** 换位后行会被重新排列，键盘焦点要跟着那一项走，连续按才能一路移下去。 */
 async function shift(id: string, index: number, delta: -1 | 1) {
@@ -199,10 +200,10 @@ async function remove(item: Item) {
 			title={edit.id ? `编辑${noun}` : `新建${noun}`}
 			disabled={edit.action.busy}
 		>
-			{#if edit.reload}
-				<Notice tone="warn" title={`这个${noun}在别处被改过`}>
+			{#if edit.versionConflict}
+				<Notice tone="warn" title={edit.versionConflict.title(noun)}>
 					{#snippet actions()}<Button size="sm" busy={edit.action.busy} onclick={reload}>重新载入</Button>{/snippet}
-					你的输入还留在表单里，没有丢。想继续，先重新载入最新的内容，再把要改的地方改一遍。
+					{edit.versionConflict.message}
 				</Notice>
 			{:else}
 				<Feedback task={edit.action} quiet inline />

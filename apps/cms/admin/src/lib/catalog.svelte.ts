@@ -13,6 +13,13 @@ import { Collection, move, PagedList, Task } from './state.svelte.ts';
 type Entry = { id: string; version: number };
 type CatalogList<Item> = { items: Item[]; load(): Promise<boolean>; error: ApiError | null };
 
+export interface CatalogVersionConflict {
+	version: number;
+	title(noun: string): string;
+	message: string;
+	reload(): Promise<boolean>;
+}
+
 function editor<Item extends Entry, Form extends object>(
 	list: CatalogList<Item>,
 	blank: () => Form,
@@ -25,11 +32,11 @@ function editor<Item extends Entry, Form extends object>(
 	// 表单只使用打开时的序号。刷新列表不能替旧表单接受新版本。
 	let source = $state.raw<Item | null>(null);
 	let form = $state(blank());
-	let reload = $state.raw<(() => Promise<boolean>) | undefined>();
+	let versionConflict = $state.raw<CatalogVersionConflict | null>(null);
 	function reset() {
 		source = null;
 		form = blank();
-		reload = undefined;
+		versionConflict = null;
 		action.error = null;
 	}
 	function fill(item: Item) {
@@ -39,7 +46,7 @@ function editor<Item extends Entry, Form extends object>(
 	}
 	function edit(item: Item) {
 		return action.run(async () => {
-			reload = undefined;
+			versionConflict = null;
 			fill(get ? await get(item.id) : item);
 		});
 	}
@@ -51,25 +58,25 @@ function editor<Item extends Entry, Form extends object>(
 				if (!current) throw new ApiError(404, 'not_found', '这条内容已删除');
 				fill(current);
 			}
-			reload = undefined;
+			versionConflict = null;
 		});
 	}
 	function mutate(operation: () => Promise<unknown>, clear = false) {
 		return action.run(async () => {
-			reload = undefined;
+			versionConflict = null;
 			try {
 				await operation();
 			} catch (error) {
+				// 地址占用也返回冲突，只有写入版本过期才会带回当前序号。
 				if (error instanceof ApiError && error.code === 'conflict' && error.version !== undefined) {
 					const target = clear ? source : null;
-					reload = () => refresh(target);
-					throw new ApiError(
-						error.status,
-						error.code,
-						'已在别处修改，请重新载入',
-						error.fields,
-						error.version,
-					);
+					versionConflict = {
+						version: error.version,
+						title: (noun) => `这个${noun}在别处被改过`,
+						message:
+							'你的输入还留在表单里，没有丢。想继续，先重新载入最新的内容，再把要改的地方改一遍。',
+						reload: () => refresh(target),
+					};
 				}
 				throw error;
 			}
@@ -82,8 +89,8 @@ function editor<Item extends Entry, Form extends object>(
 		reset,
 		edit,
 		mutate,
-		get reload() {
-			return reload;
+		get versionConflict() {
+			return versionConflict;
 		},
 		get id() {
 			return source?.id ?? null;

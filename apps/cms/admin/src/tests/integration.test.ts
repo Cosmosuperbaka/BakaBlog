@@ -10,7 +10,7 @@ import { expect, it, onTestFinished, vi } from 'vitest';
 import { createApp } from '../../../server/src/app.ts';
 import { hashPassword } from '../../../server/src/password.ts';
 import Catalog from '../components/Catalog.svelte';
-import { createClient } from '../lib/api.ts';
+import { ApiError, createClient } from '../lib/api.ts';
 import { albums, friends, notes, pages, projects, tags } from '../lib/catalog.svelte.ts';
 import { comments, pendingCount } from '../lib/comments.svelte.ts';
 import { mediaLibrary } from '../lib/media.svelte.ts';
@@ -113,8 +113,8 @@ it('删除标签后旧作品表单不能写回标签，冲突保留输入，主�
 		status: 409,
 		code: 'conflict',
 		version: 2,
-		message: '已在别处修改，请重新载入',
 	});
+	expect(project.edit.versionConflict?.version).toBe(2);
 	expect(project.edit.form.summary).toBe('另一端删除标签后才写的简介');
 	const empty = createRawSnippet(() => ({ render: () => '<span></span>' }));
 	const html = render(Catalog, {
@@ -128,14 +128,17 @@ it('删除标签后旧作品表单不能写回标签，冲突保留输入，主�
 		},
 	}).body.replace(/<!--[\s\S]*?-->/g, '');
 	expect(html).toContain('这个作品在别处被改过');
-	expect(html).toContain('你的输入还留在表单里');
+	expect(html).toContain(
+		'你的输入还留在表单里，没有丢。想继续，先重新载入最新的内容，再把要改的地方改一遍。',
+	);
 	expect(html).toContain('>重新载入<');
 	expect((await api.projectList()).items[0]?.tags).toEqual(['出门']);
-	expect(await project.edit.reload?.()).toBe(true);
+	expect(await project.edit.versionConflict?.reload()).toBe(true);
+	expect(project.edit.versionConflict).toBeNull();
 	expect(project.edit.form).toMatchObject({ tags: ['出门'], summary: '' });
 	expect(await project.edit.save()).toBe(true);
 	expect(project.list.items[0]?.version).toBe(3);
-	expect(project.edit.reload).toBeUndefined();
+	expect(project.edit.versionConflict).toBeNull();
 });
 
 it('页面地址冲突保留原始原因，不显示覆盖本地输入的重新载入动作', async () => {
@@ -148,7 +151,24 @@ it('页面地址冲突保留原始原因，不显示覆盖本地输入的重新�
 		code: 'conflict',
 		message: '页面地址已被使用',
 	});
-	expect(page.edit.reload).toBeUndefined();
+	expect(page.edit.versionConflict).toBeNull();
+});
+
+it('同样的冲突文案只在带版本时提供重新载入，重置后清除提示', async () => {
+	const { edit } = friends(createClient());
+	const fail = (version?: number) =>
+		edit.mutate(async () => {
+			throw new ApiError(409, 'conflict', '写入失败', {}, version);
+		});
+	await fail(3);
+	expect(edit.versionConflict?.title('友链')).toBe('这个友链在别处被改过');
+	expect(edit.action.error?.message).toBe('写入失败');
+	await fail();
+	expect(edit.versionConflict).toBeNull();
+	await fail(4);
+	expect(edit.versionConflict?.version).toBe(4);
+	edit.reset();
+	expect(edit.versionConflict).toBeNull();
 });
 
 it('短记在其他窗口发布后离开草稿页，仍能按原 ID 重新载入', async () => {
@@ -164,7 +184,7 @@ it('短记在其他窗口发布后离开草稿页，仍能按原 ID 重新载入
 	await api.notePublish(original.id, { expectedVersion: original.version });
 	note.edit.form.body = '本地修改';
 	expect(await note.edit.save()).toBe(false);
-	expect(await note.edit.reload?.()).toBe(true);
+	expect(await note.edit.versionConflict?.reload()).toBe(true);
 	expect(note.list.items).toEqual([]);
 	expect(note.edit.form).toMatchObject({ status: 'published', body: '短记' });
 });
