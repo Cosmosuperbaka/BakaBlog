@@ -127,7 +127,8 @@ it('删除标签后旧作品表单不能写回标签，冲突保留输入，主�
 			children: empty,
 		},
 	}).body.replace(/<!--[\s\S]*?-->/g, '');
-	expect(html).toContain('已在别处修改，请重新载入');
+	expect(html).toContain('这个作品在别处被改过');
+	expect(html).toContain('你的输入还留在表单里');
 	expect(html).toContain('>重新载入<');
 	expect((await api.projectList()).items[0]?.tags).toEqual(['出门']);
 	expect(await project.edit.reload?.()).toBe(true);
