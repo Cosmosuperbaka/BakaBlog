@@ -1,7 +1,7 @@
 ---
 import PageHead from '../components/PageHead.astro';
 import Picture from '../components/Picture.astro';
-import { han, hanDate, hanNumber } from '../data/dates.ts';
+import { han, hanDate, hanNumber, monthOf, yearOf } from '../data/dates.ts';
 import { getData, urls } from '../data/index.ts';
 import { slipLayout } from '../data/slip.ts';
 import Page from '../layouts/Page.astro';
@@ -15,26 +15,30 @@ import Page from '../layouts/Page.astro';
  */
 const { notes, site } = getData();
 const tints = ['', 'pt-tanzaku--malachite', 'pt-tanzaku--cinnabar'];
-const monthOf = new Intl.DateTimeFormat('en-US', {
-	timeZone: site.timezone,
-	year: 'numeric',
-	month: 'numeric',
-});
 const groups = Array.from(
-	Map.groupBy(notes, (note) => monthOf.format(new Date(note.publishedAt))),
+	Map.groupBy(
+		notes,
+		(note) =>
+			`${yearOf(note.publishedAt, site.timezone)}-${monthOf(note.publishedAt, site.timezone)}`,
+	),
 	([key, items]) => {
-		const [month, year] = key.split('/').map(Number) as [number, number];
+		const [year, month] = key.split('-').map(Number) as [number, number];
 		return { key, year, month, items };
 	},
 );
 ---
 <Page url={urls.notes} math={notes.some((note) => note.body.features.math)}>
-	<PageHead title="短记" kicker={`${notes.length} 条`} note="随手记下的几句，长的写成文章。" />
+	<PageHead
+		title="短记"
+		kicker={`${notes.length} 条`}
+		note="随手记下的几句，长的写成文章。"
+		flower={notes[0] && { month: monthOf(notes[0].publishedAt, site.timezone), seed: '短记' }}
+	/>
 	<div class="ui-pagebody ui-notes-page" data-pagefind-body data-pagefind-meta="kind:短记">
 		{notes.length === 0 && <p class="ui-empty" data-font="kai">还没有短记。随手记下的几句话会挂在这里。</p>}
 		{groups.map((group, groupIndex) => (
-			<section class="ui-rod" aria-labelledby={`ui-rod-${group.key.replace('/', '-')}`}>
-				<h2 class="ui-rod__head" id={`ui-rod-${group.key.replace('/', '-')}`} data-font="kai">
+			<section class="ui-rod" aria-labelledby={`ui-rod-${group.key}`}>
+				<h2 class="ui-rod__head" id={`ui-rod-${group.key}`} data-font="kai">
 					{han(group.year)}年{hanNumber(group.month)}月
 				</h2>
 				<ol class="ui-rod__slips" role="list">

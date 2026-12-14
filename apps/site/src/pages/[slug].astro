@@ -1,6 +1,6 @@
 ---
 import PageHead from '../components/PageHead.astro';
-import { hanDate } from '../data/dates.ts';
+import { hanDate, monthOf } from '../data/dates.ts';
 import { getData } from '../data/index.ts';
 import Page from '../layouts/Page.astro';
 import '@bakablog/design/prose.css';
@@ -14,11 +14,7 @@ export function getStaticPaths() {
 }
 const { page } = Astro.props;
 const { site } = getData();
-const month = Number(
-	new Intl.DateTimeFormat('en-US', { timeZone: site.timezone, month: 'numeric' }).format(
-		new Date(page.updatedAt),
-	),
-);
+const month = monthOf(page.updatedAt, site.timezone);
 ---
 <Page url={page.url} math={page.body.features.math}>
 	<article class="ui-page" data-pagefind-body data-pagefind-meta="kind:页面">

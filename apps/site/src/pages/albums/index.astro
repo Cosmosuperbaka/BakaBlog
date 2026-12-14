@@ -1,15 +1,21 @@
 ---
 import AlbumTile from '../../components/AlbumTile.astro';
 import PageHead from '../../components/PageHead.astro';
+import { monthOf } from '../../data/dates.ts';
 import { getData, urls } from '../../data/index.ts';
 import Page from '../../layouts/Page.astro';
 
-/* 相册总览：一面墙上挂着一排金箔边的画框，每框是一册。 */
-const { albums } = getData();
+/* 相册总览：一面墙上挂着一排金箔边的画框，每框是一册。题头开最新一册那个月的花。 */
+const { albums, site } = getData();
 const photos = albums.reduce((sum, album) => sum + album.photos.length, 0);
 ---
 <Page url={urls.albums}>
-	<PageHead title="相册" kicker={`${albums.length} 册 · ${photos} 张`} note="出门时拍下的，一次一册。" />
+	<PageHead
+		title="相册"
+		kicker={`${albums.length} 册 · ${photos} 张`}
+		note="出门时拍下的，一次一册。"
+		flower={albums[0] && { month: monthOf(albums[0].publishedAt, site.timezone), seed: '相册' }}
+	/>
 	<div class="ui-pagebody">
 		{albums.length > 0 ? (
 			<ul class="ui-albums__list ui-albums__list--wall" role="list">

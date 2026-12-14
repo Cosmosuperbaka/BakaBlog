@@ -19,6 +19,9 @@ function parts(iso: string, timeZone: string) {
 /** 站点时区下的年份。 */
 export const yearOf = (iso: string, timeZone: string) => parts(iso, timeZone).year;
 
+/** 站点时区下的月份，1 到 12。 */
+export const monthOf = (iso: string, timeZone: string) => parts(iso, timeZone).month;
+
 /**
  * 零到九百九十九的汉字数：九十九以内按旧式读法（八、十二、二十、廿三、三十、卅一），
  * 百位起按通行读法（一百、一百零一、一百一十、一百二十三）。月、日、序号与篇数用。

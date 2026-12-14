@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { han, hanDate, hanNumber, numDate, yearOf } from './dates.ts';
+import { han, hanDate, hanNumber, monthOf, numDate, yearOf } from './dates.ts';
 
 describe('日期写法', () => {
 	it('汉字按旧式读法写，按站点时区取日', () => {
@@ -13,9 +13,11 @@ describe('日期写法', () => {
 		expect(hanDate('2026-01-10T00:00:00Z', 'Asia/Shanghai')).toBe('一月十日');
 	});
 
-	it('年份按站点时区取，跨年的那几个小时不会差一年', () => {
+	it('年份与月份按站点时区取，跨年的那几个小时不会差一年', () => {
 		expect(yearOf('2025-12-31T17:00:00Z', 'Asia/Shanghai')).toBe(2026);
 		expect(yearOf('2025-12-31T17:00:00Z', 'UTC')).toBe(2025);
+		expect(monthOf('2025-12-31T17:00:00Z', 'Asia/Shanghai')).toBe(1);
+		expect(monthOf('2025-12-31T17:00:00Z', 'UTC')).toBe(12);
 	});
 
 	it('数字补零，用连字符', () => {

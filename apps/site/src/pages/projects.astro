@@ -7,6 +7,7 @@ import Page from '../layouts/Page.astro';
 /*
  * 作品：一张张装裱过的卡片，封面在上，右上角钤一方竖印说明它现在的状态。
  * 在做是朱底阴文，搁置是朱框阳文，收尾是淡墨的阳文：印越淡，离手越远。
+ * 题头开石榴：一树结许多子，像一件件做出来的小东西。
  */
 const { projects } = getData();
 const states = {
@@ -16,7 +17,12 @@ const states = {
 } as const;
 ---
 <Page url={urls.projects}>
-	<PageHead title="作品" kicker={`${projects.length} 件`} note="做过的小东西，有的还在长。" />
+	<PageHead
+		title="作品"
+		kicker={`${projects.length} 件`}
+		note="做过的小东西，有的还在长。"
+		flower={{ month: 5, seed: '作品' }}
+	/>
 	<div class="ui-pagebody" data-pagefind-body data-pagefind-meta="kind:作品">
 		{projects.length > 0 ? (
 			<ul class="ui-works" role="list">

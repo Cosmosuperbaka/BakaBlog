@@ -11,12 +11,18 @@ import Page from '../layouts/Page.astro';
  * 不加载对方的头像：那会让阅读去请求别人的站点。
  * 笺的高定死，名字越长字越小、可以折成几行；介绍长了笺先变宽，宽到头就在末尾渐隐，全文留在悬停提示里。
  * 尺寸在构建时按字数估好（见 data/tablet.ts）。
+ * 题头开桃花：桃花潭水深千尺，是写给朋友的花。
  */
 const { friends } = getData();
 const tints = ['', 'ui-tablet--malachite', 'ui-tablet--indigo', 'ui-tablet--cinnabar'];
 ---
 <Page url={urls.friends}>
-	<PageHead title="友链" kicker={`${friends.length} 位`} note="常去串门的地方。" />
+	<PageHead
+		title="友链"
+		kicker={`${friends.length} 位`}
+		note="常去串门的地方。"
+		flower={{ month: 3, seed: '友链' }}
+	/>
 	<div class="ui-pagebody">
 		{friends.length > 0 ? (
 			<ul class="ui-tablets" role="list">

@@ -4,19 +4,15 @@ import Discussion from '../components/post/Discussion.astro';
 import { getData, urls } from '../data/index.ts';
 import Page from '../layouts/Page.astro';
 
-/* 留言板：和文章末尾同一套留言区，摊在一张素笺上。笺头一枝当月的花。 */
-const { guestbook, site } = getData();
-const month = Number(
-	new Intl.DateTimeFormat('en-US', { timeZone: site.timezone, month: 'numeric' }).format(
-		new Date(),
-	),
-);
+/* 留言板：和文章末尾同一套留言区，摊在一张素笺上。笺头一枝当月的花（题头的默认）。 */
+const { guestbook } = getData();
+const count = guestbook.floors.reduce((sum, floor) => sum + 1 + floor.replies.length, 0);
 ---
 <Page url={urls.guestbook}>
 	<PageHead
 		title="留言板"
+		kicker={count > 0 ? `${count} 条` : '还没有留言'}
 		note="路过的话，留一句吧。想说什么都行，站主看过后会挂出来。"
-		flower={{ month, seed: 'guestbook' }}
 	/>
 	<div class="ui-pagebody">
 		<div class="ui-paper ui-paper--page ui-guestbook">
