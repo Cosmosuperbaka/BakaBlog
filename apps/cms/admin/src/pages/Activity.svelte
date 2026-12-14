@@ -4,6 +4,7 @@ import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 import Search from '@lucide/svelte/icons/search';
 import { untrack } from 'svelte';
 import { actionLabel, actionTone } from '../components/activity.ts';
+import Feedback from '../components/Feedback.svelte';
 import Pager from '../components/Pager.svelte';
 import { activityGroups } from '../components/system/activity-groups.ts';
 import { fullTime, when } from '../components/time.ts';
@@ -44,6 +45,7 @@ $effect(() => {
 			</div>
 			<Button variant="ghost" size="sm" icon={RefreshCw} busy={list.busy} onclick={() => list.load()}>刷新</Button>
 		</div>
+		<div class="feedback"><Feedback task={list} quiet retry={() => list.load()} /></div>
 		{#if list.items.length}
 			<Table caption="操作记录" compact busy={list.busy}>
 				{#snippet head()}
@@ -88,6 +90,9 @@ $effect(() => {
 		min-inline-size: 12rem;
 		max-inline-size: 18rem;
 		margin-inline-start: auto;
+	}
+	.feedback:not(:empty) {
+		padding: var(--s-3) var(--s-4) 0;
 	}
 	.loading {
 		padding: var(--s-4) var(--s-5);
