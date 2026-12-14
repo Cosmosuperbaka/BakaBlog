@@ -15,7 +15,8 @@ export interface Ask {
 	danger?: boolean | undefined;
 }
 
-let pending = $state<(Ask & { settle(answer: boolean): void }) | null>(null);
+// raw：深层代理会让 pending === entry 恒为假，回答之后对话框就关不上了。
+let pending = $state.raw<(Ask & { settle(answer: boolean): void }) | null>(null);
 
 /** 弹出确认框，用户确认时得到 true。新的确认会把还没回答的那个当作取消。 */
 export function ask(question: Ask): Promise<boolean> {
