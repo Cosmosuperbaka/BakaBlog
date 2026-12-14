@@ -22,7 +22,7 @@ const image: Media = {
 	createdAt: time,
 };
 
-it('站内索引失败可重试，多个编辑区共用分页读取的媒体和文章', async () => {
+it('站内索引失败可重试，正文和封面并发加载时共用分页读取的媒体', async () => {
 	api.mediaList = vi
 		.fn()
 		.mockRejectedValueOnce(new Error())
@@ -45,7 +45,7 @@ it('站内索引失败可重试，多个编辑区共用分页读取的媒体和�
 		.mockResolvedValueOnce({ items: [{ ...original, tags: ['随笔'] }], total: 101 });
 	await siteIndex.load();
 	expect(siteIndex.ready).toBe(false);
-	await Promise.all([siteIndex.load(), siteIndex.load()]);
+	await Promise.all([siteIndex.load(), mediaIndex.load(), siteIndex.load()]);
 	await siteIndex.load();
 	for (const read of [api.mediaList, api.postList]) {
 		expect(read).toHaveBeenCalledTimes(3);

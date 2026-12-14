@@ -9,7 +9,7 @@ import { Task } from './state.svelte.ts';
 const task = new Task();
 let items = $state.raw<Media[]>([]);
 let byId = $derived(new Map(items.map((media) => [media.id, media])));
-let loaded = false;
+let loading: Promise<boolean> | null = null;
 let ready = $state(false);
 
 async function readAll() {
@@ -40,18 +40,16 @@ export const mediaIndex = {
 		mediaIndex.add(media);
 		return { path: media.path, alt: file.name.replace(/\.[^.]+$/, '') };
 	},
-	/** 每次进入页面读一次；已读过时在后台静默刷新，不让缩略图闪回占位。 */
+	/** 正文和封面同时挂载时共用一次读取，结束后再次进入页面仍可刷新。 */
 	load() {
-		const first = !loaded;
-		loaded = true;
-		return task
+		loading ??= task
 			.latest(readAll, (all) => {
 				items = all;
 				ready = true;
 			})
-			.then((ok) => {
-				if (!ok && first) loaded = false;
-				return ok;
+			.finally(() => {
+				loading = null;
 			});
+		return loading;
 	},
 };
