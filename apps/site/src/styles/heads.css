@@ -142,6 +142,34 @@ a.ui-label:focus-visible {
 		0 0 0 5px var(--chalk-lo),
 		0 0 0 6px color-mix(in oklab, var(--gold-line) 55%, transparent);
 }
+/*
+ * 金箔地（生活栏目）照文章题头立住：题头高一些，花几乎撑满题头的高；右缘一段流水，
+ * 花后一轮月，昼间是淡淡的昼月，夜里是满月，压住大面积的银灰。
+ */
+.ui-pagehead--leaf {
+	min-block-size: 21rem;
+}
+.ui-pagehead--leaf .ui-pagehead__flower {
+	inset-block: clamp(0.75rem, 1.5vw, 1.25rem);
+	inset-inline-end: max(calc(var(--gutter) + 6rem), calc(50% - 31rem));
+	max-block-size: min(19rem, 34vw);
+}
+.ui-pagehead__water {
+	position: absolute;
+	inset-block: -20% -40%;
+	inset-inline-end: max(-4rem, calc(50% - 46rem));
+	inline-size: clamp(9rem, 14vw, 14rem);
+}
+.ui-pagehead__water svg {
+	inline-size: 100%;
+	block-size: 100%;
+}
+.ui-pagehead__stage .ui-pagehead__moon {
+	--pt-moon-size: clamp(9rem, 13vw, 12rem);
+	position: absolute;
+	inset-block-start: clamp(1rem, 2.5vw, 2rem);
+	inset-inline-end: max(calc(var(--gutter) + 12rem), calc(50% - 24rem));
+}
 .ui-pagehead__text {
 	align-self: end;
 	max-inline-size: 48rem;
@@ -186,12 +214,27 @@ a.ui-label:focus-visible {
 		max-inline-size: none;
 	}
 	.ui-pagehead__flower,
-	.ui-pagehead--paper .ui-pagehead__flower {
+	.ui-pagehead--paper .ui-pagehead__flower,
+	.ui-pagehead--leaf .ui-pagehead__flower {
 		inset-block: var(--s-6) auto;
+		inset-inline-end: var(--gutter);
 		translate: none;
 		block-size: var(--ph-flower);
 		inline-size: var(--ph-flower);
 		max-inline-size: none;
+		max-block-size: none;
+	}
+	.ui-pagehead--leaf {
+		min-block-size: 0;
+	}
+	/* 窄屏上流水会压到字，只留花与月。 */
+	.ui-pagehead__water {
+		display: none;
+	}
+	.ui-pagehead__stage .ui-pagehead__moon {
+		--pt-moon-size: calc(var(--ph-flower) * 0.62);
+		inset-block-start: var(--s-5);
+		inset-inline-end: calc(var(--gutter) + var(--ph-flower) * 0.45);
 	}
 	/* 花占住右上角：题签与题目排在花的左边，花下面的空当由占位块撑开，按语从花下开始通栏。 */
 	.ui-pagehead--flowered .ui-pagehead__text {

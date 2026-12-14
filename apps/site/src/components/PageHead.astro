@@ -1,4 +1,5 @@
 ---
+import { stream } from '@bakablog/design/patterns';
 import '../styles/heads.css';
 import { monthOf } from '../data/dates.ts';
 import { getData } from '../data/index.ts';
@@ -9,6 +10,7 @@ import Flower from './Flower.astro';
  * 题签（label）的形制跟着栏目走：生活竖贴石绿框，技术横贴金框，其余竖贴金框。
  * 花是这一页的主角，按月份与种子画；leaf 与 paper 设色，sutra 金线白描。
  * 素笺一律配花：页面不指定时开构建当月的花，以题目为种子；各页可以挑更贴切的月份。
+ * 金箔地照文章题头的办法立住：花开大，右缘一段流水，花后一轮月（昼间淡，夜里满），夜里银箔不至于只剩一片灰。
  * 题签与 kicker 只是装饰性的标注，不进搜索索引。
  */
 interface Props {
@@ -36,6 +38,7 @@ const flower =
 		? { month: monthOf(new Date().toISOString(), getData().site.timezone), seed: title }
 		: undefined);
 const LabelTag = labelHref ? 'a' : 'span';
+const water = tone === 'leaf' ? stream({ kind: 'fall', seed: title }).svg : '';
 // 相册的时节是说明的一部分，要留在索引里：由页面用 kicker 插槽自己标出哪些不进索引。
 const hasPeriod = Astro.slots.has('kicker');
 ---
@@ -48,6 +51,8 @@ const hasPeriod = Astro.slots.has('kicker');
 >
 	<div class="ui-pagehead__stage" aria-hidden="true">
 		{tone === 'leaf' && <span class="pt-dust pt-dust--bl" />}
+		{tone === 'leaf' && <div class="ui-pagehead__water" set:html={water} />}
+		{tone === 'leaf' && flower && <span class="pt-moon ui-pagehead__moon" />}
 		{tone === 'sutra' && <span class="ui-rules" />}
 		{flower && (
 			<Flower
