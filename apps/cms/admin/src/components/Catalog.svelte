@@ -205,7 +205,7 @@ async function remove(item: Item) {
 					你的输入还留在表单里，没有丢。想继续，先重新载入最新的内容，再把要改的地方改一遍。
 				</Notice>
 			{:else}
-				<Feedback task={edit.action} quiet />
+				<Feedback task={edit.action} quiet inline />
 			{/if}
 			{@render children()}
 			{#snippet footer()}

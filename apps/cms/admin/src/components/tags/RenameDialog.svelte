@@ -85,7 +85,7 @@ async function submit() {
 			{:else if same}
 				<Notice tone="info">新名字与原来相同，不会有任何改动。</Notice>
 			{/if}
-			<Feedback task={model.action} quiet />
+			<Feedback task={model.action} quiet inline />
 			<button class="submit" type="submit" tabindex="-1" aria-hidden="true"></button>
 		</form>
 	{/if}

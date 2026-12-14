@@ -32,7 +32,7 @@ onMount(() => {
 </script>
 
 <div class="page">
-	<Feedback task={site.task} quiet retry={site.load} />
+	<Feedback task={site.task} quiet inline retry={site.load} />
 
 	{#if form}
 		<FormSection title="站点" description="前台的名字与介绍，也是分享卡片上的文案。" columns={2} disabled={site.task.busy}>

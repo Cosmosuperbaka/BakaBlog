@@ -40,7 +40,7 @@ async function test() {
 </script>
 
 <div class="page">
-	<Feedback task={model.task} quiet retry={model.load} />
+	<Feedback task={model.task} quiet inline retry={model.load} />
 
 	{#if model.form}
 		<FormSection title="部署钩子" description="内容发布后，由它通知托管平台重新构建前台。" disabled={model.task.busy}>

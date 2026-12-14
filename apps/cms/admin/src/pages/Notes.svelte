@@ -47,7 +47,7 @@ async function toggle(id: string, draft: boolean) {
 		<Button variant="ghost" size="sm" icon={item.status === 'draft' ? Eye : EyeOff} disabled={edit.action.busy} onclick={() => toggle(item.id, item.status === 'draft')}>{item.status === 'draft' ? '发布' : '撤回'}</Button>
 	{/snippet}
 
-	<Body variant="compact" bind:value={form.body} />
+	<Body variant="compact" error={edit.action.fields.body} bind:value={form.body} />
 	{#if !edit.id}
 		<Field label="创建时的状态" hint="选「已发布」会立刻出现在前台，选「草稿」可以稍后再发。">
 			<Select name="status" options={stateOptions} bind:value={form.status} />

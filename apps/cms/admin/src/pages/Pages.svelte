@@ -38,7 +38,7 @@ $effect(() => {
 		<Field label="标题" required error={errors.title}><Input name="title" bind:value={form.title} /></Field>
 		<Field label="网址里的名字" hint="小写字母、数字与连字符" error={errors.slug}><Input name="slug" bind:value={form.slug} /></Field>
 	</div>
-	<Body bind:value={form.body} />
+	<Body error={errors.body} bind:value={form.body} />
 	<Checkbox name="showInNav" hint="勾上后出现在前台顶部的导航里" bind:checked={form.showInNav}>显示在导航</Checkbox>
 </Catalog>
 

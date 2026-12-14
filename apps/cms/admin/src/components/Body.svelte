@@ -25,6 +25,7 @@ let {
 	variant = 'full',
 	placeholder = '',
 	issues = [],
+	error,
 	saveState,
 	onsave,
 }: {
@@ -37,6 +38,8 @@ let {
 	variant?: EditorVariant;
 	placeholder?: string;
 	issues?: readonly LintIssue[];
+	/** 正文字段的服务端错误，显示在编辑区下面。 */
+	error?: string | undefined;
 	saveState?: SaveState | undefined;
 	onsave?: (() => void) | undefined;
 } = $props();
@@ -132,6 +135,7 @@ onMount(() => {
 			</Notice>
 		{/await}
 	</div>
+	{#if error}<p class="error" role="alert">{error}</p>{/if}
 </div>
 
 <MediaPicker
@@ -159,6 +163,11 @@ onMount(() => {
 	.host {
 		block-size: var(--body-h, clamp(26rem, 68vh, 52rem));
 		min-inline-size: 0;
+	}
+	.error {
+		margin: 0;
+		color: var(--cinnabar);
+		font-size: var(--fs--1);
 	}
 	.sr-only {
 		position: absolute;
