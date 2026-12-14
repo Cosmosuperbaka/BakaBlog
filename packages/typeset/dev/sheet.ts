@@ -20,7 +20,7 @@ interface Result {
 
 const layout = browserLayout();
 const capabilities = await probe(sampleFonts, layout);
-const { failures, full, softBreak, forcedBreak, justify, spaceCut } = capabilities;
+const { failures, full, softBreak, forcedBreak, justify, manual, spaceCut } = capabilities;
 const elements = [...document.querySelectorAll<HTMLElement>('.engine')];
 const originals = new Map(elements.map((element) => [element, element.textContent]));
 const results = new Map<HTMLElement, Result>();
@@ -107,7 +107,7 @@ function verify() {
 	const status = document.getElementById('status');
 	if (status) {
 		status.textContent = engine.supported
-			? `接管 ${count} / ${rows.length} 段 · ${justify ? '两端对齐' : '无伸展'}`
+			? `接管 ${count} / ${rows.length} 段 · ${justify ? '两端对齐' : manual ? '补均排' : '无伸展'}`
 			: '启动自检未通过，保留原生排版';
 		status.toggleAttribute('data-fail', count !== rows.length || rows.some((row) => !row.aligned));
 		status.title = [
@@ -122,6 +122,7 @@ function verify() {
 			softBreak,
 			forcedBreak,
 			justify,
+			manual,
 			spaceCut,
 			failures,
 			fullWidth: [...full],

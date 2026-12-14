@@ -2,7 +2,7 @@
 import { type Edges, emergencyEdges, exhausted, greedySection } from './emergency.ts';
 import { cube, Evaluation, evaluate, Geometry, materialize } from './line.ts';
 import type { Fragment, LayoutOptions, Line, Plan, PrepareOptions } from './model.ts';
-import { readParagraph } from './prepare.ts';
+import { position, readParagraph } from './prepare.ts';
 
 const data = Symbol('排版准备结果');
 export function prepareParagraph(fragments: readonly Fragment[], options: PrepareOptions = {}) {
@@ -15,6 +15,43 @@ export function prepareParagraph(fragments: readonly Fragment[], options: Prepar
 	return { [data]: { paragraph: p, geometry: p.sections.map((a) => new Geometry(a, p)) } };
 }
 export type PreparedParagraph = ReturnType<typeof prepareParagraph>;
+
+/** 只在浏览器不能均排时展开已选行的字缝。与评分共用份额，不重新分类或拆字素。 */
+export function* stretchSlots(prepared: PreparedParagraph, plan: Plan) {
+	const { paragraph: p, geometry } = prepared[data];
+	let section = 0,
+		start = 0;
+	for (const line of plan.lines) {
+		if (line.break === 'source' || line.break === 'end') {
+			section++;
+			start = 0;
+			continue;
+		}
+		const { a, shares } = geometry[section]!;
+		const limit = p.offsets[line.end.fragment]! + line.end.offset;
+		const gap = line.perSlot;
+		for (let i = start + 1; i < a.text.length; i++) {
+			if (a.cut[i]! >= limit) {
+				start = i;
+				break;
+			}
+			if (!gap || !shares[i]) continue;
+			const space = a.space[i]! >= 0;
+			if (shares[i]! > Number(space))
+				yield {
+					start: position(p.offsets, a.at[i - 1]!),
+					end: position(p.offsets, a.end[i - 1]!),
+					gap,
+				};
+			if (space)
+				yield {
+					start: position(p.offsets, a.space[i]!),
+					end: position(p.offsets, a.spaceEnd[i]!),
+					gap,
+				};
+		}
+	}
+}
 
 interface Tail {
 	violation: number;

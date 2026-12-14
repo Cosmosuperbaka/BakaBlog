@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FontTable } from '../font.ts';
 import type { Adjustment } from '../model.ts';
-import { planParagraph, prepareParagraph } from '../planner.ts';
+import { planParagraph, prepareParagraph, stretchSlots } from '../planner.ts';
 import { controller } from './controller.ts';
 import { browserLayout, type Layout, lineRights } from './layout.ts';
 import { probe } from './probe.ts';
@@ -158,8 +158,18 @@ describe('启动自检', () => {
 					({ ...layout.style(element), whiteSpace: 'nowrap' }) as CSSStyleDeclaration,
 				box(element) {
 					const has = (name: string) => !!element.querySelector(`.bt-${name}`);
+					if (element.querySelector('[data-bt-glyph]')) {
+						expect(element.querySelector('[data-bt-glyph]')?.getAttribute('data-bt-glyph')).toBe(
+							'“\u2060',
+						);
+						return { width: fail === '单字' ? 32 : 16, height: 48 };
+					}
+					if (element.matches('.bt-manual'))
+						return { width: 144, height: fail === '单字' ? 96 : 48 };
+					if (element.closest('.bt-manual'))
+						return { width: fail === '单字' ? 144 : 128, height: 48 };
 					if (element.matches('span') && element.textContent === '天天天天')
-						return { width: fail === '均排' ? 128 : 144, height: 48 };
+						return { width: fail === '均排' || fail === '单字' ? 128 : 144, height: 48 };
 					if (element.textContent === '天') return { width: 32, height: 48 };
 					if (has('cut')) expect(element.querySelector('span.bt-cut:empty')).toBeTruthy();
 					const kai = element.getAttribute('style')?.includes('Kai');
@@ -202,10 +212,104 @@ describe('启动自检', () => {
 			softBreak: true,
 			forcedBreak: true,
 			justify: true,
+			manual: false,
+			paired: new Set(),
 			spaceCut: false,
 			full: new Set(['Serif']),
 			failures: [],
 		});
+	});
+	it('等页面字体就绪才请求样字，字族并发加载完再量宽', async () => {
+		const { layout } = fixture();
+		const ready = Promise.withResolvers<void>();
+		const loaded = Promise.withResolvers<{ status: string }[]>();
+		const load = vi.fn(() => loaded.promise);
+		Object.defineProperty(document, 'fonts', {
+			value: { ready: ready.promise, load },
+			configurable: true,
+		});
+		const box = vi.spyOn(layout, 'box');
+		const pending = probe({ Serif: widths, Kai: widths }, layout);
+		const early = load.mock.calls.length;
+		ready.resolve();
+		await Promise.resolve();
+		const requested = load.mock.calls.length;
+		const measured = box.mock.calls.length;
+		loaded.resolve([{ status: 'loaded' }]);
+		await pending;
+		expect(early).toBe(0);
+		expect(requested).toBe(2);
+		expect(measured).toBe(0);
+		expect(box).toHaveBeenCalled();
+	});
+	it('单字全宽失败时只给通过组合实测的字族补字形，原文与原断法不变', async () => {
+		const result = await launch('单字');
+		expect(result).toMatchObject({
+			full: new Set(['Serif', 'Kai']),
+			paired: new Set(['Kai']),
+			justify: false,
+			manual: true,
+		});
+		const { layout, check, styles } = fixture();
+		const engine = controller({ fonts: { Serif: widths, Kai: widths } }, layout, result);
+		const p = paragraph('“天天”天天天天天');
+		const original = p.innerHTML;
+		p.dataset.width = '68';
+		styles.set(p, { fontFamily: 'Kai' });
+		engine.typeset([p]);
+		expect(p.querySelector('.bt-full.bt-start')?.getAttribute('data-bt-glyph')).toBe('“\u2060');
+		expect(p.querySelectorAll('[data-bt-glyph]')).toHaveLength(2);
+		expect(p.querySelector<HTMLElement>('.bt-full')?.style.getPropertyValue('--bt-advance')).toBe(
+			'8px',
+		);
+		expect(p.textContent).toBe(original);
+		const plan = check.mock.calls[0]?.[1];
+		engine.reset([p]);
+		expect(p.innerHTML).toBe(original);
+		styles.set(p, { fontFamily: 'Serif' });
+		engine.typeset([p]);
+		expect(p.querySelectorAll('.bt-full')).toHaveLength(2);
+		expect(p.querySelector('[data-bt-glyph]')).toBeNull();
+		expect(check.mock.calls[1]?.[1].lines).toEqual(plan?.lines);
+	});
+	it('补均排复用原生断法，只扩展软断行的可伸展字缝并合并连续汉字', async () => {
+		const capabilities = await launch('单字');
+		const { engine, layout, check } = fixture();
+		const p = paragraph('甲乙丙丁戊己庚辛');
+		p.dataset.width = '68';
+		engine.typeset([p]);
+		const plan = check.mock.calls[0]?.[1];
+		engine.reset([p]);
+		const fallback = controller({ fonts }, layout, capabilities);
+		fallback.typeset([p]);
+		expect(check.mock.calls[1]?.[1].lines).toEqual(plan?.lines);
+		expect(p.classList.contains('bt-manual')).toBe(true);
+		const runs = p.querySelectorAll<HTMLElement>('.bt-adjust');
+		expect(runs).toHaveLength(1);
+		expect(runs[0]?.textContent).toBe('甲乙丙');
+		expect(
+			Number.parseFloat(runs[0]?.style.getPropertyValue('--bt-stretch') ?? '') * 3,
+		).toBeCloseTo(4);
+		fallback.reset([p]);
+		expect(p.outerHTML).toBe('<p data-width="68">甲乙丙丁戊己庚辛</p>');
+	});
+	it('补均排沿用空格与汉字份额，跨原有换行后也不拉开成对标点或末行', () => {
+		const { read } = fixture();
+		const p = paragraph('甲 乙丙丁戊己庚辛<br>甲——乙丙丁戊己');
+		const prepared = prepareParagraph(read(p)?.fragments ?? []);
+		const plan = planParagraph(prepared, { widths: [60, 100, 52, 100] });
+		const slots = [...stretchSlots(prepared, plan)];
+		expect(plan.lines.map((line) => line.break)).toEqual(['soft', 'source', 'soft', 'end']);
+		expect(slots.map(({ start }) => [start.fragment, start.offset])).toEqual([
+			[0, 0],
+			[0, 1],
+			[0, 2],
+			[2, 0],
+			[2, 2],
+		]);
+		expect(slots.reduce((sum, slot) => sum + slot.gap, 0)).toBeCloseTo(
+			plan.lines.filter((line) => line.break === 'soft').reduce((sum, line) => sum + line.slack, 0),
+		);
 	});
 	it.each([
 		[false, '', false],
@@ -333,6 +437,54 @@ function observers() {
 }
 
 describe('托管', () => {
+	it('首批完成后到第一次尺寸通知之前变宽也会重排', () => {
+		const events = observers();
+		const { engine, check } = fixture();
+		const p = paragraph();
+		vi.spyOn(p, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 120, 64, 72));
+		const stop = engine.watch(document, 'p');
+		events.width(p, 80);
+		events.frame();
+		const widths = check.mock.calls.map(([, plan]) => plan.lines[0]?.available);
+		stop();
+		expect(widths).toEqual([64, 80]);
+	});
+	it('长文首批只处理附近，远段仍交给空闲队列，超长段不阻塞启动', () => {
+		const events = observers();
+		const { engine, check } = fixture();
+		const far = Array.from({ length: 24 }, () => paragraph());
+		for (const p of far)
+			vi.spyOn(p, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, -1200, 64, 72));
+		const huge = paragraph('甲'.repeat(5000));
+		const p = paragraph();
+		for (const el of [huge, p])
+			vi.spyOn(el, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 12, 64, 72));
+		const stop = engine.watch(document, 'p');
+		const initial = check.mock.calls.map(([element]) => element);
+		const last = far.at(-1);
+		if (!last) throw new Error();
+		events.show(last, false);
+		events.idle();
+		stop();
+		expect(initial).toEqual([p]);
+		expect(check.mock.calls.at(-1)?.[0]).toBe(last);
+	});
+	it('首批已有版面的段落直接接管，不等观察器或动画帧，首次通知不重复排', () => {
+		const events = observers();
+		const { engine, check, layout } = fixture();
+		const p = paragraph();
+		vi.spyOn(p, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 120, 64, 72));
+		const read = vi.spyOn(layout, 'style');
+		const stop = engine.watch(document, 'p');
+		expect(p.hasAttribute('data-bt')).toBe(true);
+		events.show(p);
+		events.frame();
+		events.idle();
+		expect(read).toHaveBeenCalledOnce();
+		expect(check).toHaveBeenCalledOnce();
+		stop();
+		expect(p.hasAttribute('data-bt')).toBe(false);
+	});
 	it('等候选区时版心改变，选区离开后进入当前一代的队列', () => {
 		const events = observers();
 		const { engine, check } = fixture();

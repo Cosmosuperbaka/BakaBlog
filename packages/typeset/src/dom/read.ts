@@ -7,6 +7,7 @@ export interface Source {
 	fragments: Fragment[];
 	nodes: ChildNode[];
 	atoms: Element[];
+	paired: Set<number>;
 	float?: Element;
 	mode: 'balance' | 'justify';
 	wordEnds?: Position[];
@@ -94,6 +95,7 @@ export function readSource(
 	layout: Layout,
 	fonts: Fonts,
 	full: ReadonlySet<string>,
+	paired?: ReadonlySet<string>,
 ) {
 	if (!/^(block|list-item|flow-root|table-cell|inline-block)$/u.test(style.display)) return;
 	const fragments: Fragment[] = [];
@@ -102,6 +104,7 @@ export function readSource(
 		fragments,
 		nodes,
 		atoms: [],
+		paired: new Set(),
 		mode: element.dataset.typeset === 'balance' ? 'balance' : 'justify',
 	};
 	let text = '';
@@ -123,6 +126,7 @@ export function readSource(
 			if (node instanceof Text) {
 				if (!node.length) continue;
 				text += node.data;
+				if (paired?.has(families[0] ?? '')) source.paired.add(fragments.length);
 				add(node, {
 					kind: 'text',
 					text: node.data,

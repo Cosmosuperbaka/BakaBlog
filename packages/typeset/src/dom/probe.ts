@@ -3,7 +3,7 @@ import { hasSegmenter } from '../grapheme.ts';
 import { probeGroups, probeHan, probeQuote } from '../probe-text.ts';
 import type { Layout } from './layout.ts';
 import type { Fonts } from './read.ts';
-import { cutSpacing } from './write.ts';
+import { cutSpacing, pairedGlyph } from './write.ts';
 
 export async function probe(
 	fonts: Fonts,
@@ -12,13 +12,16 @@ export async function probe(
 ) {
 	const failures: string[] = [];
 	const full = new Set<string>();
+	const paired = new Set<string>();
 	const result = {
 		supported: false,
 		softBreak: false,
 		forcedBreak: false,
 		justify: false,
+		manual: false,
 		spaceCut: false,
 		full,
+		paired,
 		failures,
 	};
 	if (!hasSegmenter()) {
@@ -32,6 +35,7 @@ export async function probe(
 		forcedCount = 0,
 		chinese = 0,
 		justified = 0,
+		manual = 0,
 		missed = 0,
 		safe = 0;
 	const checks: (() => void)[] = [];
@@ -66,6 +70,10 @@ export async function probe(
 				return result;
 			}
 			const quote = sample(`<span class="bt-adjust bt-full">${probeQuote}</span>`);
+			// 只量生成的字形，不能让原字的补距掩盖 fwid 失效。
+			const pair = sample(
+				`<span class="bt-adjust bt-full" data-bt-glyph="${pairedGlyph(probeQuote)}"></span>`,
+			);
 			loads.push(async () => {
 				const text = strings.join('') + (width(probeQuote) ? probeQuote : '');
 				const faces = await document.fonts.load(font, text);
@@ -85,6 +93,11 @@ export async function probe(
 				chinese++;
 				const expected = width(han) + 16;
 				const block = sample(`<span>${han}</span>${cut}${han}`, `${expected}px`);
+				const expanded = sample(
+					`<span><span class="bt-adjust" style="--bt-stretch:${16 / 3}px">${han.slice(0, -1)}</span>${han.charAt(0)}</span>${cut}${han}`,
+					`${expected}px`,
+				);
+				expanded.classList.add('bt-manual');
 				// 余量能放下一个字，放不下紧随的行内元素。另测断点后直接接独立行内盒。
 				const char = han.charAt(0);
 				const slack = width(char) * 1.25;
@@ -103,6 +116,8 @@ export async function probe(
 				checks.push(() => {
 					const first = block.firstElementChild;
 					if (first && layout.box(block).height === 96 && near(first, expected)) justified++;
+					const spaced = expanded.firstElementChild;
+					if (spaced && layout.box(expanded).height === 96 && near(spaced, expected)) manual++;
 					if (trials.some(({ plain }) => layout.box(plain).height === 48)) missed++;
 					if (
 						trials.every(
@@ -116,7 +131,13 @@ export async function probe(
 			const left = sample(`${letter}<span class="bt-adjust bt-start">${letter}</span>${letter}`);
 			const right = sample(`${letter}<span class="bt-adjust bt-end">${letter}</span>${letter}`);
 			checks.push(() => {
-				if (width(probeQuote) && near(quote, 32)) full.add(family);
+				if (width(probeQuote)) {
+					if (near(quote, 32)) full.add(family);
+					else if (near(pair, 32)) {
+						full.add(family);
+						paired.add(family);
+					}
+				}
 				if (layout.style(soft).whiteSpace === 'nowrap' && layout.box(soft).height === 96)
 					softCount++;
 				else test('软断', false);
@@ -127,6 +148,7 @@ export async function probe(
 			});
 		}
 		document.body.append(host);
+		// 冷启动时过早请求样字可能导致加载检查失败，先等页面字体就绪。
 		await document.fonts.ready;
 		await Promise.all(loads.map((load) => load()));
 		await document.fonts.ready;
@@ -134,6 +156,7 @@ export async function probe(
 		result.softBreak = loads.length > 0 && softCount === loads.length;
 		result.forcedBreak = loads.length > 0 && forcedCount === loads.length;
 		result.justify = chinese > 0 && justified === chinese;
+		result.manual = !result.justify && chinese > 0 && manual === chinese;
 		result.spaceCut = missed > 0 && safe === chinese;
 		result.supported = result.softBreak && result.forcedBreak && !failures.length;
 	} catch {

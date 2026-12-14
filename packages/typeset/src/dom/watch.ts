@@ -1,5 +1,7 @@
 export type Root = Document | ShadowRoot | HTMLElement;
 let sequence = 0;
+const margin = 480;
+const firstBatch = 24;
 
 export function watch(
 	root: Root,
@@ -10,6 +12,7 @@ export function watch(
 		retry: (element: HTMLElement) => void,
 	) => void,
 	reset: (elements: Iterable<HTMLElement>) => void,
+	measuredWidth: (element: HTMLElement) => number | undefined,
 ) {
 	const managed = new Map<HTMLElement, { width?: number; near?: boolean }>();
 	const urgent = new Set<HTMLElement>();
@@ -79,7 +82,7 @@ export function watch(
 			}
 			schedule();
 		},
-		{ rootMargin: '480px' },
+		{ rootMargin: `${margin}px` },
 	);
 	const resize = new ResizeObserver((entries) => {
 		let changed = false;
@@ -87,12 +90,14 @@ export function watch(
 			const element = target as HTMLElement;
 			const item = managed.get(element);
 			if (!item) continue;
-			if (item.width !== undefined && item.width !== contentRect.width) changed = true;
+			// 直接接管的段落可能在第一次尺寸通知前就换宽。
+			const previous = item.width ?? measuredWidth(element);
+			if (previous !== undefined && previous !== contentRect.width) changed = true;
 			item.width = contentRect.width;
 		}
 		if (!changed) return;
 		const stale = `[data-bt^="${prefix}"]:not([data-bt="${prefix}${++version}"])`;
-		rule.textContent = `@media screen {${stale}{white-space:normal;text-align:revert;text-spacing-trim:normal;text-autospace:normal;--bt-cut:none;--bt-spacing:normal;--bt-margin:0;--bt-variant:normal;--bt-marker:none}}`;
+		rule.textContent = `@media screen {${stale}{white-space:normal;text-align:revert;text-spacing-trim:normal;text-autospace:normal;--bt-cut:none;--bt-spacing:normal;--bt-margin:0;--bt-variant:normal;--bt-marker:none;--bt-fill:currentColor}}`;
 		for (const element of managed.keys()) enqueue(element);
 		schedule();
 	});
@@ -133,6 +138,24 @@ export function watch(
 		schedule();
 	});
 	root.querySelectorAll<HTMLElement>(selector).forEach(add);
+	// 首次交叉通知可能比字体就绪晚许多帧。短文一次读写，长文只先排首屏附近，
+	// 其余仍由观察器分批处理。已处理的块收到首次通知时只更新远近。
+	const initial: HTMLElement[] = [];
+	const short = managed.size <= firstBatch;
+	let remaining = 4096;
+	for (const [element, item] of managed) {
+		const box = element.getBoundingClientRect();
+		if (!box.width || !box.height) continue;
+		const near = box.bottom >= -margin && box.top <= window.innerHeight + margin;
+		if (!short && !near) continue;
+		const length = element.textContent.length;
+		if (length > remaining) continue;
+		remaining -= length;
+		item.near = near;
+		initial.push(element);
+		if (!remaining || initial.length >= firstBatch) break;
+	}
+	if (initial.length) batch(initial, prefix + version, retry);
 	mutations.observe(root, { subtree: true, childList: true });
 	schedule();
 	return () => {

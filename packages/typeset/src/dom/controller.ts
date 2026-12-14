@@ -44,7 +44,9 @@ export function controller(
 	capabilities: {
 		supported: boolean;
 		full: ReadonlySet<string>;
+		paired?: ReadonlySet<string>;
 		justify: boolean;
+		manual?: boolean;
 		spaceCut: boolean;
 	},
 ): Typesetter {
@@ -53,13 +55,14 @@ export function controller(
 		return { supported: false, typeset: noop, reset: noop, watch: () => noop };
 	const supportedFonts = capabilities.full;
 	// 无汉字均排能力时尽量用已有挤压量排满，剩余空白留在行尾。
-	const parameters = capabilities.justify
-		? options.parameters
-		: {
-				...options.parameters,
-				allowStretch: false,
-				stretch: Math.max(512000, options.parameters?.stretch ?? 0),
-			};
+	const parameters =
+		capabilities.justify || capabilities.manual
+			? options.parameters
+			: {
+					...options.parameters,
+					allowStretch: false,
+					stretch: Math.max(512000, options.parameters?.stretch ?? 0),
+				};
 	const measureCache = new Map<string, Map<string, number>>();
 	const cache = new WeakMap<HTMLElement, State>();
 	const pending = new Map<HTMLElement, ((element: HTMLElement) => void) | undefined>();
@@ -107,7 +110,8 @@ export function controller(
 				element.isConnected &&
 				width > 0 &&
 				Number.isFinite(width) &&
-				(previous?.source ?? readSource(element, style, layout, options.fonts, supportedFonts));
+				(previous?.source ??
+					readSource(element, style, layout, options.fonts, supportedFonts, capabilities.paired));
 			const size = source && geometry(layout, style, width, source.float);
 			if (!size || !source) {
 				if (previous) discard.push(element);
@@ -125,14 +129,27 @@ export function controller(
 				});
 			const plan = planParagraph(prepared, { widths, mode: source.mode });
 			const state: State = { source, prepared, width };
-			const changes = edits(plan, capabilities.spaceCut, source.float ? widths.length - 1 : 0);
+			const changes = edits(
+				plan,
+				capabilities.spaceCut,
+				source.float ? widths.length - 1 : 0,
+				capabilities.manual ? prepared : undefined,
+			);
 			return { element, state, plan, leading, changes };
 		});
 		reset(discard);
 		for (const { element, state, plan, changes } of plans) {
 			reset([element]);
 			if (!changes) continue;
-			state.undo = write(element, plan, state.source.nodes, changes, generation);
+			state.undo = write(
+				element,
+				plan,
+				state.source.nodes,
+				changes,
+				generation,
+				state.source.paired,
+				capabilities.manual,
+			);
 			cache.set(element, state);
 		}
 		const failed = plans.filter(
@@ -149,6 +166,7 @@ export function controller(
 		supported: true,
 		typeset: batch,
 		reset,
-		watch: (root, selector) => watch(root, selector, batch, reset),
+		watch: (root, selector) =>
+			watch(root, selector, batch, reset, (element) => cache.get(element)?.width),
 	};
 }

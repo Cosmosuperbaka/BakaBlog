@@ -5,6 +5,9 @@
 		text-spacing-trim: space-all;
 		text-autospace: no-autospace;
 	}
+	.bt-manual {
+		text-align: start;
+	}
 	.bt-cut {
 		display: var(--bt-marker, inline);
 		white-space: normal;
@@ -30,6 +33,33 @@
 	}
 	.bt-full {
 		font-variant-east-asian: var(--bt-variant, full-width);
+	}
+	.bt-manual .bt-adjust,
+	.bt-full[data-bt-glyph]:not(:empty) {
+		letter-spacing: var(
+			--bt-spacing,
+			calc(var(--bt-advance, 0px) + var(--bt-gap, 0px) + var(--bt-stretch, 0px))
+		);
+	}
+	/* 单字不走全宽替换时，让生成内容以一串文字塑形。原文保留选择与查找，
+	   只用它占位。空的启动样本直接测量生成内容自身的宽度。 */
+	.bt-full[data-bt-glyph]::before {
+		content: attr(data-bt-glyph) / "";
+		display: var(--bt-marker, inline);
+		letter-spacing: normal;
+		/* 绝对定位的字形会另起行盒，不能再吃一次段首缩进。 */
+		text-indent: 0;
+		text-align: start;
+		-webkit-text-fill-color: currentColor;
+		pointer-events: none;
+	}
+	.bt-full[data-bt-glyph]:not(:empty) {
+		position: relative;
+		-webkit-text-fill-color: var(--bt-fill, transparent);
+	}
+	.bt-full[data-bt-glyph]:not(:empty)::before {
+		position: absolute;
+		inset-inline-start: 0;
 	}
 }
 

@@ -23,6 +23,25 @@ try {
 		const report = await page.evaluate(() => {
 			const result = window.typesetReport;
 			const failures = [...result.failures];
+			for (const family of ['Baka Serif', 'Baka Kai'])
+				if (!result.fullWidth.includes(family)) failures.push(`${family} 缺少全宽字形`);
+			if (!result.justify && !result.manual) failures.push('汉字均排不可用');
+			const quotes = document.querySelector('#quotes .engine');
+			if (
+				quotes?.querySelectorAll('.bt-full').length !== 7 ||
+				quotes.querySelector('.bt-full.bt-start')?.textContent !== '“'
+			)
+				failures.push('引号与间隔号应按全宽处理，行首左引号收半');
+			for (const span of document.querySelectorAll('.engine .bt-full[data-bt-glyph]')) {
+				const glyph = getComputedStyle(span, '::before');
+				const size = Number.parseFloat(getComputedStyle(span).fontSize);
+				if (
+					span.dataset.btGlyph !== `${span.textContent}\u2060` ||
+					glyph.content === 'none' ||
+					!(Math.abs(Number.parseFloat(glyph.width) - size) <= 0.25)
+				)
+					failures.push(`生成的全宽字形应占一个字宽：${span.outerHTML}`);
+			}
 			if (document.querySelectorAll('#boundary .engine .bt-cut').length !== 1)
 				failures.push('数字样文缺少唯一的软断点');
 			for (const selector of [
@@ -91,6 +110,8 @@ try {
 			report.forcedBreak,
 			'汉字两端对齐',
 			report.justify,
+			'补均排',
+			report.manual,
 			'软断点加词距',
 			report.spaceCut,
 			'全宽字形',
@@ -116,7 +137,7 @@ try {
 				row.aligned &&
 				!row.fallback &&
 				row.overflow <= 0 &&
-				(!report.justify ||
+				(!(report.justify || report.manual) ||
 					row.rightDelta.every(
 						(delta, index) =>
 							Number.isFinite(delta) && delta <= 1 && (!row.justify[index] || delta >= -1),
