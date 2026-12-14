@@ -197,6 +197,9 @@ a.ui-label:focus-visible {
 .ui-pagehead__note {
 	max-inline-size: 32em;
 	text-wrap: balance;
+	/* 说明都是短句：优先在标点处断行，免得均衡断行把一个词拆到两行；整句放不下时仍可在字间断开。 */
+	word-break: keep-all;
+	overflow-wrap: anywhere;
 	margin: 0.75rem 0 0;
 	color: var(--ph-soft);
 	font-family: var(--f-kai);
