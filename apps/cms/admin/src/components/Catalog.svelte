@@ -13,6 +13,7 @@ import List from './ui/List.svelte';
 import ListRow from './ui/ListRow.svelte';
 import { ask, toast } from './ui/overlays.svelte.ts';
 import Panel from './ui/Panel.svelte';
+import Notice from './ui/Notice.svelte';
 import Skeleton from './ui/Skeleton.svelte';
 
 /**
@@ -70,6 +71,22 @@ async function save() {
 	const creating = !edit.id;
 	if (await edit.save()) toast(creating ? `已新建${noun}` : '已保存');
 }
+/** 冲突后的「重新载入」：正在编辑时先说清表单里没保存的输入会被替换。 */
+async function reload() {
+	const again = edit.reload;
+	if (!again) return;
+	if (
+		edit.id &&
+		!(await ask({
+			title: '载入最新的内容？',
+			message: '表单会换成别处保存的最新内容，你刚刚输入的修改会被丢弃。',
+			confirm: '重新载入',
+			danger: true,
+		}))
+	)
+		return;
+	await again();
+}
 async function remove(item: Item) {
 	const confirmed = await ask({
 		title: `永久删除「${title(item) || item.id}」？`,
@@ -120,7 +137,14 @@ async function remove(item: Item) {
 			title={edit.id ? `编辑${noun}` : `新建${noun}`}
 			disabled={edit.action.busy}
 		>
-			<Feedback task={edit.action} quiet retry={edit.reload} retryLabel="重新载入" />
+			{#if edit.reload}
+				<Notice tone="warn" title={`这个${noun}在别处被改过`}>
+					{#snippet actions()}<Button size="sm" busy={edit.action.busy} onclick={reload}>重新载入</Button>{/snippet}
+					你的输入还留在表单里，没有丢。想继续，先重新载入最新的内容，再把要改的地方改一遍。
+				</Notice>
+			{:else}
+				<Feedback task={edit.action} quiet />
+			{/if}
 			{@render children()}
 			{#snippet footer()}
 				{#if edit.id}<Button variant="ghost" onclick={edit.reset}>放弃编辑，改为新建</Button>{/if}
