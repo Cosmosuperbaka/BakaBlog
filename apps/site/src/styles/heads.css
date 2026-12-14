@@ -138,9 +138,9 @@ a.ui-label:focus-visible {
 	border-radius: 50%;
 	background: color-mix(in oklab, var(--leaf) calc(55% - var(--night) * 20%), var(--chalk-hi));
 	box-shadow:
-		0 0 0 1px var(--leaf-deep),
+		0 0 0 1px var(--gold-line),
 		0 0 0 5px var(--chalk-lo),
-		0 0 0 6px color-mix(in oklab, var(--leaf-deep) 55%, transparent);
+		0 0 0 6px color-mix(in oklab, var(--gold-line) 55%, transparent);
 }
 .ui-pagehead__text {
 	align-self: end;

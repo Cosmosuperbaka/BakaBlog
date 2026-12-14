@@ -13,6 +13,11 @@
 	box-sizing: border-box;
 }
 
+:root {
+	/* 金线色：昼取金；夜里金沉进底色，改取银箔。细线、圈框、挂绳都用它，不各写一遍。 */
+	--gold-line: light-dark(var(--leaf-deep), color-mix(in oklab, var(--leaf-hi) 70%, transparent));
+}
+
 html {
 	background-color: var(--sand);
 	color: var(--ink);

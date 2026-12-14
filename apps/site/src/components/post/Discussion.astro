@@ -85,8 +85,6 @@ const entries = (floor: Floor) => [floor as Entry, ...floor.replies];
 
 <style>
 	.ui-talk {
-		/* 夜里的深金几乎沉进底色，线条改用亮一档的箔色。 */
-		--talk-gold: light-dark(var(--leaf-deep), color-mix(in oklab, var(--leaf-hi) 70%, transparent));
 		margin-block-start: var(--s-8);
 		font-size: var(--fs-0);
 	}
@@ -99,7 +97,7 @@ const entries = (floor: Floor) => [floor as Entry, ...floor.replies];
 		font-family: var(--f-display);
 		font-size: var(--fs-2);
 		font-weight: var(--w-display);
-		background: linear-gradient(to right, var(--talk-gold), transparent 70%) no-repeat left bottom / 100% 1px;
+		background: linear-gradient(to right, var(--gold-line), transparent 70%) no-repeat left bottom / 100% 1px;
 	}
 	.ui-talk-head small {
 		color: var(--ink-soft);
@@ -130,7 +128,7 @@ const entries = (floor: Floor) => [floor as Entry, ...floor.replies];
 		block-size: 1.75rem;
 		box-sizing: border-box;
 		padding-inline: 0.3rem;
-		border: 1px solid var(--talk-gold);
+		border: 1px solid var(--gold-line);
 		border-radius: var(--r-round);
 		color: var(--ink);
 		font-size: var(--fs--2);
@@ -171,7 +169,7 @@ const entries = (floor: Floor) => [floor as Entry, ...floor.replies];
 	.ui-note--reply {
 		margin: var(--s-3) 0 0 calc(0.875rem);
 		padding-inline-start: calc(0.875rem + var(--s-3));
-		border-inline-start: 1px solid color-mix(in oklab, var(--talk-gold) 55%, transparent);
+		border-inline-start: 1px solid color-mix(in oklab, var(--gold-line) 55%, transparent);
 	}
 	.ui-note--reply .ui-note-body {
 		padding-inline-start: 0;
@@ -200,7 +198,7 @@ const entries = (floor: Floor) => [floor as Entry, ...floor.replies];
 		padding: var(--s-4) var(--s-5);
 		color: var(--ink-soft);
 		background: var(--chalk-lo);
-		box-shadow: inset 2px 0 0 var(--talk-gold);
+		box-shadow: inset 2px 0 0 var(--gold-line);
 	}
 	.ui-talk-form {
 		display: grid;
