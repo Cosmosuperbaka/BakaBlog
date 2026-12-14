@@ -5,7 +5,8 @@ import Pencil from '@lucide/svelte/icons/pencil';
 import Plus from '@lucide/svelte/icons/plus';
 import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 import Trash2 from '@lucide/svelte/icons/trash-2';
-import { onMount, type Snippet, tick } from 'svelte';
+import { onMount, type Snippet, tick, untrack } from 'svelte';
+import { guardUnsaved } from '../lib/leave-guard.svelte.ts';
 import type { Task } from '../lib/state.svelte.ts';
 import Feedback from './Feedback.svelte';
 import Button from './ui/Button.svelte';
@@ -44,6 +45,7 @@ let {
 		action: Task;
 		reload: (() => Promise<boolean>) | undefined;
 		id: string | null;
+		form: object;
 		reset(): void;
 		edit(item: Item): Promise<boolean>;
 		remove(id: string): Promise<boolean>;
@@ -72,6 +74,41 @@ let {
 		  }
 		| undefined;
 } = $props();
+
+/**
+ * 表单与打开时的内容不同就算有未保存的输入：表单每次被换成新的一份（打开、保存后重置、重新载入）
+ * 就把那一刻的内容记为基线。排序不让人手填，新建时由页面预填，不算输入。
+ */
+function fingerprint(form: object) {
+	const { sort: _sort, ...rest } = $state.snapshot(form) as Record<string, unknown>;
+	return JSON.stringify(rest);
+}
+let baseline = '';
+$effect(() => {
+	const current = edit.form;
+	untrack(() => {
+		baseline = fingerprint(current);
+	});
+});
+const dirty = () => fingerprint(edit.form) !== baseline;
+guardUnsaved(dirty);
+/** 切换到别的一项或新建之前，有没填完的输入先问一声。 */
+async function discard() {
+	return (
+		!dirty() ||
+		(await ask({
+			title: '丢弃表单里没保存的输入？',
+			message: '切换之后，刚才填的内容不会保留。',
+			confirm: '丢弃并切换',
+			danger: true,
+		}))
+	);
+}
+async function open(item: Item | null) {
+	if (!(await discard())) return;
+	if (item) await edit.edit(item);
+	else edit.reset();
+}
 
 let loaded = $state(false);
 onMount(() => {
@@ -121,7 +158,7 @@ async function remove(item: Item) {
 	<Panel title={noun} description={`共 ${total ?? list.items.length} 项`} flush>
 		{#snippet actions()}
 			<Button variant="ghost" size="sm" icon={RefreshCw} label="刷新" busy={list.busy && loaded} onclick={() => list.load()} />
-			<Button size="sm" icon={Plus} onclick={edit.reset}>新建</Button>
+			<Button size="sm" icon={Plus} onclick={() => open(null)}>新建</Button>
 		{/snippet}
 		{#if filter}<div class="filter">{@render filter()}</div>{/if}
 		<div class="feedback"><Feedback task={list} quiet retry={() => list.load()} /></div>
@@ -143,7 +180,7 @@ async function remove(item: Item) {
 							<Button variant="ghost" size="sm" icon={ArrowUp} label={up ?? `上移「${name}」`} disabled={up !== undefined || edit.action.busy || list.busy} data-move={`${item.id}:up`} onclick={() => shift(item.id, index, -1)} />
 							<Button variant="ghost" size="sm" icon={ArrowDown} label={down ?? `下移「${name}」`} disabled={down !== undefined || edit.action.busy || list.busy} data-move={`${item.id}:down`} onclick={() => shift(item.id, index, 1)} />
 						{/if}
-						<Button variant="ghost" size="sm" icon={Pencil} label={`编辑「${name}」`} disabled={edit.action.busy} onclick={() => edit.edit(item)} />
+						<Button variant="ghost" size="sm" icon={Pencil} label={`编辑「${name}」`} disabled={edit.action.busy} onclick={() => open(item)} />
 						<Button variant="ghost" size="sm" danger icon={Trash2} label={`删除「${name}」`} disabled={edit.action.busy} onclick={() => remove(item)} />
 					{/snippet}
 					{#if leading}
@@ -172,7 +209,7 @@ async function remove(item: Item) {
 			{/if}
 			{@render children()}
 			{#snippet footer()}
-				{#if edit.id}<Button variant="ghost" onclick={edit.reset}>放弃编辑，改为新建</Button>{/if}
+				{#if edit.id}<Button variant="ghost" onclick={() => open(null)}>放弃编辑，改为新建</Button>{/if}
 				<Button variant="primary" busy={edit.action.busy} onclick={save}>{edit.id ? '保存' : '新建'}</Button>
 			{/snippet}
 		</FormSection>
