@@ -1,5 +1,4 @@
 <script lang="ts">
-import type { StatsResponse } from '@bakablog/contract';
 import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 import { onMount } from 'svelte';
 import { deployTrigger } from '../components/activity.ts';
@@ -19,28 +18,20 @@ import { api } from '../lib/app.ts';
 import { deployments } from '../lib/operations.svelte.ts';
 
 const model = deployments(api);
-let stats = $state.raw<StatsResponse | null>(null);
-let hooked = $state<boolean | null>(null);
+const stats = $derived(model.stats);
+const hooked = $derived(model.hooked);
 let stamped = $state(false);
-
-// 前台是否已同步、钩子配了没有：和部署记录同时读，读不到也不影响记录本身。
-async function loadStatus() {
-	[stats, hooked] = await Promise.all([
-		api.stats(),
-		api.deploySettingsGet().then((settings) => !!settings.hookUrl),
-	]).catch(() => [null, null] as const);
-}
 
 onMount(() => {
 	void model.list.load();
-	void loadStatus();
+	void model.loadStatus();
 	return model.dispose;
 });
 
 async function trigger() {
 	stamped = false;
 	await model.trigger();
-	await loadStatus();
+	await model.loadStatus();
 	const result = model.last;
 	if (!result) return;
 	stamped = result.ok;

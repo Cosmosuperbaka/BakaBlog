@@ -37,6 +37,9 @@ export function dashboard(api: Client, badge = pendingCount(api)) {
 
 export function deployments(api: Client, later: Schedule = schedule) {
 	const list = new Collection(api.deployList);
+	const status = new Task();
+	let stats = $state.raw<StatsResponse | null>(null);
+	let hooked = $state<boolean | null>(null);
 	const action = new Task();
 	let last = $state.raw<DeployRecord | null>(null);
 	let cancel: (() => void) | undefined;
@@ -55,6 +58,21 @@ export function deployments(api: Client, later: Schedule = schedule) {
 		list,
 		action,
 		dispose,
+		get stats() {
+			return stats;
+		},
+		get hooked() {
+			return hooked;
+		},
+		// 状态与部署记录独立读取，任一状态请求失败都回到未知状态。
+		loadStatus: () =>
+			status.latest(
+				() => Promise.all([api.stats(), api.deploySettingsGet()]).catch(() => null),
+				(result) => {
+					stats = result?.[0] ?? null;
+					hooked = result ? !!result[1].hookUrl : null;
+				},
+			),
 		get last() {
 			return last;
 		},

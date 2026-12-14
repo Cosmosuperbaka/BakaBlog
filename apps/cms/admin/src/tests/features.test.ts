@@ -371,6 +371,38 @@ it('令牌必须选权限，部署表单保留服务端字段错误，约定只�
 	expect(api.writingGuideUpdate).toHaveBeenCalledExactlyOnceWith({ conventions: '约定' });
 });
 
+it('部署状态只采用最新查询，钩子和统计任一失败都不影响部署记录', async () => {
+	const api = createClient();
+	const slow = Promise.withResolvers<Awaited<ReturnType<typeof api.stats>>>();
+	const stats = { pendingDeploy: true, lastDeploy: null };
+	api.stats = vi.fn().mockReturnValueOnce(slow.promise).mockResolvedValue(stats);
+	api.deploySettingsGet = vi.fn().mockResolvedValue({ autoDeploy: false, hookUrl: null });
+	api.deployList = vi.fn(async () => ({ items: [] }));
+	const model = deployments(api);
+	const previous = model.loadStatus();
+	await model.loadStatus();
+	slow.reject(new Error());
+	await previous;
+	expect(model.stats).toEqual(stats);
+	expect(model.hooked).toBe(false);
+
+	api.deploySettingsGet = vi
+		.fn()
+		.mockResolvedValue({ autoDeploy: true, hookUrl: 'https://example.com/' });
+	await model.loadStatus();
+	expect(model.hooked).toBe(true);
+	for (const read of [api.deploySettingsGet, api.stats]) {
+		vi.mocked(read).mockRejectedValueOnce(new Error());
+		await model.loadStatus();
+		expect(model.stats).toBeNull();
+		expect(model.hooked).toBeNull();
+		await model.loadStatus();
+		expect(model.hooked).toBe(true);
+	}
+	expect(api.deployList).not.toHaveBeenCalled();
+	expect(model.list.error).toBeNull();
+});
+
 it('部署进行时刷新，禁止重复触发，请求结束后停止，区分钩子拒绝与网络异常', async () => {
 	const api = createClient();
 	const gate = Promise.withResolvers<DeployRecord>();
@@ -378,7 +410,8 @@ it('部署进行时刷新，禁止重复触发，请求结束后停止，区分�
 	api.deployList = vi.fn(async () => ({ items: [] }));
 	let tick = () => {};
 	const cancel = vi.fn();
-	const clock: Schedule = (action) => {
+	const clock: Schedule = (action, delay) => {
+		expect(delay).toBe(2000);
 		tick = action;
 		return cancel;
 	};
