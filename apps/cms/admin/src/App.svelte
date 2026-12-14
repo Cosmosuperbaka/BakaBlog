@@ -1,6 +1,6 @@
 <script lang="ts">
 import Menu from '@lucide/svelte/icons/menu';
-import { onMount } from 'svelte';
+import { type Component, onMount } from 'svelte';
 import { MediaQuery } from 'svelte/reactivity';
 import Feedback from './components/Feedback.svelte';
 import Masthead from './components/shell/Masthead.svelte';
@@ -9,51 +9,38 @@ import Sidebar from './components/shell/Sidebar.svelte';
 import Button from './components/ui/Button.svelte';
 import Confirmer from './components/ui/Confirmer.svelte';
 import EmptyState from './components/ui/EmptyState.svelte';
+import Skeleton from './components/ui/Skeleton.svelte';
 import Spinner from './components/ui/Spinner.svelte';
 import ThemeToggle from './components/ui/ThemeToggle.svelte';
 import Toaster from './components/ui/Toaster.svelte';
 import { paths } from './lib/admin.svelte.ts';
 import { admin } from './lib/app.ts';
-import Activity from './pages/Activity.svelte';
-import Albums from './pages/Albums.svelte';
-import Backup from './pages/Backup.svelte';
-import Comments from './pages/Comments.svelte';
-import Dashboard from './pages/Dashboard.svelte';
-import Deploy from './pages/Deploy.svelte';
-import DeploySettings from './pages/DeploySettings.svelte';
-import Friends from './pages/Friends.svelte';
-import Guide from './pages/Guide.svelte';
 import Login from './pages/Login.svelte';
-import Media from './pages/Media.svelte';
-import Notes from './pages/Notes.svelte';
-import Pages from './pages/Pages.svelte';
-import PostEdit from './pages/PostEdit.svelte';
-import Posts from './pages/Posts.svelte';
-import Projects from './pages/Projects.svelte';
-import SiteSettings from './pages/SiteSettings.svelte';
-import Tags from './pages/Tags.svelte';
-import Tokens from './pages/Tokens.svelte';
 
-const screens = {
-	dashboard: Dashboard,
-	posts: Posts,
-	trash: Posts,
-	notes: Notes,
-	albums: Albums,
-	projects: Projects,
-	friends: Friends,
-	pages: Pages,
-	tags: Tags,
-	library: Media,
-	comments: Comments,
-	site: SiteSettings,
-	deploySettings: DeploySettings,
-	guide: Guide,
-	tokens: Tokens,
-	deploy: Deploy,
-	activity: Activity,
-	backup: Backup,
-} satisfies Record<Screen, unknown>;
+// 页面按路由懒加载：登录页之外的页面各自成块，进入时才取；文章编辑页带着编辑器，是最重的一块。
+type Page = () => Promise<{ default: Component }>;
+const pages = {
+	dashboard: () => import('./pages/Dashboard.svelte'),
+	posts: () => import('./pages/Posts.svelte'),
+	trash: () => import('./pages/Posts.svelte'),
+	notes: () => import('./pages/Notes.svelte'),
+	albums: () => import('./pages/Albums.svelte'),
+	projects: () => import('./pages/Projects.svelte'),
+	friends: () => import('./pages/Friends.svelte'),
+	pages: () => import('./pages/Pages.svelte'),
+	tags: () => import('./pages/Tags.svelte'),
+	library: () => import('./pages/Media.svelte'),
+	comments: () => import('./pages/Comments.svelte'),
+	site: () => import('./pages/SiteSettings.svelte'),
+	deploySettings: () => import('./pages/DeploySettings.svelte'),
+	guide: () => import('./pages/Guide.svelte'),
+	tokens: () => import('./pages/Tokens.svelte'),
+	deploy: () => import('./pages/Deploy.svelte'),
+	activity: () => import('./pages/Activity.svelte'),
+	backup: () => import('./pages/Backup.svelte'),
+	edit: () => import('./pages/PostEdit.svelte'),
+} satisfies Record<Screen | 'edit', Page>;
+type PageKey = keyof typeof pages;
 
 const route = $derived(admin.route);
 // 编辑与历史版本都归在「文章」下。
@@ -75,6 +62,29 @@ const heading = $derived(
 				? titles[current]
 				: '页面不存在',
 );
+// 当前要显示的页面；已经取回的组件留在这里，再次进入（或同页重新挂载）时不会闪出骨架。
+const view = $derived<PageKey | null>(
+	route.page === 'edit' || route.page === 'revisions' ? 'edit' : current,
+);
+let loaded = $state.raw<Partial<Record<PageKey, Component>>>({});
+let failed = $state<PageKey | null>(null);
+const Current = $derived(view ? loaded[view] : undefined);
+
+function fetchPage(key: PageKey) {
+	failed = null;
+	pages[key]().then(
+		(module) => {
+			loaded = { ...loaded, [key]: module.default };
+		},
+		() => {
+			if (view === key) failed = key;
+		},
+	);
+}
+$effect(() => {
+	if (view && !loaded[view]) fetchPage(view);
+});
+
 const narrow = new MediaQuery('width < 68rem');
 let drawer = $state<HTMLDialogElement>();
 
@@ -131,11 +141,14 @@ onMount(() => {
 			{#key admin.version}
 				<div class="page">
 					<header class="page-head"><h1>{heading}</h1></header>
-					{#if route.page === 'edit' || route.page === 'revisions'}
-						<PostEdit />
-					{:else if current}
-						{@const Screen = screens[current]}
-						<Screen />
+					{#if Current}
+						<Current />
+					{:else if failed}
+						<EmptyState title="这一页没有载入" description="网络不太稳，或者后台刚刚更新过。">
+							{#snippet actions()}<Button variant="primary" onclick={() => view && fetchPage(view)}>重试</Button>{/snippet}
+						</EmptyState>
+					{:else if view}
+						<Skeleton rows={6} label="正在载入页面" />
 					{:else}
 						<EmptyState title="这里什么也没有" description="地址可能写错了，或者这一页已经移走。">
 							{#snippet actions()}<Button variant="primary" href={paths.dashboard}>回到概览</Button>{/snippet}

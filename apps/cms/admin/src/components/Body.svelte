@@ -1,23 +1,20 @@
 <script lang="ts">
 import type { Channel, LintIssue } from '@bakablog/contract';
-import { EditorSelection } from '@codemirror/state';
-import { EditorView } from '@codemirror/view';
 import { onMount } from 'svelte';
-import {
-	type EditorVariant,
-	MarkdownEditor,
-	type PickedImage,
-	type SaveState,
-} from '../editor/index.ts';
+import type { EditorVariant, PickedImage, SaveState } from '../editor/index.ts';
 import { api } from '../lib/app.ts';
 import MediaPicker from './media/MediaPicker.svelte';
 import { mediaIndex } from './media/media-index.svelte.ts';
 import { siteIndex } from './post/site-index.svelte.ts';
+import Button from './ui/Button.svelte';
+import Notice from './ui/Notice.svelte';
+import Skeleton from './ui/Skeleton.svelte';
 
 /**
  * 正文编辑区：包一层 Markdown 编辑器，图片可以粘贴、拖入或当场上传。
  * name 写在编辑区的可编辑元素上，Feedback 按字段名定位时能找到它；locate(line) 把光标带到第 line 行。
  * 高度默认随窗口，页面可以用 --body-h 改。
+ * 编辑器（CodeMirror 与预览）体积大，只在真正要写正文时才加载，加载期间占住同样高度的骨架。
  */
 let {
 	value = $bindable(),
@@ -47,13 +44,23 @@ let {
 const uid = $props.id();
 let host: HTMLDivElement;
 
-function view() {
-	const editor = host.querySelector<HTMLElement>('.cm-editor');
-	return editor ? EditorView.findFromDOM(editor) : null;
+// 动态加载编辑器模块；失败（断网、发布后旧分块已换）时给出重试，而不是留一块空白。
+const loadEditor = () => import('../editor/MarkdownEditor.svelte');
+let editor = $state(loadEditor());
+const reload = () => (editor = loadEditor());
+
+async function view() {
+	const [{ EditorView }] = await Promise.all([import('@codemirror/view'), editor]);
+	const dom = host.querySelector<HTMLElement>('.cm-editor');
+	return dom ? EditorView.findFromDOM(dom) : null;
 }
 
-export function locate(line: number) {
-	const v = view();
+export async function locate(line: number) {
+	const [{ EditorSelection }, { EditorView }, v] = await Promise.all([
+		import('@codemirror/state'),
+		import('@codemirror/view'),
+		view(),
+	]);
 	if (!v) return;
 	const target = v.state.doc.line(Math.max(1, Math.min(line, v.state.doc.lines)));
 	v.dispatch({
@@ -102,19 +109,28 @@ onMount(() => {
 <div class="body" class:bare={hideLabel}>
 	<span class="label" class:sr-only={hideLabel} id={`${uid}-label`}>{label}</span>
 	<div class="host" bind:this={host}>
-		<MarkdownEditor
-			bind:value
-			{channel}
-			{variant}
-			{placeholder}
-			{issues}
-			{...saveState && { saveState }}
-			{...onsave && { onsave }}
-			{upload}
-			{pickMedia}
-			media={siteIndex.media}
-			posts={siteIndex.posts}
-		/>
+		{#await editor}
+			<Skeleton block="var(--body-h, clamp(26rem, 68vh, 52rem))" label="正在载入编辑器" />
+		{:then { default: MarkdownEditor }}
+			<MarkdownEditor
+				bind:value
+				{channel}
+				{variant}
+				{placeholder}
+				{issues}
+				{...saveState && { saveState }}
+				{...onsave && { onsave }}
+				{upload}
+				{pickMedia}
+				media={siteIndex.media}
+				posts={siteIndex.posts}
+			/>
+		{:catch}
+			<Notice tone="danger" title="编辑器没有载入">
+				<p>网络不太稳，或者后台刚刚更新过。重试一次，仍不行就刷新页面。</p>
+				{#snippet actions()}<Button size="sm" onclick={reload}>重试</Button>{/snippet}
+			</Notice>
+		{/await}
 	</div>
 </div>
 
