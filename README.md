@@ -10,7 +10,7 @@
 
 ## 本机跑起来
 
-需要 Node 26 与 pnpm。
+需要 Node 与 pnpm，版本要求见根目录的 `package.json`。
 
 ```sh
 pnpm install
