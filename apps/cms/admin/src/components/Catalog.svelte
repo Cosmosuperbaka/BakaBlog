@@ -1,9 +1,11 @@
 <script lang="ts" generics="Item extends { id: string }">
+import ArrowDown from '@lucide/svelte/icons/arrow-down';
+import ArrowUp from '@lucide/svelte/icons/arrow-up';
 import Pencil from '@lucide/svelte/icons/pencil';
 import Plus from '@lucide/svelte/icons/plus';
 import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 import Trash2 from '@lucide/svelte/icons/trash-2';
-import { onMount, type Snippet } from 'svelte';
+import { onMount, type Snippet, tick } from 'svelte';
 import type { Task } from '../lib/state.svelte.ts';
 import Feedback from './Feedback.svelte';
 import Button from './ui/Button.svelte';
@@ -35,6 +37,7 @@ let {
 	pager,
 	total,
 	glyph,
+	reorder,
 }: {
 	list: Task & { items: Item[]; load(): Promise<boolean> };
 	edit: {
@@ -60,6 +63,14 @@ let {
 	/** 分页列表给总数；不给就用当前条数。 */
 	total?: number | undefined;
 	glyph?: string | undefined;
+	/** 有先后之分的目录（作品、友链、页面）：给出时每行多一对上移、下移按钮。 */
+	reorder?:
+		| {
+				move(index: number, delta: -1 | 1): Promise<boolean>;
+				/** 这一步为什么不能走；undefined 表示可以。 */
+				blocked(index: number, delta: -1 | 1): string | undefined;
+		  }
+		| undefined;
 } = $props();
 
 let loaded = $state(false);
@@ -87,6 +98,14 @@ async function reload() {
 		return;
 	await again();
 }
+/** 换位后行会被重新排列，键盘焦点要跟着那一项走，连续按才能一路移下去。 */
+async function shift(id: string, index: number, delta: -1 | 1) {
+	if (!(await reorder?.move(index, delta))) return;
+	await tick();
+	const pick = (name: string) =>
+		document.querySelector<HTMLButtonElement>(`button[data-move="${id}:${name}"]:not(:disabled)`);
+	(pick(delta < 0 ? 'up' : 'down') ?? pick(delta < 0 ? 'down' : 'up'))?.focus();
+}
 async function remove(item: Item) {
 	const confirmed = await ask({
 		title: `永久删除「${title(item) || item.id}」？`,
@@ -112,12 +131,18 @@ async function remove(item: Item) {
 			<EmptyState compact {glyph} title={`还没有${noun}`} description={hint} />
 		{:else}
 			<List label={noun} busy={list.busy}>
-				{#each list.items as item (item.id)}
+				{#each list.items as item, index (item.id)}
 					{@const name = title(item) || item.id}
 					{#snippet lead()}{@render leading?.(item)}{/snippet}
 					{#snippet sub()}{@render meta(item)}{/snippet}
 					{#snippet tail()}
 						{@render extra?.(item)}
+						{#if reorder}
+							{@const up = reorder.blocked(index, -1)}
+							{@const down = reorder.blocked(index, 1)}
+							<Button variant="ghost" size="sm" icon={ArrowUp} label={up ?? `上移「${name}」`} disabled={up !== undefined || edit.action.busy || list.busy} data-move={`${item.id}:up`} onclick={() => shift(item.id, index, -1)} />
+							<Button variant="ghost" size="sm" icon={ArrowDown} label={down ?? `下移「${name}」`} disabled={down !== undefined || edit.action.busy || list.busy} data-move={`${item.id}:down`} onclick={() => shift(item.id, index, 1)} />
+						{/if}
 						<Button variant="ghost" size="sm" icon={Pencil} label={`编辑「${name}」`} disabled={edit.action.busy} onclick={() => edit.edit(item)} />
 						<Button variant="ghost" size="sm" danger icon={Trash2} label={`删除「${name}」`} disabled={edit.action.busy} onclick={() => remove(item)} />
 					{/snippet}

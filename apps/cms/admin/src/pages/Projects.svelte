@@ -5,6 +5,7 @@ import MediaRef from '../components/MediaRef.svelte';
 import { mediaIndex } from '../components/media/media-index.svelte.ts';
 import Thumb from '../components/media/Thumb.svelte';
 import OptionalText from '../components/OptionalText.svelte';
+import { listReorder, nextSort } from '../components/reorder.ts';
 import TagsInput from '../components/TagsInput.svelte';
 import Badge from '../components/ui/Badge.svelte';
 import Field from '../components/ui/Field.svelte';
@@ -19,6 +20,18 @@ const form = $derived(edit.form);
 const errors = $derived(edit.action.fields);
 void mediaIndex.load();
 
+const order = listReorder({
+	items: () => list.items,
+	editing: () => edit.id,
+	write: ({ id, version, ...fields }, sort) =>
+		api.projectUpdate(id, { ...fields, sort, expectedVersion: version }),
+	run: edit.mutate,
+});
+// 排序不再手填：新建的排在最后，之后用上移、下移调整。
+$effect(() => {
+	if (!edit.id) form.sort = nextSort(list.items);
+});
+
 const stateLabel: Record<ProjectInput['state'], string> = {
 	active: '进行中',
 	paused: '搁置',
@@ -31,13 +44,12 @@ const stateOptions = projectInputSchema.shape.state.options.map((value) => ({
 }));
 </script>
 
-<Catalog {list} {edit} noun="作品" hint="做过的东西：写一句简介，放上主页与源码的地址，会按排序出现在前台的作品页。" glyph="作" title={(item) => item.name}>
+<Catalog {list} {edit} noun="作品" hint="做过的东西：写一句简介，放上主页与源码的地址，会按列表里的先后出现在前台的作品页。" glyph="作" title={(item) => item.name} reorder={order}>
 	{#snippet leading(item)}<Thumb id={item.cover?.mediaId ?? ''} size="3rem" />{/snippet}
 	{#snippet meta(item)}
 		<Badge tone={stateTone[item.state]} dot>{stateLabel[item.state]}</Badge>
 		{#if item.year}<span class="num">{item.year}</span>{/if}
 		{#if item.tags.length}<span>{item.tags.join('、')}</span>{/if}
-		<span class="num">排序 {item.sort}</span>
 	{/snippet}
 
 	<Field label="名称" required error={errors.name}><Input name="name" bind:value={form.name} /></Field>
@@ -53,9 +65,6 @@ const stateOptions = projectInputSchema.shape.state.options.map((value) => ({
 		<Field label="开始的年份" hint="可不填" error={errors.year}>
 			<Input type="number" name="year" bind:value={() => form.year, (year) => (form.year = String(year ?? '').trim() === '' ? null : Number(year))} />
 		</Field>
-		<Field label="排序" hint="数字小的在前" error={errors.sort}>
-			<Input type="number" name="sort" bind:value={() => form.sort, (sort) => (form.sort = Number(sort) || 0)} />
-		</Field>
 	</div>
 </Catalog>
 
@@ -67,7 +76,7 @@ const stateOptions = projectInputSchema.shape.state.options.map((value) => ({
 	}
 	.trio {
 		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
+		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: var(--s-3);
 	}
 	@media (width < 40rem) {
