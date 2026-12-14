@@ -20,7 +20,7 @@ async function download() {
 </script>
 
 <div class="page">
-	<Panel title="整站备份" description="把所有内容连同媒体文件打成一个 ZIP，存到你自己的电脑上。">
+	<Panel title="内容与媒体备份" description="把所有内容连同媒体文件打成一个 ZIP，存到你自己的电脑上。">
 		<ul class="parts">
 			<li>
 				<FileJson size={20} strokeWidth={1.5} aria-hidden="true" />
@@ -36,8 +36,8 @@ async function download() {
 			</li>
 		</ul>
 		<div class="act">
-			<Button variant="primary" icon={Download} busy={model.task.busy} onclick={download}>下载整站备份</Button>
-			<span class="note">文件较大时需要等一会儿；下载期间继续编辑不会影响这份备份。</span>
+			<Button variant="primary" icon={Download} busy={model.task.busy} onclick={download}>下载内容与媒体备份</Button>
+			<span class="note">整站恢复需要同时还原数据库与媒体卷。</span>
 		</div>
 		<Feedback task={model.task} quiet retry={download} />
 	</Panel>
