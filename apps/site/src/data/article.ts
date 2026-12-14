@@ -38,12 +38,22 @@ function anchors(tree: Root) {
 		if (!isElement(node) || !/^h[234]$/u.test(node.tagName)) continue;
 		const { id } = node.properties;
 		if (typeof id !== 'string' || id === 'fn-label') continue;
+		// 锚点的「#」是装饰，摘要里不该出现。
 		node.children.push(
-			element('a', { className: ['md-anchor'], href: `#${id}`, ariaLabel: '本节链接' }, [
-				{ type: 'text', value: '#' },
-			]),
+			element(
+				'a',
+				{ className: ['md-anchor'], href: `#${id}`, ariaLabel: '本节链接', dataPagefindIgnore: '' },
+				[{ type: 'text', value: '#' }],
+			),
 		);
 	}
+}
+
+/** KaTeX 同时输出 MathML 与可见的排版两份文字，索引只留可见的那份。 */
+function mathml(tree: Root) {
+	walk(tree, (node) => {
+		if (classes(node).includes('katex-mathml')) node.properties.dataPagefindIgnore = '';
+	});
 }
 
 function urls(tree: Root) {
@@ -112,7 +122,12 @@ function sidenotes(tree: Root) {
 			});
 			const note = element(
 				'aside',
-				{ className: ['ui-sidenote'], dataNote: target, ariaHidden: 'true' },
+				{
+					className: ['ui-sidenote'],
+					dataNote: target,
+					ariaHidden: 'true',
+					dataPagefindIgnore: '',
+				},
 				[
 					element('span', { className: ['ui-sidenote-mark'] }, [{ type: 'text', value: number }]),
 					...body,
@@ -130,6 +145,7 @@ export function decorateBody(html: string, channel: Channel) {
 	const tree = fromHtml(html, { fragment: true });
 	if (channel === 'life') dropcap(tree);
 	anchors(tree);
+	mathml(tree);
 	urls(tree);
 	const notes = sidenotes(tree);
 	return { html: toHtml(tree), notes };

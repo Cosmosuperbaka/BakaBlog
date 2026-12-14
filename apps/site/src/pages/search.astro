@@ -31,8 +31,13 @@ import Page from '../layouts/Page.astro';
 				搜索要在浏览器里运行脚本才查得了。也可以去<a href={urls.archive}>归档</a>按时间找，或者去<a href={urls.tags}>标签</a>按主题找。
 			</p>
 		</noscript>
-		<p class="ui-found__state" data-font="kai" role="status" data-seek-state></p>
+		<p class="ui-found__state" data-font="kai" role="status" data-seek-state data-archive={urls.archive}></p>
 		<ol class="ui-found__list" role="list" data-seek-list></ol>
+		<nav class="ui-found__ways" data-font="kai" aria-label="去别处" data-seek-ways hidden>
+			<a href={urls.tags}>看标签</a>
+			<a href={urls.series}>翻系列</a>
+			<a href={urls.archive}>翻归档</a>
+		</nav>
 	</div>
 	<script>
 		import '../scripts/search.ts';
@@ -96,6 +101,25 @@ import Page from '../layouts/Page.astro';
 	.ui-found__state {
 		margin: 0;
 		color: var(--ink-soft);
+		font-size: var(--fs-0);
+	}
+	.ui-found__state a {
+		color: var(--link);
+	}
+	/* 没有结果时给几个去处，与 404 页的那一排一样。 */
+	.ui-found__ways {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--s-2) var(--s-6);
+		margin-block-start: var(--s-3);
+	}
+	.ui-found__ways[hidden] {
+		display: none;
+	}
+	.ui-found__ways a {
+		color: var(--link);
+		letter-spacing: 0.15em;
+		text-underline-offset: 0.3em;
 	}
 	.ui-found__state:empty {
 		display: none;
@@ -116,7 +140,7 @@ import Page from '../layouts/Page.astro';
 		gap: var(--s-1);
 		padding: var(--s-4) var(--s-5);
 		color: var(--ink);
-		font-family: var(--f-system);
+		font-family: var(--f-serif);
 		text-decoration: none;
 		background: var(--chalk-hi);
 		box-shadow:
@@ -133,21 +157,21 @@ import Page from '../layouts/Page.astro';
 		outline-offset: 3px;
 	}
 	.ui-found__list :global(.ui-hit__title) {
-		font-family: var(--f-system);
+		font-family: var(--f-serif);
 		font-weight: 400;
 		font-size: var(--fs-2);
 		letter-spacing: 0.04em;
 	}
-	.ui-found__list :global(.ui-hit__path) {
+	.ui-found__list :global(.ui-hit__kind) {
 		color: var(--ink-faint);
 		font-size: var(--fs--2);
-		overflow-wrap: anywhere;
+		letter-spacing: 0.1em;
 	}
-	/* 题目与摘要是运行时才拿到的字，按页裁出的字体子集里多半没有，干脆用系统字体，免得一句话里两种字形。 */
+	/* 题目与摘要是运行时才拿到的字；搜索页的字体按全站索引用字裁好，随查询按需取片，与站内其余页同一副宋体。 */
 	.ui-found__list :global(.ui-hit__excerpt) {
 		margin-block-start: var(--s-1);
 		color: var(--ink-soft);
-		font-family: var(--f-system);
+		font-family: var(--f-serif);
 		font-size: var(--fs--1);
 		line-height: 1.8;
 	}

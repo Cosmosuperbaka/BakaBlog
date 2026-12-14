@@ -31,14 +31,11 @@ function gear(camera?: Camera) {
 }
 ---
 <Page url={album.url}>
-	<PageHead
-		title={album.title}
-		label="相册"
-		labelHref={urls.albums}
-		kicker={[album.period, `${album.photos.length} 张`].filter(Boolean).join(' · ')}
-		note={album.description || undefined}
-	/>
-	<div class="ui-pagebody ui-gallery" data-pagefind-body>
+	<div data-pagefind-body data-pagefind-meta="kind:相册">
+	<PageHead title={album.title} label="相册" labelHref={urls.albums} note={album.description || undefined}>
+		<Fragment slot="kicker">{album.period}<span data-pagefind-ignore>{album.period && ' · '}{album.photos.length} 张</span></Fragment>
+	</PageHead>
+	<div class="ui-pagebody ui-gallery">
 		{album.photos.length === 0 && <p class="ui-empty" data-font="kai">这一册还没有照片。</p>}
 		<ol class="ui-gallery__wall" role="list">
 			{album.photos.map((photo, index) => (
@@ -64,6 +61,7 @@ function gear(camera?: Camera) {
 				</li>
 			))}
 		</ol>
+	</div>
 	</div>
 	<dialog class="ui-lightbox" aria-label="看大图" data-lightbox>
 		<figure class="ui-lightbox__stage">

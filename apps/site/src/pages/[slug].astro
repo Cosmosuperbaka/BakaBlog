@@ -21,7 +21,7 @@ const month = Number(
 );
 ---
 <Page url={page.url} math={page.body.features.math}>
-	<article class="ui-page" data-pagefind-body>
+	<article class="ui-page" data-pagefind-body data-pagefind-meta="kind:页面">
 		<PageHead
 			title={page.title}
 			kicker={`改于${hanDate(page.updatedAt, site.timezone, true)}`}

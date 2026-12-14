@@ -52,6 +52,14 @@ it('搜索收录正文外的主标题和多段索引正文，跳过导航、忽�
 	).toBe('标题文');
 });
 
+it('结果卡片的类型标签也算索引用字', () => {
+	expect(
+		textFor(
+			'<article data-pagefind-body data-pagefind-meta="kind:文章 · 生活"><h1>题</h1></article>',
+		).indexed,
+	).toBe('文章 ·生活题');
+});
+
 it('搜索首屏与两族各档的增量片互斥，楷体另含状态和非索引页题字', () => {
 	const search = textFor('<h1>搜索</h1><input type="search" placeholder="比如海">');
 	const body = Array.from({ length: 150 }, (_, i) => String.fromCodePoint(0x5000 + i)).join('');
@@ -80,7 +88,7 @@ it('搜索首屏与两族各档的增量片互斥，楷体另含状态和非索�
 		expect(text).not.toContain('鹊');
 		if (first.family === 'Baka Kai') {
 			expect(first.text).not.toContain('翻');
-			for (const c of '笺正在找…没有找到「」。换个说法，或者去归档里翻翻。处先列出前搜索索引没能载入稍后再试0123456789')
+			for (const c of '笺正在找…没有找到「」。换个说法，或者去归档里翻翻。处以上先列出前搜索索引没能载入稍后再试0123456789')
 				expect(text).toContain(c);
 		} else {
 			expect(first.text).toContain('比如海');

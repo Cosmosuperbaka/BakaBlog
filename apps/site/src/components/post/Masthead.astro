@@ -46,7 +46,7 @@ const names = transitionNames(post.id);
 		<div class="ui-head-flower flora-host" style={`view-transition-name:${names.flower}`} set:html={flower.svg} />
 	</div>
 	<div class="ui-head-text">
-		<p class="ui-head-label">
+		<p class="ui-head-label" data-pagefind-ignore>
 			<a class={`ui-label ui-label--${post.channel}`} href={urls.channel(post.channel)}>{life ? '生活' : '技术'}</a>
 			<span class="ui-head-season" data-font="kai">{life ? `${monthNames[post.flower.month - 1]} · ${flower.name}` : `${flower.name} · 金泥`}</span>
 		</p>

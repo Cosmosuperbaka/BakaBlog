@@ -71,6 +71,9 @@ export function textFor(html: string) {
 		const classes = Array.isArray(properties.className) ? properties.className : [];
 		// prose.css 生成的可见文字不在文本节点里。
 		if (properties.dataFootnoteBackref !== undefined) serif += '↑';
+		// 结果卡片上的类型标签取自 data-pagefind-meta 的 kind，不在文本节点里。
+		if (search === 'include' && typeof properties.dataPagefindMeta === 'string')
+			indexed += properties.dataPagefindMeta.replace(/^[^:]*:/u, '');
 		if (classes.includes('md-mermaid-source')) kai += '流程图';
 		// 低密度屏默认用楷体，不能要求每个套用 prose 的模板都另加标记。
 		const body = properties.dataFont === 'body' || classes.includes('prose');
@@ -167,7 +170,7 @@ export function subsetPlan(usage: Usage, shared = '') {
 
 // 搜索状态由脚本写入，不在静态 HTML 中。空状态还会用楷体回显查询词。
 const statusText =
-	'正在找……没有找到「」。换个说法，或者去归档里翻翻。处先列出前搜索索引没能载入稍后再试0123456789 ';
+	'正在找……没有找到「」。换个说法，或者去归档里翻翻。处以上先列出前搜索索引没能载入稍后再试0123456789 ';
 const chunkSize = 64;
 
 export function searchPlan(usage: Usage, pages: Iterable<ReturnType<typeof textFor>>) {

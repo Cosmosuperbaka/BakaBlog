@@ -6,6 +6,7 @@ import Flower from './Flower.astro';
  * 列表页、自定义页等的题头。tone 决定底：leaf 金箔地、sutra 绀纸写经、paper 素笺。
  * 题签（label）的形制跟着栏目走：生活竖贴石绿框，技术横贴金框，其余竖贴金框。
  * 花是这一页的主角，按月份与种子画；leaf 与 paper 设色，sutra 金线白描。
+ * 题签与 kicker 只是装饰性的标注，不进搜索索引。
  */
 interface Props {
 	title: string;
@@ -28,6 +29,8 @@ const {
 	flower,
 } = Astro.props;
 const LabelTag = labelHref ? 'a' : 'span';
+// 相册的时节是说明的一部分，要留在索引里：由页面用 kicker 插槽自己标出哪些不进索引。
+const hasPeriod = Astro.slots.has('kicker');
 ---
 <header
 	class:list={[
@@ -50,10 +53,14 @@ const LabelTag = labelHref ? 'a' : 'span';
 		)}
 	</div>
 	<div class="ui-pagehead__text">
-		{(label || kicker) && (
+		{(label || kicker || hasPeriod) && (
 			<p class="ui-pagehead__label">
-				{label && <LabelTag class={`ui-label ui-label--${labelForm}`} href={labelHref}>{label}</LabelTag>}
-				{kicker && <span data-font="kai">{kicker}</span>}
+				{label && <LabelTag class={`ui-label ui-label--${labelForm}`} href={labelHref} data-pagefind-ignore>{label}</LabelTag>}
+				{hasPeriod ? (
+					<span data-font="kai"><slot name="kicker" /></span>
+				) : (
+					kicker && <span data-font="kai" data-pagefind-ignore>{kicker}</span>
+				)}
 			</p>
 		)}
 		<h1 class="ui-pagehead__title">{title}</h1>

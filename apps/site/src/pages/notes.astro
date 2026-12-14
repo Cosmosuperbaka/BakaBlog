@@ -27,7 +27,7 @@ const groups = Array.from(
 ---
 <Page url={urls.notes} math={notes.some((note) => note.body.features.math)}>
 	<PageHead title="短记" kicker={`${notes.length} 条`} note="随手记下的几句，长的写成文章。" />
-	<div class="ui-pagebody ui-notes-page" data-pagefind-body>
+	<div class="ui-pagebody ui-notes-page" data-pagefind-body data-pagefind-meta="kind:短记">
 		{notes.length === 0 && <p class="ui-empty" data-font="kai">还没有短记。随手记下的几句话会挂在这里。</p>}
 		{groups.map((group, groupIndex) => (
 			<section class="ui-rod" aria-labelledby={`ui-rod-${group.key.replace('/', '-')}`}>

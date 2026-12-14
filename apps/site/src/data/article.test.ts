@@ -33,7 +33,7 @@ it('标题补锚点，注释标题不补；文字即网址的链接加 md-url', 
 		'tech',
 	);
 	expect(html).toContain(
-		'<h2 id="整段">整段<a class="md-anchor" href="#整段" aria-label="本节链接">#</a></h2>',
+		'<h2 id="整段">整段<a class="md-anchor" href="#整段" aria-label="本节链接" data-pagefind-ignore="">#</a></h2>',
 	);
 	expect(html).not.toContain('href="#x"');
 	expect(html).not.toContain('href="#fn-label"');
@@ -59,4 +59,14 @@ it('每条注释在第一次被引用的那一块之前放一份边注', () => {
 
 it('没有注释时原样返回', () => {
 	expect(decorateBody('<p>无注。</p>', 'tech')).toEqual({ html: '<p>无注。</p>', notes: 0 });
+});
+
+it('公式的 MathML 与边注不进搜索索引', () => {
+	const { html } = decorateBody(
+		'<p>见<span class="katex"><span class="katex-mathml"><math></math></span><span class="katex-html">x</span></span><sup><a href="#fn-1" data-footnote-ref>1</a></sup></p><section class="md-footnotes"><ol><li id="fn-1"><p>注一。</p></li></ol></section>',
+		'tech',
+	);
+	expect(html).toContain('<span class="katex-mathml" data-pagefind-ignore="">');
+	expect(html).not.toContain('<span class="katex-html" data-pagefind-ignore');
+	expect(html).toMatch(/<aside class="ui-sidenote"[^>]*data-pagefind-ignore/u);
 });
