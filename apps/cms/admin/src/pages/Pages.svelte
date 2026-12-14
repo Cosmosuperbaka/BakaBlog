@@ -1,7 +1,6 @@
 <script lang="ts">
 import Body from '../components/Body.svelte';
 import Catalog from '../components/Catalog.svelte';
-import BodyBox from '../components/content/BodyBox.svelte';
 import { fullTime, when } from '../components/time.ts';
 import Badge from '../components/ui/Badge.svelte';
 import Checkbox from '../components/ui/Checkbox.svelte';
@@ -27,7 +26,7 @@ const errors = $derived(edit.action.fields);
 		<Field label="标题" required error={errors.title}><Input name="title" bind:value={form.title} /></Field>
 		<Field label="网址里的名字" hint="小写字母、数字与连字符" error={errors.slug}><Input name="slug" bind:value={form.slug} /></Field>
 	</div>
-	<BodyBox><Body bind:value={form.body} /></BodyBox>
+	<Body bind:value={form.body} />
 	<div class="pair">
 		<div class="nav"><Checkbox name="showInNav" hint="勾上后出现在前台顶部的导航里" bind:checked={form.showInNav}>显示在导航</Checkbox></div>
 		<Field label="排序" hint="数字小的在前" error={errors.sort}>

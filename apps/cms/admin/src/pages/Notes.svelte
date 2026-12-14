@@ -4,7 +4,6 @@ import Eye from '@lucide/svelte/icons/eye';
 import EyeOff from '@lucide/svelte/icons/eye-off';
 import Body from '../components/Body.svelte';
 import Catalog from '../components/Catalog.svelte';
-import BodyBox from '../components/content/BodyBox.svelte';
 import ImageList from '../components/content/ImageList.svelte';
 import { mediaIndex } from '../components/content/media-index.svelte.ts';
 import StatusFilter from '../components/content/StatusFilter.svelte';
@@ -48,7 +47,7 @@ async function toggle(id: string, draft: boolean) {
 		<Button variant="ghost" size="sm" icon={item.status === 'draft' ? Eye : EyeOff} disabled={edit.action.busy} onclick={() => toggle(item.id, item.status === 'draft')}>{item.status === 'draft' ? '发布' : '撤回'}</Button>
 	{/snippet}
 
-	<BodyBox><Body bind:value={form.body} /></BodyBox>
+	<Body variant="compact" bind:value={form.body} />
 	{#if !edit.id}
 		<Field label="创建时的状态" hint="选「已发布」会立刻出现在前台，选「草稿」可以稍后再发。">
 			<Select name="status" options={stateOptions} bind:value={form.status} />

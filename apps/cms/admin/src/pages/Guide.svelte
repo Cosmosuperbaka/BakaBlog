@@ -106,28 +106,6 @@ onMount(() => {
 		padding: 0;
 		border: 0;
 	}
-	.editor :global(label) {
-		display: grid;
-		gap: var(--s-2);
-		font-size: var(--fs--1);
-		color: var(--ink-soft);
-	}
-	.editor :global(textarea) {
-		inline-size: 100%;
-		min-block-size: 22rem;
-		padding: var(--s-3);
-		border: 1px solid var(--line);
-		border-radius: var(--r-ctl);
-		background-color: var(--paper-hi);
-		color: var(--ink);
-		font: inherit;
-		line-height: 1.7;
-		resize: vertical;
-	}
-	.editor :global(textarea:focus-visible) {
-		outline: 2px solid var(--ultramarine);
-		outline-offset: 1px;
-	}
 	.error {
 		margin: var(--s-2) 0 0;
 		color: var(--cinnabar);
