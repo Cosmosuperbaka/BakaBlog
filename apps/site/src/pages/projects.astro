@@ -68,6 +68,7 @@ const states = {
 </Page>
 
 <style>
+	/* 不满一行时整行居中，规则同文章卡片（cards.css）。 */
 	.ui-works {
 		display: grid;
 		grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
@@ -75,6 +76,10 @@ const states = {
 		margin: 0;
 		padding: 0;
 		list-style: none;
+	}
+	.ui-works:not(:has(> :nth-child(3))) {
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), var(--ui-shelf-max)));
+		justify-content: center;
 	}
 	.ui-works > li {
 		display: grid;

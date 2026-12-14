@@ -8,7 +8,7 @@ import Page from '../layouts/Page.astro';
 
 /*
  * 归档：按年分卷，按月分行。每个月开一朵当月的花（和首页花历同一个种子，同一个月全站是同一朵），写月令；
- * 篇目只写日、题目与栏目记号。栏目记号靠外形区分：生活是圆的石绿记，技术是方的绀纸金字记。
+ * 篇目只写日、题目与栏目记号；日子生活篇写汉字、技术篇写数字，和两栏的卡片一样。栏目记号靠外形区分：生活是圆的石绿记，技术是方的绀纸金字记。
  */
 const { archive, stats, site, posts } = getData();
 const count = new Intl.NumberFormat('zh-CN');
@@ -48,7 +48,7 @@ const latest = posts[0];
 						<ol class="ui-month__list" role="list">
 							{month.posts.map((post) => (
 								<li>
-									<time class="ui-month__day" datetime={post.publishedAt}>{day(post.publishedAt)}</time>
+									<time class="ui-month__day" datetime={post.publishedAt}>{post.channel === 'life' ? hanNumber(day(post.publishedAt)) : day(post.publishedAt)}</time>
 									<a href={post.url}>{post.title}</a>
 									<span class="ui-mark" data-channel={post.channel} aria-hidden="true">{post.channel === 'life' ? '生' : '技'}</span>
 									<span class="ui-sr">（{post.channel === 'life' ? '生活' : '技术'}）</span>

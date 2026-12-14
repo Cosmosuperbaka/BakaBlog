@@ -46,6 +46,12 @@ const latest = posts[0];
 		padding: 0;
 		list-style: none;
 	}
+	/* 手机上一行只放得下两三张，居中会让每行的左缘参差，改成靠左码齐。 */
+	@media (width < 40rem) {
+		.ui-tags {
+			justify-content: flex-start;
+		}
+	}
 	/* 一张横贴的小签：左边一道石绿的签头，数目落在签尾的金圈里。 */
 	.ui-tag {
 		display: inline-flex;

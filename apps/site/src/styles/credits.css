@@ -10,13 +10,7 @@
 	margin-block-start: 0;
 }
 .ui-credits h2 {
-	margin: var(--s-8) 0 var(--s-4);
-	padding-block-end: var(--s-2);
-	border-block-end: 1px solid var(--line-strong);
-	font-size: var(--fs-3);
-	font-weight: 400;
-	letter-spacing: 0.16em;
-	color: var(--ink);
+	margin-block-start: var(--s-8);
 }
 .ui-credits__fonts {
 	display: grid;
@@ -96,9 +90,49 @@
 	background-color: var(--chalk-hi);
 }
 .ui-credits__license summary {
+	display: flex;
+	align-items: center;
+	gap: var(--s-3);
 	padding: var(--s-3) var(--s-4);
+	list-style: none;
 	cursor: pointer;
 	letter-spacing: 0.06em;
+	transition: background-color var(--t-1);
+}
+.ui-credits__license summary::-webkit-details-marker {
+	display: none;
+}
+/* 记号是一枚金色的折角：收着时朝右，展开时转向下。 */
+.ui-credits__license summary::before {
+	content: "";
+	flex: none;
+	inline-size: 0.45rem;
+	block-size: 0.45rem;
+	border-block-end: 1.5px solid var(--gold-line);
+	border-inline-end: 1.5px solid var(--gold-line);
+	rotate: -45deg;
+	transition: rotate var(--t-2) var(--ease-out);
+}
+.ui-credits__license[open] summary::before {
+	rotate: 45deg;
+}
+.ui-credits__license summary:hover {
+	background-color: var(--chalk);
+}
+.ui-credits__license summary:focus-visible {
+	outline: 2px solid var(--focus);
+	outline-offset: -2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+	.ui-credits__license[open] pre {
+		animation: ui-license-open var(--t-3) var(--ease-out);
+	}
+}
+@keyframes ui-license-open {
+	from {
+		opacity: 0;
+		translate: 0 -0.4rem;
+	}
 }
 .ui-credits__license pre {
 	max-block-size: 32rem;

@@ -28,7 +28,7 @@ type Entry = Floor | Floor['replies'][number];
 const entries = (floor: Floor) => [floor as Entry, ...floor.replies];
 ---
 <section class="ui-talk" id="ui-talk" aria-labelledby="ui-talk-head" data-pagefind-ignore>
-	<h2 class="ui-talk-head" id="ui-talk-head">留言<small data-font="kai">{count > 0 ? `${count} 条` : '还没有人留言'}</small></h2>
+	<h2 class="ui-rule ui-talk-head" id="ui-talk-head">留言<small data-font="kai">{count > 0 ? `${count} 条` : '还没有人留言'}</small></h2>
 
 	{discussion.floors.length > 0 && <ol class="ui-floors">
 		{discussion.floors.map((floor) => <li class="ui-floor" id={`ui-floor-${floor.floor}`}>
@@ -92,12 +92,7 @@ const entries = (floor: Floor) => [floor as Entry, ...floor.replies];
 		display: flex;
 		align-items: baseline;
 		gap: var(--s-4);
-		margin: 0 0 var(--s-5);
-		padding-block-end: var(--s-3);
-		font-family: var(--f-display);
 		font-size: var(--fs-2);
-		font-weight: var(--w-display);
-		background: linear-gradient(to right, var(--gold-line), transparent 70%) no-repeat left bottom / 100% 1px;
 	}
 	.ui-talk-head small {
 		color: var(--ink-soft);

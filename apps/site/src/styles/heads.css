@@ -293,6 +293,40 @@ a.ui-label:focus-visible {
 	border-block: 1px dashed var(--line);
 }
 
+/*
+ * 小节标题：和文章正文的 h2 同族，一道从左向右渐隐的金线，左端压一片菱形小箔。
+ * 致谢、留言这类纸面上的小节都用它；字号由各处自己定。
+ */
+.ui-rule {
+	position: relative;
+	margin: 0 0 var(--s-5);
+	padding-block-end: var(--s-3);
+	color: var(--ink);
+	font-family: var(--f-display);
+	font-weight: var(--w-display);
+	font-size: var(--fs-3);
+	line-height: 1.4;
+	background:
+		linear-gradient(
+			to right,
+			var(--gold-line),
+			color-mix(in oklab, var(--gold-line) 40%, transparent) 55%,
+			transparent
+		)
+		no-repeat left bottom / 100% 1px;
+}
+.ui-rule::after {
+	content: "";
+	position: absolute;
+	inset-block-end: 0;
+	inset-inline-start: 0;
+	inline-size: 0.24em;
+	block-size: 0.24em;
+	background: var(--gold-line);
+	translate: 0 50%;
+	rotate: 45deg;
+}
+
 /* 纸面：胡粉底，纸边内一道淡金的细框。文章的纸面（Sheet）与自定义页、致谢、留言板的素笺共用这一份。 */
 .ui-paper {
 	position: relative;

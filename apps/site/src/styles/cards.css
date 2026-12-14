@@ -371,7 +371,7 @@
 	}
 }
 
-/* ── 列表：首页近作与各列表页共用的卡片栅格 ─────────────────── */
+/* ── 列表：首页近作与各列表页共用的卡片栅格。不满一行（一两张）时整行居中，见 base.css 的 --ui-shelf-max ── */
 .ui-cards {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
@@ -383,6 +383,10 @@
 }
 .ui-cards > li {
 	display: grid;
+}
+.ui-cards:not(:has(> :nth-child(3))) {
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), var(--ui-shelf-max)));
+	justify-content: center;
 }
 
 /* ── 小笺：文末的横向小卡。生活向的拱收成一面圆窗，经卷收成一截短轴 ─── */

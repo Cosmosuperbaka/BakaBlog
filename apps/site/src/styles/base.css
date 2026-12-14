@@ -16,6 +16,11 @@
 :root {
 	/* 金线色：昼取金；夜里金沉进底色，改取银箔。细线、圈框、挂绳都用它，不各写一遍。 */
 	--gold-line: light-dark(var(--leaf-deep), color-mix(in oklab, var(--leaf-hi) 70%, transparent));
+	/*
+	 * 卡片栅格（文章、相册、作品）不满一行时的列宽：最宽的版心里排满三列时的宽。
+	 * 只有一两张时栅格改用这个宽、整行居中，不再挤在左边，也不会被拉成两张大卡。
+	 */
+	--ui-shelf-max: calc((74rem - 2 * var(--s-6)) / 3);
 }
 
 html {

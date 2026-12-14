@@ -67,7 +67,7 @@ const software = [
 	<div class="ui-pagebody">
 		<article class="ui-paper ui-paper--page ui-credits">
 			<section aria-labelledby="ui-credits-fonts">
-				<h2 id="ui-credits-fonts">字体</h2>
+				<h2 class="ui-rule" id="ui-credits-fonts">字体</h2>
 				<ul class="ui-credits__fonts" role="list">
 					{fonts.map((font) => (
 						<li class="ui-credits__font">
@@ -89,7 +89,7 @@ const software = [
 			</section>
 
 			<section aria-labelledby="ui-credits-software">
-				<h2 id="ui-credits-software">开源软件</h2>
+				<h2 class="ui-rule" id="ui-credits-software">开源软件</h2>
 				<dl class="ui-credits__software">
 					{software.map(([name, use, href]) => (
 						<div>
@@ -101,7 +101,7 @@ const software = [
 			</section>
 
 			<section aria-labelledby="ui-credits-texts">
-				<h2 id="ui-credits-texts">许可全文</h2>
+				<h2 class="ui-rule" id="ui-credits-texts">许可全文</h2>
 				{fonts.map((font) => (
 					<details class="ui-credits__license" id={`ui-license-${font.file.replace('.txt', '')}`}>
 						<summary>{font.name} · {font.license}</summary>
