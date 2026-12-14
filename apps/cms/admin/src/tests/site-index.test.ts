@@ -78,3 +78,28 @@ it('正文上传按原文件名生成替代文字，预览立即可用，失败�
 	expect(mediaIndex.find(media.id)).toEqual(media);
 	expect(siteIndex.mediaPaths.has(media.path)).toBe(true);
 });
+
+it('刷新保留途中补入的图片，同一张图以服务端为准，后续刷新仍能移除旧图', async () => {
+	const fresh = { ...image, id: 'fresh', path: '/media/fresh/photo.png' };
+	const picked = { ...image, id: 'picked', path: '/media/picked/photo.png' };
+	const updated = { ...picked, width: 64 };
+	const page = Promise.withResolvers<{ items: Media[]; total: number }>();
+	api.mediaList = vi
+		.fn()
+		.mockReturnValueOnce(page.promise)
+		.mockResolvedValue({ items: [], total: 0 });
+
+	const loading = mediaIndex.load();
+	mediaIndex.add(fresh);
+	mediaIndex.add(picked);
+	expect(siteIndex.mediaPaths.has(fresh.path)).toBe(true);
+	page.resolve({ items: [updated], total: 1 });
+	expect(await loading).toBe(true);
+	expect(mediaIndex.find(fresh.id)).toEqual(fresh);
+	expect(siteIndex.mediaPaths.has(fresh.path)).toBe(true);
+	expect(mediaIndex.items).toEqual([fresh, updated]);
+
+	await mediaIndex.load();
+	expect(mediaIndex.items).toEqual([]);
+	expect(siteIndex.mediaPaths.has(fresh.path)).toBe(false);
+});

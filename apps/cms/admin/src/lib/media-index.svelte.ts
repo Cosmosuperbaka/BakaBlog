@@ -10,6 +10,7 @@ const task = new Task();
 let items = $state.raw<Media[]>([]);
 let byId = $derived(new Map(items.map((media) => [media.id, media])));
 let loading: Promise<boolean> | null = null;
+const addedDuringLoad = new Set<string>();
 let ready = $state(false);
 
 async function readAll() {
@@ -33,7 +34,9 @@ export const mediaIndex = {
 	},
 	find: (id: string) => byId.get(id),
 	add(media: Media) {
-		if (!byId.has(media.id)) items = [media, ...items];
+		if (byId.has(media.id)) return;
+		if (loading) addedDuringLoad.add(media.id);
+		items = [media, ...items];
 	},
 	async upload(file: File) {
 		const media = await api.mediaUpload(file);
@@ -44,10 +47,16 @@ export const mediaIndex = {
 	load() {
 		loading ??= task
 			.latest(readAll, (all) => {
+				// 分页期间补入的图片可能没出现在结果里，同一张图以服务端为准。
+				if (addedDuringLoad.size) {
+					for (const item of all) addedDuringLoad.delete(item.id);
+					all.unshift(...items.filter((item) => addedDuringLoad.has(item.id)));
+				}
 				items = all;
 				ready = true;
 			})
 			.finally(() => {
+				addedDuringLoad.clear();
 				loading = null;
 			});
 		return loading;
