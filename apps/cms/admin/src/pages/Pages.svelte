@@ -1,7 +1,6 @@
 <script lang="ts">
 import Body from '../components/Body.svelte';
 import Catalog from '../components/Catalog.svelte';
-import { listReorder, nextSort } from '../components/reorder.ts';
 import { fullTime, when } from '../components/time.ts';
 import Badge from '../components/ui/Badge.svelte';
 import Checkbox from '../components/ui/Checkbox.svelte';
@@ -10,20 +9,13 @@ import Input from '../components/ui/Input.svelte';
 import { api } from '../lib/app.ts';
 import { pages } from '../lib/catalog.svelte.ts';
 
-const { list, edit } = pages(api);
+const { list, edit, order } = pages(api);
 const form = $derived(edit.form);
 const errors = $derived(edit.action.fields);
 
-const order = listReorder({
-	items: () => list.items,
-	editing: () => edit.id,
-	write: ({ id, version, createdAt: _created, updatedAt: _updated, ...fields }, sort) =>
-		api.pageUpdate(id, { ...fields, sort, expectedVersion: version }),
-	run: edit.mutate,
-});
 // 排序不再手填：新建的排在最后，之后用上移、下移调整。
 $effect(() => {
-	if (!edit.id) form.sort = nextSort(list.items);
+	if (!edit.id) form.sort = order.nextSort;
 });
 </script>
 

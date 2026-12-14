@@ -4,7 +4,6 @@ import Catalog from '../components/Catalog.svelte';
 import MediaRef from '../components/MediaRef.svelte';
 import Thumb from '../components/media/Thumb.svelte';
 import OptionalText from '../components/OptionalText.svelte';
-import { listReorder, nextSort } from '../components/reorder.ts';
 import TagsInput from '../components/TagsInput.svelte';
 import Badge from '../components/ui/Badge.svelte';
 import Field from '../components/ui/Field.svelte';
@@ -15,21 +14,14 @@ import { api } from '../lib/app.ts';
 import { projects } from '../lib/catalog.svelte.ts';
 import { mediaIndex } from '../lib/media-index.svelte.ts';
 
-const { list, edit } = projects(api);
+const { list, edit, order } = projects(api);
 const form = $derived(edit.form);
 const errors = $derived(edit.action.fields);
 void mediaIndex.load();
 
-const order = listReorder({
-	items: () => list.items,
-	editing: () => edit.id,
-	write: ({ id, version, ...fields }, sort) =>
-		api.projectUpdate(id, { ...fields, sort, expectedVersion: version }),
-	run: edit.mutate,
-});
 // 排序不再手填：新建的排在最后，之后用上移、下移调整。
 $effect(() => {
-	if (!edit.id) form.sort = nextSort(list.items);
+	if (!edit.id) form.sort = order.nextSort;
 });
 
 const stateLabel: Record<ProjectInput['state'], string> = {

@@ -8,6 +8,7 @@ import type {
 	ProjectInput,
 } from '@bakablog/contract';
 import { ApiError, type Client } from './api.ts';
+import { listReorder } from './reorder.svelte.ts';
 import { Collection, move, PagedList, Task } from './state.svelte.ts';
 
 type Entry = { id: string; version: number };
@@ -201,7 +202,10 @@ export function projects(api: Client) {
 		api.projectUpdate,
 		api.projectDelete,
 	);
-	return { list, edit };
+	const order = listReorder(list, edit, ({ id, version, ...fields }, sort) =>
+		api.projectUpdate(id, { ...fields, sort, expectedVersion: version }),
+	);
+	return { list, edit, order };
 }
 
 export function friends(api: Client) {
@@ -213,7 +217,10 @@ export function friends(api: Client) {
 		api.friendUpdate,
 		api.friendDelete,
 	);
-	return { list, edit };
+	const order = listReorder(list, edit, ({ id, version, ...fields }, sort) =>
+		api.friendUpdate(id, { ...fields, sort, expectedVersion: version }),
+	);
+	return { list, edit, order };
 }
 
 export function pages(api: Client) {
@@ -226,7 +233,13 @@ export function pages(api: Client) {
 		api.pageDelete,
 		api.pageGet,
 	);
-	return { list, edit };
+	const order = listReorder(
+		list,
+		edit,
+		({ id, version, createdAt: _created, updatedAt: _updated, ...fields }, sort) =>
+			api.pageUpdate(id, { ...fields, sort, expectedVersion: version }),
+	);
+	return { list, edit, order };
 }
 
 export function tags(api: Client) {
