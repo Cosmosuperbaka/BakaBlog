@@ -40,5 +40,4 @@ export function setupReading(onChange: () => Promise<void> | void) {
 			await onChange();
 		});
 	}
-	for (const panel of panels) panel.hidden = false;
 }

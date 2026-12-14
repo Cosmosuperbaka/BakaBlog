@@ -85,6 +85,14 @@ button {
 	color: var(--ink);
 }
 
+/*
+ * 必须有脚本才有用的控件：首屏那段脚本给 <html> 加上 .js 之前一律不显示。
+ * 各处只写 data-needs-js，不再各自用 hidden 配脚本去揭开。
+ */
+:root:not(.js) [data-needs-js] {
+	display: none;
+}
+
 .ui-sr {
 	font-weight: inherit;
 	position: absolute;

@@ -5,12 +5,12 @@ import Page from '../layouts/Page.astro';
 
 /*
  * 搜索：静态全文索引（Pagefind），在浏览器里查，不向任何服务发请求。
- * 没有脚本时表单照样提交到本页，但查不了，页面写明可以去归档与标签里按时间、按主题找。
+ * 没有脚本时查不了，搜索框不出现，页面只留一句说明和去归档、标签的链接。
  */
 ---
 <Page url={urls.search}>
 	<PageHead title="搜索" note="在这座庭院里找一句话、一个词。">
-		<form class="ui-seek" role="search" action={urls.search} data-seek>
+		<form class="ui-seek" role="search" action={urls.search} data-seek data-needs-js>
 			<label class="ui-sr" for="ui-seek-q">关键词</label>
 			<input
 				class="ui-seek__input"

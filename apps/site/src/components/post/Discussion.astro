@@ -43,14 +43,14 @@ const entries = (floor: Floor) => [floor as Entry, ...floor.replies];
 				</header>
 				<p class="ui-note-body">{entry.body}</p>
 			</article>)}
-			{discussion.canSubmit && <button type="button" class="ui-note-reply" data-reply={floor.id} data-floor={floor.floor} hidden>回复这一楼</button>}
+			{discussion.canSubmit && <button type="button" class="ui-note-reply" data-reply={floor.id} data-floor={floor.floor} data-needs-js>回复这一楼</button>}
 		</li>)}
 	</ol>}
 
 	{!discussion.enabled && <p class="ui-talk-state" data-font="kai">这篇文章已经关闭留言。</p>}
 	{discussion.enabled && !discussion.canSubmit && <p class="ui-talk-state" data-font="kai">留言服务还没有接上，暂时不能在这里留言。</p>}
 	{discussion.canSubmit && <p class="ui-talk-state" data-font="kai" data-talk-noscript>留言要用到脚本，当前浏览器没有运行脚本。</p>}
-	{discussion.canSubmit && <form class="ui-talk-form" data-talk data-endpoint={discussion.endpoint} data-post={postId ?? ''} novalidate hidden>
+	{discussion.canSubmit && <form class="ui-talk-form" data-talk data-endpoint={discussion.endpoint} data-post={postId ?? ''} novalidate data-needs-js>
 		<p class="ui-talk-replying" data-font="kai" data-replying hidden>
 			<span data-replying-text></span>
 			<button type="button" data-reply-cancel>不回复了</button>
@@ -208,9 +208,6 @@ const entries = (floor: Floor) => [floor as Entry, ...floor.replies];
 		padding: var(--s-5);
 		background: var(--chalk-lo);
 		box-shadow: inset 0 0 0 1px var(--line);
-	}
-	.ui-talk-form[hidden] {
-		display: none;
 	}
 	.ui-talk-row {
 		display: grid;

@@ -31,7 +31,6 @@ export function setupShare() {
 			}
 		});
 	}
-	box.hidden = false;
 }
 
 /** 落款的印滚到眼前时钤下去，只钤一次。 */

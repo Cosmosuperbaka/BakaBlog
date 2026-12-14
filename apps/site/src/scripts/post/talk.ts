@@ -43,7 +43,6 @@ export function setupTalk() {
 	};
 
 	for (const button of document.querySelectorAll<HTMLButtonElement>('[data-reply]')) {
-		button.hidden = false;
 		button.addEventListener('click', () => {
 			replyTo(button.dataset.reply ?? null, button.dataset.floor);
 			form.scrollIntoView({
@@ -107,5 +106,4 @@ export function setupTalk() {
 		}
 	});
 	document.querySelector<HTMLElement>('[data-talk-noscript]')?.remove();
-	form.hidden = false;
 }

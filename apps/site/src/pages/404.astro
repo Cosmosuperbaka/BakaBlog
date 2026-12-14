@@ -4,7 +4,7 @@ import Page from '../layouts/Page.astro';
 
 /*
  * 404：一根空枝，花都落了，只剩两枚花苞，一片花瓣还在往下飘。
- * 下面给出回首页、搜索与归档三条路，搜索框没有脚本时也能把词带到搜索页。
+ * 下面给出回首页、归档与标签三条路；搜索框要脚本才查得了，没有脚本时不出现。
  */
 ---
 <Page url={urls.notFound}>
@@ -30,7 +30,7 @@ import Page from '../layouts/Page.astro';
 		<p class="ui-lost__code" aria-hidden="true">四〇四</p>
 		<h1 class="ui-lost__title" id="ui-lost-title">这一枝上没有花</h1>
 		<p class="ui-lost__note" data-font="kai">要找的页面不在这里：也许换了地址，也许从来没开过。</p>
-		<form class="ui-lost__seek" role="search" action={urls.search}>
+		<form class="ui-lost__seek" role="search" action={urls.search} data-needs-js>
 			<label class="ui-sr" for="ui-lost-q">搜索</label>
 			<input id="ui-lost-q" type="search" name="q" placeholder="找一找" enterkeyhint="search" />
 			<button type="submit">找</button>
