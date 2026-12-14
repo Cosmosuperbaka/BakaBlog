@@ -22,23 +22,14 @@ interface Props {
 	/** slip 默认不带摘要。 */
 	summary?: boolean;
 	rel?: 'prev' | 'next';
-	transition?: boolean;
 }
-const {
-	post,
-	size = 'card',
-	level = 3,
-	label,
-	summary = size !== 'slip',
-	rel,
-	transition = true,
-} = Astro.props;
+const { post, size = 'card', level = 3, label, summary = size !== 'slip', rel } = Astro.props;
 const { site, channels } = getData();
 const channel = channels.find((item) => item.key === post.channel)?.title;
 const tech = post.channel === 'tech';
 const slip = size === 'slip';
 const Heading = `h${level}` as const;
-const names = transition ? transitionNames(post.id) : null;
+const names = transitionNames(post.id);
 const date = tech
 	? numDate(post.publishedAt, site.timezone)
 	: hanDate(post.publishedAt, site.timezone, slip);
@@ -54,7 +45,7 @@ const date = tech
 		format={size === 'feature' ? 'spray' : 'sprig'}
 		aspect="wide"
 		mode={tech ? 'line' : 'color'}
-		transition={names?.flower}
+		transition={names.flower}
 	/>
 	<div class="ui-card__text">
 		{label && <p class="ui-card__label" data-font="kai">{label}</p>}
@@ -64,7 +55,7 @@ const date = tech
 			<time datetime={post.publishedAt}>{date}</time>
 			{!slip && !label && post.series && <span>{post.series.name} · 其{post.series.order}</span>}
 		</p>
-		<Heading class="ui-card__title" style={names ? `view-transition-name: ${names.title}` : undefined}>
+		<Heading class="ui-card__title" style={`view-transition-name: ${names.title}`}>
 			<a href={post.url} rel={rel}>{post.title}</a>
 		</Heading>
 		{summary && post.summary && <p class="ui-card__summary" data-font={tech ? undefined : 'kai'}>{post.summary}</p>}

@@ -1,7 +1,7 @@
 ---
 import Flower from '../components/Flower.astro';
 import PageHead from '../components/PageHead.astro';
-import { han, hanNumber } from '../data/dates.ts';
+import { han, hanNumber, yearOf } from '../data/dates.ts';
 import { monthNames } from '../data/flower.ts';
 import { getData, urls } from '../data/index.ts';
 import Page from '../layouts/Page.astro';
@@ -24,7 +24,7 @@ const latest = posts[0];
 	<PageHead
 		title="归档"
 		kicker={`${stats.postCount} 篇 · ${count.format(stats.words)} 字`}
-		note={stats.startedAt ? `从 ${new Date(stats.startedAt).getFullYear()} 年写到现在，新的在前。` : undefined}
+		note={stats.startedAt ? `从 ${yearOf(stats.startedAt, site.timezone)} 年写到现在，新的在前。` : undefined}
 		flower={latest && { month: latest.flower.month, seed: '归档' }}
 	/>
 	<div class="ui-pagebody ui-archive">
@@ -37,7 +37,7 @@ const latest = posts[0];
 					<small data-font="kai">{hanNumber(year.count)}篇</small>
 				</h2>
 				{year.months.map((month) => (
-					<section class="ui-month" aria-label={`${year.year} 年 ${month.month} 月`}>
+					<div class="ui-month" role="group" aria-label={`${year.year} 年 ${month.month} 月`}>
 						<div class="ui-month__side" aria-hidden="true">
 							<span class="ui-month__bloom flora-host">
 								<Flower month={month.month} seed={`${year.year}-${month.month}`} format="bloom" />
@@ -55,7 +55,7 @@ const latest = posts[0];
 								</li>
 							))}
 						</ol>
-					</section>
+					</div>
 				))}
 			</section>
 		))}

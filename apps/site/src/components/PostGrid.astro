@@ -10,16 +10,15 @@ interface Props {
 	posts: PostItem[];
 	empty: string;
 	label?: (post: PostItem, index: number) => string;
-	level?: 2 | 3;
 }
-const { posts, empty, label, level = 2 } = Astro.props;
+const { posts, empty, label } = Astro.props;
 ---
 {
 	posts.length > 0 ? (
 		<ol class="ui-cards" role="list">
 			{posts.map((post, index) => (
 				<li>
-					<PostCard post={post} level={level} label={label?.(post, index)} />
+					<PostCard post={post} level={2} label={label?.(post, index)} />
 				</li>
 			))}
 		</ol>

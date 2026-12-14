@@ -11,6 +11,7 @@ import Settings from './Settings.astro';
 import Toc from './Toc.astro';
 import '@bakablog/design/prose.css';
 import '@bakablog/typeset/typeset.css';
+import '../../styles/heads.css';
 
 interface Props {
 	post: PostView;
@@ -19,7 +20,7 @@ const { post } = Astro.props;
 const body = decorateBody(post.body.html, post.channel);
 const cover = post.cover && !post.body.html.includes(post.cover.src) ? post.cover : null;
 ---
-<div class="ui-sheet" data-notes={body.notes > 0 ? '' : undefined}>
+<div class="ui-sheet ui-paper" data-notes={body.notes > 0 ? '' : undefined}>
 	<div class="ui-sheet-rail">
 		<Toc post={post}><Settings scope="bar" /></Toc>
 		<Settings scope="rail" />
@@ -49,17 +50,6 @@ const cover = post.cover && !post.body.html.includes(post.cover.src) ? post.cove
 		margin: calc(var(--s-8) * -1) auto 0;
 		padding: clamp(2.5rem, 5vw, 4.5rem) clamp(1.25rem, 4vw, 4rem) var(--s-9);
 		font-size: var(--fs-body);
-		background: var(--chalk);
-		box-shadow: var(--shadow-sheet);
-		border-radius: var(--r-sheet);
-	}
-	/* 纸边内一道淡金的细框，像笺纸的边栏。 */
-	.ui-sheet::before {
-		content: "";
-		position: absolute;
-		inset: 0.6rem;
-		border: 1px solid var(--line);
-		pointer-events: none;
 	}
 	.ui-sheet-rail {
 		grid-column: rail;

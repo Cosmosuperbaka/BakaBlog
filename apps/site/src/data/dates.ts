@@ -16,14 +16,30 @@ function parts(iso: string, timeZone: string) {
 	return { year: map.year as number, month: map.month as number, day: map.day as number };
 }
 
-/** 一到九十九按旧式读法：八、十二、二十、廿三、三十、卅一。月、日与系列的序号用。 */
+/** 站点时区下的年份。 */
+export const yearOf = (iso: string, timeZone: string) => parts(iso, timeZone).year;
+
+/**
+ * 零到九百九十九的汉字数：九十九以内按旧式读法（八、十二、二十、廿三、三十、卅一），
+ * 百位起按通行读法（一百、一百零一、一百一十、一百二十三）。月、日、序号与篇数用。
+ */
 export function hanNumber(value: number) {
+	if (!Number.isInteger(value) || value < 0 || value > 999)
+		throw new RangeError(`hanNumber 只写 0 到 999 的整数：${value}`);
 	if (value < 10) return han(value);
-	const tens = Math.floor(value / 10);
-	const ones = value % 10;
-	const lead =
-		tens === 1 ? '十' : tens === 2 && ones ? '廿' : tens === 3 && ones ? '卅' : `${han(tens)}十`;
-	return lead + (ones ? han(ones) : '');
+	if (value < 100) {
+		const tens = Math.floor(value / 10);
+		const ones = value % 10;
+		const lead =
+			tens === 1 ? '十' : tens === 2 && ones ? '廿' : tens === 3 && ones ? '卅' : `${han(tens)}十`;
+		return lead + (ones ? han(ones) : '');
+	}
+	const head = `${han(Math.floor(value / 100))}百`;
+	const rest = value % 100;
+	if (rest === 0) return head;
+	if (rest < 10) return `${head}零${han(rest)}`;
+	// 百位之后的十位不用「廿」「卅」，也不省「一」：一百一十、一百二十三。
+	return `${head}${han(Math.floor(rest / 10))}十${rest % 10 ? han(rest % 10) : ''}`;
 }
 
 /** 「十一月廿三日」；带上 year 时是「二〇二六年十一月廿三日」。 */
