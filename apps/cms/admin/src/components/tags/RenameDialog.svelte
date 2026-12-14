@@ -15,7 +15,7 @@ type Mode = 'rename' | 'merge';
 /**
  * 标签改名与合并共用一个对话框：改名让人输入新名字，合并让人从已有的标签里挑。
  * 目标已存在时，改名与合并是同一回事，所以改名时输入了已有的名字也会当场提示「将并入」。
- * 影响的文章数在确认之前就写明，成功后按服务端回报的实际数目提示。
+ * 影响的内容数在确认之前就写明，成功后按服务端回报的实际数目提示。
  */
 let {
 	open = $bindable(false),
@@ -26,7 +26,7 @@ let {
 	open?: boolean;
 	model: ReturnType<typeof tags>;
 	mode: Mode;
-	/** 被改的标签与它现在用在几篇文章上。 */
+	/** 被改的标签与它现在用在几项内容（文章、作品，含回收站里的文章）上。 */
 	source: { tag: string; count: number } | null;
 } = $props();
 
@@ -52,8 +52,8 @@ async function submit() {
 		open = false;
 		toast(
 			model.updated
-				? `${merged ? '已合并' : '已改名'}，改动了 ${model.updated} 篇文章`
-				: `${merged ? '已合并' : '已改名'}，没有文章需要改动`,
+				? `${merged ? '已合并' : '已改名'}，改动了 ${model.updated} 项内容`
+				: `${merged ? '已合并' : '已改名'}，没有内容需要改动`,
 		);
 	}
 }
@@ -78,10 +78,10 @@ async function submit() {
 			{/if}
 			{#if existing}
 				<Notice tone="warn" title={`「${existing.tag}」已经存在`}>
-					「{source.tag}」用在 {source.count} 篇文章上，这些文章会改用「{existing.tag}」，两个标签合成一个，不能拆回去。
+					「{source.tag}」用在 {source.count} 项内容上（含作品与回收站里的文章），这些内容会改用「{existing.tag}」，两个标签合成一个，不能拆回去。
 				</Notice>
 			{:else if target && !same}
-				<Notice tone="info">「{source.tag}」用在 {source.count} 篇文章上，这些文章里的标签都会改成「{target}」。</Notice>
+				<Notice tone="info">「{source.tag}」用在 {source.count} 项内容上（含作品与回收站里的文章），这些内容里的标签都会改成「{target}」。</Notice>
 			{:else if same}
 				<Notice tone="info">新名字与原来相同，不会有任何改动。</Notice>
 			{/if}

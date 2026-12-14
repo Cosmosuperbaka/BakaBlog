@@ -3,12 +3,14 @@ import GitMerge from '@lucide/svelte/icons/git-merge';
 import Pencil from '@lucide/svelte/icons/pencil';
 import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 import Search from '@lucide/svelte/icons/search';
+import Trash2 from '@lucide/svelte/icons/trash-2';
 import { onMount } from 'svelte';
 import Feedback from '../components/Feedback.svelte';
 import RenameDialog from '../components/tags/RenameDialog.svelte';
 import Button from '../components/ui/Button.svelte';
 import EmptyState from '../components/ui/EmptyState.svelte';
 import Input from '../components/ui/Input.svelte';
+import { ask, toast } from '../components/ui/overlays.svelte.ts';
 import Panel from '../components/ui/Panel.svelte';
 import Skeleton from '../components/ui/Skeleton.svelte';
 import Table from '../components/ui/Table.svelte';
@@ -33,6 +35,25 @@ const shown = $derived(
 const most = $derived(Math.max(1, ...list.items.map((item) => item.count)));
 const uses = $derived(list.items.reduce((sum, item) => sum + item.count, 0));
 
+/** 确认前先重新取一次数，影响条数以此刻为准，别处刚改过也不会拿旧数字让人拍板。 */
+async function remove(item: { tag: string; count: number }) {
+	await list.load();
+	const fresh = list.items.find((entry) => entry.tag === item.tag);
+	if (!fresh) {
+		toast('这个标签已经没有内容在用了');
+		return;
+	}
+	const confirmed = await ask({
+		title: `删除标签「${fresh.tag}」？`,
+		message: `会从 ${fresh.count} 项内容上移除这个标签，包括作品和回收站里的文章；内容本身不会删除。删除后不能自动恢复。`,
+		confirm: '删除标签',
+		danger: true,
+	});
+	if (confirmed && (await model.remove(fresh.tag))) {
+		toast(model.updated ? `已删除标签，改动了 ${model.updated} 项内容` : '已删除标签，没有内容需要改动');
+	}
+}
+
 function begin(item: { tag: string; count: number }, next: 'rename' | 'merge') {
 	source = item;
 	mode = next;
@@ -40,12 +61,12 @@ function begin(item: { tag: string; count: number }, next: 'rename' | 'merge') {
 }
 </script>
 
-<Panel title="全部标签" description={list.items.length ? `共 ${list.items.length} 个，被用了 ${uses} 次` : undefined} flush>
+<Panel title="全部标签" description={list.items.length ? `共 ${list.items.length} 个，合计用在 ${uses} 处` : undefined} flush>
 	{#snippet actions()}
 		<div class="search"><Input size="sm" icon={Search} type="search" placeholder="找标签" aria-label="按名字找标签" bind:value={query} /></div>
 		<Button variant="ghost" size="sm" icon={RefreshCw} label="刷新" busy={list.busy && loaded} onclick={() => list.load()} />
 	{/snippet}
-	<div class="feedback"><Feedback task={list} quiet retry={() => list.load()} /></div>
+	<div class="feedback"><Feedback task={list} quiet retry={() => list.load()} /><Feedback task={model.action} quiet /></div>
 	{#if !loaded && list.busy}
 		<div class="pad"><Skeleton rows={5} /></div>
 	{:else if list.items.length === 0 && !list.error}
@@ -53,9 +74,9 @@ function begin(item: { tag: string; count: number }, next: 'rename' | 'merge') {
 	{:else if shown.length === 0}
 		<EmptyState compact title="没有叫这个名字的标签" description="换个字试试。" />
 	{:else}
-		<Table caption="标签与使用次数" busy={list.busy}>
+		<Table caption="标签与使用数量" busy={list.busy}>
 			{#snippet head()}
-				<tr><th>标签</th><th class="wide">用在多少篇文章上</th><th></th></tr>
+				<tr><th>标签</th><th class="wide">用在多少项内容上</th><th></th></tr>
 			{/snippet}
 			{#each shown as item (item.tag)}
 				<tr>
@@ -69,6 +90,7 @@ function begin(item: { tag: string; count: number }, next: 'rename' | 'merge') {
 					<td class="actions">
 						<Button variant="ghost" size="sm" icon={Pencil} label={`给「${item.tag}」改名`} disabled={list.busy} onclick={() => begin(item, 'rename')}>改名</Button>
 						<Button variant="ghost" size="sm" icon={GitMerge} label={`把「${item.tag}」合并到别的标签`} disabled={list.busy || list.items.length < 2} onclick={() => begin(item, 'merge')}>合并</Button>
+						<Button variant="ghost" size="sm" danger icon={Trash2} label={`删除标签「${item.tag}」`} disabled={list.busy || model.action.busy} onclick={() => remove(item)}>删除</Button>
 					</td>
 				</tr>
 			{/each}
