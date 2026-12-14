@@ -60,20 +60,6 @@ const everyone = $derived(model.everyone);
 const some = $derived(model.selected.length > 0 && !everyone);
 const warning = '删除后无法恢复，这条留言下的回复也会一并删除。';
 
-/**
- * 「某篇文章」还没选定文章时不限定来源，列表与「全部来源」相同；
- * 接口没有“只看文章留言”的筛选，所以此时按全部来源查询，下拉框仍停在这一项上。
- */
-function applyOwner() {
-	if (model.owner === 'post' && !model.postId) {
-		model.owner = 'all';
-		const request = model.apply();
-		model.owner = 'post';
-		return request;
-	}
-	return model.apply();
-}
-
 function rows() {
 	return [...(listElement?.querySelectorAll<HTMLElement>('li[data-comment]') ?? [])];
 }
@@ -165,15 +151,15 @@ function key(event: KeyboardEvent) {
 			label="按状态筛选"
 			options={statusOptions}
 			bind:value={list.filters.status}
-			onchange={() => void applyOwner()}
+			onchange={model.apply}
 		/>
 		<div class="where">
-			<div class="owner"><Select size="sm" aria-label="按来源筛选" options={ownerOptions} bind:value={model.owner} onchange={applyOwner} /></div>
+			<div class="owner"><Select size="sm" aria-label="按来源筛选" options={ownerOptions} bind:value={model.owner} onchange={model.apply} /></div>
 			{#if model.owner === 'post'}
-				<div class="post"><Select size="sm" aria-label="选择文章" name="postId" placeholder="全部文章" options={model.posts} bind:value={() => model.postId || undefined, (next) => (model.postId = next ?? '')} onchange={applyOwner} /></div>
+				<div class="post"><Select size="sm" aria-label="选择文章" name="postId" placeholder="全部文章" options={model.posts} bind:value={() => model.postId || undefined, (next) => (model.postId = next ?? '')} onchange={model.apply} /></div>
 			{/if}
 		</div>
-		<Button variant="ghost" size="sm" icon={RefreshCw} busy={list.busy && loaded} onclick={() => applyOwner()}>刷新</Button>
+		<Button variant="ghost" size="sm" icon={RefreshCw} busy={list.busy && loaded} onclick={model.apply}>刷新</Button>
 	</div>
 
 	{#if resultText}<Notice tone="ok">{resultText}</Notice>{/if}
@@ -209,13 +195,13 @@ function key(event: KeyboardEvent) {
 			</div>
 		{/if}
 
-		<Feedback task={list} quiet retry={() => applyOwner()} />
+		<Feedback task={list} quiet retry={model.apply} />
 		{#if !loaded && list.busy}
 			<div class="pad"><Skeleton rows={4} /></div>
 		{:else if list.items.length === 0 && !list.error}
 			{#if list.filters.status === 'pending'}
 				<EmptyState glyph="静" title="没有待审的留言" description="读者留言之后会先出现在这里，通过了才会显示在前台。">
-					{#snippet actions()}<Button size="sm" onclick={() => { list.filters.status = undefined; void applyOwner(); }}>看看全部留言</Button>{/snippet}
+					{#snippet actions()}<Button size="sm" onclick={() => { list.filters.status = undefined; void model.apply(); }}>看看全部留言</Button>{/snippet}
 				</EmptyState>
 			{:else}
 				<EmptyState glyph="空" title="这里还没有留言" description="换一个状态或来源试试，或者等读者来坐坐。" />

@@ -190,6 +190,30 @@ it('操作记录重新筛选失败时保留原页、总数及错误原因，并�
 	expect(log.page).toBe(1);
 });
 
+it('某篇文章未选定或清空时保留选项，按全部来源查询', async () => {
+	const api = createClient();
+	api.commentList = vi.fn(async () => ({ items: [], total: 0 }));
+	const model = comments(api, pendingCount(api));
+	model.list.filters.status = 'pending';
+	model.owner = 'guestbook';
+	await model.apply();
+	model.owner = 'post';
+	const all = { status: 'pending', limit: 20, offset: 0 };
+	expect(await model.apply()).toBe(true);
+	expect(model.owner).toBe('post');
+	expect(model.list.filters.postId).toBeUndefined();
+	expect(api.commentList).toHaveBeenLastCalledWith(all);
+
+	model.postId = 'post';
+	await model.apply();
+	expect(api.commentList).toHaveBeenLastCalledWith({ ...all, postId: 'post' });
+	model.postId = '';
+	await model.apply();
+	expect(model.owner).toBe('post');
+	expect(model.list.filters.postId).toBeUndefined();
+	expect(api.commentList).toHaveBeenLastCalledWith(all);
+});
+
 it('批量审核保留失败选择，成功刷新角标，以服务端级联删除数量为准', async () => {
 	const api = createClient();
 	api.commentList = vi.fn(async () => ({ items: [comment, { ...comment, id: 'two' }], total: 2 }));

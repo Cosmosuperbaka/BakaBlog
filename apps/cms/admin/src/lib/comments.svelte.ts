@@ -70,7 +70,8 @@ export function comments(api: Client, badge: ReturnType<typeof pendingCount>) {
 		reset();
 		result = null;
 		list.filters.guestbook = owner === 'guestbook' ? 'true' : undefined;
-		list.filters.postId = owner === 'post' ? postId : undefined;
+		// 还没选定文章时保留下拉框的选择，查询不限来源。
+		list.filters.postId = owner === 'post' && postId ? postId : undefined;
 		return list.apply();
 	}
 	function mutate(change: () => Promise<unknown>) {
