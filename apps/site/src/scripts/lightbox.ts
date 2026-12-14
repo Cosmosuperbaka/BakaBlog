@@ -1,6 +1,7 @@
 /**
  * 相册的灯箱：点照片在 <dialog> 里看原图，左右键或按钮翻页，Esc 或点空白处关上。
  * 照片本身是指向原图的链接，脚本不在时照常跳到原图；按住修饰键点击也照常在新标签打开。
+ * 打开时焦点落在对话框本身，不落在翻页键上；翻页后的序号与图注在 aria-live 里播报。
  */
 
 const dialog = document.querySelector<HTMLDialogElement>('[data-lightbox]');
@@ -39,6 +40,8 @@ if (dialog && links.length > 0) {
 			opener = link;
 			show(Number(link.dataset.photo));
 			dialog.showModal();
+			// showModal 默认把焦点给第一个按钮「上一张」，键盘读者再按一次回车就翻页了，改落在对话框本身。
+			dialog.focus();
 		});
 	}
 	dialog.addEventListener('click', (event) => {

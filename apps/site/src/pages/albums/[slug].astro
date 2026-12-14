@@ -63,12 +63,12 @@ function gear(camera?: Camera) {
 		</ol>
 	</div>
 	</div>
-	<dialog class="ui-lightbox" aria-label="看大图" data-lightbox>
+	<dialog class="ui-lightbox" aria-label="看大图" tabindex="-1" data-lightbox>
 		<figure class="ui-lightbox__stage">
 			<img alt="" data-lightbox-img />
-			<figcaption data-font="kai" data-lightbox-caption></figcaption>
+			<figcaption data-font="kai" aria-live="polite" data-lightbox-caption></figcaption>
 		</figure>
-		<p class="ui-lightbox__count" data-lightbox-count></p>
+		<p class="ui-lightbox__count" aria-live="polite" aria-atomic="true" data-lightbox-count></p>
 		<button type="button" class="ui-lightbox__btn ui-lightbox__btn--prev" data-lightbox-step="-1" aria-label="上一张">‹</button>
 		<button type="button" class="ui-lightbox__btn ui-lightbox__btn--next" data-lightbox-step="1" aria-label="下一张">›</button>
 		<button type="button" class="ui-lightbox__btn ui-lightbox__btn--close" data-lightbox-close aria-label="关上">×</button>
@@ -158,9 +158,13 @@ function gear(camera?: Camera) {
 		display: grid;
 		place-items: center;
 	}
+	/* 遮罩要实：不透出底下的导航和照片，图注才不会压在别的东西上。 */
 	.ui-lightbox::backdrop {
 		background: color-mix(in oklab, var(--indigo-paper) 55%, #000 45%);
-		opacity: 0.94;
+	}
+	/* 打开时焦点落在对话框本身（脚本里 focus()）：读屏念出名字，翻页键又不会被误按；它不是控件，不画焦点环。 */
+	.ui-lightbox:focus {
+		outline: none;
 	}
 	.ui-lightbox__stage {
 		display: grid;
