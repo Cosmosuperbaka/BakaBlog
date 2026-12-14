@@ -105,7 +105,7 @@ let {
 		background-color: color-mix(in oklab, var(--paper-lo) 70%, transparent);
 	}
 	tbody :global(tr[aria-selected="true"]) {
-		background-color: var(--tint-info);
+		background-color: var(--tint-selected);
 	}
 	tbody :global(tr:last-child > *) {
 		border-block-end: 0;

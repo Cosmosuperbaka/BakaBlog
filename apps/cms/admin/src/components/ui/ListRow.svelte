@@ -57,7 +57,7 @@ let {
 	}
 	.selected,
 	.selected:hover {
-		background-color: var(--tint-info);
+		background-color: var(--tint-selected);
 	}
 	.leading,
 	.trailing {

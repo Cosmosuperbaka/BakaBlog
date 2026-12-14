@@ -22,6 +22,11 @@
 	--tint-warn: color-mix(in oklab, var(--gamboge) 15%, transparent);
 	--tint-danger: color-mix(in oklab, var(--cinnabar) 12%, transparent);
 	--tint-info: color-mix(in oklab, var(--ultramarine) 11%, transparent);
+	/* 选中行的底：昼里用藤黄兑进纸色，不发灰；夜里沿用群青。 */
+	--tint-selected: light-dark(
+		color-mix(in oklab, var(--gamboge) 17%, transparent),
+		color-mix(in oklab, var(--ultramarine) 14%, transparent)
+	);
 	--hover: color-mix(in oklab, var(--ink) 6%, transparent);
 	--press: color-mix(in oklab, var(--ink) 10%, transparent);
 	--sidebar-w: 15.5rem;

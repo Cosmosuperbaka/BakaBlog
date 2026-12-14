@@ -84,6 +84,7 @@ function send(event: KeyboardEvent) {
 	<span class={['avatar', tone]} aria-hidden="true">{[...item.nickname][0]}</span>
 	<div class="main">
 		<header class="who">
+			{#if item.floor !== null && !item.parentId}<span class="floor" aria-label={`第 ${item.floor} 楼`}>{item.floor}</span>{/if}
 			<strong class="name">{item.nickname}</strong>
 			{#if item.isOwner}<Badge tone="info">站主</Badge>{/if}
 			{#if showStatus}<Badge tone={statusMeta[item.status].tone} dot>{statusMeta[item.status].label}</Badge>{/if}
@@ -92,12 +93,17 @@ function send(event: KeyboardEvent) {
 		</header>
 		<p class="where">
 			{#if item.postId}
-				<span>在</span><a href={item.postStatus === 'trashed' ? undefined : editPath(item.postId)}>{item.postTitle ? `《${item.postTitle}》` : '某篇文章'}</a>
+				<span>在</span>
+				{#if item.postStatus === 'trashed'}
+					<span class="trashed" title="这篇文章在回收站里，恢复之后才能打开">{item.postTitle ? `《${item.postTitle}》` : '某篇文章'}（回收站）</span>
+				{:else}
+					<a href={editPath(item.postId)}>{item.postTitle ? `《${item.postTitle}》` : '某篇文章'}</a>
+				{/if}
 			{:else}
 				<span>留言板</span>
 			{/if}
 			{#if item.parentId}
-				<span class="in"><CornerDownRight size={13} strokeWidth={1.7} aria-hidden="true" />回复{item.parentNickname ? `「${item.parentNickname}」` : '上一条留言'}</span>
+				<span class="in"><CornerDownRight size={13} strokeWidth={1.7} aria-hidden="true" />回复{item.parentNickname ? `「${item.parentNickname}」` : '上一条留言'}{#if item.floor !== null}，第 {item.floor} 楼{/if}</span>
 			{/if}
 		</p>
 		<p class="body">{item.body}</p>
@@ -167,7 +173,7 @@ function send(event: KeyboardEvent) {
 	}
 	.selected,
 	.selected:hover {
-		background-color: color-mix(in oklab, var(--ultramarine) 7%, transparent);
+		background-color: var(--tint-selected);
 	}
 	.comment:focus {
 		outline: 0;
@@ -222,6 +228,25 @@ function send(event: KeyboardEvent) {
 	}
 	.name {
 		font-weight: 600;
+	}
+	/* 楼号与前台一致：一枚金线圈出的数字。 */
+	.floor {
+		display: grid;
+		place-items: center;
+		box-sizing: border-box;
+		min-inline-size: 1.6rem;
+		block-size: 1.6rem;
+		padding-inline: 0.3rem;
+		border: 1px solid var(--gold-line);
+		border-radius: var(--r-round);
+		color: var(--ink);
+		font-size: var(--fs--2);
+		font-variant-numeric: tabular-nums;
+		line-height: 1;
+	}
+	.trashed {
+		color: var(--ink-faint);
+		cursor: help;
 	}
 	.site {
 		min-inline-size: 0;
