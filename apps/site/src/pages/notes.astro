@@ -3,12 +3,15 @@ import PageHead from '../components/PageHead.astro';
 import Picture from '../components/Picture.astro';
 import { han, hanDate, hanNumber } from '../data/dates.ts';
 import { getData, urls } from '../data/index.ts';
+import { slipLayout } from '../data/slip.ts';
 import Page from '../layouts/Page.astro';
 
 /*
  * 短记：按月挂一根金竿，每条短记是竿上垂下的一张短册，字竖排，从右往左读，新的在最右。
  * 竿随短册折行：每张短册头上各有一截竿，折到下一行时竿也跟着断开。
  * 配图不进竖排，装成一张小相片垫在短册脚下，点开是原图（没有脚本也能看）。
+ * 短册按字数挑三档长短（见 data/slip.ts），最多写四行；再长的只露开头、末尾渐隐，
+ * 「展开全文」打开一张横写的大笺。大笺用原生的 popover，没有脚本也能开合。
  */
 const { notes, site } = getData();
 const tints = ['', 'pt-tanzaku--malachite', 'pt-tanzaku--cinnabar'];
@@ -35,19 +38,42 @@ const groups = Array.from(
 					{han(group.year)}年{hanNumber(group.month)}月
 				</h2>
 				<ol class="ui-rod__slips" role="list">
-					{group.items.map((note, index) => (
+					{group.items.map((note, index) => {
+						const layout = slipLayout(note.body.html);
+						const full = `ui-note-${note.id}`;
+						return (
 						<li class="ui-rod__item">
-							<article class={`pt-tanzaku ui-slip ${tints[(index + groupIndex) % tints.length]}`} data-font="kai">
+							<article
+								class={`pt-tanzaku ui-slip ${tints[(index + groupIndex) % tints.length]}`}
+								data-length={layout.length}
+								data-long={layout.long || undefined}
+								data-font="kai"
+							>
 								<time datetime={note.publishedAt}>{hanDate(note.publishedAt, site.timezone)}</time>
 								<div class="ui-slip__body" set:html={note.body.html} />
+								{layout.long && (
+									<button type="button" class="ui-slip__more" popovertarget={full} data-pagefind-ignore>
+										展开全文
+									</button>
+								)}
 							</article>
+							{layout.long && (
+								<div class="ui-note-full" id={full} popover data-pagefind-ignore>
+									<article class="ui-paper ui-note-full__sheet" data-font="kai">
+										<button type="button" class="ui-note-full__close" popovertarget={full} popovertargetaction="hide" aria-label="收起">×</button>
+										<time datetime={note.publishedAt}>{hanDate(note.publishedAt, site.timezone, true)}</time>
+										<div class="ui-note-full__body" set:html={note.body.html} />
+									</article>
+								</div>
+							)}
 							{note.images.map((image) => (
 								<a class="ui-snap" href={image.src}>
 									<Picture image={image} sizes="10rem" />
 								</a>
 							))}
 						</li>
-					))}
+						);
+					})}
 				</ol>
 			</section>
 		))}
@@ -107,15 +133,49 @@ const groups = Array.from(
 	.ui-rod__item:only-child::before {
 		inset-inline: 15%;
 	}
-	/* 高定死、宽随字数长，竖排里尺寸一律用物理方向写。偶数张垂得低一点。 */
+	/* 高分三档、宽随字数长（最多四行），竖排里尺寸一律用物理方向写。偶数张垂得低一点。 */
 	.ui-slip.pt-tanzaku {
+		--slip-h: 21rem;
 		width: auto;
 		min-width: 4.5rem;
-		height: 21rem;
+		height: var(--slip-h);
 		min-height: 0;
 		padding: 2.6rem 1rem 1.25rem;
 		font-size: var(--fs-1);
 		line-height: 1.9;
+	}
+	.ui-slip[data-length="1"] {
+		--slip-h: 26rem;
+	}
+	.ui-slip[data-length="2"] {
+		--slip-h: 31rem;
+	}
+	/* 写不下的只露四行，最左一行渐隐，后面接一行「展开全文」。 */
+	.ui-slip[data-long] .ui-slip__body {
+		width: 4lh;
+		overflow: hidden;
+		mask: linear-gradient(to right, transparent, #000 1.5lh);
+	}
+	.ui-slip__more {
+		display: block;
+		margin: 0;
+		margin-inline-start: auto;
+		padding: 0.25rem 0;
+		border: 0;
+		color: var(--cinnabar);
+		font: inherit;
+		font-size: var(--fs--1);
+		letter-spacing: 0.2em;
+		white-space: nowrap;
+		background: none;
+		cursor: pointer;
+	}
+	.ui-slip__more:hover {
+		color: var(--ink);
+	}
+	.ui-slip__more:focus-visible {
+		outline: 2px solid var(--focus);
+		outline-offset: 2px;
 	}
 	.ui-rod__item:nth-child(even) .ui-slip {
 		margin-top: calc(var(--pt-tanzaku-cord) + 1.5rem);
@@ -178,10 +238,118 @@ const groups = Array.from(
 		aspect-ratio: 1;
 		object-fit: cover;
 	}
+	/* 展开的大笺：横写在一张纸上，长了在笺里上下翻。 */
+	.ui-note-full {
+		inline-size: min(38rem, calc(100vw - 2rem));
+		max-block-size: min(86dvh, 52rem);
+		margin: auto;
+		padding: 0;
+		border: 0;
+		overflow: auto;
+		overscroll-behavior: contain;
+		color: var(--ink);
+		background: transparent;
+	}
+	.ui-note-full::backdrop {
+		background: color-mix(in oklab, var(--indigo-paper) 55%, #000 45%);
+		opacity: 0.82;
+	}
+	.ui-note-full__sheet {
+		padding: clamp(var(--s-6), 6vw, var(--s-8)) clamp(var(--s-5), 6vw, var(--s-8));
+		font-family: var(--f-kai);
+		font-weight: var(--w-kai);
+		font-size: var(--fs-1);
+		line-height: 1.9;
+	}
+	.ui-note-full__sheet time {
+		display: block;
+		margin-block-end: var(--s-4);
+		color: var(--cinnabar);
+		font-size: var(--fs--1);
+		letter-spacing: 0.2em;
+	}
+	.ui-note-full__body :global(p) {
+		margin: 0;
+	}
+	.ui-note-full__body :global(p + p) {
+		margin-block-start: 0.8em;
+	}
+	.ui-note-full__body :global(code) {
+		font-family: var(--f-mono);
+		font-size: 0.9em;
+		color: var(--ultramarine);
+	}
+	.ui-note-full__body :global(a) {
+		color: var(--link);
+	}
+	/* 收起键贴在笺的右上角，翻到下面也跟着。 */
+	.ui-note-full__close {
+		position: sticky;
+		inset-block-start: 0;
+		z-index: 1;
+		float: inline-end;
+		margin: calc(var(--s-4) * -1) calc(var(--s-4) * -1) var(--s-2) var(--s-4);
+		display: grid;
+		place-items: center;
+		inline-size: 2.5rem;
+		block-size: 2.5rem;
+		padding: 0;
+		border: 1px solid var(--line-strong);
+		border-radius: 50%;
+		color: var(--ink-soft);
+		font: inherit;
+		font-size: var(--fs-2);
+		line-height: 1;
+		background: var(--chalk-hi);
+		cursor: pointer;
+		transition:
+			color var(--t-1),
+			border-color var(--t-1);
+	}
+	.ui-note-full__close:hover {
+		color: var(--ink);
+		border-color: var(--gold-line);
+	}
+	.ui-note-full__close:focus-visible {
+		outline: 2px solid var(--focus);
+		outline-offset: 2px;
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		.ui-note-full,
+		.ui-note-full::backdrop {
+			transition:
+				opacity var(--t-3) var(--ease-out),
+				translate var(--t-3) var(--ease-out),
+				overlay var(--t-3) allow-discrete,
+				display var(--t-3) allow-discrete;
+		}
+		.ui-note-full:not(:popover-open) {
+			opacity: 0;
+			translate: 0 0.75rem;
+		}
+		.ui-note-full:not(:popover-open)::backdrop {
+			opacity: 0;
+		}
+		@starting-style {
+			.ui-note-full:popover-open {
+				opacity: 0;
+				translate: 0 0.75rem;
+			}
+			.ui-note-full:popover-open::backdrop {
+				opacity: 0;
+			}
+		}
+	}
 	@media (width < 40rem) {
 		.ui-slip.pt-tanzaku {
-			height: 17rem;
+			--slip-h: 17rem;
 			font-size: var(--fs-0);
+		}
+		.ui-slip[data-length="1"] {
+			--slip-h: 21rem;
+		}
+		.ui-slip[data-length="2"] {
+			--slip-h: 25rem;
 		}
 		.ui-snap {
 			inline-size: 6.5rem;
