@@ -21,6 +21,7 @@
 | ---------------------------- | ------------------------------------------------- |
 | 改字段、接口、权限范围       | `packages/contract/src`，契约先行，再改两端消费点 |
 | 改前台或管理界面的视觉、动效 | `packages/design/DESIGN.md`                       |
+| 改管理界面逻辑               | `apps/cms/admin/README.md`                        |
 | 改服务端、MCP                | `apps/cms/server/README.md`                       |
 
 ## 全局红线
