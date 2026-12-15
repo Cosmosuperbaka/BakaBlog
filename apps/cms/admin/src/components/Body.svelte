@@ -86,16 +86,22 @@ function finish(picked: PickedImage | null) {
 	settle = null;
 }
 
-// 可编辑元素由 CodeMirror 生成，挂载后补上字段名与标签，表单报错才能定位到这里。
-$effect(() => {
+// 可编辑元素由 CodeMirror 生成，而编辑器是按需加载的，不知道哪一刻才出现；
+// 盯着编辑区，生成后补上字段名与标签，表单报错才能定位到这里，读屏也认得外面的标签。
+function annotate(node: HTMLElement) {
 	const field = name;
-	const frame = requestAnimationFrame(() => {
-		const content = host.querySelector('.cm-content');
-		content?.setAttribute('name', field);
-		content?.setAttribute('aria-labelledby', `${uid}-label`);
-	});
-	return () => cancelAnimationFrame(frame);
-});
+	const labelledby = `${uid}-label`;
+	const apply = () => {
+		const content = node.querySelector('.cm-content');
+		if (content?.getAttribute('name') !== field) content?.setAttribute('name', field);
+		if (content?.getAttribute('aria-labelledby') !== labelledby)
+			content?.setAttribute('aria-labelledby', labelledby);
+	};
+	apply();
+	const observer = new MutationObserver(apply);
+	observer.observe(node, { childList: true, subtree: true });
+	return () => observer.disconnect();
+}
 
 onMount(() => {
 	void siteIndex.load();
@@ -104,7 +110,7 @@ onMount(() => {
 
 <div class="body" class:bare={hideLabel}>
 	<span class="label" class:sr-only={hideLabel} id={`${uid}-label`}>{label}</span>
-	<div class="host" bind:this={host}>
+	<div class="host" bind:this={host} {@attach annotate}>
 		{#await editor}
 			<Skeleton block="var(--body-h, clamp(26rem, 68vh, 52rem))" label="正在载入编辑器" />
 		{:then { default: MarkdownEditor }}
