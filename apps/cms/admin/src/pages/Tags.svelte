@@ -37,7 +37,8 @@ const uses = $derived(list.items.reduce((sum, item) => sum + item.count, 0));
 
 /** 确认前先重新取一次数，影响条数以此刻为准，别处刚改过也不会拿旧数字让人拍板。 */
 async function remove(item: { tag: string; count: number }) {
-	await list.load();
+	// 读取失败时错误已显示在列表上方，不再拿旧数字让人确认。
+	if (!(await list.load())) return;
 	const fresh = list.items.find((entry) => entry.tag === item.tag);
 	if (!fresh) {
 		toast('这个标签已经没有内容在用了');
