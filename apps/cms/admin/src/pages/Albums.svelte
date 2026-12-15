@@ -16,6 +16,7 @@ import { toast } from '../components/ui/overlays.svelte.ts';
 import Textarea from '../components/ui/Textarea.svelte';
 import { api } from '../lib/app.ts';
 import { albums } from '../lib/catalog.svelte.ts';
+import { albumPhotoMax } from '../lib/limits.ts';
 import { mediaIndex } from '../lib/media-index.svelte.ts';
 
 const model = albums(api);
@@ -55,6 +56,7 @@ async function toggle(id: string, draft: boolean) {
 		<h3 class="sub">照片<span class="num">{form.photos.length}</span></h3>
 		<ImageList
 			prefix="photos"
+			max={albumPhotoMax}
 			caption
 			addLabel="添加照片"
 			items={form.photos}

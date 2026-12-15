@@ -5,12 +5,13 @@ import Check from '@lucide/svelte/icons/check';
 /**
  * 缩略图网格：每张一个按钮，按下即选中。方向键在格子之间移动，回车或空格选中。
  * 媒体库页与选择器共用；选择器里双击等于「使用这张」。
- * 多选时传 order（按选中先后排的 ID），选中的格子上显示序号。
+ * 多选时传 order（按选中先后排的 ID），选中的格子上显示序号；locked 时没选中的格子不能再选。
  */
 let {
 	items,
 	selected = null,
 	order,
+	locked = false,
 	busy = false,
 	label,
 	onselect,
@@ -19,6 +20,7 @@ let {
 	items: readonly Media[];
 	selected?: string | null | undefined;
 	order?: readonly string[] | undefined;
+	locked?: boolean | undefined;
 	busy?: boolean | undefined;
 	label: string;
 	onselect: (item: Media) => void;
@@ -50,8 +52,9 @@ function onkeydown(event: KeyboardEvent) {
 				type="button"
 				class="cell"
 				aria-pressed={rank >= 0}
+				aria-disabled={locked && rank < 0 ? true : undefined}
 				title={item.filename}
-				onclick={() => onselect(item)}
+				onclick={() => (locked && rank < 0 ? undefined : onselect(item))}
 				ondblclick={() => onpick?.(item)}
 			>
 				<span class="frame">
@@ -100,6 +103,13 @@ function onkeydown(event: KeyboardEvent) {
 	}
 	.cell:hover {
 		background: var(--hover);
+	}
+	.cell[aria-disabled='true'] {
+		opacity: 0.45;
+		cursor: not-allowed;
+	}
+	.cell[aria-disabled='true']:hover {
+		background: none;
 	}
 	.cell[aria-pressed='true'] {
 		border-color: var(--ultramarine);

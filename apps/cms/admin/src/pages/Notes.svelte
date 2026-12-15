@@ -16,6 +16,7 @@ import { toast } from '../components/ui/overlays.svelte.ts';
 import Select from '../components/ui/Select.svelte';
 import { api } from '../lib/app.ts';
 import { notes } from '../lib/catalog.svelte.ts';
+import { noteImageMax } from '../lib/limits.ts';
 import { mediaIndex } from '../lib/media-index.svelte.ts';
 
 const model = notes(api);
@@ -55,6 +56,7 @@ async function toggle(id: string, draft: boolean) {
 	{/if}
 	<ImageList
 		prefix="images"
+		max={noteImageMax}
 		items={form.images}
 		errors={edit.action.fields}
 		onadd={(ids) => form.images.push(...ids.map((mediaId) => ({ mediaId, alt: '' })))}

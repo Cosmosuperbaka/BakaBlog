@@ -24,6 +24,7 @@ let {
 	caption = false,
 	errors = {},
 	addLabel = '添加图片',
+	max,
 	onadd,
 	onmove,
 	onremove,
@@ -34,12 +35,16 @@ let {
 	caption?: boolean;
 	errors?: Record<string, string>;
 	addLabel?: string;
+	/** 最多几张，取自契约里对应字段的上限；满了就不能再添加。 */
+	max?: number | undefined;
 	/** 新挑的图，按选的先后给出，页面负责生成带默认值的条目。 */
 	onadd: (ids: string[]) => void;
 	onmove: (from: number, to: number) => void;
 	onremove: (index: number) => void;
 } = $props();
 
+const room = $derived(max === undefined ? undefined : Math.max(0, max - items.length));
+const full = $derived(room === 0);
 let picking = $state(false);
 let replacing = $state<number | null>(null);
 let replacingOpen = $state(false);
@@ -90,12 +95,21 @@ function replace(index: number) {
 			{/each}
 		</ol>
 	{/if}
-	<div>
-		<Button size="sm" icon={ImagePlus} name={prefix} onclick={() => (picking = true)}>{addLabel}</Button>
+	{#if errors[prefix]}<p class="error" id={`${prefix}-error`} role="alert">{errors[prefix]}</p>{/if}
+	<div class="add">
+		<Button
+			size="sm"
+			icon={ImagePlus}
+			name={prefix}
+			disabled={full}
+			aria-describedby={errors[prefix] ? `${prefix}-error` : undefined}
+			onclick={() => (picking = true)}>{addLabel}</Button
+		>
+		{#if full}<span class="limit">已经有 {max} 张，是上限了，要加新的请先移除几张。</span>{/if}
 	</div>
 </div>
 
-<MediaPicker bind:open={picking} multiple title={addLabel} onpick={(picked) => onadd(picked.map((media) => media.id))} />
+<MediaPicker bind:open={picking} multiple max={room} title={addLabel} onpick={(picked) => onadd(picked.map((media) => media.id))} />
 <MediaPicker
 	bind:open={replacingOpen}
 	title="换一张图"
@@ -110,6 +124,16 @@ function replace(index: number) {
 	.images {
 		display: grid;
 		gap: var(--s-3);
+	}
+	.add {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--s-2) var(--s-3);
+	}
+	.limit {
+		color: var(--ink-soft);
+		font-size: var(--fs--1);
 	}
 	.rows {
 		display: grid;
