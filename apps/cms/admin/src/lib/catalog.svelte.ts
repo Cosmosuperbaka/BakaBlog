@@ -18,6 +18,8 @@ export interface CatalogVersionConflict {
 	version: number;
 	title(noun: string): string;
 	message: string;
+	/** 重新载入是否会换掉表单里的输入；列表上的操作冲突只刷新列表，不碰表单。 */
+	replacesForm: boolean;
 	reload(): Promise<boolean>;
 }
 
@@ -70,12 +72,15 @@ function editor<Item extends Entry, Form extends object>(
 			} catch (error) {
 				// 地址占用也返回冲突，只有写入版本过期才会带回当前序号。
 				if (error instanceof ApiError && error.code === 'conflict' && error.version !== undefined) {
+					// 保存与删除当前打开的这一项冲突时，旧输入还在表单里；列表上的发布、排序和删除别的项不碰表单。
 					const target = clear ? source : null;
 					versionConflict = {
 						version: error.version,
 						title: (noun) => `这个${noun}在别处被改过`,
-						message:
-							'你的输入还留在表单里，没有丢。想继续，先重新载入最新的内容，再把要改的地方改一遍。',
+						message: target
+							? '你的输入还留在表单里，没有丢。想继续，先重新载入最新的内容，再把要改的地方改一遍。'
+							: '刚才的操作没有生效。重新载入列表，看到最新的情况再操作；表单里的输入不受影响。',
+						replacesForm: target !== null,
 						reload: () => refresh(target),
 					};
 				}

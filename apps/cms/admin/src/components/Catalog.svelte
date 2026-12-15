@@ -120,12 +120,13 @@ async function save() {
 	const creating = !edit.id;
 	if (await edit.save()) toast(creating ? `已新建${noun}` : '已保存');
 }
-/** 冲突后的「重新载入」：正在编辑时先说清表单里没保存的输入会被替换。 */
+/** 冲突后的「重新载入」：会替换表单时先说清没保存的输入会被丢弃；列表操作的冲突不碰表单，直接刷新。 */
 async function reload() {
 	const conflict = edit.versionConflict;
 	if (!conflict) return;
 	if (
 		edit.id &&
+		conflict.replacesForm &&
 		!(await ask({
 			title: '载入最新的内容？',
 			message: '表单会换成别处保存的最新内容，你刚刚输入的修改会被丢弃。',
