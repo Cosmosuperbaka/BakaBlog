@@ -56,7 +56,9 @@ export type ToolEntry = ToolItem | 'sep' | 'spring';
 	});
 	const ids = $derived(all.map((e) => (isTool(e) ? e.id : e)).join());
 	const items = $derived(entries.filter(isTool));
-	let current = $state(0);
+	let focused = $state(0);
+	// 次要按钮收进菜单后 items 变短，记下的位置要收回有效范围，否则没有按钮是 tabindex=0，Tab 会整条跳过工具条。
+	const current = $derived(Math.min(focused, Math.max(0, items.length - 1)));
 	let bar: HTMLDivElement | undefined = $state();
 	let tip = $state<{ text: string; key: string; x: number; y: number; above: boolean } | null>(null);
 	let tipTimer: ReturnType<typeof setTimeout> | undefined;
@@ -154,7 +156,7 @@ export type ToolEntry = ToolItem | 'sep' | 'spring';
 		else if (event.key === 'End') next = list.findLastIndex((_, i) => enabled(i));
 		else return;
 		event.preventDefault();
-		current = next;
+		focused = next;
 		list[next]?.focus();
 		list[next]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 	}
@@ -210,14 +212,14 @@ export type ToolEntry = ToolItem | 'sep' | 'spring';
 				disabled={entry.disabled}
 				onmousedown={(e) => e.preventDefault()}
 				onclick={() => {
-					current = indexOf(entry);
+					focused = indexOf(entry);
 					hide();
 					entry.run();
 				}}
 				onpointerenter={(e) => e.pointerType === 'mouse' && show(entry, e.currentTarget, 380)}
 				onpointerleave={hide}
 				onfocus={(e) => {
-					current = indexOf(entry);
+					focused = indexOf(entry);
 					if (e.currentTarget.matches(':focus-visible')) show(entry, e.currentTarget, 0);
 				}}
 				onblur={hide}
