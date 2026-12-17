@@ -25,13 +25,16 @@ const measurer: NonNullable<IntegratorOptions['measurer']> = {
 	},
 };
 
+const compact = { minNodeWidth: 48, nodeSpacing: 36, rankSpacing: 36 };
 const mermaid = createMermaid();
 mermaid.initialize({
 	securityLevel: 'strict',
 	linkSchemes: [],
 	fontSize: size,
 	themeVariables: { fontSize: `${size}px` },
-	// 默认的边距与方框太宽，三个参与者就会超出版心。
+	// 默认的方框与间距按西文长标签留宽，两个字的节点也很宽，横排几步就超出版心。
+	flowchart: compact,
+	state: compact,
 	sequence: { diagramMarginX: 8, diagramMarginY: 8, actorMargin: 40, width: 112, height: 48 },
 	measurer,
 	limits: {
