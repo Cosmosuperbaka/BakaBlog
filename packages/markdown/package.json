@@ -16,6 +16,12 @@
 	},
 	"dependencies": {
 		"@bakablog/contract": "workspace:*",
+		"@mermaid-js/diagram-class": "13.0.0",
+		"@mermaid-js/diagram-er": "13.0.0",
+		"@mermaid-js/diagram-flowchart": "13.0.0",
+		"@mermaid-js/diagram-sequence": "13.0.0",
+		"@mermaid-js/diagram-state": "13.0.0",
+		"@mermaid-js/mermaid-base": "13.0.0",
 		"github-slugger": "^2.0.0",
 		"hast-util-to-string": "^3.0.1",
 		"hastscript": "^9.0.3",
