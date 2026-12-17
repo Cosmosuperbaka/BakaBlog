@@ -5,6 +5,40 @@ import { createRenderer } from './index.ts';
 import { createVerbatim } from './verbatim.ts';
 
 const count = vi.hoisted(() => ({ engine: 0, highlight: 0, module: 0, formula: 0 }));
+const diagrams = vi.hoisted(() => ({ loads: 0, draws: 0 }));
+vi.mock('./mermaid.ts', async (original) => {
+	diagrams.loads++;
+	const module = await original<typeof import('./mermaid.ts')>();
+	return {
+		renderDiagram(source: string) {
+			diagrams.draws++;
+			return module.renderDiagram(source);
+		},
+	};
+});
+
+it('无图和超长图不加载图表模块，相同图并发只画一次，缓存不向排版钩子共享节点', async () => {
+	let dirty = false;
+	const { render } = createRenderer({
+		transform(tree) {
+			if (dirty)
+				visit(tree, 'text', (node) => {
+					node.value = '改';
+				});
+		},
+	});
+	await render(`普通段落\n\n~~~mermaid\n${'甲'.repeat(limits.mermaidChars + 1)}\n~~~`);
+	expect(diagrams.loads).toBe(0);
+	const source = '~~~mermaid\ngraph TD\n甲-->乙\n~~~';
+	const [a, b] = await Promise.all([render(source), render(source)]);
+	expect(a.html).toContain('<svg');
+	expect(a).toEqual(b);
+	dirty = true;
+	expect((await render(source)).html).toContain('改');
+	dirty = false;
+	expect((await render(source)).html).toBe(a.html);
+	expect(diagrams).toEqual({ loads: 1, draws: 1 });
+});
 vi.mock('shiki/core', async (original) => {
 	const core = await original<typeof import('shiki/core')>();
 	return {
@@ -48,7 +82,7 @@ it('按需载入、复用并发结果，键区分内容和标注，排版钩子�
 				});
 		},
 	});
-	await render('普通段落\n\n~~~不认识\n原文\n~~~\n\n~~~mermaid\nA\n~~~');
+	await render('普通段落\n\n~~~不认识\n原文\n~~~');
 	expect(count).toEqual({ engine: 0, highlight: 0, module: 0, formula: 0 });
 	const source = '~~~ts title="一" {1}\nlet x=1;\n~~~\n\n$x$';
 	const clean = await Promise.all([render(source), render(source)]);

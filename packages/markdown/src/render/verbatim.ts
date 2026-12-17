@@ -3,6 +3,7 @@ import { h } from 'hastscript';
 import type { Code } from 'mdast';
 import type { HighlighterCore } from 'shiki/core';
 import { limits } from './budget.ts';
+import { drawDiagram } from './diagram.ts';
 import { parseFragment } from './html.ts';
 import { isTag, text } from './inline.ts';
 import type { Slot } from './parse.ts';
@@ -152,7 +153,15 @@ export function createVerbatim(themes: RenderOptions['themes']) {
 	async function code(node: Code) {
 		const label = node.lang?.toLowerCase() ?? '';
 		const lang = language(label);
-		if (label === 'mermaid') return h('figure.md-mermaid', h('pre.md-mermaid-source', node.value));
+		if (label === 'mermaid') {
+			const result = await drawDiagram(node.value);
+			if ('svg' in result) return h('figure.md-mermaid', result.svg);
+			return h(
+				'figure.md-mermaid',
+				{ dataError: result.error },
+				h('pre.md-mermaid-source', node.value),
+			);
+		}
 		const lines = node.value.split(/\r\n?|\n/);
 		const meta = node.meta ?? '';
 		const { title, changes } = metadata(meta, lines.length);
@@ -249,7 +258,11 @@ export function createVerbatim(themes: RenderOptions['themes']) {
 		cache.set(key, entry);
 		while (cache.size > limits.cacheEntries || chars > limits.cacheChars)
 			evict(cache.keys().next().value as string);
+		const rendered = await entry.result;
+		// 分块加载失败也会落到源码，下一次预览应能重试。
+		if (rendered.tagName === 'figure' && rendered.properties.dataError && cache.get(key) === entry)
+			evict(key);
 		// 排版钩子可能原地改动任意层的子节点，缓存树不能直接交出去。
-		return structuredClone(await entry.result);
+		return structuredClone(rendered);
 	};
 }

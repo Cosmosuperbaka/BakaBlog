@@ -1,6 +1,7 @@
 import { toString as plainText } from 'hast-util-to-string';
 import { visit } from 'unist-util-visit';
 import { describe, expect, it } from 'vitest';
+import { diagramSvg } from './mermaid-svg.ts';
 import { checkedRenderer, elements, fragment, only } from './test-tree.ts';
 
 const { render } = checkedRenderer();
@@ -96,7 +97,7 @@ const attributes: Record<string, string[]> = {
 	ruby: [],
 	rt: [],
 	rp: [],
-	figure: ['className', 'dataLang', 'dataTitle', 'dataLines', 'dataSize'],
+	figure: ['className', 'dataLang', 'dataTitle', 'dataLines', 'dataSize', 'dataError'],
 	figcaption: ['className'],
 	aside: ['className', 'dataKind'],
 	span: ['className', 'tabIndex', 'style', 'dataHighlight', 'dataError', 'ariaHidden'],
@@ -113,6 +114,81 @@ const attributes: Record<string, string[]> = {
 	mo: [],
 };
 describe('正文进入预览 DOM 前的边界', () => {
+	it('图表只复制白名单几何和纯文本，链接只留下内部图形', () => {
+		const svg = diagramSvg(
+			`<svg viewBox="0 0 40 10" id="fake" onload="fixture" style="color:red">
+			<style>样式</style><script>脚本</script><foreignObject><p>页面</p></foreignObject>
+			<image href="https://example.com/image"/><use href="#fake"/><animate attributeName="x"/>
+			<g class="node fake" onclick="fixture" transform="url(https://example.com)">
+				<a href="/hidden" xlink:href="/hidden" target="_blank">
+					<rect x="2" y="url(#fake)" width="20" style="color:red" fill="red" filter="url(#fake)" />
+					<text font-family="fake" font-size="50" onmouseover="fixture">&lt;标签&gt;<tspan x="3" style="fill:red">字</tspan></text>
+				</a>
+				<path d="url(#fake)" marker-end="url(https://example.com)"/>
+			</g>
+		</svg>`,
+			'flowchart-v2',
+		);
+		expect(elements(svg).map((node) => [node.tagName, node.properties])).toEqual([
+			[
+				'svg',
+				{
+					viewBox: '0 0 40 10',
+					width: 40,
+					height: 10,
+					className: ['md-mermaid-flowchart'],
+					role: 'img',
+					ariaLabel: '流程图',
+				},
+			],
+			['g', { className: ['md-mermaid-node'] }],
+			['rect', { x: '2', width: '20' }],
+			['text', { className: ['md-mermaid-text'] }],
+			['tspan', { x: '3' }],
+			['path', {}],
+		]);
+		expect(plainText(svg)).toBe('<标签>字');
+	});
+
+	it('前置配置、初始化指令和自定义样式不能控制图表主题、字体和交互', async () => {
+		const body = [
+			'flowchart LR',
+			'A["<b>文字</b>"]:::fake --> B[终点]',
+			'click A "/next"',
+			'click B "https://example.com"',
+			'classDef fake fill:red,color:green,font-size:5px',
+		].join('\n');
+		const config = [
+			'%% 注释',
+			'%%{init: {"securityLevel":"loose","theme":"dark","fontSize":60}}%%',
+			'---',
+			'config:',
+			'  fontFamily: fake',
+			'  flowchart:',
+			'    nodeSpacing: 500',
+			'---',
+			'%%{initialize: {',
+			'  "flowchart": {"rankSpacing":600}',
+			'}}%%',
+		].join('\n');
+		const draw = async (source: string) => (await render(`~~~mermaid\n${source}\n~~~`)).html;
+		const html = await draw(`${config}\n${body}`);
+		expect(html).toBe(await draw(body));
+		expect(plainText(only(fragment(html), 'svg'))).toBe('文字终点');
+		expect(html).not.toMatch(
+			/<a\b|<b\b|href|example\.com|fake|style=|filter=|font-|fill=|stroke=|url\(/,
+		);
+	});
+
+	it('异常或空白图表不能冒充可展示的图形', () => {
+		for (const bad of [
+			'<div></div>',
+			'<svg viewBox="0 0 NaN 20"><path/></svg>',
+			'<svg viewBox="0 0 1 1"><g><script>字</script></g></svg>',
+		])
+			expect(() => diagramSvg(bad, 'sequence')).toThrow();
+	});
+
 	it.each(corpus)('%s', async (_, source) => {
 		const result = await render(source, {
 			resolveImage: () => ({

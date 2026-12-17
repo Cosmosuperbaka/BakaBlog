@@ -108,6 +108,7 @@ export function createRenderer(options: RenderOptions = {}) {
 		async render(markdown: string, context: RenderContext = {}): Promise<RenderResult> {
 			const { tree, slots, hasFootnotes } = parse(markdown);
 			const headings: Heading[] = [];
+			const mermaidSources: string[] = [];
 			const slugger = new GithubSlugger();
 			const rewriteFootnote = hasFootnotes ? footnotes(tree) : undefined;
 			const features: Features = {
@@ -138,8 +139,10 @@ export function createRenderer(options: RenderOptions = {}) {
 				const slot = slots[Number(p.dataSlot)];
 				if (slot) {
 					if (slot.type !== 'code') features.math = true;
-					else if (slot.lang?.toLowerCase() === 'mermaid') features.mermaid = true;
-					else features.code = true;
+					else if (slot.lang?.toLowerCase() === 'mermaid') {
+						features.mermaid = true;
+						mermaidSources.push(slot.value);
+					} else features.code = true;
 					pending.push(
 						verbatim(slot).then((result) => {
 							node.tagName = result.tagName;
@@ -219,7 +222,7 @@ export function createRenderer(options: RenderOptions = {}) {
 			await Promise.all(pending);
 			if (options.sourceLines) sourceLines(tree);
 			await options.transform?.(tree);
-			return { html: serialize(tree), headings, features };
+			return { html: serialize(tree), headings, features, mermaidSources };
 		},
 	};
 }

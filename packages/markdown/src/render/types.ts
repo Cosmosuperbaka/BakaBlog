@@ -59,6 +59,8 @@ export interface Features {
 
 export interface RenderResult {
 	html: string;
+	/** 按正文中图表出现的顺序，供无样式的订阅源还原源码。 */
+	mermaidSources: string[];
 	headings: Heading[];
 	features: Features;
 }

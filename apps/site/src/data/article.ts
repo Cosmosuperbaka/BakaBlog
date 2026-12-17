@@ -49,10 +49,12 @@ function anchors(tree: Root) {
 	}
 }
 
-/** KaTeX 同时输出 MathML 与可见的排版两份文字，索引只留可见的那份。 */
-function mathml(tree: Root) {
+/** 公式只索引可见的那份，图表的零散文字与回退源码都不进摘要。 */
+function searchExclusions(tree: Root) {
 	walk(tree, (node) => {
-		if (classes(node).includes('katex-mathml')) node.properties.dataPagefindIgnore = '';
+		const names = classes(node);
+		if (names.includes('katex-mathml') || names.includes('md-mermaid'))
+			node.properties.dataPagefindIgnore = '';
 	});
 }
 
@@ -145,7 +147,7 @@ export function decorateBody(html: string, channel: Channel) {
 	const tree = fromHtml(html, { fragment: true });
 	if (channel === 'life') dropcap(tree);
 	anchors(tree);
-	mathml(tree);
+	searchExclusions(tree);
 	urls(tree);
 	const notes = sidenotes(tree);
 	return { html: toHtml(tree), notes };

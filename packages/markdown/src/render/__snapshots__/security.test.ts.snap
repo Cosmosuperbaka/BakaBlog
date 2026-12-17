@@ -2,7 +2,7 @@
 
 exports[`正文进入预览 DOM 前的边界 > 代码围栏 1`] = `
 "<figure class="md-code" data-lang="js" data-lines="1" data-title="x&quot; onload=&quot;fixture <img>"><figcaption class="md-code-head"><span class="md-code-title">x" onload="fixture &lt;img></span><span class="md-code-lang">js</span></figcaption><pre class="shiki" style="--shiki-light:#393a34;--shiki-dark:#dbd7caee;--shiki-light-bg:#ffffff;--shiki-dark-bg:#121212" tabindex="0"><code><span class="line" data-highlight=""><span style="--shiki-light:#AB5959;--shiki-dark:#CB7676">const</span><span style="--shiki-light:#B07D48;--shiki-dark:#BD976A"> text</span><span style="--shiki-light:#999999;--shiki-dark:#666666"> =</span><span style="--shiki-light:#B5695977;--shiki-dark:#C98A7D77"> "</span><span style="--shiki-light:#B56959;--shiki-dark:#C98A7D">&lt;script></span><span style="--shiki-light:#B5695977;--shiki-dark:#C98A7D77">"</span><span style="--shiki-light:#999999;--shiki-dark:#666666">;</span></span></code></pre></figure>
-<figure class="md-mermaid"><pre class="md-mermaid-source">&lt;img onerror=fixture></pre></figure>"
+<figure class="md-mermaid" data-error="暂不支持这种图表"><pre class="md-mermaid-source">&lt;img onerror=fixture></pre></figure>"
 `;
 
 exports[`正文进入预览 DOM 前的边界 > 伪造渲染结果 1`] = `"<p>&lt;span class="md-spoiler" data-slot="0">文字&lt;/span>&lt;a id="fn-1" href="/x">卡&lt;/a>&lt;div class="md-code">码&lt;/div></p>"`;

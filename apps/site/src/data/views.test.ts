@@ -5,6 +5,7 @@ import { buildPath, type ExportSnapshot, floors } from '@bakablog/contract';
 import { XMLParser } from 'fast-xml-parser';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { buildFixture } from '../../fixtures/build.ts';
+import { decorateBody } from './article.ts';
 import { buildHead, jsonLd } from './head.ts';
 import type { ImageRecord } from './images.ts';
 import { publications, subscription } from './publications.ts';
@@ -243,6 +244,30 @@ it('每类页面的 head 有绝对地址、分享图和结构化数据，文章�
 		dateModified: item.contentUpdatedAt,
 	});
 	expect(jsonLd({ title: '</script>' })).not.toContain('<');
+});
+
+it('文章整图排除搜索，订阅按原顺序还原成功和失败的图表并转义源码', async () => {
+	const [entry] = snapshot.posts;
+	if (!entry) throw new Error('示例缺少文章');
+	const sources = ['graph LR\n甲 --> 乙', 'pie\n"<标签>": 2', 'sequenceDiagram\n甲->>乙: 收到'];
+	const body = sources.map((s) => `~~~mermaid\n${s}\n~~~`).join('\n\n');
+	const sample = createData(
+		await prepareContent({ ...snapshot, posts: [{ ...entry, body }] }, images, origin),
+	);
+	const page = decorateBody(sample.post(entry.slug).body.html, 'tech').html;
+	expect(page.match(/<figure class="md-mermaid"[^>]*data-pagefind-ignore/g)).toHaveLength(3);
+	expect(page.match(/<svg /g)).toHaveLength(2);
+	expect(page).not.toContain('graph LR');
+	const { rss, json } = subscription(sample);
+	const html = json.items[0]?.content_html;
+	expect(
+		new XMLParser({ parseTagValue: false }).parse(rss).rss.channel.item['content:encoded'],
+	).toBe(html);
+	expect(html).not.toContain('<svg');
+	expect(html).not.toContain('data-error');
+	expect(html).not.toContain('<标签>');
+	expect(html).toMatch(/graph LR[\s\S]*pie[\s\S]*&(?:lt|#x3C);标签[\s\S]*sequenceDiagram/);
+	expect(html?.match(/md-mermaid-source/g)).toHaveLength(3);
 });
 
 it('RSS 与 JSON Feed 输出等价全文，图片候选、引用和脚注均为绝对地址', () => {

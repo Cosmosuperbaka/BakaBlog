@@ -81,6 +81,7 @@ export function textFor(html: string) {
 		const useKai =
 			hand ||
 			body ||
+			classes.includes('md-mermaid') ||
 			properties.dataFont === 'kai' ||
 			['blockquote', 'figcaption'].includes(tagName);
 		const useMono = code || ['pre', 'code', 'kbd', 'samp'].includes(tagName);

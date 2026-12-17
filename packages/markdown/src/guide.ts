@@ -37,7 +37,20 @@ const lines = compose(paragraph);
 \`\`\`
 \`\`\`\`
 
-语言写 \`diff\` 显示增删；写 \`mermaid\` 画流程图与时序图。
+语言写 \`diff\` 显示增删。
+
+## 图表
+
+围栏后写 \`mermaid\`，支持流程图（\`flowchart\` 或 \`graph\`）、时序图（\`sequenceDiagram\`）、状态图（\`stateDiagram-v2\`）、类图（\`classDiagram\`）和实体关系图（\`erDiagram\`）。其他图种、语法有误或过长的图表会显示源码，订阅源也只显示源码。
+
+用 \`accTitle\` 写图名，\`accDescr\` 写说明。图表沿用站内样式，忽略前置配置和初始化指令。
+
+\`\`\`mermaid
+flowchart LR
+  accTitle: 文章发布流程
+  accDescr: 写好草稿后先预览，再发布。
+  草稿 --> 预览 --> 发布
+\`\`\`
 
 ## 公式
 

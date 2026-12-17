@@ -104,6 +104,16 @@ it('搜索首屏与两族各档的增量片互斥，楷体另含状态和非索�
 	expect(html).not.toContain('result');
 });
 
+it('图表节点和连线标签同时进入宋体、楷体子集，不进搜索摘要', () => {
+	const usage = textFor(
+		'<main data-pagefind-body>文<figure class="md-mermaid" data-pagefind-ignore><svg><text>潮</text><g class="md-mermaid-label"><text><tspan>涨</tspan></text></g></svg></figure></main>',
+	);
+	expect(usage.indexed).toBe('文');
+	expect(usage.serif).toContain('潮涨');
+	expect(usage.kai).toContain('潮涨');
+	expect(usage.mono).toBe('');
+});
+
 it('标题小片只收标题、站名和首字，正文伪元素也有字形', () => {
 	const usage = textFor(
 		'<span class="ui-mast__name">庭</span><div class="prose"><h2><a>题</a></h2><span class="md-dropcap">风</span>雨<pre class="md-mermaid-source">A</pre><a data-footnote-backref>↩</a></div>',

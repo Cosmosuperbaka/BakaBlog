@@ -221,8 +221,8 @@ describe('共享正文', () => {
 		}
 		expect(plainText(only(unknown, 'code'))).toBe('<raw>&');
 		expect(elements(tree, 'button')).toHaveLength(0);
-		expect(only(diagram, 'pre').properties.className).toEqual(['md-mermaid-source']);
-		expect(plainText(required(diagram))).toBe('graph LR; A-->B');
+		expect(only(diagram, 'svg').properties.ariaLabel).toBe('流程图');
+		expect(plainText(required(diagram))).toBe('AB');
 		for (const lang of ['js', 'sh', 'py', 'yml', 'c++'])
 			expect((await render(`~~~${lang}\nx\n~~~`)).html).toContain(`data-lang="${lang}"`);
 	});

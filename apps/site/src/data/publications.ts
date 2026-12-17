@@ -1,4 +1,5 @@
 import { type Channel, channelNotes, channelSchema } from '@bakablog/contract';
+import type { RenderResult } from '@bakablog/markdown/render';
 import { fromHtml } from 'hast-util-from-html';
 import { toHtml } from 'hast-util-to-html';
 import { visit } from 'unist-util-visit';
@@ -14,10 +15,26 @@ function xml(value: string) {
 		.replaceAll('"', '&quot;');
 }
 
-function fullText(html: string, base: string) {
+function fullText({ html, mermaidSources }: RenderResult, base: string) {
 	const tree = fromHtml(html, { fragment: true });
+	let diagram = 0;
 	visit(tree, 'element', (node) => {
 		const props = node.properties;
+		if (
+			node.tagName === 'figure' &&
+			Array.isArray(props.className) &&
+			props.className.includes('md-mermaid')
+		) {
+			delete props.dataError;
+			node.children = [
+				{
+					type: 'element',
+					tagName: 'pre',
+					properties: { className: ['md-mermaid-source'] },
+					children: [{ type: 'text', value: mermaidSources[diagram++] ?? '' }],
+				},
+			];
+		}
 		for (const key of ['src', 'href', 'dataFull']) {
 			const value = props[key];
 			if (typeof value === 'string') props[key] = absolute(value, base);
@@ -44,7 +61,7 @@ export function subscription(data: SiteData, channel?: Channel) {
 			date_published: item.publishedAt,
 			date_modified: item.contentUpdatedAt,
 			tags: item.tags,
-			content_html: fullText(body.html, url),
+			content_html: fullText(body, url),
 		};
 	});
 	const json = {

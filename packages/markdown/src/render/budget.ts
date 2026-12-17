@@ -10,6 +10,7 @@ export const limits = Object.freeze({
 	tableColumns: 64,
 	codeLines: 2000,
 	codeChars: 100_000,
+	mermaidChars: 12_000,
 	cacheEntries: 128,
 	cacheChars: 2_000_000,
 	imageSizesChars: 200,

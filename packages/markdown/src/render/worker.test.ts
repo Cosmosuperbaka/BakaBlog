@@ -8,7 +8,7 @@ import { build, normalizePath } from 'vite';
 import { expect, it } from 'vitest';
 import { checkedRenderer, elements, fragment } from './test-tree.ts';
 
-it('模块 Worker 产物能解码实体，并随正文实际执行高亮和公式分块', async () => {
+it('模块 Worker 产物能解码实体，按需执行高亮、公式和图表分块', async () => {
 	const dir = await mkdtemp(join(tmpdir(), 'markdown-worker-'));
 	let thread: Worker | undefined;
 	try {
@@ -38,7 +38,13 @@ globalThis.onmessage = async ({data}) => postMessage({html:(await renderer.rende
 						name: '记录分块执行',
 						renderChunk(code, chunk) {
 							const ids = chunk.moduleIds.map(normalizePath);
-							const families = ['shiki', 'katex'].filter((name) =>
+							const families = [
+								'shiki',
+								'katex',
+								'@mermaid-js',
+								'diagram-flowchart',
+								'diagram-sequence',
+							].filter((name) =>
 								ids.some(
 									(id) =>
 										id.includes(`/${name}/`) || (name === 'shiki' && id.includes('/@shikijs/')),
@@ -97,6 +103,13 @@ parentPort.on('message', data => globalThis.onmessage({data}));
 		expect(math.html).toBe((await reference.render('$x$')).html);
 		expect(math.loaded.flat()).toContain('katex');
 		expect(elements(fragment(math.html), 'math')).toHaveLength(1);
+		expect(math.loaded.flat()).not.toContain('@mermaid-js');
+		const diagram = '~~~mermaid\nflowchart LR\n甲 --> 乙\n~~~';
+		const drawn = await send(diagram);
+		expect(drawn.html).toBe((await reference.render(diagram)).html);
+		expect(elements(fragment(drawn.html), 'svg')).toHaveLength(1);
+		expect(drawn.loaded.flat()).toContain('diagram-flowchart');
+		expect(drawn.loaded.flat()).not.toContain('diagram-sequence');
 	} finally {
 		await thread?.terminate();
 		await rm(dir, { recursive: true, force: true });
