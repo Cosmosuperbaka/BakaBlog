@@ -20,3 +20,14 @@
 		padding-inline: var(--s-4);
 	}
 }
+
+/* 画不出来的图在前台退回源码，只有写的人需要知道原因。 */
+.prose .md-mermaid[data-error]::after {
+	content: attr(data-error);
+	display: block;
+	margin-block-start: var(--s-2);
+	color: var(--danger);
+	font-family: var(--f-kai);
+	font-size: var(--fs--1);
+	font-weight: var(--w-kai);
+}
