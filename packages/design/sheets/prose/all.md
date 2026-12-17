@@ -166,12 +166,78 @@ $$
 
 [用 SQLite 存下一切](/posts/sqlite-everything/)
 
-## 流程图与按原文显示
+## 图表与按原文显示
+
+### 流程图
+
+```mermaid
+flowchart TD
+  accTitle: 文章从草稿到上线
+  accDescr: 先预览，再检查。发现问题时回到草稿修改。
+  subgraph 写作
+    A[整理河港手记] --> B[预览 Markdown]
+  end
+  B --> C{检查通过？}
+  C -->|通过| D([发布])
+  C -.->|修改| A
+```
+
+### 时序图
 
 ```mermaid
 sequenceDiagram
-  读者 ->> 页面: 打开文章
-  页面 ->> 引擎: compose()
+  actor 读者
+  读者->>页面: 打开文章
+  页面->>+引擎: compose()
+  Note over 引擎: 等待字体就绪
+  引擎-->>-页面: 返回断行位置
+  页面-->>读者: 显示正文
+```
+
+### 状态图
+
+```mermaid
+stateDiagram-v2
+  [*] --> 草稿
+  草稿 --> 定时: 选择日期
+  定时 --> 已发布: 到达发布时间
+  已发布 --> 草稿: 撤回
+  草稿 --> [*]: 丢弃
+```
+
+### 类图
+
+```mermaid
+classDiagram
+  class 文章 {
+    +String 标题
+    +预览()
+  }
+  class 短记
+  内容 <|-- 文章
+  内容 <|-- 短记
+  文章 "1" *-- "多" 修订 : 保存
+```
+
+### 实体关系图
+
+```mermaid
+erDiagram
+  作者 ||--o{ 文章 : 撰写
+  文章 }o--o{ 标签 : 归类
+  文章 {
+    int id PK
+    string title
+    date published
+  }
+```
+
+### 源码回退
+
+```mermaid
+pie
+  "已发布" : 8
+  "草稿" : 2
 ```
 
 ::unknown[旧日志里的记号]
