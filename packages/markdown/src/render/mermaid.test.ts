@@ -16,8 +16,8 @@ const examples = [
 	[
 		'sequence',
 		'时序图',
-		'sequenceDiagram\n甲->>+乙: 你好\nNote over 乙: 便签\n乙-->>-甲: 回应',
-		['participant', 'lifeline', 'note', 'activation', 'label'],
+		'sequenceDiagram\nactor 读者\n甲->>+乙: 你好\nNote over 乙: 便签\n乙-->>-甲: 回应',
+		['participant', 'actor', 'lifeline', 'note', 'activation', 'label'],
 	],
 	[
 		'state',
@@ -43,7 +43,12 @@ it.each(examples)('%s 有可读图名、几何、语义类和原文行号', asyn
 	const { html, features } = await render(`开头\n\n${fence(source)}`);
 	expect(features).toMatchObject({ mermaid: true, code: false });
 	const figure = only(fragment(html), 'figure');
-	expect(figure.properties).toEqual({ className: ['md-mermaid'], dataLine: '3' });
+	expect(figure.properties).toEqual({
+		className: ['md-mermaid'],
+		ariaLabel: '图表',
+		tabIndex: 0,
+		dataLine: '3',
+	});
 	const svg = only(figure, 'svg');
 	expect(figure.children).toEqual([svg]);
 	expect(svg.properties).toMatchObject({
@@ -56,6 +61,22 @@ it.each(examples)('%s 有可读图名、几何、语义类和原文行号', asyn
 		expect(html).toContain(`md-mermaid-${role}`);
 	expect(html).not.toMatch(/ (?:id|style|fill|stroke|filter|font-[\w-]+|href|on\w+)=|url\(/);
 	expect(syntaxGuide).toContain(name);
+});
+
+it('实体的字段逐列左对齐，不随字宽估算左右摇摆', async () => {
+	const { html } = await render(
+		fence('erDiagram\n文章 {\nint id PK\nstring title\ndate published\n}'),
+	);
+	const texts = elements(fragment(html), 'text');
+	const left = (...values: string[]) =>
+		values.map((value) => {
+			const field = texts.find((text) => plainText(text) === value);
+			expect(field?.properties.textAnchor).toBe('start');
+			return Number(field?.properties.x).toFixed(2);
+		});
+	expect(new Set(left('int', 'string', 'date')).size).toBe(1);
+	expect(new Set(left('id', 'title', 'published')).size).toBe(1);
+	expect(texts.find((text) => plainText(text) === '文章')?.properties.textAnchor).toBe('middle');
 });
 
 it('同一页重复图表无需引用标识，读屏名称优先采用标题，保留多行说明', async () => {

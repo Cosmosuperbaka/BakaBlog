@@ -1,4 +1,5 @@
 import type { Element, ElementContent, Properties } from 'hast';
+import { toString as plainText } from 'hast-util-to-string';
 import { parseFragment } from './html.ts';
 
 const kinds = new Map<string, [string, string]>([
@@ -48,6 +49,7 @@ function roles(node: Element, edge: boolean) {
 			result.push('note');
 		else if (has('node')) result.push('node');
 		else if (has('cluster', 'statediagram-cluster', 'box', 'fragment')) result.push('group');
+		else if (has('actor-man')) result.push('actor');
 		else if (has('participant')) result.push('participant');
 		else if (has('edgeLabel', 'edgeTerminals')) result.push('label');
 	}
@@ -68,7 +70,18 @@ function roles(node: Element, edge: boolean) {
 	return result.map((role) => `md-mermaid-${role}`);
 }
 
-function children(parent: Element, depth = 0, edge = false): ElementContent[] {
+type Measure = (text: string) => number;
+
+// 实体的字段按估算字宽居中定位，估得越宽就偏得越多。换算回左端，各行才对得齐。
+function alignField(node: Element, properties: Properties, measure: Measure) {
+	const classes = node.properties.className;
+	if (!Array.isArray(classes) || properties.textAnchor !== 'middle') return;
+	if (!classes.some((name) => String(name).startsWith('attribute-'))) return;
+	properties.x = String(Number(properties.x) - measure(plainText(node)) / 2);
+	properties.textAnchor = 'start';
+}
+
+function children(parent: Element, measure: Measure, depth = 0, edge = false): ElementContent[] {
 	if (depth > 64) throw new Error('图表层级过深');
 	const output: ElementContent[] = [];
 	const label = parent.tagName === 'text' || parent.tagName === 'tspan';
@@ -78,7 +91,7 @@ function children(parent: Element, depth = 0, edge = false): ElementContent[] {
 		const { tagName } = child;
 		if (tagName === 'a') {
 			// 只展开链接包裹的图形，不能丢掉整个可点击节点。
-			output.push(...children({ ...parent, children: child.children }, depth + 1, edge));
+			output.push(...children({ ...parent, children: child.children }, measure, depth + 1, edge));
 			continue;
 		}
 		if (label ? tagName !== 'tspan' : !shapes.has(tagName) && tagName !== 'g' && tagName !== 'text')
@@ -86,11 +99,12 @@ function children(parent: Element, depth = 0, edge = false): ElementContent[] {
 		const properties = attributes(child.properties);
 		const className = roles(child, edge);
 		if (className.length) properties.className = className;
+		if (tagName === 'text') alignField(child, properties, measure);
 		const classes = child.properties.className;
 		const line =
 			Array.isArray(classes) &&
 			classes.some((name) => ['edge', 'transition', 'message'].includes(String(name)));
-		const content = shapes.has(tagName) ? [] : children(child, depth + 1, line);
+		const content = shapes.has(tagName) ? [] : children(child, measure, depth + 1, line);
 		if (tagName === 'g' && !content.length) continue;
 		output.push({ type: 'element', tagName, properties, children: content });
 	}
@@ -106,7 +120,7 @@ function description(svg: Element, name: string) {
 		.trim();
 }
 
-export function diagramSvg(markup: string, diagramType: string): Element {
+export function diagramSvg(markup: string, diagramType: string, measure: Measure): Element {
 	const kind = kinds.get(diagramType);
 	const [root, extra] = parseFragment(markup);
 	if (!kind || root?.type !== 'element' || root.tagName !== 'svg' || extra)
@@ -122,7 +136,7 @@ export function diagramSvg(markup: string, diagramType: string): Element {
 		height < 0
 	)
 		throw new Error('图表尺寸异常');
-	const content = children(root);
+	const content = children(root, measure);
 	if (!content.length) throw new Error('图表没有内容');
 	const title = description(root, 'title') || kind[1];
 	const desc = description(root, 'desc');

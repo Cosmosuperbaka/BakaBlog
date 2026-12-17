@@ -128,6 +128,7 @@ describe('正文进入预览 DOM 前的边界', () => {
 			</g>
 		</svg>`,
 			'flowchart-v2',
+			() => 0,
 		);
 		expect(elements(svg).map((node) => [node.tagName, node.properties])).toEqual([
 			[
@@ -186,7 +187,7 @@ describe('正文进入预览 DOM 前的边界', () => {
 			'<svg viewBox="0 0 NaN 20"><path/></svg>',
 			'<svg viewBox="0 0 1 1"><g><script>字</script></g></svg>',
 		])
-			expect(() => diagramSvg(bad, 'sequence')).toThrow();
+			expect(() => diagramSvg(bad, 'sequence', () => 0)).toThrow();
 	});
 
 	it.each(corpus)('%s', async (_, source) => {

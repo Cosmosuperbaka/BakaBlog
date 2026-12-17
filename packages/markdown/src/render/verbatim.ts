@@ -155,7 +155,9 @@ export function createVerbatim(themes: RenderOptions['themes']) {
 		const lang = language(label);
 		if (label === 'mermaid') {
 			const result = await drawDiagram(node.value);
-			if ('svg' in result) return h('figure.md-mermaid', result.svg);
+			// 宽图横向滚动，要能用键盘聚焦。
+			if ('svg' in result)
+				return h('figure.md-mermaid', { ariaLabel: '图表', tabIndex: 0 }, result.svg);
 			return h(
 				'figure.md-mermaid',
 				{ dataError: result.error },

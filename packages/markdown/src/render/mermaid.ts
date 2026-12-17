@@ -6,19 +6,20 @@ import { diagramSvg } from './mermaid-svg.ts';
 // 不依赖画布、系统字体或字体加载时机，构建与预览采用相同的断行。
 // 源码中的 classDef 也能指定字号，不能照它缩小测量值。
 const size = 16;
+function textWidth(text: string) {
+	let em = 0;
+	for (const char of text) {
+		if (/[MW@m]/.test(char)) em += 1;
+		else if (/[A-Z%&w]/.test(char)) em += 0.9;
+		else if (/[iljtfr !'.,:;()|]/.test(char)) em += 0.5;
+		else if (/[ -~]/.test(char)) em += 0.75;
+		else em += 1;
+	}
+	return em * size;
+}
 const measurer: NonNullable<IntegratorOptions['measurer']> = {
 	id: 'bakablog',
-	width(text) {
-		let em = 0;
-		for (const char of text) {
-			if (/[MW@m]/.test(char)) em += 1;
-			else if (/[A-Z%&w]/.test(char)) em += 0.9;
-			else if (/[iljtfr !'.,:;()|]/.test(char)) em += 0.5;
-			else if (/[ -~]/.test(char)) em += 0.75;
-			else em += 1;
-		}
-		return em * size;
-	},
+	width: textWidth,
 	metrics() {
 		return { ascent: size, descent: size * 0.35, lineHeight: size * 1.35 };
 	},
@@ -30,6 +31,8 @@ mermaid.initialize({
 	linkSchemes: [],
 	fontSize: size,
 	themeVariables: { fontSize: `${size}px` },
+	// 默认的边距与方框太宽，三个参与者就会超出版心。
+	sequence: { diagramMarginX: 8, diagramMarginY: 8, actorMargin: 40, width: 112, height: 48 },
 	measurer,
 	limits: {
 		maxSourceLength: limits.mermaidChars,
@@ -68,5 +71,5 @@ function withoutConfig(source: string) {
 export async function renderDiagram(source: string) {
 	await ready;
 	const { svg, diagramType } = await mermaid.render('diagram', withoutConfig(source));
-	return diagramSvg(svg, diagramType);
+	return diagramSvg(svg, diagramType, textWidth);
 }
