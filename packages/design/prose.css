@@ -653,7 +653,7 @@
 /* ── 表格 ──────────────────────────────────────────────
  * 三线表：表头上下各一道金线，表尾一道金线，行间只有极淡的细线。
  * 窄屏可以横滑：能滑的一侧有一道淡影，滑到头时被纸色盖住。 */
-.prose :is(.md-table, .md-plain[data-reason="table"]) {
+.prose :is(.md-table, .md-plain[data-reason="table"], .md-mermaid) {
 	--prose-shade: color-mix(in oklab, var(--ink) 22%, transparent);
 	overflow-x: auto;
 	background:
@@ -1060,11 +1060,10 @@
 /* 图表是构建时画好的 SVG，只带几何与类名，颜料和字体都在这里给。画不出来的图退回源码。 */
 .prose .md-mermaid {
 	padding: calc(var(--prose-line) / 2) 1em;
-	background: var(--chalk-lo);
+	/* 宽图和表格一样横向滚动，不缩小：缩到版心里字就看不清了。 */
+	--prose-cover: var(--chalk-lo);
 	box-shadow: inset 0 0 0 1px var(--line);
 	text-align: start;
-	/* 宽图横向滚动，不缩小：缩到版心里字就看不清了。 */
-	overflow-x: auto;
 }
 .prose .md-mermaid:has(> .md-mermaid-source)::before {
 	content: "图表源码";
