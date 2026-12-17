@@ -238,7 +238,10 @@ it('SDK 上传、建草稿、发布共用媒体和修订，快照只在发布后
 		expect(media.mime).toBe('image/gif');
 		expect(await call('upload_media', upload)).toEqual(media);
 		const post = c.postSchema.parse(
-			await call('create_post', { ...draft, body: `![图](${media.path})` }),
+			await call('create_post', {
+				...draft,
+				body: `![图](${media.path})\n\n~~~mermaid\nflowchart TD\nA-->\n~~~`,
+			}),
 		);
 		for (const [name, args, code] of [
 			['create_post', { ...draft, slug: post.slug }, 'conflict'],
@@ -252,9 +255,14 @@ it('SDK 上传、建草稿、发布共用媒体和修订，快照只在发布后
 		expect(await call('get_writing_guide', {})).toEqual(
 			await success(c.writingGuideSchema, f.request('writingGuideGet')),
 		);
-		expect(await call('check_post', { id: post.id })).toEqual(
-			await success(c.postCheckSchema, f.request('postCheck', { params: { id: post.id } })),
+		const checked = await success(
+			c.postCheckSchema,
+			f.request('postCheck', { params: { id: post.id } }),
 		);
+		expect(checked.issues).toContainEqual(
+			expect.objectContaining({ code: 'mermaid-render', level: 'warning', line: 5 }),
+		);
+		expect(await call('check_post', { id: post.id })).toEqual(checked);
 		expect(await call('list_media', { q: '图' })).toEqual({ items: [media], total: 1 });
 		const scheduled = c.postSchema.parse(
 			await call('schedule_post', {

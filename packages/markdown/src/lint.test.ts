@@ -1,6 +1,6 @@
 import { lintIssueSchema } from '@bakablog/contract';
 import { describe, expect, it } from 'vitest';
-import { lintPost } from './lint.ts';
+import { lintPost, lintPostForPublish } from './lint.ts';
 
 const context = {
 	mediaPaths: new Set(['/media/m1/sea.jpg']),
@@ -11,6 +11,45 @@ const lint = (body: string, extra: { summary?: string; tags?: string[] } = {}) =
 const codes = (body: string) => lint(body).map((issue) => issue.code);
 
 describe('发布前检查', () => {
+	it('只试画真正的图表围栏，语法错误指向正文行，其他失败指向开头', async () => {
+		const body = [
+			'~~~~md',
+			'~~~mermaid',
+			'错误示例',
+			'~~~',
+			'~~~~',
+			'> ~~~Mermaid',
+			'> %%{init: {}}%%',
+			'> flowchart TD',
+			'> A-->',
+			'> ~~~',
+			'~~~mermaid',
+			'pie',
+			'"一个": 1',
+			'~~~',
+			'~~~mermaid',
+			'flowchart LR',
+			'甲 --> 乙',
+			'~~~',
+		].join('\r\n');
+		const issues = await lintPostForPublish({ summary: '简介', tags: ['图表'], body }, context);
+		expect(issues).toEqual([
+			{
+				level: 'warning',
+				code: 'mermaid-render',
+				message: expect.stringContaining('语法错误'),
+				line: 9,
+			},
+			{
+				level: 'warning',
+				code: 'mermaid-render',
+				message: expect.stringContaining('不支持'),
+				line: 11,
+			},
+		]);
+		for (const issue of issues) expect(lintIssueSchema.parse(issue)).toEqual(issue);
+	});
+
 	it('没有问题时不报任何东西', () => {
 		expect(lint('## 小节\n\n正文，一切正常。![海](/media/m1/sea.jpg#wide "图注")')).toEqual([]);
 	});

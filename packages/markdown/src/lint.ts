@@ -36,7 +36,7 @@ function quote(value: string): string {
 }
 
 /**
- * 发布前检查。只报能确定的问题：失效的引用报 error，影响读者的缺漏报 warning，写法上的建议报 hint。
+ * 即时文字检查。只报能确定的问题：失效的引用报 error，影响读者的缺漏报 warning，写法上的建议报 hint。
  * 代码与公式里的内容不检查。
  */
 export function lintPost(input: LintInput, context: LintContext): LintIssue[] {
@@ -139,5 +139,29 @@ export function lintPost(input: LintInput, context: LintContext): LintIssue[] {
 		}
 	}
 
+	return issues;
+}
+
+/** 发布前在服务端额外试画。编辑器主线程只做同步检查，图表由预览线程处理。 */
+export async function lintPostForPublish(
+	input: LintInput,
+	context: LintContext,
+): Promise<LintIssue[]> {
+	const issues = lintPost(input, context);
+	if (!/(?:`{3,}|~{3,})/.test(input.body)) return issues;
+	const { parse } = await import('./render/parse.ts');
+	const { drawDiagram } = await import('./render/diagram.ts');
+	const { slots } = parse(input.body);
+	for (const slot of slots) {
+		if (slot.type !== 'code' || slot.lang?.toLowerCase() !== 'mermaid') continue;
+		const result = await drawDiagram(slot.value);
+		if ('error' in result)
+			issues.push({
+				level: 'warning',
+				code: 'mermaid-render',
+				message: `${result.error}，将显示源码。`,
+				line: slot.position ? slot.position.start.line + (result.line ?? 0) : null,
+			});
+	}
 	return issues;
 }

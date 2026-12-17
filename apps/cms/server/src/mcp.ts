@@ -128,8 +128,10 @@ export function mcpEndpoint(
 				if (!name) throw new ApiError('not_found', '找不到指定工具');
 				requireAccess(token, tools[name].scope);
 				const run = prepare(name, params.arguments ?? {}, token);
-				// 文件写入分阶段提交，网络请求也在数据库事务外等待。
-				result = await (name === 'upload_media' || name === 'trigger_deploy'
+				// 文件写入分阶段提交，网络请求和图表试画也在数据库事务外等待。
+				const outside =
+					name === 'upload_media' || name === 'trigger_deploy' || name === 'check_post';
+				result = await (outside
 					? run()
 					: deploy.run(
 							token.name,

@@ -192,7 +192,10 @@ export function createApp(deps: Dependencies) {
 			contract.postSchema,
 			(input, { id, author }) => cms.schedulePost(id, input, author),
 		),
-		postCheck: endpoint(empty, contract.postCheckSchema, (_, { id }) => cms.checkPost(id)),
+		postCheck: async ({ c, id }: Call) => {
+			await empty(c);
+			return c.json(contract.postCheckSchema.parse(await cms.checkPost(id)));
+		},
 		trashPostList: endpoint(
 			paging(contract.postListQuerySchema),
 			contract.postListResponseSchema,

@@ -35,13 +35,13 @@ import {
 	tagListResponseSchema,
 } from '@bakablog/contract';
 import { syntaxGuide } from '@bakablog/markdown/guide';
-import { lintPost } from '@bakablog/markdown/lint';
+import { lintPostForPublish } from '@bakablog/markdown/lint';
 import { measureText } from '@bakablog/markdown/stats';
 import type { z } from 'zod';
 import { activity } from './activity.ts';
 import { type Actor, requireAccess } from './auth.ts';
 import { comments } from './comments.ts';
-import type { Documents } from './db.ts';
+import { type Documents, transaction } from './db.ts';
 import type { Dependencies } from './deps.ts';
 import { ApiError, invalid, missing } from './errors.ts';
 import { checkMedia, referencedMedia } from './references.ts';
@@ -357,21 +357,29 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 		},
 		deleteTag: (tag: string, author: string) => changeTag(tag, null, author),
 		renameTag: (from: string, to: string, author: string) => changeTag(from, to, author),
-		checkPost(id: string) {
-			const post = getPost(id);
-			const strings = (sql: string) =>
-				db
-					.prepare(sql)
-					.all()
-					.map((r) => String(r.value));
-			const postSlugs = new Set(
-				strings(`SELECT slug AS value FROM posts WHERE deleted_at IS NULL AND status='published'
-					UNION ALL SELECT value FROM posts,json_each(data,'$.previousSlugs')
-					WHERE deleted_at IS NULL AND status='published'`),
+		async checkPost(id: string) {
+			// 同一快照读取文章和引用目标，结束只读事务后再加载插件和布局。
+			const { post, postSlugs, mediaPaths } = transaction(
+				db,
+				() => {
+					const post = getPost(id);
+					const strings = (sql: string) =>
+						db
+							.prepare(sql)
+							.all()
+							.map((r) => String(r.value));
+					const postSlugs = new Set(
+						strings(`SELECT slug AS value FROM posts WHERE deleted_at IS NULL AND status='published'
+						UNION ALL SELECT value FROM posts,json_each(data,'$.previousSlugs')
+						WHERE deleted_at IS NULL AND status='published'`),
+					);
+					postSlugs.add(post.slug);
+					const mediaPaths = new Set(strings("SELECT data->>'path' AS value FROM media"));
+					return { post, postSlugs, mediaPaths };
+				},
+				false,
 			);
-			postSlugs.add(post.slug);
-			const mediaPaths = new Set(strings("SELECT data->>'path' AS value FROM media"));
-			const issues = lintPost(post, { postSlugs, mediaPaths });
+			const issues = await lintPostForPublish(post, { postSlugs, mediaPaths });
 			return { issues, stats: measureText(post.body) };
 		},
 		createPost(input: PostCreate, actor: Actor) {
