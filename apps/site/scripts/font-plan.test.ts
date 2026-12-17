@@ -118,7 +118,7 @@ it('标题小片只收标题、站名和首字，正文伪元素也有字形', (
 	const usage = textFor(
 		'<span class="ui-mast__name">庭</span><div class="prose"><h2><a>题</a></h2><span class="md-dropcap">风</span>雨<pre class="md-mermaid-source">A</pre><a data-footnote-backref>↩</a></div>',
 	);
-	expect(usage.kai).toContain('流程图');
+	expect(usage.kai).toContain('图表源码');
 	expect(usage.serif).toContain('↑');
 	const display = subsetPlan(usage).filter((piece) => piece.id === 'display');
 	expect(display.map((piece) => piece.weight).sort()).toEqual([300, 400]);

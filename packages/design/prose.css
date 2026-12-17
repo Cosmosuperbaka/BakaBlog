@@ -1057,15 +1057,17 @@
 	text-decoration: underline wavy color-mix(in oklab, var(--cinnabar) 60%, transparent);
 	text-underline-offset: 0.3em;
 }
-/* 流程图在页面脚本画出来之前，先把源码放在一张浅底的笺上。 */
+/* 图表是构建时画好的 SVG，只带几何与类名，颜料和字体都在这里给。画不出来的图退回源码。 */
 .prose .md-mermaid {
-	padding: calc(var(--prose-line) / 4) 1em calc(var(--prose-line) / 2);
+	padding: calc(var(--prose-line) / 2) 1em;
 	background: var(--chalk-lo);
 	box-shadow: inset 0 0 0 1px var(--line);
 	text-align: start;
+	/* 宽图横向滚动，不缩小：缩到版心里字就看不清了。 */
+	overflow-x: auto;
 }
 .prose .md-mermaid:has(> .md-mermaid-source)::before {
-	content: "流程图";
+	content: "图表源码";
 	display: block;
 	color: var(--ink-soft);
 	font-family: var(--f-kai);
@@ -1083,9 +1085,110 @@
 }
 .prose .md-mermaid svg {
 	display: block;
-	max-inline-size: 100%;
-	block-size: auto;
+	max-inline-size: none;
 	margin-inline: auto;
+	overflow: visible;
+	fill: none;
+	stroke-linejoin: round;
+}
+/* 字号与构建时量字宽用的一致，改动会让文字溢出方框。 */
+.prose .md-mermaid-text {
+	fill: var(--ink);
+	font-family: var(--f-serif);
+	font-size: 16px;
+	font-weight: var(--w-serif);
+	letter-spacing: 0;
+	word-spacing: 0;
+}
+.prose .md-mermaid :is(.md-mermaid-label, .md-mermaid-note) .md-mermaid-text,
+.prose .md-mermaid .md-mermaid-label.md-mermaid-text {
+	font-family: var(--f-kai);
+	font-weight: var(--w-kai);
+}
+.prose .md-mermaid .md-mermaid-label .md-mermaid-text,
+.prose .md-mermaid .md-mermaid-label.md-mermaid-text {
+	fill: var(--ink-soft);
+}
+.prose .md-mermaid-node :is(rect, path, polygon, circle, ellipse, line) {
+	fill: var(--chalk-hi);
+	stroke: var(--ultramarine-hi);
+	stroke-width: 1.25;
+}
+.prose .md-mermaid-group > :is(rect, path, polygon) {
+	fill: color-mix(in oklab, var(--leaf) 16%, transparent);
+	stroke: var(--gamboge);
+	stroke-width: 1;
+	stroke-dasharray: 5 4;
+}
+/* 参与者是时序图的题头，用绀纸泥金，和代码块同族。 */
+.prose .md-mermaid-participant :is(rect, path, polygon, circle) {
+	fill: var(--indigo-paper);
+	stroke: var(--gilt-soft);
+	stroke-width: 1;
+}
+.prose .md-mermaid-participant .md-mermaid-text {
+	fill: var(--gilt);
+}
+.prose .md-mermaid-lifeline {
+	stroke: var(--gamboge);
+	stroke-width: 1;
+	stroke-dasharray: 2 5;
+	stroke-linecap: round;
+}
+.prose .md-mermaid-activation {
+	fill: color-mix(in oklab, var(--malachite) 28%, var(--chalk-hi));
+	stroke: var(--malachite);
+}
+.prose .md-mermaid-edge {
+	stroke: var(--ink-soft);
+	stroke-width: 1.25;
+}
+.prose .md-mermaid-arrow,
+.prose .md-mermaid-arrow :is(path, line, polygon, circle) {
+	fill: var(--ink-soft);
+	stroke: var(--ink-soft);
+}
+.prose .md-mermaid-label rect {
+	fill: var(--chalk-lo);
+	stroke: none;
+}
+.prose .md-mermaid-note :is(rect, path, polygon) {
+	fill: color-mix(in oklab, var(--gamboge) 18%, var(--chalk-hi));
+	stroke: var(--gamboge);
+	stroke-width: 1;
+}
+.prose .md-mermaid .md-mermaid-divider {
+	stroke: var(--line-strong);
+	stroke-width: 1;
+}
+/* 小人直接站在笺上，没有绀纸衬底，线条和名字都用墨。 */
+.prose .md-mermaid-actor :is(line, circle) {
+	fill: var(--chalk-hi);
+	stroke: var(--ink);
+	stroke-width: 1.5;
+	stroke-linecap: round;
+}
+.prose .md-mermaid-actor .md-mermaid-text {
+	fill: var(--ink);
+}
+/* 实体的外框与行列线由同一条路径画出，底下的矩形不再描边，免得两层线叠色。 */
+.prose .md-mermaid-er .md-mermaid-node g > rect {
+	stroke: none;
+}
+.prose .md-mermaid-er .md-mermaid-node .md-mermaid-divider {
+	stroke: var(--ultramarine-hi);
+}
+/* 实体关系里“零”的圆圈是空心的，填笺色盖住底下的连线。 */
+.prose .md-mermaid-er .md-mermaid-arrow circle {
+	fill: var(--chalk-lo);
+}
+/* 状态图的起点与终点是一粒朱砂。 */
+.prose .md-mermaid .md-mermaid-dot {
+	fill: var(--cinnabar);
+	stroke: none;
+}
+.prose .md-mermaid .md-mermaid-open {
+	fill: none;
 }
 .prose .md-plain {
 	margin-block: var(--prose-block);

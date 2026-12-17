@@ -74,7 +74,7 @@ export function textFor(html: string) {
 		// 结果卡片上的类型标签取自 data-pagefind-meta 的 kind，不在文本节点里。
 		if (search === 'include' && typeof properties.dataPagefindMeta === 'string')
 			indexed += properties.dataPagefindMeta.replace(/^[^:]*:/u, '');
-		if (classes.includes('md-mermaid-source')) kai += '流程图';
+		if (classes.includes('md-mermaid-source')) kai += '图表源码';
 		// 低密度屏默认用楷体，不能要求每个套用 prose 的模板都另加标记。
 		const body = properties.dataFont === 'body' || classes.includes('prose');
 		hasBody ||= body;
