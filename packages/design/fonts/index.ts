@@ -1,5 +1,5 @@
 import { advanceOf, type FontTable } from '@bakablog/typeset/font';
-import { measureFace, prepareFace } from './assets.ts';
+import { measureFace, prepareFace, sfntSource } from './assets.ts';
 import { points, unicodeRange } from './charset.ts';
 import { type Face, type FamilyName, faces, type Weight, type WidthGroup } from './faces.ts';
 import { fallbackCss, publisher } from './output.ts';
@@ -99,6 +99,12 @@ export async function buildSubsets(
 	}
 	const entries = Array.from(measured, ([face, table]) => ({ face, table }));
 	return { files, fallbackCss, tables: groupTables(entries, requested, holes) };
+}
+
+/** 整份源字体，转成不压缩的 SFNT；构建期画分享图用。 */
+export async function readSfnt(face: Face, cacheDir = defaultCache): Promise<Buffer> {
+	await ensureSource(face, cacheDir);
+	return sfntSource(face, cacheDir);
 }
 
 /** 全字符集分片。默认声明精确码位，紧凑模式按字频分层并声明区间。 */

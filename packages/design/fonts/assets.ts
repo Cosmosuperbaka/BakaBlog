@@ -19,7 +19,7 @@ const version = 'fonts-v4';
 function faceCache(face: Face, cacheDir: string) {
 	return join(cacheDir, version, face.id, face.sha256);
 }
-async function sfntSource(face: Face, cacheDir: string) {
+export async function sfntSource(face: Face, cacheDir: string) {
 	return fontverter.convert(await readFile(sourcePath(face, cacheDir)), 'sfnt');
 }
 function fontError(face: Face, cause: unknown) {

@@ -194,7 +194,10 @@ describe('共享正文', () => {
 			dataLines: '6',
 			dataTitle: 'src/x.ts',
 		});
-		expect(elements(only(code, 'figcaption'), 'span').map(plainText)).toEqual(['TypeScript', 'src/x.ts']);
+		expect(elements(only(code, 'figcaption'), 'span').map(plainText)).toEqual([
+			'TypeScript',
+			'src/x.ts',
+		]);
 		const pre = only(code, 'pre');
 		expect(pre.properties).toMatchObject({ className: ['shiki'], tabIndex: 0 });
 		const lines = only(code, 'code').children.filter((n) => n.type === 'element');

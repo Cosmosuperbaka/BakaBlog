@@ -560,9 +560,6 @@
 .prose .md-figure > a {
 	display: block;
 }
-.prose .md-figure img[data-full] {
-	cursor: zoom-in;
-}
 .prose :is(.md-figure, .md-gallery) figcaption {
 	margin-block-start: 0.7em;
 	color: var(--ink-soft);
@@ -767,19 +764,21 @@
 .prose .md-code:has(.line:nth-of-type(100)) code {
 	--gutter-size: 3ch;
 }
+/* 行号脱离文字流，制表符才会从代码的起点算起。 */
 .prose .md-code .line {
+	position: relative;
 	display: inline-block;
 	box-sizing: border-box;
 	min-inline-size: 100%;
-	padding-inline-end: 1.25rem;
+	padding-inline: calc(var(--gutter-size) + 3rem) 1.25rem;
 	counter-increment: line;
 }
 .prose .md-code .line::before {
 	content: counter(line) / "";
-	display: inline-block;
+	position: absolute;
+	inset-inline-start: 0;
 	box-sizing: border-box;
 	inline-size: calc(var(--gutter-size) + 1.75rem);
-	margin-inline-end: 1.25rem;
 	padding-inline-end: 0.75rem;
 	color: var(--ink-faint);
 	text-align: end;
