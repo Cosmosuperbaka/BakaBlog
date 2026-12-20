@@ -63,6 +63,8 @@ export function browserLayout(): Layout {
 		measure(font, text) {
 			if (!canvas) return NaN;
 			canvas.font = font;
+			// 与页面里的 .bt-set 一致，字宽表不含字偶与连字。
+			canvas.fontKerning = 'none';
 			return canvas.measureText(text).width;
 		},
 		check: (element, plan, leading, float, atoms) =>

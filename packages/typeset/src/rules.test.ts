@@ -61,7 +61,7 @@ describe('分类与每个硬禁则', () => {
 		['、，：；', K.pause],
 		['。．！？', K.stop],
 		['・‧', K.dot],
-		['—…', K.pair],
+		['…', K.pair],
 		['–～／', K.connector],
 		['漢あカ한Ａ１', K.han],
 		['　＊', K.symbol],
@@ -170,7 +170,7 @@ describe('字素、字体与语境', () => {
 			expect(readParagraph(split, options).sections[0]!.text).toEqual(clusters);
 		}
 	});
-	it('孤引号、混合首尾、空引号、嵌套引号、拉丁撇号及间隔号', () => {
+	it('孤引号、混合首尾、空引号、嵌套引号、拉丁撇号及破折号', () => {
 		expect(full('甲“ABC”乙')).toEqual([]);
 		expect(full('a“甲 B”z')).toEqual([1, 5]);
 		expect(full('a‘B 甲’z')).toEqual([1, 5]);
@@ -179,9 +179,11 @@ describe('字素、字体与语境', () => {
 		expect(full('甲can’t乙')).toEqual([]);
 		expect(full('甲“don’t”乙')).toEqual([]);
 		expect(full('“ 甲')).toEqual([0]);
-		expect(full('A·  甲')).toEqual([]);
-		expect(full('甲·A')).toEqual([1]);
-		expect(full('A·B')).toEqual([]);
+		expect(full('甲——乙')).toEqual([1, 2]);
+		expect(full('A——乙')).toEqual([1, 2]);
+		expect(full('甲——“A”')).toEqual([1, 2]);
+		expect(full('A — B')).toEqual([]);
+		expect(full('甲·乙')).toEqual([]);
 		expect(
 			line([text('甲“'), text('乙”')]).adjustments.filter((a) => a.kind === 'full-width'),
 		).toHaveLength(2);

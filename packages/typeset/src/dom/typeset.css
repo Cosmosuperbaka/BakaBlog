@@ -4,6 +4,9 @@
 		text-align: justify;
 		text-spacing-trim: space-all;
 		text-autospace: no-autospace;
+		/* 字宽表逐字相加，字偶与连字会让实际行宽对不上。 */
+		font-kerning: none;
+		font-variant-ligatures: none;
 	}
 	.bt-manual {
 		text-align: start;

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import kaiTable from '../fixtures/tables/kai.json' with { type: 'json' };
+import boldTable from '../fixtures/tables/bold.json' with { type: 'json' };
 import monoTable from '../fixtures/tables/mono.json' with { type: 'json' };
 import serifTable from '../fixtures/tables/serif.json' with { type: 'json' };
 import {
@@ -12,13 +12,13 @@ import {
 	typeset,
 } from './index.ts';
 
-const [serif, kai, mono] = [serifTable, kaiTable, monoTable] as unknown as [
+const [serif, bold, mono] = [serifTable, boldTable, monoTable] as unknown as [
 	FontTable,
 	FontTable,
 	FontTable,
 ];
 function text(s: string, face = 'serif'): TextFragment {
-	const tables = face === 'mono' ? [mono, serif] : face === 'kai' ? [kai, serif] : [serif, kai];
+	const tables = face === 'mono' ? [mono, serif] : face === 'bold' ? [bold, serif] : [serif, bold];
 	return {
 		kind: 'text',
 		text: s,
@@ -47,7 +47,7 @@ it('三张真实字宽表：对话、书名、夹注、词组与数字单位', (
 				[
 					text(
 						'“雨停了。”阿禾·林把纸船放回积水。她在船尾写下 Lake Map，又在旁边画了三座小桥……桥下各留一扇窗。',
-						'kai',
+						'bold',
 					),
 				],
 				{ widths: 222 },

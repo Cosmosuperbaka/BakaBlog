@@ -1,6 +1,6 @@
 import { advanceOf } from '../font.ts';
 import { hasSegmenter } from '../grapheme.ts';
-import { probeGroups, probeHan, probeQuote } from '../probe-text.ts';
+import { probeDash, probeGroups, probeHan } from '../probe-text.ts';
 import type { Layout } from './layout.ts';
 import type { Fonts } from './read.ts';
 import { cutSpacing, pairedGlyph } from './write.ts';
@@ -69,13 +69,13 @@ export async function probe(
 				test('没有可校验的样字', false);
 				return result;
 			}
-			const quote = sample(`<span class="bt-adjust bt-full">${probeQuote}</span>`);
+			const dash = sample(`<span class="bt-adjust bt-full">${probeDash}</span>`);
 			// 只量生成的字形，不能让原字的补距掩盖 fwid 失效。
 			const pair = sample(
-				`<span class="bt-adjust bt-full" data-bt-glyph="${pairedGlyph(probeQuote)}"></span>`,
+				`<span class="bt-adjust bt-full" data-bt-glyph="${pairedGlyph(probeDash)}"></span>`,
 			);
 			loads.push(async () => {
-				const text = strings.join('') + (width(probeQuote) ? probeQuote : '');
+				const text = strings.join('') + (width(probeDash) ? probeDash : '');
 				const faces = await document.fonts.load(font, text);
 				test('字体加载', faces.length > 0 && faces.every((face) => face.status === 'loaded'));
 			});
@@ -131,8 +131,8 @@ export async function probe(
 			const left = sample(`${letter}<span class="bt-adjust bt-start">${letter}</span>${letter}`);
 			const right = sample(`${letter}<span class="bt-adjust bt-end">${letter}</span>${letter}`);
 			checks.push(() => {
-				if (width(probeQuote)) {
-					if (near(quote, 32)) full.add(family);
+				if (width(probeDash)) {
+					if (near(dash, 32)) full.add(family);
 					else if (near(pair, 32)) {
 						full.add(family);
 						paired.add(family);

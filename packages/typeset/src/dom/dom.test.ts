@@ -138,7 +138,7 @@ describe('启动自检', () => {
 		unitsPerEm: 32,
 		advances: [
 			[87, 1, 24],
-			[0x201c, 1, 16],
+			[0x2014, 1, 16],
 			[0x5929, 1, 32],
 		],
 	};
@@ -160,7 +160,7 @@ describe('启动自检', () => {
 					const has = (name: string) => !!element.querySelector(`.bt-${name}`);
 					if (element.querySelector('[data-bt-glyph]')) {
 						expect(element.querySelector('[data-bt-glyph]')?.getAttribute('data-bt-glyph')).toBe(
-							'“\u2060',
+							'—\u2060',
 						);
 						return { width: fail === '单字' ? 32 : 16, height: 48 };
 					}
@@ -187,7 +187,7 @@ describe('启动自检', () => {
 						return { width: 168, height: broken ? 48 : 96 };
 					}
 					if (has('full')) {
-						expect(element.querySelector('span')?.textContent).toBe('“');
+						expect(element.querySelector('span')?.textContent).toBe('—');
 						return {
 							width: kai ? 16 : 32.25,
 							height: 48,
@@ -201,8 +201,8 @@ describe('启动自检', () => {
 			{ Serif: 300, Kai: 500 },
 		);
 		expect(load).toHaveBeenCalledTimes(2);
-		expect(load).toHaveBeenCalledWith('300 32px "Serif"', 'W天“');
-		expect(load).toHaveBeenCalledWith('500 32px "Kai"', 'W天“');
+		expect(load).toHaveBeenCalledWith('300 32px "Serif"', 'W天—');
+		expect(load).toHaveBeenCalledWith('500 32px "Kai"', 'W天—');
 		expect(document.body.childNodes).toHaveLength(0);
 		return result;
 	}
@@ -297,7 +297,7 @@ describe('启动自检', () => {
 		const { read } = fixture();
 		const p = paragraph('甲 乙丙丁戊己庚辛<br>甲——乙丙丁戊己');
 		const prepared = prepareParagraph(read(p)?.fragments ?? []);
-		const plan = planParagraph(prepared, { widths: [60, 100, 52, 100] });
+		const plan = planParagraph(prepared, { widths: [60, 100, 68, 100] });
 		const slots = [...stretchSlots(prepared, plan)];
 		expect(plan.lines.map((line) => line.break)).toEqual(['soft', 'source', 'soft', 'end']);
 		expect(slots.map(({ start }) => [start.fragment, start.offset])).toEqual([

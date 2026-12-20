@@ -156,7 +156,7 @@ function quotes(a: Section, distance: (from: number, to: number) => number) {
 			continue;
 		}
 		const style = a.style[i];
-		if (!style?.fullWidth || style.code || ch === '·') continue;
+		if (!style?.fullWidth || style.code || ch === '—') continue;
 		if (
 			ch === '’' &&
 			latin.test(a.text[i - 1] ?? '') &&
@@ -204,10 +204,13 @@ function quotes(a: Section, distance: (from: number, to: number) => number) {
 			right = next[i]!;
 		const dl = left < 0 ? Infinity : distance(a.end[left]!, a.at[i]!),
 			dr = right < 0 ? Infinity : distance(a.end[i]!, a.at[right]!);
+		// 连用的破折号要一起换宽度，只看整串两侧有没有中文，不比较远近。
 		const inChinese =
-			pair < 0
-				? (dl <= dr && chinese(left)) || (dr <= dl && chinese(right))
-				: next[lo]! >= 0 && next[lo]! < hi && (chinese(next[lo]!) || chinese(previous[hi]!));
+			ch === '—'
+				? chinese(left) || chinese(right)
+				: pair < 0
+					? (dl <= dr && chinese(left)) || (dr <= dl && chinese(right))
+					: next[lo]! >= 0 && next[lo]! < hi && (chinese(next[lo]!) || chinese(previous[hi]!));
 		if (inChinese) {
 			a.kind[i] = classify(ch, true);
 			a.full[i] = true;
