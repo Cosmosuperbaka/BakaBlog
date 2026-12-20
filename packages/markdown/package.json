@@ -5,6 +5,7 @@
 	"type": "module",
 	"exports": {
 		"./render": "./src/render/index.ts",
+		"./source": "./src/source.ts",
 		"./stats": "./src/stats.ts",
 		"./lint": "./src/lint.ts",
 		"./guide": "./src/guide.ts",

@@ -148,6 +148,19 @@ function cutLine(children: Child[], fromEnd: boolean): Child[] | undefined {
 const afterFirstLine = (children: Child[]) => cutLine(children, false) ?? [];
 const beforeLastLine = (children: Child[]) => cutLine(children, true) ?? [];
 
+/**
+ * 只解析不渲染，给编辑器把正文读成语法树。写法与前台完全一致；超出复杂度预算时返回 null，
+ * 调用方应整篇按原文处理。
+ */
+export function parseSource(markdown: string) {
+	try {
+		return parser().use(remarkMarks, markdown).use(remarkBudget, markdown).parse(markdown);
+	} catch (error) {
+		if (error instanceof OverBudget) return null;
+		throw error;
+	}
+}
+
 export function parse(markdown: string, forExcerpt = false) {
 	const file = new VFile(markdown);
 	const slots: Slot[] = [];
