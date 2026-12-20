@@ -79,5 +79,7 @@ export const commentSubmissionEnvelopeSchema = submissionEnvelope(
 export type CommentSubmit = z.infer<typeof commentSubmitSchema>;
 export const commentReplySchema = z.strictObject({ body });
 export const commentStatusInputSchema = z.strictObject({ status: commentStatusSchema });
+/** 删除与批量审核返回实际影响的条数：删除会连带回复，不能按选中项推算。 */
+export const commentCountSchema = z.strictObject({ count: z.number().int().nonnegative() });
 export const commentBatchSchema = z.strictObject({ ids: z.array(idSchema).min(1).max(100) });
 export const commentBatchStatusSchema = commentBatchSchema.extend(commentStatusInputSchema.shape);

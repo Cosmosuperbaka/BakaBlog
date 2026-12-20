@@ -118,15 +118,6 @@ export function createApp(deps: Dependencies) {
 		c.header('Access-Control-Allow-Headers', 'Content-Type');
 		return c.body(null, 204);
 	}
-	function countEndpoint<T>(
-		decode: Decoder<T>,
-		action: (input: T, call: Call) => { count: number },
-	) {
-		return async (call: Call) => {
-			const input = await decode(call.c);
-			return deploy.run(call.author, () => call.c.json(action(input, call)));
-		};
-	}
 	const handlers = {
 		commentSubmit: submission(
 			contract.commentSubmissionEnvelopeSchema,
@@ -162,20 +153,27 @@ export function createApp(deps: Dependencies) {
 			null,
 			({ status }, { id, author }) => comments.moderate(id, status, author),
 		),
-		commentDelete: countEndpoint(empty, (_, { id, author }) => comments.remove([id], author)),
+		commentDelete: endpoint(empty, contract.commentCountSchema, (_, { id, author }) =>
+			comments.remove([id], author),
+		),
 		commentReply: endpoint(
 			body(contract.commentReplySchema),
 			contract.adminCommentSchema,
 			({ body }, { id, author }) => comments.reply(id, body, author),
 			201,
 		),
-		commentSourceSpam: countEndpoint(empty, (_, { id, author }) => comments.spamSource(id, author)),
-		commentBatchStatus: countEndpoint(
+		commentSourceSpam: endpoint(empty, contract.commentCountSchema, (_, { id, author }) =>
+			comments.spamSource(id, author),
+		),
+		commentBatchStatus: endpoint(
 			body(contract.commentBatchStatusSchema),
+			contract.commentCountSchema,
 			({ ids, status }, { author }) => comments.moderateBatch(ids, status, author),
 		),
-		commentBatchDelete: countEndpoint(body(contract.commentBatchSchema), ({ ids }, { author }) =>
-			comments.remove(ids, author),
+		commentBatchDelete: endpoint(
+			body(contract.commentBatchSchema),
+			contract.commentCountSchema,
+			({ ids }, { author }) => comments.remove(ids, author),
 		),
 		login: async ({ c }: Call) => {
 			const { password } = await body(contract.loginRequestSchema)(c);
