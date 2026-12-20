@@ -96,7 +96,7 @@ for (const [tier, chars] of [
 }
 /** 层内保持码位顺序，尾部均摊，避免每层留下一小片。 */
 export function planChunks(sorted: readonly number[], face: Face) {
-	if (face.widthGroup === 'mono') return [Array.from(sorted)];
+	if (face.whole) return [Array.from(sorted)];
 	const tiers: number[][] = [[], [], [], [], [], [], []];
 	for (const cp of sorted) {
 		const ch = String.fromCodePoint(cp);
@@ -109,9 +109,7 @@ export function planChunks(sorted: readonly number[], face: Face) {
 		tiers[tier]?.push(cp);
 	}
 	// 西文轮廓较小，生僻汉字笔画较多，各层所需字数不同。
-	const sizes = chunkSizes[face.widthGroup][face.weight];
-	if (!sizes) throw new Error(`${face.source} 缺少分片字数配置`);
-	return splitTiers(tiers, sizes);
+	return splitTiers(tiers, [1000, 540, 1350, 275, 250, 240, 235]);
 }
 
 /**
@@ -143,13 +141,3 @@ function splitTiers(tiers: number[][], sizes: number[]) {
 	}
 	return chunks;
 }
-const chunkSizes: Record<'serif' | 'kai', Partial<Record<Face['weight'], number[]>>> = {
-	serif: {
-		300: [1000, 620, 1350, 320, 290, 280, 285],
-		400: [1000, 540, 1350, 275, 250, 240, 235],
-	},
-	kai: {
-		400: [1000, 670, 1600, 240, 215, 200, 185],
-		500: [1000, 670, 1500, 240, 215, 200, 175],
-	},
-};

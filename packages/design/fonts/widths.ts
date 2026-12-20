@@ -3,7 +3,9 @@ import { Blob, Font, Face as HbFace } from 'harfbuzzjs';
 import { includesIgnoredCodePoint } from './charset.ts';
 import type { Face, WidthGroup } from './faces.ts';
 
+export const widthGroups = ['serif', 'bold', 'black', 'mono'] as const satisfies WidthGroup[];
 export type Tables = Record<WidthGroup, FontTable>;
+
 export function readWidths(sfnt: Buffer) {
 	const face = new HbFace(new Blob(sfnt));
 	const font = new Font(face);
@@ -51,7 +53,7 @@ export function groupTables(
 	holes?: Record<WidthGroup, Set<number>>,
 ): Tables {
 	const result = {} as Tables;
-	for (const group of ['serif', 'kai', 'mono'] as const) {
+	for (const group of widthGroups) {
 		const widths = new Map<number, number>();
 		let upem = 0;
 		for (const { face, table } of entries.filter((entry) => entry.face.widthGroup === group)) {

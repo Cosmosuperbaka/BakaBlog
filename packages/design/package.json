@@ -6,19 +6,13 @@
 	"exports": {
 		"./build-fetch": "./build-fetch.ts",
 		"./code-theme": "./code-theme.ts",
-		"./flora": "./flora/index.ts",
-		"./flora.css": "./flora/flora.css",
 		"./fonts": "./fonts/index.ts",
-		"./patterns": "./patterns/index.ts",
-		"./patterns.css": "./patterns/patterns.css",
 		"./prose.css": "./prose.css",
 		"./tokens.css": "./tokens.css"
 	},
 	"scripts": {
 		"typecheck": "tsc -p tsconfig.json",
-		"test": "vitest run",
-		"sheets": "node sheets/all.ts",
-		"sheets:serve": "node sheets/serve.ts"
+		"test": "vitest run"
 	},
 	"dependencies": {
 		"@bakablog/typeset": "workspace:*",

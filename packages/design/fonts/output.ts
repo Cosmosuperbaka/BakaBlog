@@ -9,31 +9,34 @@ function quoted(value: string) {
 	return `"${value.replace(/["\\\n\r\f]/gu, (c) => `\\${c.charCodeAt(0).toString(16)} `)}"`;
 }
 
-function rule(family: string, weight: string, source: string, range?: string) {
+function rule(
+	family: string,
+	face: { weight: string | number; italic?: boolean },
+	source: string,
+	options: { range?: string | undefined; metrics?: boolean } = {},
+) {
+	const { range, metrics = true } = options;
 	return [
 		'@font-face {',
 		`  font-family: ${quoted(family)};`,
-		`  font-weight: ${weight};`,
+		`  font-style: ${face.italic ? 'italic' : 'normal'};`,
+		`  font-weight: ${face.weight};`,
 		`  src: ${source};`,
 		'  font-display: swap;',
-		'  ascent-override: 88%;',
-		'  descent-override: 12%;',
-		'  line-gap-override: 0%;',
+		// 汉字与夹在其中的代码统一成一个字面框，行里混排才不会错位；单独使用的 Fraunces 保留原度量。
+		...(metrics
+			? ['  ascent-override: 88%;', '  descent-override: 12%;', '  line-gap-override: 0%;']
+			: []),
 		...(range ? [`  unicode-range: ${range};`] : []),
 		'}',
 	].join('\n');
 }
 
-export const fallbackCss = [
-	rule(
-		'Baka Serif Fallback',
-		'300 400',
-		'local("SimSun"), local("Songti SC"), local("Noto Serif CJK SC")',
-	),
-	rule('Baka Kai Fallback', '400 500', 'local("KaiTi"), local("Kaiti SC"), local("STKaiti")'),
-]
-	.join('\n\n')
-	.concat('\n');
+export const fallbackCss = `${rule(
+	'Baka Serif Fallback',
+	{ weight: '400 900' },
+	'local("Source Han Serif SC"), local("Noto Serif CJK SC"), local("Songti SC"), local("SimSun")',
+)}\n`;
 
 type Prepared = Awaited<ReturnType<typeof prepareFace>>;
 export async function publisher(options: BuildOptions) {
@@ -45,7 +48,7 @@ export async function publisher(options: BuildOptions) {
 			copyFile(join(import.meta.dirname, 'licenses', file), tmp),
 		);
 	}
-	return async (prepared: Prepared, asset: Prepared['assets'][number], family: string) => {
+	return async (prepared: Prepared, asset: Prepared['assets'][number]) => {
 		if (!published.has(asset.name)) {
 			await atomicFile(join(options.outDir, asset.name), (tmp) =>
 				copyFile(join(prepared.dir, asset.name), tmp),
@@ -53,13 +56,18 @@ export async function publisher(options: BuildOptions) {
 			published.add(asset.name);
 		}
 		const url = prefix + asset.name;
-		const weight = prepared.face.weight;
+		const { family, weight, italic, whole, widthGroup } = prepared.face;
+		const source = `url(${quoted(url)}) format("woff2")`;
 		return {
 			family,
 			weight,
+			italic,
 			url,
 			bytes: asset.bytes,
-			rule: rule(family, String(weight), `url(${quoted(url)}) format("woff2")`, asset.range),
+			rule: rule(family, { weight, italic }, source, {
+				range: whole ? undefined : asset.range,
+				metrics: widthGroup !== null,
+			}),
 		};
 	};
 }

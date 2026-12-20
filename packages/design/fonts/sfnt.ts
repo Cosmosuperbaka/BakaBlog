@@ -32,12 +32,12 @@ export function roleNames(original: Buffer, face: Face) {
 			),
 		});
 	}
-	const style = styles[face.weight];
+	const style = styles[face.weight] + (face.italic ? ' Italic' : '');
 	for (const [id, text] of [
 		[1, face.family],
 		[2, style],
 		[4, `${face.family} ${style}`],
-		[6, `${face.family.replaceAll(' ', '')}-${style}`],
+		[6, `${face.family.replaceAll(' ', '')}-${style.replaceAll(' ', '')}`],
 	] as const) {
 		const key = Buffer.from([0, 3, 0, 1, 4, 9, 0, id]);
 		records.push({ key, value: Buffer.from(text, 'utf16le').swap16() });

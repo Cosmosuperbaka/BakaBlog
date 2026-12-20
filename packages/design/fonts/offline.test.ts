@@ -7,11 +7,12 @@ import { expect, test, vi } from 'vitest';
 import { includesIgnoredCodePoint, planChunks, unicodeRange } from './charset.ts';
 import { buildFullFonts, buildSubsets, faces } from './index.ts';
 import { sourcePath } from './sources.ts';
+import { widthGroups } from './widths.ts';
 
 // 各角色共用一份合法的小字体，可在无网络、无中文源文件的 CI 上跑通两个公开入口。
 vi.mock('./faces.ts', async (importOriginal) => {
 	const original = await importOriginal<typeof import('./faces.ts')>();
-	const mono = original.faces.find((face) => face.widthGroup === 'mono');
+	const mono = original.faces.find((face) => face.id === 'mono-400');
 	if (!mono) throw Error('缺少测试字体');
 	return {
 		...original,
@@ -30,26 +31,23 @@ test('公开入口冷构建、热构建换地址、精确分片和许可分发',
 		const cacheDir = join(root, 'cache'),
 			outDir = join(root, 'cold');
 		const options = { cacheDir, outDir, publicPath: '/fonts/' };
-		const usage = { 'Baka Serif': 'Aé', 'Baka Kai': 'Bß', 'Baka Mono': 'code' };
 		const formatting = '\n\t\u0085\u00ad\u200d\u2028\u2060\ufeff';
-		const subsets = faces.map(({ family, weight }) => ({
-			id: family + weight,
-			family,
-			weight,
-			text: usage[family],
-		}));
+		const subsets = faces.map((face) => ({ id: face.id, face, text: face.whole ? 'code' : 'Aé' }));
 		const site = await buildSubsets({
 			...options,
 			subsets: subsets.map((spec) => ({ ...spec, text: spec.text + formatting })),
 		});
-		expect(site.files).toHaveLength(5);
+		expect(site.files).toHaveLength(faces.length);
 		for (const file of site.files) expect(file.missing).toBe('');
 		const css = site.files.map((f) => f.rule).join('\n') + site.fallbackCss;
+		// 有字宽表的字面与本机回退各一条，Fraunces 保留原度量。
 		for (const metric of ['ascent-override: 88%', 'descent-override: 12%', 'line-gap-override: 0%'])
-			expect(css.match(new RegExp(metric, 'g'))).toHaveLength(7);
+			expect(css.match(new RegExp(metric, 'g'))).toHaveLength(
+				faces.filter((face) => face.widthGroup).length + 1,
+			);
 		expect(css).not.toContain('unicode-range:');
 		const full = await buildFullFonts(options);
-		for (const group of ['serif', 'kai', 'mono'] as const) {
+		for (const group of widthGroups) {
 			for (const char of formatting) {
 				const cp = char.codePointAt(0) as number;
 				expect(advanceOf(site.tables[group], cp)).toBeUndefined();
@@ -58,9 +56,6 @@ test('公开入口冷构建、热构建换地址、精确分片和许可分发',
 		}
 		expect(full.css.endsWith(site.fallbackCss)).toBe(true);
 		expect(full.fallbackCss).toBe(site.fallbackCss);
-		expect(site.fallbackCss).toContain(
-			'font-family: "Baka Kai Fallback";\n  font-weight: 400 500;',
-		);
 		const rules = full.css.split('@font-face').filter((s) => s.includes('url('));
 		const expected = [];
 		for (const face of faces) {
@@ -69,15 +64,17 @@ test('公开入口冷构建、热构建换地址、精确分片和许可分发',
 			const chars = original.characterSet.filter(
 				(cp) => !includesIgnoredCodePoint(cp) && original.hasGlyphForCodePoint(cp),
 			);
-			expected.push(...planChunks(chars, face));
+			for (const chunk of planChunks(chars, face)) expected.push({ face, chunk });
 		}
 		expect(rules.length).toBe(expected.length);
 		for (const [i, rule] of rules.entries()) {
 			const name = rule.match(/url\("\/fonts\/([^"]+)"\)/)?.[1] ?? '';
 			const f = create(await readFile(join(outDir, name)));
 			if (!('characterSet' in f)) throw Error('预期单字面字体');
-			const assigned = expected[i] as number[];
-			expect(rule).toContain(`unicode-range: ${unicodeRange(assigned)};`);
+			const { face, chunk: assigned } = expected[i] as (typeof expected)[number];
+			if (face.whole) expect(rule).not.toContain('unicode-range');
+			else expect(rule).toContain(`unicode-range: ${unicodeRange(assigned)};`);
+			expect(rule).toContain(`font-style: ${face.italic ? 'italic' : 'normal'};`);
 			expect(assigned.every((cp) => f.hasGlyphForCodePoint(cp))).toBe(true);
 		}
 		const hotDir = join(root, 'hot');
@@ -90,7 +87,7 @@ test('公开入口冷构建、热构建换地址、精确分片和许可分发',
 		const next = await buildSubsets({
 			...hot,
 			subsets: subsets.map((s) =>
-				s.family === 'Baka Serif' ? { ...s, text: 'éAA\n', ranged: true } : s,
+				s.face.family === 'Baka Serif' ? { ...s, text: 'éAA\n', ranged: true } : s,
 			),
 		});
 		for (const file of next.files) {

@@ -1,10 +1,10 @@
 import { advanceOf, type FontTable } from '@bakablog/typeset/font';
 import { measureFace, prepareFace } from './assets.ts';
 import { points, unicodeRange } from './charset.ts';
-import { type Face, type FamilyName, faces, type Weight } from './faces.ts';
+import { type Face, type FamilyName, faces, type Weight, type WidthGroup } from './faces.ts';
 import { fallbackCss, publisher } from './output.ts';
 import { defaultCache, ensureSource, ensureSources } from './sources.ts';
-import { groupTables, type Tables } from './widths.ts';
+import { groupTables, type Tables, widthGroups } from './widths.ts';
 
 export { baseChars } from './charset.ts';
 export type { Face, FamilyName, Weight, WidthGroup } from './faces.ts';
@@ -12,7 +12,7 @@ export type { Tables } from './widths.ts';
 export { ensureSources, faces };
 
 export interface BuildOptions {
-	/** 写入 WOFF2 和三个许可原文的目录。 */
+	/** 写入 WOFF2 和各许可原文的目录。 */
 	outDir: string;
 	/** CSS 中的资源地址前缀，可写相对路径或 CDN 地址。 */
 	publicPath: string;
@@ -20,27 +20,21 @@ export interface BuildOptions {
 	cacheDir?: string;
 }
 
-export type SubsetSpec = {
+export interface SubsetSpec {
 	/** 调用方自定的标识，原样带回结果。 */
 	id: string;
-	weight: Weight;
-	/** 指定同族的源字面。输出字重只改元数据和 CSS，保留源字形。 */
-	sourceWeight?: Weight;
-	/** CSS 族名，默认使用源字面的角色族名。 */
-	as?: string;
+	face: Face;
+	/** 整份输出的西文字面不看它取子集，只用于缺字报告和字宽表。 */
+	text?: string;
 	/** 只为请求的码位声明 unicode-range，让浏览器按需下载同一字面的各片。 */
 	ranged?: boolean;
-} & (
-	| { family: Exclude<FamilyName, 'Baka Mono'>; text: string }
-	/** 等宽字面始终整份输出，文字仅用于缺字报告和字宽表。 */
-	| { family: 'Baka Mono'; text?: string }
-);
+}
 
 export interface SubsetFile {
 	id: string;
-	/** 规则中的族名，已应用调用方传入的 as。 */
-	family: string;
+	family: FamilyName;
 	weight: Weight;
+	italic: boolean;
 	url: string;
 	bytes: number;
 	/** 只含当前文件的一条 @font-face 规则。 */
@@ -65,42 +59,42 @@ export async function buildSubsets(
 	tables: Tables;
 }> {
 	const cacheDir = options.cacheDir ?? defaultCache;
-	const requests = options.subsets.map((spec) => {
-		const sourceWeight = spec.sourceWeight ?? spec.weight;
-		const face = faces.find((f) => f.family === spec.family && f.weight === sourceWeight);
-		if (!face) throw new Error(`子集 ${spec.id} 的源字面不存在：${spec.family} ${sourceWeight}`);
-		return { spec, face, chars: points(spec.text ?? '') };
-	});
+	const requests = options.subsets.map((spec) => ({
+		spec,
+		face: spec.face,
+		chars: points(spec.text ?? ''),
+	}));
 	const measured = new Map<Face, FontTable>();
 	for (const face of new Set(requests.map((r) => r.face))) {
 		await ensureSource(face, cacheDir);
 		measured.set(face, (await measureFace(face, cacheDir)).table);
 	}
-	const requested = { serif: new Set<number>(), kai: new Set<number>(), mono: new Set<number>() };
-	const holes = { serif: new Set<number>(), kai: new Set<number>(), mono: new Set<number>() };
+	const sets = () =>
+		Object.fromEntries(widthGroups.map((group) => [group, new Set<number>()])) as Record<
+			WidthGroup,
+			Set<number>
+		>;
+	const requested = sets();
+	const holes = sets();
 	const publish = await publisher(options);
 	const files: SubsetFile[] = [];
 	for (const { spec, face, chars } of requests) {
 		const table = measured.get(face) as FontTable;
 		let missing = '';
 		for (const cp of chars) {
-			requested[face.widthGroup].add(cp);
+			if (face.widthGroup) requested[face.widthGroup].add(cp);
 			if (advanceOf(table, cp) === undefined) {
 				missing += String.fromCodePoint(cp);
-				holes[face.widthGroup].add(cp);
+				if (face.widthGroup) holes[face.widthGroup].add(cp);
 			}
 		}
-		const prepared = await prepareFace({ ...face, weight: spec.weight }, cacheDir, chars);
+		const prepared = await prepareFace(face, cacheDir, chars);
 		const [asset] = prepared.assets;
 		if (!asset) throw new Error(`子集 ${spec.id} 缺少字体产物`);
 		files.push({
 			id: spec.id,
 			missing,
-			...(await publish(
-				prepared,
-				spec.ranged ? { ...asset, range: unicodeRange(chars) } : asset,
-				spec.as ?? face.family,
-			)),
+			...(await publish(prepared, spec.ranged ? { ...asset, range: unicodeRange(chars) } : asset)),
 		});
 	}
 	const entries = Array.from(measured, ([face, table]) => ({ face, table }));
@@ -122,10 +116,9 @@ export async function buildFullFonts(
 		const prepared = await prepareFace(
 			face,
 			cacheDir,
-			options.compact && face.widthGroup !== 'mono' ? 'compact' : 'full',
+			options.compact && !face.whole ? 'compact' : 'full',
 		);
-		for (const asset of prepared.assets)
-			rules.push((await publish(prepared, asset, face.family)).rule);
+		for (const asset of prepared.assets) rules.push((await publish(prepared, asset)).rule);
 	}
 	return { tables, css: `${rules.join('\n\n')}\n\n${fallbackCss}`, fallbackCss };
 }

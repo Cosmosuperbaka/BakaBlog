@@ -23,7 +23,7 @@ afterEach(async () => {
 	vi.useRealTimers();
 	for (const path of temporary.splice(0)) await rm(path, { recursive: true, force: true });
 });
-const mono = faces.find((face) => face.widthGroup === 'mono') as Face;
+const mono = faces.find((face) => face.id === 'mono-400') as Face;
 const data = Buffer.from('测试字体下载');
 const fixture: Face = {
 	...mono,
@@ -32,8 +32,9 @@ const fixture: Face = {
 	sha256: digest(data),
 };
 
-test('五个字面的校验和、下载与致谢信息齐全，三个许可证可读取', async () => {
-	expect(new Set(faces.map((f) => `${f.family}-${f.weight}`)).size).toBe(5);
+test('各字面的校验和、下载与致谢信息齐全，许可证可读取', async () => {
+	expect(new Set(faces.map((f) => f.id)).size).toBe(faces.length);
+	expect(new Set(faces.map((f) => `${f.family}-${f.weight}-${f.italic}`)).size).toBe(faces.length);
 	for (const face of faces) {
 		expect(face.sha256).toMatch(/^[a-f0-9]{64}$/);
 		expect(face.author.length * face.upstreamName.length).toBeGreaterThan(0);
@@ -43,7 +44,8 @@ test('五个字面的校验和、下载与致谢信息齐全，三个许可证�
 			(await readFile(join(import.meta.dirname, 'licenses', face.licenseFile))).length,
 		).toBeGreaterThan(1000);
 	}
-	expect(digest(await readFile(sourcePath(mono, '')))).toBe(mono.sha256);
+	for (const face of faces.filter((f) => !f.downloadUrl))
+		expect(digest(await readFile(sourcePath(face, ''))), face.id).toBe(face.sha256);
 });
 test('空缓存下载、校验、替换损坏文件，命中时跳过下载', async () => {
 	const dir = await temp();

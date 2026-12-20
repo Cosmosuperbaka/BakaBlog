@@ -15,9 +15,9 @@ interface Asset {
 	range?: string;
 }
 // 修改子集、度量、分层规则、字表或转换器后提升版本，避免复用旧的二进制产物。
-const version = 'fonts-v3';
+const version = 'fonts-v4';
 function faceCache(face: Face, cacheDir: string) {
-	return join(cacheDir, version, `${face.widthGroup}-${face.weight}`, face.sha256);
+	return join(cacheDir, version, face.id, face.sha256);
 }
 async function sfntSource(face: Face, cacheDir: string) {
 	return fontverter.convert(await readFile(sourcePath(face, cacheDir)), 'sfnt');
@@ -53,11 +53,7 @@ export async function prepareFace(
 	requested: readonly number[] | 'full' | 'compact' = 'full',
 ) {
 	const full = typeof requested === 'string';
-	const key = full
-		? requested
-		: face.widthGroup === 'mono'
-			? 'whole'
-			: digest(JSON.stringify(requested));
+	const key = full ? requested : face.whole ? 'whole' : digest(JSON.stringify(requested));
 	const dir = join(faceCache(face, cacheDir), key);
 	const manifestPath = join(dir, 'index.json');
 	try {
@@ -74,17 +70,16 @@ export async function prepareFace(
 		const chunks = full ? plan([...readWidths(sfnt).widths.keys()], face) : [requested];
 		const assets: Asset[] = [];
 		for (const chars of chunks) {
-			const whole = face.widthGroup === 'mono';
-			const text = whole
+			const text = face.whole
 				? undefined
 				: chars.map((cp) => String.fromCodePoint(cp)).join('') + selectors;
 			const subset = await subsetFont(sfnt, text, {
 				targetFormat: 'sfnt',
 				noHinting: true,
-				keepAllGlyphs: whole,
+				keepAllGlyphs: face.whole,
 			});
 			const buffer = await fontverter.convert(rewriteSfnt(subset, name, face), 'woff2');
-			const filename = `${face.widthGroup}-${face.weight}.${digest(buffer).slice(0, 10)}.woff2`;
+			const filename = `${face.id}.${digest(buffer).slice(0, 10)}.woff2`;
 			await atomicFile(join(dir, filename), (path) => writeFile(path, buffer));
 			assets.push({
 				name: filename,
