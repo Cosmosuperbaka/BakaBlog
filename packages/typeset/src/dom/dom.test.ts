@@ -157,6 +157,8 @@ describe('启动自检', () => {
 				style: (element) =>
 					({ ...layout.style(element), whiteSpace: 'nowrap' }) as CSSStyleDeclaration,
 				box(element) {
+					// 样本内联写 font 简写会重新打开字偶，宽度就和字宽表对不上。
+					expect(element.getAttribute('style') ?? '').not.toMatch(/(?:^|;)\s*font:/u);
 					const has = (name: string) => !!element.querySelector(`.bt-${name}`);
 					if (element.querySelector('[data-bt-glyph]')) {
 						expect(element.querySelector('[data-bt-glyph]')?.getAttribute('data-bt-glyph')).toBe(

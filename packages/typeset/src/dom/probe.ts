@@ -42,7 +42,9 @@ export async function probe(
 	const loads: (() => Promise<void>)[] = [];
 	try {
 		for (const [family, table] of Object.entries(fonts)) {
-			const font = `${weights[family] ?? 400} 32px ${JSON.stringify(family)}`;
+			const weight = weights[family] ?? 400;
+			const name = JSON.stringify(family);
+			const font = `${weight} 32px ${name}`;
 			const width = (text: string) =>
 				[...text].reduce(
 					(total, char) => total + (advanceOf(table, char.charCodeAt(0)) ?? 0) * 32,
@@ -51,7 +53,8 @@ export async function probe(
 			const sample = (html: string, size = 'max-content') => {
 				const block = document.createElement('div');
 				block.className = 'bt-set';
-				block.style.cssText = `font:${font};line-height:48px;width:${size};text-indent:0;letter-spacing:normal;word-spacing:normal`;
+				// font 简写会把 font-kerning 重置成 auto，盖掉样式表关掉的字偶，所以逐项写。
+				block.style.cssText = `font-family:${name};font-size:32px;font-style:normal;font-weight:${weight};line-height:48px;width:${size};text-indent:0;letter-spacing:normal;word-spacing:normal`;
 				block.innerHTML = html;
 				host.append(block);
 				return block;
