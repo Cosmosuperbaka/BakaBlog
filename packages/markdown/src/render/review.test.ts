@@ -39,7 +39,7 @@ it.each([
 	],
 	[
 		'> :::other\n>  甲\n> :::',
-		`<blockquote><p>${literal(':::other\n&gt;  甲\n&gt; :::')}</p></blockquote>`,
+		`<blockquote class="md-pull"><p>${literal(':::other\n&gt;  甲\n&gt; :::')}</p></blockquote>`,
 	],
 	['甲 :x[甲\n乙] 后', `<p>甲 ${literal(':x[甲\n乙]')} 后</p>`],
 	['前\n$$x$$\n后', `<p>前</p>\n${math('x')}\n<p>后</p>`],
@@ -50,8 +50,8 @@ it.each([
 		`<p><span class="md-math-inline">${katex.renderToString('\\rule{2em}{1em}')}</span></p>`,
 	],
 	['## !!!\n\n## ???', '<h2 id="section">!!!</h2>\n<h2 id="section-1">???</h2>'],
-	['> ——开场\n> 正文', '<blockquote><p>——开场正文</p></blockquote>'],
-	['> \\[!NOTE]\n> 文', '<blockquote><p>[!NOTE] 文</p></blockquote>'],
+	['> ——开场\n> 正文', '<blockquote class="md-pull"><p>——开场正文</p></blockquote>'],
+	['> \\[!NOTE]\n> 文', '<blockquote class="md-pull"><p>[!NOTE] 文</p></blockquote>'],
 	['甲\n<kbd></kbd>乙', '<p>甲<kbd></kbd>乙</p>'],
 	['甲<kbd>\uFE00</kbd>\n乙', '<p>甲<kbd>\uFE00</kbd>乙</p>'],
 	['甲\uFE00\n乙', '<p>甲\uFE00乙</p>'],
@@ -82,7 +82,7 @@ it.each([
 it('出处保留自己的行号', async () => {
 	same(
 		(await checkedRenderer({ sourceLines: true }).render('> 文\n> ——出处')).html,
-		'<figure class="md-quote" data-line="1"><blockquote data-line="1"><p data-line="1">文</p></blockquote><figcaption data-line="2">出处</figcaption></figure>',
+		'<figure class="md-quote" data-line="1"><blockquote class="md-pull" data-line="1"><p data-line="1">文</p></blockquote><figcaption data-line="2">出处</figcaption></figure>',
 	);
 });
 

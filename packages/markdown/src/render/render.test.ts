@@ -194,7 +194,7 @@ describe('共享正文', () => {
 			dataLines: '6',
 			dataTitle: 'src/x.ts',
 		});
-		expect(elements(only(code, 'figcaption'), 'span').map(plainText)).toEqual(['ts', 'src/x.ts']);
+		expect(elements(only(code, 'figcaption'), 'span').map(plainText)).toEqual(['TypeScript', 'src/x.ts']);
 		const pre = only(code, 'pre');
 		expect(pre.properties).toMatchObject({ className: ['shiki'], tabIndex: 0 });
 		const lines = only(code, 'code').children.filter((n) => n.type === 'element');
@@ -257,6 +257,12 @@ describe('共享正文', () => {
 		expect(only(aside, 'div').properties.className).toEqual(['md-callout-body']);
 		expect(elements(aside, 'br')).toHaveLength(1);
 		expect(elements(tree, 'blockquote').map(plainText)).toEqual(['平凡', '甲', '乙']);
+		const pulled = async (md: string) =>
+			only(await document(md), 'blockquote').properties.className?.toString();
+		expect(await pulled('> 一句话')).toBe('md-pull');
+		expect(await pulled(`> ${'长'.repeat(61)}`)).toBeUndefined();
+		expect(await pulled('> 一段\n>\n> 两段')).toBeUndefined();
+		expect(await pulled('> - 列表')).toBeUndefined();
 		const multi = await document('> 引文\n>\n> —— *作者*，\n> 出处');
 		expect(plainText(only(multi, 'figcaption'))).toBe('作者，出处');
 		const credits = elements(tree, 'figcaption');

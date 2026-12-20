@@ -97,6 +97,7 @@ const schema: Options = {
 		td: [['align', 'left', 'center', 'right']],
 		th: [['align', 'left', 'center', 'right']],
 		aside: [['className', 'md-callout'], 'dataKind'],
+		blockquote: [['className', 'md-pull']],
 		figure: [['className', 'md-video', 'md-quote'], 'dataProvider', 'dataId'],
 		span: [['className', 'md-line', 'md-spoiler', 'md-literal'], ['tabIndex', 0], 'dataSlot'],
 		div: [['className', 'md-callout-body', 'md-poem'], 'dataSlot'],

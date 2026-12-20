@@ -46,6 +46,27 @@ const aliases = new Map<string, Language>([
 	['md', 'markdown'],
 	['rs', 'rust'],
 ]);
+const languageNames: Record<Language, string> = {
+	javascript: 'JavaScript',
+	typescript: 'TypeScript',
+	jsx: 'JSX',
+	tsx: 'TSX',
+	shellscript: 'Shell',
+	python: 'Python',
+	yaml: 'YAML',
+	cpp: 'C++',
+	c: 'C',
+	csharp: 'C#',
+	html: 'HTML',
+	css: 'CSS',
+	json: 'JSON',
+	markdown: 'Markdown',
+	sql: 'SQL',
+	rust: 'Rust',
+	go: 'Go',
+	java: 'Java',
+	diff: 'Diff',
+};
 function language(label: string) {
 	return aliases.get(label) ?? (Object.hasOwn(grammars, label) ? (label as Language) : undefined);
 }
@@ -229,7 +250,10 @@ export function createVerbatim(themes: RenderOptions['themes']) {
 			dataLines: lines.length,
 		});
 		// 块头始终都在：左边是语言，其后是文件名，右边留给页面放复制按钮。
-		const head = h('figcaption.md-code-head', h('span.md-code-lang', lang ? label : '文本'));
+		const head = h(
+			'figcaption.md-code-head',
+			h('span.md-code-lang', lang ? languageNames[lang] : '文本'),
+		);
 		if (title) {
 			figure.properties.dataTitle = title;
 			head.children.push(h('span.md-code-title', title));

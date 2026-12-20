@@ -1,4 +1,5 @@
 import type { ElementContent as Child, Element, Root } from 'hast';
+import { toString as plainText } from 'hast-util-to-string';
 import { h } from 'hastscript';
 import type { Blockquote, Code, Heading, ListItem, Nodes, Paragraph, PhrasingContent } from 'mdast';
 import type { ContainerDirective, LeafDirective, TextDirective } from 'mdast-util-directive';
@@ -35,6 +36,16 @@ const kinds = new Map(
 		caution: '危险',
 	}),
 );
+
+/** 一句话的引文排成大字，长引文保持正文字号。门槛按全角字数估算，大约是大字的三行。 */
+const pullLimit = 60;
+function quotation(body: Child[]) {
+	const blocks = body.filter((child) => child.type === 'element');
+	const [first] = blocks;
+	const pull =
+		blocks.length === 1 && isTag(first, 'p') && [...plainText(first)].length <= pullLimit;
+	return h(pull ? 'blockquote.md-pull' : 'blockquote', body);
+}
 
 function positioned(element: Element, node: Nodes) {
 	if (node.position) element.position = node.position;
@@ -105,10 +116,10 @@ function quote(state: State, node: Blockquote, markdown: string) {
 						: { ...last.position.start, line: last.position.end.line },
 					end: last.position.end,
 				};
-			return positioned(h('figure.md-quote', h('blockquote', body), figcaption), node);
+			return positioned(h('figure.md-quote', quotation(body), figcaption), node);
 		}
 	}
-	return positioned(h('blockquote', body), node);
+	return positioned(quotation(body), node);
 }
 
 // 只剪掉标题或出处所在的一行，保留其余软、硬换行的区别。
