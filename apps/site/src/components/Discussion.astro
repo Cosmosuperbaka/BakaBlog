@@ -1,0 +1,193 @@
+---
+/**
+ * 留言区：已批准的留言按楼层静态渲染，回复挂在楼下。提交表单只有读者主动按下时才向 CMS 发请求。
+ * 读者写的东西一律按纯文本输出：昵称放进 <bdi>，正文保留换行、长串在任意处折行，网址加 nofollow ugc。
+ * 文章与关于页底部的留言板共用：postId 为 null 时就是留言板。
+ */
+import { dateParts, fullDate } from '../data/dates.ts';
+import type { Discussion } from '../data/index.ts';
+import { getData } from '../data/index.ts';
+
+interface Props {
+	discussion: Discussion;
+	postId: string | null;
+}
+const { discussion, postId } = Astro.props;
+const { site } = getData();
+const count = discussion.floors.reduce((sum, floor) => sum + 1 + floor.replies.length, 0);
+type Floor = Discussion['floors'][number];
+type Entry = Floor | Floor['replies'][number];
+const entries = (floor: Floor) => [floor as Entry, ...floor.replies];
+---
+<section class="talk" id="talk" aria-labelledby="talk-head" data-pagefind-ignore>
+	<h2 class="talk__head" data-font="black" id="talk-head">{postId ? '评论' : '留言板'}<span class="talk__count" data-font="latin">{count > 0 ? count : ''}</span></h2>
+
+	{count > 0 && <ol class="floors" role="list">
+		{discussion.floors.map((floor) => <li class="floor">
+			<span class="floor__no" data-font="latin" aria-label={`第 ${floor.floor} 楼`}>{String(floor.floor).padStart(2, '0')}</span>
+			<div class="floor__body">
+				{entries(floor).map((entry, index) => <article class:list={['note', { 'note--reply': index > 0 }]}>
+					<header class="note__head">
+						{entry.website
+							? <a class="note__name" data-font="bold" href={entry.website} rel="nofollow ugc noopener"><bdi>{entry.nickname}</bdi></a>
+							: <span class="note__name" data-font="bold"><bdi>{entry.nickname}</bdi></span>}
+						{entry.isOwner && <span class="note__owner">站主</span>}
+						<time datetime={entry.createdAt}>{fullDate(dateParts(entry.createdAt, site.timezone))}</time>
+					</header>
+					<p class="note__body">{entry.body}</p>
+				</article>)}
+				{discussion.endpoint && <button type="button" class="floor__reply" data-reply={floor.id} data-floor={floor.floor} data-needs-js>回复</button>}
+			</div>
+		</li>)}
+	</ol>}
+
+	{!discussion.enabled && <p class="talk__state">这里已经关闭留言。</p>}
+	{discussion.enabled && !discussion.endpoint && <p class="talk__state">留言通道还没有接上，暂时不能在这里留言。</p>}
+	{discussion.endpoint && <noscript><p class="talk__state">留言要用到脚本，当前浏览器没有运行脚本。</p></noscript>}
+	{discussion.endpoint && <form class="ui-form talk__form" data-talk data-endpoint={discussion.endpoint} data-post={postId ?? ''} novalidate data-needs-js>
+		<p class="talk__replying ui-form__wide" data-replying hidden>
+			<span data-replying-text></span>
+			<button type="button" data-reply-cancel>不回复了</button>
+		</p>
+		<label class="ui-field">
+			<span class="ui-field__label" data-font="bold">昵称 <i aria-hidden="true">*</i></span>
+			<input name="nickname" required maxlength="24" autocomplete="nickname" aria-describedby="talk-nickname" />
+			<span class="ui-field__error" id="talk-nickname" data-error-for="nickname"></span>
+		</label>
+		<label class="ui-field">
+			<span class="ui-field__label" data-font="bold">网址<span class="ui-field__hint" data-font="serif">选填</span></span>
+			<input name="website" type="url" maxlength="200" autocomplete="url" placeholder="https://" data-font="mono" aria-describedby="talk-website" />
+			<span class="ui-field__error" id="talk-website" data-error-for="website"></span>
+		</label>
+		<label class="ui-field ui-form__wide">
+			<span class="ui-field__label" data-font="bold">想说的话 <i aria-hidden="true">*</i></span>
+			<textarea name="body" required maxlength="2000" rows="5" aria-describedby="talk-body"></textarea>
+			<span class="ui-field__error" id="talk-body" data-error-for="body"></span>
+		</label>
+		<label class="ui-trap" aria-hidden="true">请留空<input name="subject" tabindex="-1" autocomplete="off" /></label>
+		<div class="talk__actions ui-form__wide">
+			<button class="ui-button ui-button--red" data-font="bold" type="submit" data-send data-busy="正在提交…">提交</button>
+			<p class="ui-status" role="status" data-status>我看过之后才会显示在这里。</p>
+		</div>
+	</form>}
+</section>
+
+<style>
+	.talk {
+		margin-block-start: 4.5rem;
+		scroll-margin-block-start: 2rem;
+	}
+	.talk__head {
+		display: flex;
+		align-items: baseline;
+		gap: 0.75rem;
+		padding-block-end: 0.75rem;
+		border-block-end: 2px solid var(--ink);
+		font-size: 1.625rem;
+		line-height: 1.4;
+	}
+	.talk__count {
+		color: var(--red);
+		font-style: italic;
+	}
+	.floor {
+		display: flex;
+		gap: 1.25rem;
+		padding-block: 1.5rem;
+		border-block-end: var(--rule-soft);
+	}
+	.floor__no {
+		flex: none;
+		inline-size: 2.5rem;
+		color: var(--red);
+		font-size: 1.75rem;
+		font-weight: 400;
+		line-height: 1.1;
+	}
+	.floor__body {
+		flex: 1;
+		min-inline-size: 0;
+	}
+	.note__head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0 0.75rem;
+		color: var(--ink-soft);
+		font-size: 0.8125rem;
+	}
+	.note__name {
+		min-inline-size: 0;
+		color: var(--ink);
+		font-size: 1.0625rem;
+		overflow-wrap: anywhere;
+	}
+	a.note__name {
+		text-decoration: underline 1px var(--red);
+		text-underline-offset: 0.3em;
+	}
+	a.note__name:hover {
+		color: var(--red);
+	}
+	.note__owner {
+		padding-inline: 0.5em;
+		color: var(--paper);
+		font-size: 0.75rem;
+		background: var(--ink);
+	}
+	.note__body {
+		margin-block-start: 0.25rem;
+		line-height: 1.85;
+		overflow-wrap: anywhere;
+		white-space: pre-line;
+	}
+	.note--reply {
+		margin-block-start: 1.125rem;
+		padding-inline-start: 1.125rem;
+		border-inline-start: 2px solid var(--line);
+	}
+	.floor__reply,
+	.talk__replying button {
+		padding: 0.5rem 0;
+		border: 0;
+		color: var(--red);
+		font-size: 0.875rem;
+		background: none;
+		cursor: pointer;
+	}
+	.floor__reply:hover,
+	.talk__replying button:hover {
+		text-decoration: underline 1px;
+		text-underline-offset: 0.3em;
+	}
+	.talk__state {
+		padding-block: 1.5rem;
+		color: var(--ink-soft);
+	}
+	.talk__form {
+		margin-block-start: 2rem;
+	}
+	.talk__replying {
+		display: flex;
+		align-items: baseline;
+		gap: 1rem;
+	}
+	.talk__replying[hidden] {
+		display: none;
+	}
+	.talk__actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.75rem 1.25rem;
+	}
+	@media (width < 40rem) {
+		.floor {
+			gap: 0.75rem;
+		}
+		.floor__no {
+			inline-size: 2rem;
+			font-size: 1.375rem;
+		}
+	}
+</style>

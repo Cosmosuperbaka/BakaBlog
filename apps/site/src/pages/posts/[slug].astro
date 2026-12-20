@@ -1,7 +1,10 @@
 ---
-import Masthead from '../../components/post/Masthead.astro';
-import Sheet from '../../components/post/Sheet.astro';
-import { absolute, getData } from '../../data/index.ts';
+import '@bakablog/design/prose.css';
+import '@bakablog/typeset/typeset.css';
+import Discussion from '../../components/Discussion.astro';
+import Picture from '../../components/Picture.astro';
+import { decoratePost } from '../../data/body.ts';
+import { absolute, getData, urls } from '../../data/index.ts';
 import Page from '../../layouts/Page.astro';
 
 export function getStaticPaths() {
@@ -17,6 +20,7 @@ export function getStaticPaths() {
 const { slug, redirect } = Astro.props;
 const data = getData();
 const post = redirect ? null : data.post(slug);
+const cover = post?.cover && !post.body.html.includes(post.cover.src) ? post.cover : null;
 ---
 {redirect && <html lang="zh-CN">
 	<head>
@@ -28,12 +32,119 @@ const post = redirect ? null : data.post(slug);
 	<body><a href={redirect.to}>{redirect.title}</a></body>
 </html>}
 {post && <Page url={post.url} math={post.body.features.math}>
-	<article class="ui-post" data-channel={post.channel} data-pagefind-body data-pagefind-meta={`kind:文章 · ${data.channels.find((channel) => channel.key === post.channel)?.title}`}>
-		<Masthead post={post} />
-		<Sheet post={post} />
-	</article>
+	<div class="sheet">
+		<article class="ui-rise" data-pagefind-body data-pagefind-meta={`kind:文章 · ${post.category}`}>
+			<nav class="crumbs" aria-label="所在位置" data-pagefind-ignore><a href={urls.posts}>文章</a><span aria-hidden="true">/</span><span class="crumbs__here" data-font="bold">{post.category}</span></nav>
+			<h1 class="title" data-font="black">{post.title}</h1>
+			<p class="facts" data-pagefind-ignore>
+				<time datetime={post.publishedAt}>{post.dateText}</time>
+				<span>{post.words} 字</span>
+				<span>{post.readingMinutes} 分钟</span>
+			</p>
+			{cover && <figure class="cover"><Picture image={cover} sizes="(width < 48rem) 100vw, 45rem" /></figure>}
+			<div class="prose" data-post-body set:html={decoratePost(post.body.html)} />
+			{post.tags.length > 0 && <ul class="tags" role="list" aria-label="标签">
+				{post.tags.map((tag) => <li>#{tag}</li>)}
+			</ul>}
+		</article>
+		<nav class="beside" aria-label="前后文章">
+			{post.previous
+				? <a href={post.previous.url}><small>← 上一篇</small><span data-font="bold">{post.previous.title}</span></a>
+				: <a href={urls.posts}><small>这是第一篇</small><span data-font="bold">← 回到全部文章</span></a>}
+			{post.next
+				? <a class="beside__next" href={post.next.url}><small>下一篇 →</small><span data-font="bold">{post.next.title}</span></a>
+				: <a class="beside__next" href={urls.posts}><small>这是最新一篇</small><span data-font="bold">回到全部文章 →</span></a>}
+		</nav>
+		<Discussion discussion={post.discussion} postId={post.id} />
+	</div>
+	<script>
+		import '../../scripts/reader.ts';
+	</script>
 </Page>}
 
-<script>
-	import '../../scripts/post/main.ts';
-</script>
+<style>
+	.sheet {
+		max-inline-size: 45rem;
+		margin-inline: auto;
+		padding-block-start: 3.5rem;
+	}
+	.crumbs {
+		display: flex;
+		justify-content: center;
+		gap: 0.75rem;
+		font-size: 0.875rem;
+	}
+	.crumbs__here {
+		color: var(--red);
+	}
+	.title {
+		margin-block-start: 1rem;
+		font-size: clamp(2rem, 5vw, 3.25rem);
+		line-height: 1.25;
+		text-align: center;
+		text-wrap: balance;
+	}
+	.facts {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: 0.25rem 1.375rem;
+		margin-block: 1.625rem 2.5rem;
+		padding-block: 0.625rem;
+		border-block: var(--rule);
+		font-size: 0.875rem;
+	}
+	.cover {
+		margin-block-end: 2.5rem;
+	}
+	.cover :global(img) {
+		inline-size: 100%;
+	}
+	.prose {
+		--prose-bleed: 0px;
+		margin-inline: auto;
+	}
+	.tags {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.625rem;
+		margin-block-start: 2.25rem;
+	}
+	.tags li {
+		padding: 0.25rem 0.75rem;
+		border: var(--rule);
+		font-size: 0.8125rem;
+	}
+	.beside {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		gap: 1rem;
+		margin-block-start: 3rem;
+		padding-block-start: 1.25rem;
+		border-block-start: var(--rule-double);
+	}
+	.beside a {
+		display: grid;
+		flex: 1 1 14rem;
+		align-content: start;
+		gap: 0.25rem;
+		font-size: 1.125rem;
+		line-height: 1.5;
+	}
+	.beside small {
+		color: var(--ink-soft);
+		font-size: 0.8125rem;
+	}
+	.beside__next {
+		text-align: end;
+	}
+	@media (width < 40rem) {
+		.sheet {
+			padding-block-start: 2.25rem;
+		}
+		.prose {
+			--prose-bleed: var(--gutter);
+		}
+	}
+</style>

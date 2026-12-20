@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { getData, urls } from '../src/data/index.ts';
 import { builtFile, cache, dist, output } from './files.ts';
@@ -8,16 +8,22 @@ import {
 	searchPlan,
 	sharedText,
 	subsetPlan,
+	withPreload,
 	writeStyles,
 } from './font-plan.ts';
-import { withFontPreload } from './preload.ts';
 
 const data = getData();
 if (process.argv.includes('--dev')) {
-	const text = [...new Set(readFileSync(join(cache, 'content.json'), 'utf8'))].join('');
+	// 开发时还没有页面可读，用内容里的全部用字加上页面与脚本源码里的界面文字。
+	const folder = join(import.meta.dirname, '../src');
+	const sources = readdirSync(folder, { recursive: true, encoding: 'utf8' })
+		.filter((name) => /\.(?:astro|ts)$/u.test(name))
+		.map((name) => readFileSync(join(folder, name), 'utf8'));
+	const content = readFileSync(join(cache, 'content.json'), 'utf8');
+	const text = [...new Set(content + sources.join(''))].join('').replace(/\p{Cc}/gu, '');
 	const fonts = await emitFonts(
 		output,
-		subsetPlan({ serif: text, kai: text, mono: text, display: text }),
+		subsetPlan({ serif: text, bold: text, black: text, mono: text }),
 	);
 	for (const { url } of data.routes) writeStyles(output, url, fonts);
 } else {
@@ -29,6 +35,6 @@ if (process.argv.includes('--dev')) {
 		const fonts = await emitFonts(dist, plan);
 		writeStyles(dist, url, fonts);
 		const file = builtFile(url);
-		writeFileSync(file, withFontPreload(readFileSync(file, 'utf8'), fonts.files, usage.hasBody));
+		writeFileSync(file, withPreload(readFileSync(file, 'utf8'), fonts.files));
 	}
 }

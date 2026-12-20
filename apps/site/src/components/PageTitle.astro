@@ -1,0 +1,12 @@
+---
+/** 题头：大题名配一个朱红的西文副题。副题只是装饰，对读屏隐藏。 */
+interface Props {
+	title: string;
+	aside: string;
+}
+const { title, aside } = Astro.props;
+---
+<header class="ui-title ui-rise">
+	<h1 data-font="black">{title}</h1>
+	<span class="ui-title__aside" data-font="latin" lang="en" aria-hidden="true">{aside}</span>
+</header>

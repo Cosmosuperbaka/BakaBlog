@@ -1,169 +1,40 @@
 ---
-import Flower from '../components/Flower.astro';
 import { urls } from '../data/index.ts';
 import Page from '../layouts/Page.astro';
-
-/*
- * 404：一根梅的空枝（折枝花的空枝画法），花都落了，只剩花苞，一片花瓣还在往下飘。
- * 下面给出回首页、归档与标签三条路；搜索框要脚本才查得了，没有脚本时不出现。
- */
 ---
 <Page url={urls.notFound}>
-	<section class="ui-lost" aria-labelledby="ui-lost-title">
-		<div class="ui-lost__tree" aria-hidden="true">
-			<Flower class="ui-lost__branch" month={1} seed="这一枝上没有花" aspect="wide" bare />
-			<span class="ui-lost__petal"></span>
-		</div>
-		<p class="ui-lost__code" aria-hidden="true">四〇四</p>
-		<h1 class="ui-lost__title" id="ui-lost-title">这一枝上没有花</h1>
-		<p class="ui-lost__note" data-font="kai">要找的页面不在这里：也许换了地址，也许从来没开过。</p>
-		<form class="ui-lost__seek" role="search" action={urls.search} data-needs-js>
-			<label class="ui-sr" for="ui-lost-q">搜索</label>
-			<input id="ui-lost-q" type="search" name="q" placeholder="找一找" enterkeyhint="search" />
-			<button type="submit">找</button>
-		</form>
-		<nav class="ui-lost__ways" aria-label="去别处">
-			<a href={urls.home}>回首页</a>
-			<a href={urls.archive}>翻归档</a>
-			<a href={urls.tags}>看标签</a>
-		</nav>
+	<section class="lost ui-rise">
+		<p class="lost__code" data-font="latin" aria-hidden="true">404</p>
+		<h1 data-font="black">这个地址没有内容</h1>
+		<p>可能换了地址，也可能从来没有过。</p>
+		<p class="lost__ways">
+			<a class="ui-button" data-font="bold" href={urls.posts}>全部文章 →</a>
+			<a class="ui-button" data-font="bold" href={urls.search}>搜索</a>
+		</p>
 	</section>
 </Page>
 
 <style>
-	.ui-lost {
-		position: relative;
-		display: grid;
-		/* Firefox 里 auto 列会被枝条的固有宽度撑开，列宽锁在容器以内。 */
-		grid-template-columns: minmax(0, 1fr);
-		justify-items: center;
-		gap: var(--s-4);
-		max-inline-size: 40rem;
-		margin: var(--s-7) auto 0;
-		padding-block-end: var(--s-8);
+	.lost {
+		padding-block-start: 4rem;
 		text-align: center;
 	}
-	/* 枝画在 3:2 的框里，上下各空着一截：收掉一些，免得枝和字之间隔得太远。 */
-	.ui-lost__tree {
-		position: relative;
-		inline-size: min(100%, 30rem);
-		margin-block: -10% -6%;
+	.lost__code {
+		color: var(--red);
+		font-size: clamp(7rem, 24vw, 15rem);
+		font-weight: 300;
+		line-height: 1;
 	}
-	.ui-lost :global(.ui-lost__branch) {
-		display: block;
+	.lost h1 {
+		margin-block: 1.5rem 0.5rem;
+		font-size: clamp(1.625rem, 4vw, 2.5rem);
+		line-height: 1.4;
 	}
-	.ui-lost :global(.ui-lost__branch svg) {
-		display: block;
-		inline-size: 100%;
-		block-size: auto;
-	}
-	/* 一片花瓣：圆角不对称的小块，落在枝下。动效开着时慢慢飘下来。 */
-	.ui-lost__petal {
-		position: absolute;
-		inset-block-start: 66%;
-		inset-inline-start: 64%;
-		inline-size: 0.9rem;
-		block-size: 0.7rem;
-		border-radius: 70% 10% 70% 30%;
-		background: var(--fl-crimson);
-		rotate: 25deg;
-	}
-	@media (prefers-reduced-motion: no-preference) {
-		.ui-lost__petal {
-			animation: ui-lost-fall 7s var(--ease-in-out) infinite;
-		}
-	}
-	@keyframes ui-lost-fall {
-		0% {
-			opacity: 0;
-			translate: 3rem -6rem;
-			rotate: -20deg;
-		}
-		15% {
-			opacity: 1;
-		}
-		50% {
-			translate: -1rem -1rem;
-			rotate: 60deg;
-		}
-		85% {
-			opacity: 1;
-		}
-		100% {
-			opacity: 0;
-			translate: 1.5rem 4rem;
-			rotate: 140deg;
-		}
-	}
-	.ui-lost__code {
-		margin: 0;
-		color: var(--ink-faint);
-		font-family: var(--f-kai);
-		font-weight: var(--w-kai);
-		font-size: var(--fs-1);
-		letter-spacing: 0.6em;
-		padding-inline-start: 0.6em;
-	}
-	.ui-lost__title {
-		margin: 0;
-		font-family: var(--f-display);
-		font-weight: var(--w-display);
-		font-size: clamp(2rem, 6vw, 3rem);
-		letter-spacing: 0.12em;
-	}
-	.ui-lost__note {
-		margin: 0;
-		color: var(--ink-soft);
-		font-family: var(--f-kai);
-		font-weight: var(--w-kai);
-		font-size: var(--fs-1);
-	}
-	.ui-lost__seek {
-		display: flex;
-		gap: var(--s-2);
-		inline-size: min(100%, 22rem);
-		margin-block-start: var(--s-4);
-	}
-	.ui-lost__seek input {
-		flex: 1;
-		min-inline-size: 0;
-		padding: var(--s-2) var(--s-3);
-		border: 0;
-		color: var(--ink);
-		font: inherit;
-		background: var(--chalk-hi);
-		box-shadow:
-			inset 0 0 0 1px var(--line),
-			inset 0 -2px 0 light-dark(var(--leaf-deep), var(--leaf-hi));
-		appearance: none;
-	}
-	.ui-lost__seek input::-webkit-search-cancel-button {
-		display: none;
-	}
-	.ui-lost__seek :is(input, button):focus-visible {
-		outline: 2px solid var(--focus);
-		outline-offset: 2px;
-	}
-	.ui-lost__seek button {
-		inline-size: 2.75rem;
-		border: 0;
-		border-radius: var(--r-seal);
-		color: var(--chalk-hi);
-		font-family: var(--f-serif);
-		font-size: var(--fs-1);
-		background: var(--cinnabar);
-		cursor: pointer;
-	}
-	.ui-lost__ways {
+	.lost__ways {
 		display: flex;
 		flex-wrap: wrap;
 		justify-content: center;
-		gap: var(--s-2) var(--s-6);
-		margin-block-start: var(--s-3);
-	}
-	.ui-lost__ways a {
-		color: var(--link);
-		letter-spacing: 0.15em;
-		text-underline-offset: 0.3em;
+		gap: 1rem;
+		margin-block-start: 2rem;
 	}
 </style>

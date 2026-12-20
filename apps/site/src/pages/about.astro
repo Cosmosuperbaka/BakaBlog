@@ -1,0 +1,138 @@
+---
+import '@bakablog/design/prose.css';
+import '@bakablog/typeset/typeset.css';
+import Discussion from '../components/Discussion.astro';
+import PageTitle from '../components/PageTitle.astro';
+import { splitAbout } from '../data/body.ts';
+import { getData, urls } from '../data/index.ts';
+import Page from '../layouts/Page.astro';
+
+/*
+ * 关于页的正文在后台写：开头的引文排成大字，每个二级标题成为左题右文的一节。
+ * 排印、联系与留言板由页面自己补在后面。
+ */
+const { about, site, guestbook } = getData();
+const { lead, sections } = splitAbout(about.body.html);
+const swatches = [
+	['纸色', '--paper'],
+	['朱红', '--red-fill'],
+	['墨色', '--ink'],
+] as const;
+const showGuestbook = guestbook.enabled || guestbook.floors.length > 0;
+---
+<Page url={urls.about} math={about.body.features.math}>
+	<article data-pagefind-body data-pagefind-meta="kind:页面">
+		<PageTitle title="关于" aside="About" />
+		{lead && <blockquote class="quote ui-rise" data-font="black" style="--i: 1">{lead}</blockquote>}
+		<div class="ui-rise" style="--i: 2" data-about>
+			{sections.map((section) => (
+				<section class="part">
+					{section.title && <h2 class="part__title" data-font="black" id={section.id}>{section.title}</h2>}
+					<div class="part__body prose" set:html={section.html} />
+				</section>
+			))}
+			<section class="part" data-pagefind-ignore>
+				<h2 class="part__title" data-font="black">本站排印</h2>
+				<div class="part__body type">
+					<p class="type__row"><span class="type__big" data-font="latin" lang="en"><i>Fraunces</i></span><span>西文与数字</span></p>
+					<p class="type__row"><span class="type__big" data-font="black">思源宋体</span><span>中文</span></p>
+					<p class="type__row"><span class="type__big" data-font="mono" lang="en">Courier</span><span>代码</span></p>
+					<ul class="type__colors" role="list">
+						{swatches.map(([name, color]) => <li><i style={`background: var(${color})`}></i>{name}</li>)}
+					</ul>
+				</div>
+			</section>
+			{site.author.links.length > 0 && <section class="part" data-pagefind-ignore>
+				<h2 class="part__title" data-font="black">联系</h2>
+				<ul class="part__body contact" role="list">
+					{site.author.links.map((link) => <li><a class="ui-link" href={link.url} rel="me noopener">{link.label}</a></li>)}
+				</ul>
+			</section>}
+		</div>
+	</article>
+	{showGuestbook && <Discussion discussion={guestbook} postId={null} />}
+	<script>
+		import '../scripts/reader.ts';
+	</script>
+</Page>
+
+<style>
+	.quote {
+		margin-block: 3.5rem 1.5rem;
+		font-size: clamp(1.625rem, 3.6vw, 2.5rem);
+		line-height: 1.5;
+		text-wrap: balance;
+	}
+	.quote::before,
+	.quote::after {
+		color: var(--red);
+	}
+	.quote::before {
+		content: "“" / "";
+	}
+	.quote::after {
+		content: "”" / "";
+	}
+	.part {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.625rem 3rem;
+		padding-block: 2.125rem;
+		border-block-end: var(--rule-soft);
+	}
+	.part__title {
+		flex: 0 0 11.25rem;
+		font-size: 1.25rem;
+		line-height: 1.7;
+	}
+	.part__body {
+		--fs-body: 1.0625rem;
+		flex: 1 1 20rem;
+		min-inline-size: 0;
+		font-size: 1.0625rem;
+		line-height: 2;
+	}
+	.part:not(:has(.part__title)) .part__body {
+		margin-inline-start: 14.25rem;
+	}
+	.type__row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0 1.25rem;
+		line-height: 1.6;
+	}
+	.type__big {
+		font-size: 2rem;
+	}
+	.type__colors {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem 1.5rem;
+		margin-block-start: 1rem;
+		font-size: 0.875rem;
+	}
+	.type__colors li {
+		display: flex;
+		align-items: center;
+		gap: 0.625rem;
+	}
+	.type__colors i {
+		inline-size: 2rem;
+		block-size: 2rem;
+		border: var(--rule);
+	}
+	.contact {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.25rem 1.5rem;
+	}
+	@media (width < 48rem) {
+		.part__title {
+			flex-basis: 100%;
+		}
+		.part:not(:has(.part__title)) .part__body {
+			margin-inline-start: 0;
+		}
+	}
+</style>

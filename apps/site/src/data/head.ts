@@ -53,7 +53,7 @@ export function buildHead({ site, origin }: Pick<SiteData, 'site' | 'origin'>, i
 		dateModified: post.contentUpdatedAt,
 		keywords: post.tags,
 		wordCount: post.words,
-		articleSection: info.parent?.title,
+		articleSection: post.category,
 		inLanguage: 'zh-CN',
 	};
 	const structured = {
@@ -75,7 +75,7 @@ export function buildHead({ site, origin }: Pick<SiteData, 'site' | 'origin'>, i
 			'article:published_time': post.publishedAt,
 			'article:modified_time': post.contentUpdatedAt,
 			'article:author': site.author.name,
-			'article:section': info.parent?.title,
+			'article:section': post.category,
 		}),
 	};
 	const twitter = {

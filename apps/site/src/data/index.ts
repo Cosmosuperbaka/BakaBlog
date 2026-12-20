@@ -3,10 +3,10 @@ import type { Content } from './render.ts';
 import { createData, type SiteData } from './views.ts';
 
 export { buildHead, jsonLd } from './head.ts';
-export { type Camera, type ImageView, srcset } from './images.ts';
+export { type ImageView, srcset } from './images.ts';
 export type { PostItem } from './render.ts';
-export { absolute, segment, urls } from './urls.ts';
-export type { Discussion, SiteData } from './views.ts';
+export { absolute, urls } from './urls.ts';
+export type { Discussion, PostView, SiteData } from './views.ts';
 
 let data: SiteData | undefined;
 export function getData() {

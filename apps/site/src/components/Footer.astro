@@ -1,0 +1,33 @@
+---
+import type { License } from '@bakablog/contract';
+import { getData, urls } from '../data/index.ts';
+
+const { site } = getData();
+const year = Number(
+	new Intl.DateTimeFormat('en', { timeZone: site.timezone, year: 'numeric' }).format(new Date()),
+);
+const since = site.footer.since && site.footer.since < year ? `${site.footer.since}–${year}` : year;
+const licenses: Record<Exclude<License, 'reserved'>, [string, string]> = {
+	'cc-by': ['CC BY 4.0', 'licenses/by/4.0'],
+	'cc-by-sa': ['CC BY-SA 4.0', 'licenses/by-sa/4.0'],
+	'cc-by-nd': ['CC BY-ND 4.0', 'licenses/by-nd/4.0'],
+	'cc-by-nc': ['CC BY-NC 4.0', 'licenses/by-nc/4.0'],
+	'cc-by-nc-sa': ['CC BY-NC-SA 4.0', 'licenses/by-nc-sa/4.0'],
+	'cc-by-nc-nd': ['CC BY-NC-ND 4.0', 'licenses/by-nc-nd/4.0'],
+	cc0: ['CC0 1.0', 'publicdomain/zero/1.0'],
+};
+const license = site.license === 'reserved' ? null : licenses[site.license];
+---
+<footer class="ui-foot">
+	<p class="ui-foot__line">
+		<span data-font="latin"><i>© {since} {site.title}</i></span>
+		{license && <a href={`https://creativecommons.org/${license[1]}/`} rel="license">{license[0]}</a>}
+		{site.footer.icp && <a href="https://beian.miit.gov.cn/" rel="nofollow">{site.footer.icp}</a>}
+		{site.footer.police && <span>{site.footer.police}</span>}
+		{site.footer.note && <span>{site.footer.note}</span>}
+	</p>
+	<p class="ui-foot__line">
+		<a href={urls.rss}>RSS</a>
+		<a href={urls.credits}>以 Fraunces 与思源宋体排印</a>
+	</p>
+</footer>

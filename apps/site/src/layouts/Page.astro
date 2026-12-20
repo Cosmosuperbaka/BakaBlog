@@ -1,12 +1,8 @@
 ---
-import '@bakablog/design/patterns.css';
-import '@bakablog/design/flora.css';
 import '../styles/base.css';
-import '../styles/shell.css';
-import '../styles/foot.css';
 import mathStyle from 'katex/dist/katex.min.css?url';
-import Footer from '../components/shell/Footer.astro';
-import Masthead from '../components/shell/Masthead.astro';
+import Footer from '../components/Footer.astro';
+import Masthead from '../components/Masthead.astro';
 import { buildHead, getData, jsonLd, urls } from '../data/index.ts';
 
 interface Props {
@@ -18,35 +14,14 @@ const { site } = data;
 const { url } = Astro.props;
 const info = data.pageInfo(url);
 const head = buildHead(data, info);
-const feeds = [undefined, ...data.channels.map(({ key }) => key)];
 /*
- * 全站唯一的早期脚本：首帧之前定好昼夜、正文字体、字号与入场是否播过，免得闪一下。
- * 只读本机存的偏好，不发请求；存储不可用（隐私模式等）时就跟随系统、用默认排法。
- * 键名都在 bakablog. 下，昼夜开关（scripts/shell.ts）与阅读设置（scripts/post/reading.ts）读写同样的键。
+ * 全站唯一的早期脚本：首帧之前定好昼夜，免得闪一下。只读本机存的偏好，不发请求；
+ * 存储不可用（隐私模式等）时跟随系统。昼夜开关（scripts/shell.ts）读写同一个键。
  */
-// 构建后 data-early 里才有各片的地址。按 tokens.css 的密度与昼夜规则选一片，
-// 纯界面页始终用宋体；正文选本机字体时不预加载。
 const early = `(()=>{
 const d=document.documentElement;
 d.classList.add('js');
-try{
-	const l=localStorage,t=l.getItem('bakablog.theme'),f=l.getItem('bakablog.face'),s=l.getItem('bakablog.size');
-	if(t==='light'||t==='dark')d.dataset.theme=t;
-	if(/^(serif|kai|ipa|system)$/.test(f))d.dataset.face=f;
-	if(s==='s'||s==='l')d.dataset.size=s;
-	if(sessionStorage.getItem('bakablog.intro'))d.dataset.intro='seen';
-}catch{}
-const raw=document.currentScript.dataset.early;
-if(!raw)return;
-const fonts=JSON.parse(raw),{theme,face}=d.dataset;
-const low=matchMedia('(resolution < 1.5dppx)').matches;
-const dark=theme?theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;
-const family=fonts.kai400?(face||(low?'kai':'serif')):'serif';
-const weight=family==='kai'?(low&&!dark?500:400):(!low&&dark?300:400);
-const href=fonts[family+weight];
-if(href)document.head.append(Object.assign(document.createElement('link'),{
-	rel:'preload',as:'font',type:'font/woff2',crossOrigin:'anonymous',href
-}));
+try{const t=localStorage.getItem('bakablog.theme');if(t==='light'||t==='dark')d.dataset.theme=t}catch{}
 })()`;
 ---
 <!doctype html>
@@ -68,10 +43,8 @@ if(href)document.head.append(Object.assign(document.createElement('link'),{
 		<link rel="apple-touch-icon" href={urls.touchIcon} />
 		<link rel="manifest" href={urls.manifest} />
 		<link rel="sitemap" href={urls.sitemap} />
-		{feeds.map((channel) => <>
-			<link rel="alternate" type="application/rss+xml" href={urls.feed('rss', channel)} title={data.pageInfo(channel ? urls.channel(channel) : urls.home).title} />
-			<link rel="alternate" type="application/feed+json" href={urls.feed('json', channel)} title={data.pageInfo(channel ? urls.channel(channel) : urls.home).title} />
-		</>)}
+		<link rel="alternate" type="application/rss+xml" href={urls.rss} title={site.title} />
+		<link rel="alternate" type="application/feed+json" href={urls.jsonFeed} title={site.title} />
 		{Object.entries(head.openGraph).map(([property, content]) => <meta property={property} content={content} />)}
 		{Object.entries(head.twitter).map(([name, content]) => <meta name={name} content={content} />)}
 		<script is:inline type="application/ld+json" set:html={jsonLd(head.structured)} />
@@ -81,13 +54,15 @@ if(href)document.head.append(Object.assign(document.createElement('link'),{
 		<meta name="font-tables" content={urls.tables(url)} />
 		<slot name="head" />
 	</head>
-	<body class="pt-sand">
+	<body>
 		<a class="ui-skip" href="#ui-main">跳到正文</a>
-		<Masthead url={url} />
-		<main id="ui-main" class:list={['ui-main', { 'ui-main--home': url === urls.home }]} tabindex="-1">
-			<slot />
-		</main>
-		<Footer />
+		<div class="ui-page">
+			<Masthead url={url} />
+			<main id="ui-main" class="ui-main" tabindex="-1">
+				<slot />
+			</main>
+			<Footer />
+		</div>
 		<script>
 			import '../scripts/shell.ts';
 		</script>

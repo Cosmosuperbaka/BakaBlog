@@ -1,0 +1,97 @@
+---
+import PageTitle from '../../components/PageTitle.astro';
+import { dotDate, monthName } from '../../data/dates.ts';
+import { getData, urls } from '../../data/index.ts';
+import Page from '../../layouts/Page.astro';
+
+const { archive } = getData();
+---
+<Page url={urls.posts}>
+	<PageTitle title="文章" aside="Archive" />
+	{archive.length === 0 && <p class="ui-empty">还没有文章。</p>}
+	{archive.map(({ year, months }, index) => (
+		<section class="year ui-rise" style={`--i: ${Math.min(index, 3) + 1}`} aria-labelledby={`y${year}`}>
+			<h2 class="year__name" data-font="latin" id={`y${year}`}>{year}</h2>
+			{months.map(({ month, posts }) => (
+				<section class="month" aria-labelledby={`y${year}m${month}`}>
+					<h3 class="month__name" data-font="black" id={`y${year}m${month}`}>{monthName(month)}</h3>
+					<ol class="month__list" role="list">
+						{posts.map((post) => (
+							<li class="row">
+								<time class="row__date" data-font="latin" datetime={post.publishedAt}>{dotDate(post.date)}</time>
+								<a class="row__title" data-font="bold" href={post.url}>{post.title}</a>
+								<span class="row__meta">{post.category} · {post.readingMinutes} 分钟</span>
+							</li>
+						))}
+					</ol>
+				</section>
+			))}
+		</section>
+	))}
+</Page>
+
+<style>
+	.year {
+		margin-block-start: 2.75rem;
+	}
+	.year__name {
+		color: var(--red);
+		font-size: clamp(4rem, 10vw, 7.5rem);
+		font-weight: 300;
+		line-height: 1;
+	}
+	.month {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem 2.5rem;
+		padding-block-start: 2.25rem;
+	}
+	.month__name {
+		flex: 0 0 10rem;
+		padding-block-start: 0.875rem;
+		font-size: 1.375rem;
+		line-height: 1.4;
+	}
+	.month__list {
+		flex: 1 1 20rem;
+		min-inline-size: 0;
+		border-block-start: 2px solid var(--ink);
+	}
+	.row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0.25rem 1.375rem;
+		padding-block: 1.25rem;
+		border-block-end: var(--rule-soft);
+	}
+	.row__date {
+		flex: none;
+		inline-size: 3.5rem;
+		color: var(--red);
+		font-size: 1.125rem;
+	}
+	.row__title {
+		flex: 1 1 14rem;
+		min-inline-size: 0;
+		font-size: 1.3125rem;
+		line-height: 1.45;
+	}
+	.row__meta {
+		color: var(--ink-soft);
+		font-size: 0.8125rem;
+		white-space: nowrap;
+	}
+	@media (width < 40rem) {
+		.month__name {
+			flex-basis: 100%;
+			padding-block-start: 0;
+		}
+		.row__title {
+			flex-basis: calc(100% - 4.875rem);
+		}
+		.row__meta {
+			margin-inline-start: 4.875rem;
+		}
+	}
+</style>

@@ -8,6 +8,7 @@ import {
 } from '@bakablog/markdown/render';
 import { measureText } from '@bakablog/markdown/stats';
 import { SKIP, visit } from 'unist-util-visit';
+import { dateParts, fullDate } from './dates.ts';
 import { type ImageRecord, imageLibrary, srcset } from './images.ts';
 import { urls } from './urls.ts';
 
@@ -20,51 +21,29 @@ export async function prepareContent(
 	snapshot: ExportSnapshot,
 	records: ImageRecord[],
 	origin: string,
+	avatars: ReadonlyMap<string, string> = new Map(),
 	themes?: RenderOptions['themes'],
 ) {
 	const { site } = snapshot;
 	const library = imageLibrary(records);
 	const cover = (ref: typeof site.author.avatar) => ref && library.image(ref);
-	const dates = new Intl.DateTimeFormat('zh-CN', { timeZone: site.timezone, dateStyle: 'long' });
-	const calendar = new Intl.DateTimeFormat('en-US', {
-		timeZone: site.timezone,
-		year: 'numeric',
-		month: 'numeric',
-	});
 	const articles = snapshot.posts.map((entry) => {
-		const {
-			id,
-			slug,
-			title,
-			channel,
-			series,
-			pinned,
-			commentsEnabled,
-			updatedAt,
-			contentUpdatedAt,
-			canonicalUrl,
-		} = entry;
+		const { id, slug, title, category, updatedAt, contentUpdatedAt, canonicalUrl } = entry;
 		const publishedAt = published(entry);
-		const date = new Date(publishedAt);
-		const parts = calendar.formatToParts(date);
-		const year = Number(parts.find((part) => part.type === 'year')?.value);
-		const month = Number(parts.find((part) => part.type === 'month')?.value);
+		const date = dateParts(publishedAt, site.timezone);
 		return {
 			id,
 			slug,
 			title,
-			channel,
-			series,
-			pinned,
+			category,
 			publishedAt,
-			year,
-			dateText: dates.format(date),
+			date,
+			dateText: fullDate(date),
 			updatedAt,
 			contentUpdatedAt,
 			canonicalUrl,
-			commentsEnabled: site.commentsEnabled && commentsEnabled,
+			commentsEnabled: site.commentsEnabled && entry.commentsEnabled,
 			tags: [...new Set(entry.tags)],
-			flower: { month, seed: title },
 			summary: entry.summary || excerpt(entry.body, 140),
 			url: urls.post(slug),
 			cover: cover(entry.cover),
@@ -132,54 +111,20 @@ export async function prepareContent(
 			comments: entry.comments,
 		});
 	}
-	const notes = await Promise.all(
-		snapshot.notes.map(async (note) => ({
-			id: note.id,
-			publishedAt: published(note),
-			updatedAt: note.updatedAt,
-			body: await render(note.body),
-			images: note.images.map((ref) => library.image(ref)),
-		})),
-	);
-	const pages = await Promise.all(
-		snapshot.pages.map(async (page) => ({
-			...page,
-			url: urls.page(page.slug),
-			description: excerpt(page.body, 140),
-			body: await render(page.body),
-		})),
-	);
-	const albums = snapshot.albums.map(
-		({ id, slug, title, description, period, cover: ref, photos, updatedAt, publishedAt }) => ({
-			id,
-			slug,
-			title,
-			description,
-			period,
-			publishedAt: published({ id, publishedAt }),
-			updatedAt,
-			url: urls.album(slug),
-			cover: cover(ref),
-			photos: photos.map((photo) => ({
-				...library.image(photo, photo.caption),
-				camera: library.byId.get(photo.mediaId)?.camera,
-			})),
-		}),
-	);
-	const projects = snapshot.projects.map((project) => ({
-		...project,
-		cover: cover(project.cover),
-	}));
 	return {
 		origin,
 		generatedAt: snapshot.generatedAt,
 		site: { ...site, author: { ...site.author, avatar: cover(site.author.avatar) } },
 		posts,
-		pages,
-		notes,
-		albums,
-		projects,
-		friends: snapshot.friends,
+		about: {
+			body: await render(snapshot.about.body),
+			description: excerpt(snapshot.about.body, 140),
+			updatedAt: snapshot.about.updatedAt,
+		},
+		friends: snapshot.friends.map((friend) => ({
+			...friend,
+			avatar: avatars.get(friend.id) ?? null,
+		})),
 		guestbookComments: snapshot.guestbookComments,
 	};
 }

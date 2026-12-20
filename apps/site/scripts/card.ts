@@ -1,22 +1,19 @@
-// 构建期生成分享图：横版用于链接卡片，竖版带二维码，用于直接发图的平台。
-import { channelNotes } from '@bakablog/contract';
-import QRCode from 'qrcode';
+// 构建期生成 1200×630 的分享图：题名、站名与日期，线和颜色与页面一致。
 import type { PostItem as Post } from '../src/data/render.ts';
 import type { SiteData } from '../src/data/views.ts';
 
 type Site = SiteData['site'];
 
-// 分享图的颜色固定用日间配色，与页面令牌保持一致。
-const paper = '#edf0ec';
-const ink = '#1b2428';
-const inkSoft = '#5e6b6c';
-const rule = '#c9d0cb';
-const accents = { life: '#9c2f4b', tech: '#1f6f8b' };
+// 分享图固定用日间配色，取值与页面令牌一致。
+const paper = '#f4efe6';
+const ink = '#1b1a17';
+const inkSoft = '#5f594e';
+const red = '#b03018';
 
 type Style = Record<string, string | number>;
 interface Node {
-	type: string;
-	props: { style?: Style; children?: (Node | string)[] | string; src?: string };
+	type: 'div';
+	props: { style: Style; children: (Node | string)[] };
 }
 
 const box = (style: Style, ...children: (Node | string)[]): Node => ({
@@ -24,132 +21,75 @@ const box = (style: Style, ...children: (Node | string)[]): Node => ({
 	props: { style: { display: 'flex', ...style }, children },
 });
 
-/** 竖排站名：satori 不支持竖排，逐字叠成一列。 */
-function verticalTitle(site: Site, size: number): Node {
-	return box(
-		{ flexDirection: 'column', fontSize: size, fontWeight: 400, lineHeight: 1.12, color: ink },
-		...[...site.title].map((char) => box({}, char)),
-	);
-}
-
-function channelLine(site: Site, post: Post | undefined, size: number): Node {
-	if (!post) return box({ fontSize: size, color: inkSoft }, site.author.bio);
-	return box(
-		{ alignItems: 'center', fontSize: size, color: accents[post.channel], letterSpacing: 4 },
-		box({
-			width: size * 0.42,
-			height: size * 0.42,
-			borderRadius: 999,
-			background: accents[post.channel],
-			marginRight: size * 0.5,
-		}),
-		channelNotes[post.channel].name,
-	);
-}
-
 /** 截到指定字数，避免长标题或长摘要撑破版面。 */
 const clip = (text: string, max: number) =>
 	[...text].length > max ? `${[...text].slice(0, max - 1).join('')}…` : text;
 
-export function drawCard(site: Site, post?: Post, shareUrl?: string) {
-	return shareUrl && post ? shareCard(site, post, shareUrl) : linkCard(site, post);
-}
+const brand = { fontFamily: 'Baka Fraunces, Baka Serif Black', fontWeight: 900 } as const;
 
-/** 1200×630 的链接卡片图；不传文章时生成站点默认图。 */
-function linkCard(site: Site, post?: Post) {
-	const title = post ? clip(post.title, 38) : site.subtitle;
-	const summary = clip(post ? post.summary : site.description, 64);
+function frame(...children: Node[]) {
 	const tree = box(
 		{
 			width: '100%',
 			height: '100%',
 			boxSizing: 'border-box',
-			background: paper,
+			flexDirection: 'column',
+			justifyContent: 'space-between',
+			padding: '64px 80px 56px',
+			color: ink,
 			fontFamily: 'Baka Serif',
-			padding: '70px 80px',
-			borderLeft: `14px solid ${post ? accents[post.channel] : ink}`,
+			background: paper,
 		},
-		box(
-			{ flexDirection: 'column', width: 850, justifyContent: 'space-between' },
-			channelLine(site, post, 30),
-			box(
-				{ flexDirection: 'column' },
-				box(
-					{
-						fontSize: post && [...title].length > 16 ? 60 : 76,
-						fontWeight: 400,
-						color: ink,
-						lineHeight: 1.3,
-					},
-					title,
-				),
-				box({ fontSize: 30, color: inkSoft, lineHeight: 1.6, marginTop: 24, width: 850 }, summary),
-			),
-			box(
-				{ fontSize: 26, color: inkSoft, borderTop: `1px solid ${rule}`, paddingTop: 22 },
-				post ? `${site.author.name}　${post.dateText}` : site.author.name,
-			),
-		),
-		box({ flex: 1, justifyContent: 'flex-end' }, verticalTitle(site, 104)),
+		...children,
 	);
 	return { tree, width: 1200, height: 630 };
 }
 
-/** 1080×1440 的竖版分享卡片，右下角是文章链接的二维码。 */
-async function shareCard(site: Site, post: Post, url: string) {
-	const qr = await QRCode.toDataURL(url, {
-		margin: 0,
-		width: 220,
-		color: { dark: ink, light: paper },
-	});
-	const tree = box(
-		{
-			width: '100%',
-			height: '100%',
-			boxSizing: 'border-box',
-			background: paper,
-			fontFamily: 'Baka Serif',
-			flexDirection: 'column',
-			padding: '90px 90px 80px',
-			borderTop: `18px solid ${accents[post.channel]}`,
-		},
+/** 站点默认图：刊头占满画面。 */
+function siteCard(site: Site) {
+	const han = /\p{Script=Han}/u.test(site.title);
+	const size = Math.min(han ? 170 : 210, (han ? 1000 : 1800) / [...site.title].length);
+	return frame(
+		box({}),
 		box(
-			{ justifyContent: 'space-between', alignItems: 'flex-start', width: 900 },
-			channelLine(site, post, 36),
-			verticalTitle(site, 92),
+			{ flexDirection: 'column', alignItems: 'center' },
+			box({ ...brand, fontSize: size, fontStyle: 'italic', lineHeight: 1.1 }, site.title),
+			box({ marginTop: 28, fontSize: 34, letterSpacing: 8 }, clip(site.subtitle, 24)),
 		),
-		box(
-			{ flexDirection: 'column', flex: 1, justifyContent: 'center', width: 900 },
-			box(
-				{
-					fontSize: [...post.title].length > 14 ? 72 : 92,
-					fontWeight: 400,
-					color: ink,
-					lineHeight: 1.35,
-				},
-				clip(post.title, 36),
-			),
-			box(
-				{ fontSize: 38, color: inkSoft, lineHeight: 1.75, marginTop: 44, width: 900 },
-				clip(post.summary, 90),
-			),
-		),
+		box({ height: 7, borderTop: `2px solid ${ink}`, borderBottom: `2px solid ${ink}` }),
+	);
+}
+
+function postCard(site: Site, post: Post) {
+	const title = clip(post.title, 40);
+	return frame(
 		box(
 			{
 				justifyContent: 'space-between',
 				alignItems: 'flex-end',
-				borderTop: `1px solid ${rule}`,
-				paddingTop: 44,
-				width: 900,
+				paddingBottom: 18,
+				borderBottom: `2px solid ${ink}`,
 			},
-			box(
-				{ flexDirection: 'column', fontSize: 30, color: inkSoft, lineHeight: 1.7 },
-				box({ color: ink, fontWeight: 400 }, site.author.name),
-				box({}, post.dateText),
-				box({}, '扫码阅读全文'),
-			),
-			{ type: 'img', props: { src: qr, style: { width: 220, height: 220 } } },
+			box({ ...brand, fontSize: 46, fontStyle: 'italic', lineHeight: 1.1 }, site.title),
+			box({ fontFamily: 'Baka Serif Black', fontSize: 28, color: red }, post.category),
 		),
+		box(
+			{ flexDirection: 'column' },
+			box(
+				{
+					fontFamily: 'Baka Serif Black',
+					fontSize: [...title].length > 22 ? 62 : 76,
+					lineHeight: 1.3,
+				},
+				title,
+			),
+			box(
+				{ marginTop: 22, fontSize: 28, lineHeight: 1.65, color: inkSoft },
+				clip(post.summary, 68),
+			),
+		),
+		box({ fontSize: 26, color: inkSoft }, post.dateText),
 	);
-	return { tree, width: 1080, height: 1440 };
 }
+
+export const drawCard = (site: Site, post?: Post) => (post ? postCard(site, post) : siteCard(site));

@@ -1,0 +1,33 @@
+---
+/** 页眉：首页是占满一行的刊头，内页是一行站名加导航。 */
+import { getData, urls } from '../data/index.ts';
+
+interface Props {
+	url: string;
+}
+const { url } = Astro.props;
+const data = getData();
+const { site, nav } = data;
+const home = url === urls.home;
+const here = data.pageInfo(url).parent?.url ?? url;
+const han = /\p{Script=Han}/u.test(site.title) ? 'han' : undefined;
+---
+<header class:list={['ui-mast', { 'ui-mast--home': home }]}>
+	{home
+		? <h1 class="ui-mast__name" data-font="brand" data-script={han}>{site.title}</h1>
+		: <a class="ui-mast__name" data-font="brand" href={urls.home}>{site.title}</a>}
+	{home && site.subtitle && <p class="ui-mast__motto">{site.subtitle}</p>}
+	<nav class="ui-nav" aria-label="主导航">
+		{nav.map((item) => (
+			<a class="ui-nav__link" data-font="bold" href={item.url} aria-current={here === item.url ? (url === item.url ? 'page' : 'true') : undefined}>{item.title}</a>
+		))}
+		<span class="ui-tools">
+			<a class="ui-tool" href={urls.search} aria-label="搜索" aria-current={url === urls.search ? 'page' : undefined}>
+				<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 5 5" /></svg>
+			</a>
+			<button class="ui-tool" type="button" id="ui-theme" aria-label="切换昼夜" data-needs-js>
+				<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" /><path class="ui-half" d="M12 4a8 8 0 0 1 0 16z" /></svg>
+			</button>
+		</span>
+	</nav>
+</header>

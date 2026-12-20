@@ -1,190 +1,96 @@
 ---
-import PageHead from '../components/PageHead.astro';
+import PageTitle from '../components/PageTitle.astro';
 import { urls } from '../data/index.ts';
 import Page from '../layouts/Page.astro';
 
-/*
- * 搜索：静态全文索引（Pagefind），在浏览器里查，不向任何服务发请求。
- * 没有脚本时查不了，搜索框不出现，页面只留一句说明和去归档、标签的链接。
- */
+/* 搜索用构建时生成的静态索引（Pagefind）在浏览器里查，不向任何服务发请求。 */
 ---
 <Page url={urls.search}>
-	<PageHead title="搜索" note="在这座庭院里找一句话、一个词。" flower={{ month: 6, seed: '搜索' }}>
-		<form class="ui-seek" role="search" action={urls.search} data-seek data-needs-js>
-			<label class="ui-sr" for="ui-seek-q">关键词</label>
-			<input
-				class="ui-seek__input"
-				id="ui-seek-q"
-				type="search"
-				name="q"
-				placeholder="比如：海、rebase、冬天"
-				autocomplete="off"
-				spellcheck="false"
-				enterkeyhint="search"
-			/>
-			<button class="ui-seek__go" type="submit">找</button>
-		</form>
-	</PageHead>
-	<div class="ui-pagebody ui-found">
-		<noscript>
-			<p class="ui-empty">
-				搜索要在浏览器里运行脚本才查得了。也可以去<a href={urls.archive}>归档</a>按时间找，或者去<a href={urls.tags}>标签</a>按主题找。
-			</p>
-		</noscript>
-		<p class="ui-found__state" data-font="kai" role="status" data-seek-state data-archive={urls.archive}></p>
-		<ol class="ui-found__list" role="list" data-seek-list></ol>
-		<nav class="ui-found__ways" data-font="kai" aria-label="去别处" data-seek-ways hidden>
-			<a href={urls.tags}>看标签</a>
-			<a href={urls.series}>翻系列</a>
-			<a href={urls.archive}>翻归档</a>
-		</nav>
-	</div>
+	<PageTitle title="搜索" aside="Search" />
+	<form class="seek" role="search" action={urls.search} data-seek data-needs-js>
+		<label class="ui-sr" for="seek-q">关键词</label>
+		<input id="seek-q" type="search" name="q" placeholder="找一句话，或者一个词" autocomplete="off" spellcheck="false" enterkeyhint="search" />
+		<button class="ui-button" data-font="bold" type="submit">搜索</button>
+	</form>
+	<noscript><p class="ui-empty">搜索要用到脚本，当前浏览器没有运行脚本。可以去<a class="ui-link" href={urls.posts}>文章</a>页按时间找。</p></noscript>
+	<p class="state" role="status" data-seek-state data-posts={urls.posts}></p>
+	<ol class="hits" role="list" data-seek-list></ol>
 	<script>
 		import '../scripts/search.ts';
 	</script>
 </Page>
 
 <style>
-	/* 搜索框是一条横放的笺：底下一道金线，按钮是一方小印。 */
-	.ui-seek {
+	.seek {
 		display: flex;
-		align-items: stretch;
-		gap: var(--s-3);
-		max-inline-size: 36rem;
-		margin-block-start: var(--s-5);
+		margin-block-start: 2.5rem;
 	}
-	.ui-seek__input {
+	.seek input {
 		flex: 1;
 		min-inline-size: 0;
-		padding: var(--s-3) var(--s-4);
-		border: 0;
+		min-block-size: 3.25rem;
+		padding: 0.5rem 1rem;
+		border: var(--rule);
+		border-inline-end: 0;
 		border-radius: 0;
-		color: var(--ink);
-		font: inherit;
-		font-size: var(--fs-1);
-		background: var(--chalk-hi);
-		box-shadow:
-			inset 0 0 0 1px var(--line),
-			inset 0 -2px 0 light-dark(var(--leaf-deep), var(--leaf-hi));
+		font-size: 1.125rem;
+		background: var(--paper-hi);
 		appearance: none;
 	}
-	/* WebKit 自带的清除钮样式不合金笺，去掉；清空靠删字。 */
-	.ui-seek__input::-webkit-search-cancel-button {
+	.seek input::-webkit-search-cancel-button {
 		display: none;
 	}
-	.ui-seek__input::placeholder {
-		color: var(--ink-faint);
-	}
-	.ui-seek__input:focus-visible {
-		outline: 2px solid var(--focus);
-		outline-offset: 2px;
-	}
-	.ui-seek__go {
-		flex: none;
-		inline-size: 3.25rem;
-		border: 0;
-		border-radius: var(--r-seal);
-		color: var(--chalk-hi);
-		font-family: var(--f-serif);
-		font-size: var(--fs-2);
-		background: var(--cinnabar);
-		cursor: pointer;
-		transition: transform var(--t-1) var(--ease-out);
-	}
-	.ui-seek__go:active {
-		transform: scale(0.94);
-	}
-	.ui-seek__go:focus-visible {
-		outline: 2px solid var(--focus);
-		outline-offset: 3px;
-	}
-
-	.ui-found {
-		max-inline-size: 52rem;
-	}
-	.ui-found__state {
-		margin: 0;
+	.seek input::placeholder {
 		color: var(--ink-soft);
-		font-size: var(--fs-0);
+		opacity: 1;
 	}
-	.ui-found__state a {
-		color: var(--link);
+	.seek input:focus-visible {
+		outline-offset: 0;
 	}
-	/* 没有结果时给几个去处，与 404 页的那一排一样。 */
-	.ui-found__ways {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--s-2) var(--s-6);
-		margin-block-start: var(--s-3);
+	.seek .ui-button {
+		flex: none;
 	}
-	.ui-found__ways[hidden] {
-		display: none;
+	.state {
+		margin-block-start: 1.75rem;
+		color: var(--ink-soft);
 	}
-	.ui-found__ways a {
-		color: var(--link);
-		letter-spacing: 0.15em;
+	.state :global(a) {
+		color: var(--red);
+		text-decoration: underline 1px;
 		text-underline-offset: 0.3em;
 	}
-	.ui-found__state:empty {
-		display: none;
+	.hits {
+		margin-block-start: 0.5rem;
 	}
-	.ui-found__list {
+	/* 结果由脚本写入，不带组件的作用域标记。 */
+	.hits :global(.hit) {
 		display: grid;
-		gap: var(--s-4);
-		margin: 0;
-		padding: 0;
-		list-style: none;
+		gap: 0.25rem;
+		padding-block: 1.375rem;
+		border-block-end: var(--rule-soft);
 	}
-	.ui-found__list:empty {
-		display: none;
+	.hits :global(.hit:hover) {
+		color: inherit;
 	}
-	/* 每条结果是一张左侧压着石绿边的签条。 */
-	.ui-found__list :global(.ui-hit) {
-		display: grid;
-		gap: var(--s-1);
-		padding: var(--s-4) var(--s-5);
-		color: var(--ink);
-		font-family: var(--f-serif);
-		text-decoration: none;
-		background: var(--chalk-hi);
-		box-shadow:
-			inset 3px 0 0 var(--malachite),
-			inset 0 0 0 1px var(--line),
-			var(--shadow-sheet);
-		transition: translate var(--t-2) var(--ease-out);
+	.hits :global(.hit__title) {
+		font-size: 1.3125rem;
+		line-height: 1.45;
+		transition: color var(--t-1);
 	}
-	.ui-found__list :global(.ui-hit:hover) {
-		translate: 4px 0;
+	.hits :global(.hit:hover .hit__title) {
+		color: var(--red);
 	}
-	.ui-found__list :global(.ui-hit:focus-visible) {
-		outline: 2px solid var(--focus);
-		outline-offset: 3px;
-	}
-	.ui-found__list :global(.ui-hit__title) {
-		font-family: var(--f-serif);
-		font-weight: 400;
-		font-size: var(--fs-2);
-		letter-spacing: 0.04em;
-	}
-	.ui-found__list :global(.ui-hit__kind) {
-		color: var(--ink-faint);
-		font-size: var(--fs--2);
-		letter-spacing: 0.1em;
-	}
-	/* 题目与摘要是运行时才拿到的字；搜索页的字体按全站索引用字裁好，随查询按需取片，与站内其余页同一副宋体。 */
-	.ui-found__list :global(.ui-hit__excerpt) {
-		margin-block-start: var(--s-1);
+	.hits :global(.hit__kind) {
 		color: var(--ink-soft);
-		font-family: var(--f-serif);
-		font-size: var(--fs--1);
-		line-height: 1.8;
+		font-size: 0.8125rem;
 	}
-	.ui-found__list :global(mark) {
-		padding-inline: 0.1em;
-		color: var(--ink);
-		background: color-mix(in oklab, var(--gamboge) 28%, transparent);
+	.hits :global(.hit__excerpt) {
+		font-size: 0.9375rem;
+		line-height: 1.85;
+		overflow-wrap: anywhere;
 	}
-	.ui-found .ui-empty a {
-		color: var(--link);
+	.hits :global(mark) {
+		color: var(--red);
+		background: var(--red-wash);
 	}
 </style>

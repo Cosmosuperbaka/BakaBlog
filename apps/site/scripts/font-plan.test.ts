@@ -1,132 +1,91 @@
 import { probeText } from '@bakablog/typeset';
 import { expect, it } from 'vitest';
-import { searchPlan, subsetPlan, textFor } from './font-plan.ts';
-import { withFontPreload } from './preload.ts';
+import { searchPlan, subsetPlan, textFor, withPreload } from './font-plan.ts';
 
-it.each(['data-font="body"', 'class="other prose"'])(
-	'正文 %s 两族各档都含全文与自检用字',
-	(attr) => {
-		const usage = textFor(
-			`<h1>标题</h1><div ${attr}><p>正文𠮷<code>ab</code></p></div><blockquote>引</blockquote><script>不算</script>`,
-		);
-		expect(usage.hasBody).toBe(true);
-		expect(usage.serif).toBe(textFor('<p>标题正文𠮷ab引</p>').serif);
-		expect(usage.mono).toBe('ab');
-		const shared = `正𠮷${probeText[0]}`;
-		const plan = subsetPlan(usage, shared);
-		const pieces = (id: string) => plan.filter((piece) => piece.id === id);
-		for (const id of ['shared', 'page'])
-			expect(
-				pieces(id)
-					.map((piece) => piece.weight)
-					.sort(),
-			).toEqual([300, 400]);
-		for (const piece of pieces('shared')) expect(piece.text).toBe(shared);
-		for (const piece of pieces('page')) {
-			expect(new Set(piece.text)).toEqual(
-				new Set([...(usage.serif + probeText)].filter((c) => !shared.includes(c))),
-			);
-		}
-		expect(pieces('kai').map((piece) => piece.weight)).toEqual([400, 500]);
-		for (const piece of pieces('kai'))
-			expect(new Set(piece.text)).toEqual(new Set(`正文𠮷ab引${probeText}`));
-		expect(pieces('mono').map((piece) => piece.weight)).toEqual([400]);
-	},
-);
+const byFace = (plan: ReturnType<typeof subsetPlan>, id: string) =>
+	plan.filter((piece) => piece.face.id === id);
 
-it('没有正文、题字和代码时只出两档宋体', () => {
-	const usage = textFor('<div class="ui-prose-note">标题</div>');
-	expect(usage.hasBody).toBe(false);
-	expect(subsetPlan(usage).map((piece) => piece.family)).toEqual(['Baka Serif', 'Baka Serif']);
+it('每个字只进它真正用到的那一档宋体', () => {
+	const usage = textFor(
+		'<h1 data-font="black">题</h1><p>文<b data-font="bold">粗</b><i data-font="latin">年</i></p><span data-font="brand">庭</span><script>不算</script>',
+	);
+	expect(usage).toMatchObject({ serif: '文年', bold: '粗', black: '题庭', mono: '' });
+	expect(() => textFor('<p data-font="kai">字</p>')).toThrow('kai');
 });
 
-it('搜索收录正文外的主标题和多段索引正文，跳过导航、忽略区和无索引页', () => {
+it('正文里的标题、加粗、大字引文和代码按正文样式取字面', () => {
+	const usage = textFor(
+		'<h2>外</h2><div class="prose"><h2>标<a class="md-anchor">#</a></h2><h4>小</h4><p><span class="md-dropcap">首</span>段<strong>重</strong><code>码</code></p><blockquote class="md-pull"><p>引</p></blockquote><table><th>头</th></table><figure class="md-code"><figcaption><span>Shell</span><button class="md-copy" data-done="已复制">复制</button></figcaption></figure></div>',
+	);
+	expect([...usage.black].sort()).toEqual([...'标#首引'].sort());
+	expect([...usage.bold].sort()).toEqual([...'小重头已复制'].sort());
+	expect(usage.mono).toBe('码Shel');
+	for (const char of '外段码↑■') expect(usage.serif).toContain(char);
+	expect(usage.serif).not.toContain('标');
+});
+
+it('占位文字与表单脚本写进页面的提示也算用字', () => {
+	const usage = textFor(
+		'<form class="ui-form"><input placeholder="找"><button data-font="bold" data-busy="正在提交…">交</button></form>',
+	);
+	for (const char of '找没能连上网络') expect(usage.serif).toContain(char);
+	for (const char of '正在提交…') expect(usage.bold).toContain(char);
+});
+
+it('共享片与本页片互斥，各档都带自检样字，西文字面整份输出', () => {
+	const usage = { serif: '甲乙', bold: '丙', black: '', mono: 'x' };
+	const plan = subsetPlan(usage, '甲天');
+	const [shared, page] = byFace(plan, 'serif-400');
+	expect(shared).toMatchObject({ id: 'shared', text: '甲天', ranged: true });
+	expect(new Set(page?.text)).toEqual(
+		new Set([...`乙${probeText}`].filter((char) => char !== '天')),
+	);
+	expect(new Set(byFace(plan, 'serif-700')[0]?.text)).toEqual(new Set(`丙${probeText}`));
+	expect(byFace(plan, 'serif-900')).toEqual([]);
+	expect(plan.filter((piece) => piece.id === 'whole').length).toBe(8);
+});
+
+it('搜索只收索引区内的正文与主标题，跳过忽略区', () => {
 	const page = textFor(
-		'<nav>导航</nav><h1>题<em>目</em></h1><div data-pagefind-body>甲<aside data-pagefind-ignore><b>乙</b></aside></div><p data-pagefind-body>丙<script>丁</script></p>',
+		'<nav>导航</nav><article data-pagefind-body data-pagefind-meta="kind:文章 · 生活"><h1>题</h1>甲<aside data-pagefind-ignore>乙</aside><a data-footnote-backref>↩</a></article>',
 	);
-	expect(page.indexed).toBe('题目甲丙');
-	expect(textFor('<h1>归档</h1>').indexed).toBe('');
-	expect(
-		textFor('<article data-pagefind-body><h1>标题</h1>题文<a data-footnote-backref>↩</a></article>')
-			.indexed,
-	).toBe('标题文');
+	expect(page.indexed).toBe('文章 ·生活题甲');
+	expect(page.titles).toBe('题');
+	expect(textFor('<h1>友链</h1>').indexed).toBe('');
 });
 
-it('结果卡片的类型标签也算索引用字', () => {
-	expect(
-		textFor(
-			'<article data-pagefind-body data-pagefind-meta="kind:文章 · 生活"><h1>题</h1></article>',
-		).indexed,
-	).toBe('文章 ·生活题');
-});
-
-it('搜索首屏与两族各档的增量片互斥，楷体另含状态和非索引页题字', () => {
-	const search = textFor('<h1>搜索</h1><input type="search" placeholder="比如海">');
+it('搜索页首屏只裁本页的字，结果用字分成互不重叠的小片', () => {
+	const search = textFor('<h1 data-font="black">搜索</h1><b data-font="bold">文章</b><p>找</p>');
 	const body = Array.from({ length: 150 }, (_, i) => String.fromCodePoint(0x5000 + i)).join('');
-	const pages = [
-		search,
-		textFor(`<h1>𠮷</h1><div data-pagefind-body>海${body}<code>风</code></div>`),
-		textFor('<p data-font="kai">笺</p><h1>鹊</h1>'),
-	];
-	const plan = searchPlan(search, pages);
-	expect(plan.filter((s) => s.id === 'display')).toEqual(
-		subsetPlan(search).filter((s) => s.id === 'display'),
-	);
-	expect(plan.some((s) => s.family === 'Baka Mono')).toBe(false);
-	const bases = plan.filter((s) => s.id === 'page' || s.id === 'kai');
-	expect(bases).toHaveLength(4);
-	for (const first of bases) {
-		const pieces = plan.filter(
-			(s) => s.family === first.family && !s.as && s.weight === first.weight,
-		);
-		expect(pieces.length).toBeGreaterThan(2);
-		expect(pieces.every((s) => s.ranged)).toBe(true);
-		expect(first.text).not.toContain('𠮷');
-		const text = pieces.map((s) => s.text).join('');
+	const article = textFor(`<article data-pagefind-body><h1>𠮷海</h1>${body}</article>`);
+	const plan = searchPlan(search, [search, article]);
+	for (const [id, expected, absent] of [
+		['serif-400', `找${body}没有找到处`, '鹊'],
+		['serif-700', '文章𠮷海', body[0]],
+	] as const) {
+		const pieces = byFace(plan, id);
+		const text = pieces.map((piece) => piece.text).join('');
+		expect(pieces.every((piece) => piece.ranged)).toBe(true);
 		expect([...text]).toHaveLength(new Set(text).size);
-		for (const c of `𠮷海风${body}${probeText}`) expect(text).toContain(c);
-		expect(text).not.toContain('鹊');
-		if (first.family === 'Baka Kai') {
-			expect(first.text).not.toContain('翻');
-			for (const c of '笺正在找…没有找到「」。换个说法，或者去归档里翻翻。处以上先列出前搜索索引没能载入稍后再试0123456789')
-				expect(text).toContain(c);
-		} else {
-			expect(first.text).toContain('比如海');
-			expect(text).not.toContain('笺');
-		}
+		for (const char of expected) expect(text).toContain(char);
+		expect(text).not.toContain(absent);
+		expect(pieces[0]?.text).not.toContain('𠮷');
 	}
-	const html = withFontPreload(
-		'<script data-early>',
-		plan.map((s) => ({ ...s, url: s.id })),
-		false,
-	);
-	expect(html).toContain('"serif400":"page"');
-	expect(html).not.toContain('result');
+	expect(byFace(plan, 'serif-900')).toHaveLength(1);
 });
 
-it('图表节点和连线标签同时进入宋体、楷体子集，不进搜索摘要', () => {
-	const usage = textFor(
-		'<main data-pagefind-body>文<figure class="md-mermaid" data-pagefind-ignore><svg><text>潮</text><g class="md-mermaid-label"><text><tspan>涨</tspan></text></g></svg></figure></main>',
-	);
-	expect(usage.indexed).toBe('文');
-	expect(usage.serif).toContain('潮涨');
-	expect(usage.kai).toContain('潮涨');
-	expect(usage.mono).toBe('');
-});
-
-it('标题小片只收标题、站名和首字，正文伪元素也有字形', () => {
-	const usage = textFor(
-		'<span class="ui-mast__name">庭</span><div class="prose"><h2><a>题</a></h2><span class="md-dropcap">风</span>雨<pre class="md-mermaid-source">A</pre><a data-footnote-backref>↩</a></div>',
-	);
-	expect(usage.kai).toContain('图表源码');
-	expect(usage.serif).toContain('↑');
-	const display = subsetPlan(usage).filter((piece) => piece.id === 'display');
-	expect(display.map((piece) => piece.weight).sort()).toEqual([300, 400]);
-	for (const piece of display)
-		expect(piece).toMatchObject({
-			family: 'Baka Serif',
-			sourceWeight: 300,
-			as: 'Baka Serif Display',
-			text: '庭题风',
-		});
+it('预加载正文与站名两片，优先用共享片；找不到插入点时报错', () => {
+	const html = '<head><link rel="stylesheet" href="/fonts/tokens.css"></head>';
+	const file = { family: 'Baka Serif', weight: 400, italic: false };
+	const files = [
+		{ ...file, id: 'page', url: '/page.woff2' },
+		{ ...file, id: 'shared', url: '/shared.woff2' },
+		{ id: 'whole', family: 'Baka Fraunces', weight: 900, italic: true, url: '/brand.woff2' },
+	];
+	const out = withPreload(html, files);
+	expect(out.match(/rel="preload"/gu)).toHaveLength(2);
+	expect(out).toContain('/shared.woff2');
+	expect(out).toContain('/brand.woff2');
+	expect(withPreload(html, files.slice(0, 1))).toContain('/page.woff2');
+	expect(() => withPreload('<head></head>', files)).toThrow('令牌样式表');
 });

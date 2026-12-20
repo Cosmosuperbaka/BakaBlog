@@ -5,18 +5,14 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-	albumListResponseSchema,
-	albumSchema,
+	aboutSchema,
 	buildPath,
 	friendListResponseSchema,
 	type Media,
 	type MediaRef,
 	mediaSchema,
-	noteListResponseSchema,
-	pageListResponseSchema,
 	postListResponseSchema,
 	postSchema,
-	projectListResponseSchema,
 	type RouteName,
 	routes,
 } from '@bakablog/contract';
@@ -80,12 +76,10 @@ try {
 					slug: post.slug,
 					title: post.title,
 					summary: post.summary,
-					channel: post.channel,
+					category: post.category,
 					tags: post.tags,
-					series: post.series,
 					cover: post.cover ? ref(post.cover) : null,
 					body: rewrite(post.body),
-					pinned: post.pinned,
 					commentsEnabled: post.commentsEnabled,
 				},
 			}),
@@ -97,16 +91,6 @@ try {
 		posts++;
 	}
 
-	let notes = 0;
-	if (noteListResponseSchema.parse(await call('noteList')).total === 0) {
-		for (const note of fixture.notes.toReversed()) {
-			await call('noteCreate', {
-				json: { body: rewrite(note.body), images: note.images.map(ref) },
-			});
-			notes++;
-		}
-	}
-
 	let friends = 0;
 	if (friendListResponseSchema.parse(await call('friendList')).items.length === 0) {
 		for (const { id: _, version: _version, ...friend } of fixture.friends) {
@@ -115,54 +99,13 @@ try {
 		}
 	}
 
-	if (albumListResponseSchema.parse(await call('albumList')).total === 0) {
-		for (const {
-			slug,
-			title,
-			description,
-			period,
-			place,
-			cover,
-			photos,
-		} of fixture.albums.toReversed()) {
-			const album = albumSchema.parse(
-				await call('albumCreate', {
-					json: {
-						slug,
-						title,
-						description,
-						period,
-						place,
-						cover: cover && ref(cover),
-						photos: photos.map((photo) => ({ ...ref(photo), caption: photo.caption })),
-					},
-				}),
-			);
-			await call('albumPublish', {
-				params: { id: album.id },
-				json: { expectedVersion: album.version },
-			});
-		}
-	}
-	if (projectListResponseSchema.parse(await call('projectList')).items.length === 0) {
-		for (const { id: _, version: _version, cover, ...project } of fixture.projects)
-			await call('projectCreate', { json: { ...project, cover: cover && ref(cover) } });
-	}
-	const pages = pageListResponseSchema.parse(await call('pageList')).items;
-	for (const { slug, title, body, showInNav, sort } of fixture.pages) {
-		const existing = pages.find((page) => page.slug === slug);
-		const json = { slug, title, body: rewrite(body), showInNav, sort };
-		if (existing)
-			await call('pageUpdate', {
-				params: { id: existing.id },
-				json: { ...json, expectedVersion: existing.version },
-			});
-		else await call('pageCreate', { json });
-	}
+	const about = aboutSchema.parse(await call('aboutGet'));
+	if (!about.body)
+		await call('aboutUpdate', {
+			json: { expectedVersion: about.version, body: rewrite(fixture.about.body) },
+		});
 
-	console.log(
-		`已导入：${uploaded.size} 张图片，${posts} 篇文章，${notes} 条短记，${friends} 条友链，${fixture.pages.length} 个页面`,
-	);
+	console.log(`已导入：${uploaded.size} 张图片，${posts} 篇文章，${friends} 条友链`);
 } finally {
 	rmSync(staging, { recursive: true, force: true });
 }

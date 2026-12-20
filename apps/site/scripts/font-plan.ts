@@ -1,106 +1,138 @@
 import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { buildSubsets, faces, type SubsetSpec } from '@bakablog/design/fonts';
+import { buildSubsets, type Face, faces, type SubsetSpec } from '@bakablog/design/fonts';
 import { probeText } from '@bakablog/typeset';
 import { fromHtml } from 'hast-util-from-html';
 import { urls } from '../src/data/urls.ts';
 import type { SiteData } from '../src/data/views.ts';
 import { builtFile, cache, save } from './files.ts';
 
-const ascii = Array.from({ length: 95 }, (_, index) => String.fromCharCode(index + 32)).join('');
-const unique = (value: string) => [...new Set(value)].join('');
-const typography = `blockquote, figcaption, [data-font="kai"] {
-	font-family: var(--f-kai);
-	font-weight: var(--w-kai);
-}
-pre, code, kbd, samp { font-family: var(--f-mono); }`;
-
-export interface Usage {
-	serif: string;
-	kai: string;
+/**
+ * 按字面统计一页的用字。思源宋体的三档各裁各的，一个字只进它真正用到的那几档；
+ * Fraunces 与 Courier Prime 整份输出，里面没有的字（汉字）要落到后备的那一档宋体上。
+ */
+type Han = 'serif' | 'bold' | 'black';
+export interface Usage extends Record<Han, string> {
 	mono: string;
-	display: string;
 }
 
-// 除各级标题外，站名、文章卡片和正文里的这些字也用 --f-display。
-const displayClasses = new Set([
-	'ui-mast__name',
-	'ui-foot__name',
-	'ui-card-title',
-	'md-dropcap',
-	'md-callout-title',
-	'md-postcard-title',
-]);
+const ascii = Array.from({ length: 95 }, (_, index) => String.fromCharCode(index + 32)).join('');
+const unique = (value: Iterable<string>) => [...new Set(value)].join('');
+
+/** data-font 的取值对应的后备宋体，与 base.css 的字面标记一致。 */
+const marks: Record<string, Han | 'mono'> = {
+	serif: 'serif',
+	latin: 'serif',
+	mono: 'mono',
+	bold: 'bold',
+	black: 'black',
+	brand: 'black',
+};
+
+/** 正文样式里换字面的元素，与 prose.css 一致。 */
+const proseTags: Record<string, Han | 'mono'> = {
+	h2: 'black',
+	h3: 'black',
+	h4: 'bold',
+	strong: 'bold',
+	th: 'bold',
+	summary: 'bold',
+	code: 'mono',
+	kbd: 'mono',
+};
+const proseClasses: Record<string, Han | 'mono'> = {
+	'md-dropcap': 'black',
+	'md-pull': 'black',
+	'md-callout-title': 'bold',
+	'md-postcard-title': 'bold',
+	'md-video': 'bold',
+	'md-code': 'mono',
+	'md-copy': 'bold',
+	'md-plain': 'mono',
+	'md-mermaid-source': 'mono',
+};
+/** 正文样式用 content 画出来的字，不在文本节点里。 */
+const generated = '—■↑图表源码（）+·　';
+
+/** 脚本写进页面的字：取脚本里的字符串，免得另维护一份清单。 */
+function scriptText(...names: string[]) {
+	return names
+		.map((name) => {
+			const source = readFileSync(join(import.meta.dirname, '../src/scripts', name), 'utf8');
+			return (
+				source.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gmu, '').match(/'[^'\n]*'|`[^`]*`/gu) ?? []
+			).join('');
+		})
+		.join('')
+		.replace(/[\p{ASCII}]/gu, '');
+}
+const formText = scriptText('form.ts', 'talk.ts', 'apply.ts');
 
 export function textFor(html: string) {
 	const tree = fromHtml(html);
-	let serif = '';
-	let kai = '';
-	let mono = '';
-	let display = '';
-	let hasBody = false;
-	let indexed = '';
-	let hasIndex = false;
+	const text: Record<Han | 'mono', string> = { serif: '', bold: '', black: '', mono: '' };
+	const indexed = { text: '', titles: '' };
+	function add(face: Han | 'mono', value: string) {
+		text[face] += value;
+		if (face === 'mono') text.serif += value;
+	}
 	function collect(
 		node: (typeof tree.children)[number],
-		hand: boolean,
-		code: boolean,
-		title: boolean,
+		face: Han | 'mono',
+		prose: boolean,
 		search: 'outside' | 'include' | 'ignore',
+		title: boolean,
 	) {
 		if (node.type === 'text') {
-			serif += node.value;
-			if (search === 'include') indexed += node.value;
-			if (hand) kai += node.value;
-			if (code) mono += node.value;
-			if (title) display += node.value;
+			add(face, node.value);
+			if (search === 'include') indexed.text += node.value;
+			if (search === 'include' && title) indexed.titles += node.value;
 			return;
 		}
 		if (node.type !== 'element') return;
 		const { tagName, properties } = node;
 		if (['head', 'script', 'style', 'template'].includes(tagName)) return;
-		if (tagName === 'input' && properties.type === 'search') serif += properties.placeholder ?? '';
-		// 短记、作品和相册的 h1 在索引正文外，Pagefind 仍会取它作结果标题。
+		const classes = Array.isArray(properties.className) ? properties.className.map(String) : [];
+		let own = face;
+		if (prose) {
+			own = proseTags[tagName] ?? own;
+			for (const name of classes) own = proseClasses[name] ?? own;
+		}
+		if (typeof properties.dataFont === 'string') {
+			const mark = marks[properties.dataFont];
+			if (!mark) throw new Error(`不认识的字面标记：${properties.dataFont}`);
+			own = mark;
+		}
+		for (const value of [
+			properties.placeholder,
+			properties.dataBusy,
+			properties.dataDone,
+			properties.dataFailed,
+		])
+			if (typeof value === 'string') add(own, value);
+		if (classes.includes('ui-form')) add('serif', formText);
+		if (classes.includes('prose')) add('serif', generated);
 		if (properties.dataPagefindIgnore !== undefined || properties.dataFootnoteBackref !== undefined)
 			search = 'ignore';
-		if (search !== 'ignore') {
-			const inIndex = properties.dataPagefindBody !== undefined;
-			hasIndex ||= inIndex;
-			if (inIndex || tagName === 'h1') search = 'include';
-		}
-		const classes = Array.isArray(properties.className) ? properties.className : [];
-		// prose.css 生成的可见文字不在文本节点里。
-		if (properties.dataFootnoteBackref !== undefined) serif += '↑';
-		// 结果卡片上的类型标签取自 data-pagefind-meta 的 kind，不在文本节点里。
+		if (search !== 'ignore' && properties.dataPagefindBody !== undefined) search = 'include';
+		// 结果上的类型标签取自 data-pagefind-meta 的 kind，不在文本节点里。
 		if (search === 'include' && typeof properties.dataPagefindMeta === 'string')
-			indexed += properties.dataPagefindMeta.replace(/^[^:]*:/u, '');
-		if (classes.includes('md-mermaid-source')) kai += '图表源码';
-		// 低密度屏默认用楷体，不能要求每个套用 prose 的模板都另加标记。
-		const body = properties.dataFont === 'body' || classes.includes('prose');
-		hasBody ||= body;
-		const useKai =
-			hand ||
-			body ||
-			classes.includes('md-mermaid') ||
-			properties.dataFont === 'kai' ||
-			['blockquote', 'figcaption'].includes(tagName);
-		const useMono = code || ['pre', 'code', 'kbd', 'samp'].includes(tagName);
-		const useDisplay =
-			title ||
-			/^h[1-3]$/u.test(tagName) ||
-			classes.some((name) => displayClasses.has(String(name)));
-		for (const child of node.children) collect(child, useKai, useMono, useDisplay, search);
+			indexed.text += properties.dataPagefindMeta.replace(/^[^:]*:/u, '');
+		for (const child of node.children)
+			collect(child, own, prose || classes.includes('prose'), search, title || tagName === 'h1');
 	}
-	for (const child of tree.children) collect(child, false, false, false, 'outside');
+	for (const child of tree.children) collect(child, 'serif', false, 'outside', false);
+	const clean = (value: string) => unique(value.replace(/\p{Cc}/gu, ''));
 	return {
-		indexed: hasIndex ? unique(indexed) : '',
-		serif: unique(serif),
-		kai: unique(kai),
-		mono: unique(mono),
-		display: unique(display),
-		hasBody,
+		serif: clean(text.serif),
+		bold: clean(text.bold),
+		black: clean(text.black),
+		mono: clean(text.mono),
+		indexed: clean(indexed.text),
+		titles: clean(indexed.titles),
 	};
 }
+export type PageText = ReturnType<typeof textFor>;
 
 export function pageTexts(data: SiteData) {
 	return new Map(
@@ -108,98 +140,98 @@ export function pageTexts(data: SiteData) {
 	);
 }
 
-function pageFrequency(texts: string[]) {
+/** 按多少页用到排序，同频字按首次出现的先后。 */
+function byFrequency(texts: string[]) {
 	const frequency = new Map<string, number>();
-	for (const text of texts) {
+	for (const text of texts)
 		for (const char of text) frequency.set(char, (frequency.get(char) ?? 0) + 1);
-	}
-	return Array.from(frequency);
+	return [...frequency].sort((left, right) => right[1] - left[1]);
 }
 
-export function sharedText(data: SiteData, pages: Map<string, Usage>) {
-	const common = pageFrequency(data.posts.map((post) => pages.get(post.url)?.serif ?? ''))
-		.filter(([, count]) => count >= Math.max(2, data.posts.length / 2))
+/** 半数以上文章都用到的正文字单独成一片，翻到下一篇时不必重新下载。 */
+export function sharedText(data: SiteData, pages: ReadonlyMap<string, PageText>) {
+	const threshold = Math.max(2, data.posts.length / 2);
+	return byFrequency(data.posts.map((post) => pages.get(post.url)?.serif ?? ''))
+		.filter(([, count]) => count >= threshold)
 		.map(([char]) => char)
 		.join('');
-	return common.replace(/\p{Cc}/gu, '');
 }
 
-export function combined(pages: Map<string, Usage>): Usage {
-	const text = (key: keyof Usage) =>
-		unique(Array.from(pages.values(), (usage) => usage[key]).join(''));
-	return { serif: text('serif'), kai: text('kai'), mono: text('mono'), display: text('display') };
+const hanFaces = faces.filter((face): face is Face & { widthGroup: Han } => !face.whole);
+const wholeFaces = faces.filter((face) => face.whole);
+
+export function subsetPlan(usage: Usage, shared = '') {
+	const subsets: SubsetSpec[] = [];
+	for (const face of hanFaces) {
+		const text = usage[face.widthGroup];
+		if (!text) continue;
+		const base = face.widthGroup === 'serif' ? shared : '';
+		if (base) subsets.push({ id: 'shared', face, text: base, ranged: true });
+		// 字宽自检的样字必须真的随每一档出片，不能落到后备字体上。
+		const own = unique(text + probeText);
+		subsets.push({
+			id: 'page',
+			face,
+			text: [...own].filter((char) => !base.includes(char)).join(''),
+		});
+	}
+	for (const face of wholeFaces)
+		subsets.push({
+			id: 'whole',
+			face,
+			text: face.widthGroup && usage.mono ? ascii + usage.mono : '',
+		});
+	return subsets;
 }
 
-async function publishSubsets(folder: string | null, subsets: SubsetSpec[]) {
+const searchText = scriptText('search.ts');
+const chunkSize = 64;
+
+/** 搜索结果可能用到任何一篇的字：本页的字照常裁，其余按码位分成小片，用到才下载。 */
+export function searchPlan(usage: Usage, pages: Iterable<PageText>) {
+	const all = [...pages];
+	const join = (texts: string[]) =>
+		byFrequency(texts)
+			.map(([char]) => char)
+			.join('');
+	const later: Record<Han, string> = {
+		// Pagefind 在段落之间补句点和空格。
+		serif: `${searchText}${ascii}${join(all.map((page) => page.indexed))}`,
+		bold: ascii + join(all.map((page) => page.titles)),
+		black: '',
+	};
+	const subsets = subsetPlan(usage);
+	for (const piece of [...subsets]) {
+		const group = piece.face.widthGroup;
+		if (piece.id !== 'page' || !group || group === 'mono' || !later[group]) continue;
+		piece.ranged = true;
+		const base = new Set(piece.text);
+		const extra = [...new Set(later[group])].filter((char) => !base.has(char));
+		for (let i = 0; i < extra.length; i += chunkSize)
+			subsets.push({
+				id: 'result',
+				face: piece.face,
+				text: extra.slice(i, i + chunkSize).join(''),
+				ranged: true,
+			});
+	}
+	return subsets;
+}
+
+export async function emitFonts(folder: string, subsets: SubsetSpec[]) {
 	const outDir = mkdtempSync(join(cache, 'font-stage-'));
 	try {
-		const result = await buildSubsets({ outDir, publicPath: urls.fonts, subsets });
-		if (folder) cpSync(outDir, join(folder, urls.fonts), { recursive: true, force: false });
-		return result;
+		const { files, tables, fallbackCss } = await buildSubsets({
+			outDir,
+			publicPath: urls.fonts,
+			subsets,
+		});
+		cpSync(outDir, join(folder, urls.fonts), { recursive: true, force: false });
+		const rules = files.map((file) => file.rule);
+		return { files, tables, css: [...rules.reverse(), fallbackCss].join('\n') };
 	} finally {
 		rmSync(outDir, { recursive: true, force: true, maxRetries: 3 });
 	}
-}
-
-export function subsetPlan(usage: Usage, shared = '') {
-	const base = new Set(shared);
-	// 字宽行程能跨过未请求的字，自检样字必须确实随每个字重出片。
-	const extra = [...new Set(usage.serif + probeText)].filter((char) => !base.has(char)).join('');
-	const subsets: SubsetSpec[] = [];
-	for (const { family, weight } of faces) {
-		if (family === 'Baka Serif') {
-			// 新致宋原版登记在 300，标题两档都从它取字，避免 400 换成屏幕版。
-			if (usage.display)
-				subsets.push({
-					id: 'display',
-					family,
-					as: 'Baka Serif Display',
-					weight,
-					sourceWeight: 300,
-					text: usage.display,
-				});
-			if (shared) subsets.push({ id: 'shared', family, weight, text: shared, ranged: true });
-			if (extra) subsets.push({ id: 'page', family, weight, text: extra });
-		} else if (family === 'Baka Kai' && usage.kai) {
-			subsets.push({ id: 'kai', family, weight, text: unique(usage.kai + probeText) });
-		} else if (family === 'Baka Mono' && usage.mono) {
-			subsets.push({ id: 'mono', family, weight, text: ascii + usage.mono });
-		}
-	}
-	return subsets;
-}
-
-// 搜索状态由脚本写入，不在静态 HTML 中。空状态还会用楷体回显查询词。
-const statusText =
-	'正在找……没有找到「」。换个说法，或者去归档里翻翻。处以上先列出前搜索索引没能载入稍后再试0123456789 ';
-const chunkSize = 64;
-
-export function searchPlan(usage: Usage, pages: Iterable<ReturnType<typeof textFor>>) {
-	const all = Array.from(pages);
-	// 多篇共有的字优先聚在一起，同频字按首次出现顺序排列，尽量让同一篇的字落在一起。
-	const indexed = pageFrequency(all.map((page) => page.indexed))
-		.sort((a, b) => b[1] - a[1])
-		.map(([char]) => char)
-		.join('');
-	const kai = statusText + indexed + all.map((page) => page.kai).join('');
-	// 首屏只预加载本页文字，状态和结果不参与预加载。同一字面各片互不重叠。
-	const subsets = subsetPlan({ ...usage, kai: usage.kai || probeText });
-	for (const piece of [...subsets]) {
-		if (piece.family === 'Baka Mono' || piece.as) continue;
-		piece.ranged = true;
-		const base = new Set(piece.text);
-		const text = piece.family === 'Baka Kai' ? kai : `${indexed}. `; // Pagefind 在段落间补句点和空格。
-		const extra = [...new Set(text)].filter((char) => !base.has(char) && !/\p{Cc}/u.test(char));
-		for (let i = 0; i < extra.length; i += chunkSize)
-			subsets.push({ ...piece, id: 'result', text: extra.slice(i, i + chunkSize).join('') });
-	}
-	return subsets;
-}
-
-export async function emitFonts(folder: string | null, subsets: SubsetSpec[]) {
-	const { files, tables, fallbackCss } = await publishSubsets(folder, subsets);
-	const rules = files.map((file) => file.rule);
-	return { files, tables, css: [...rules.reverse(), fallbackCss, typography].join('\n') };
 }
 
 export function writeStyles(
@@ -209,4 +241,22 @@ export function writeStyles(
 ) {
 	save(join(folder, decodeURIComponent(urls.fontStyle(url))), fonts.css);
 	save(join(folder, decodeURIComponent(urls.tables(url))), JSON.stringify(fonts.tables));
+}
+
+/** 预加载每页首屏都要的两片：正文宋体与站名。 */
+export function withPreload(
+	html: string,
+	files: readonly { id: string; family: string; weight: number; italic: boolean; url: string }[],
+) {
+	const body =
+		files.find((file) => file.id === 'shared') ??
+		files.find((file) => file.id === 'page' && file.family === 'Baka Serif');
+	const brand = files.find((file) => file.family === 'Baka Fraunces' && file.weight === 900);
+	const anchor = `<link rel="stylesheet" href="${urls.tokens}"`;
+	if (!html.includes(anchor)) throw new Error('页面里找不到令牌样式表，没法插入字体预加载');
+	const links = [body, brand].map(
+		(file) =>
+			file && `<link rel="preload" as="font" type="font/woff2" crossorigin href="${file.url}">`,
+	);
+	return html.replace(anchor, `${links.filter(Boolean).join('')}${anchor}`);
 }

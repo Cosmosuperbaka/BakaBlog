@@ -5,12 +5,12 @@ import { buildPath, type ExportSnapshot, floors } from '@bakablog/contract';
 import { XMLParser } from 'fast-xml-parser';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { buildFixture } from '../../fixtures/build.ts';
-import { decorateBody } from './article.ts';
+import { decoratePost } from './body.ts';
 import { buildHead, jsonLd } from './head.ts';
 import type { ImageRecord } from './images.ts';
 import { publications, subscription } from './publications.ts';
 import { type Content, prepareContent } from './render.ts';
-import { absolute, segment, urls } from './urls.ts';
+import { absolute, urls } from './urls.ts';
 import { createData, type SiteData } from './views.ts';
 
 const origin = 'https://example.com';
@@ -37,69 +37,30 @@ beforeAll(async () => {
 	data = createData({
 		...content,
 		posts: content.posts.toReversed(),
-		pages: content.pages.toReversed(),
-		notes: content.notes.toReversed(),
-		projects: content.projects.toReversed(),
-		albums: content.albums.toReversed(),
 		friends: content.friends.toReversed(),
 	});
 });
 
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
-it('时间线与置顶分开，上一篇更早，边界没有循环链接', () => {
+it('文章按时间倒序，上一篇更早，两端没有循环链接', () => {
 	expect(data.posts.slice(0, 3).map(({ slug }) => slug)).toEqual(['compose', 'sea', 'sqlite']);
-	expect(data.pinned.map(({ slug }) => slug)).toEqual(['compose']);
 	expect(data.post('sea').previous?.slug).toBe('sqlite');
 	expect(data.post('sea').next?.slug).toBe('compose');
 	expect(data.post('compose').next).toBeNull();
 	expect(data.post('solstice').previous).toBeNull();
-	expect(data.channels.map(({ key, posts }) => [key, posts.length])).toEqual([
-		['life', 7],
-		['tech', 6],
-	]);
 });
 
-it('系列按 order 而不是发布时间排序，相关性兼顾系列、标签、栏目与新旧', () => {
-	expect(data.series[0]?.posts.map(({ slug }) => slug)).toEqual(['static', 'draft', 'agent']);
-	const post = data.post('draft');
-	expect(post.seriesPrevious?.slug).toBe('static');
-	expect(post.seriesNext?.slug).toBe('agent');
-	expect(data.post('agent').seriesNext).toBeNull();
-	expect(post.related.map(({ slug }) => slug)).toEqual(['agent', 'static', 'sqlite']);
-	expect(data.post('sea').related[0]?.slug).toBe('pier');
-	expect(data.post('compose').related.some((other) => other.slug === 'compose')).toBe(false);
-});
-
-it('同篇相同标签只计一次，标签按篇数排列，标签列表按时间倒序', () => {
-	const copy = structuredClone(content);
-	copy.posts.find(({ item }) => item.slug === 'sea')?.item.tags.push('出门');
-	const tags = createData(copy).tags;
-	expect(tags[0]).toMatchObject({ name: '出门', count: 4 });
-	expect(tags[0]?.posts.map(({ slug }) => slug)).toEqual(['sea', 'pier', 'lost', 'library']);
-});
-
-it('归档月份倒序，花历按一至十二月补零，文章总字数只累加一次', () => {
-	expect(data.archive.map(({ year, count }) => [year, count])).toEqual([
-		[2026, 12],
-		[2025, 1],
-	]);
+it('全部文章按年月倒序分组，不按分类分', () => {
+	expect(data.archive.map(({ year }) => year)).toEqual([2026, 2025]);
 	expect(data.archive[0]?.months.map(({ month }) => month)).toEqual([
 		12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1,
 	]);
-	expect(data.stats.years[1]?.months).toEqual(Array(12).fill(1));
-	expect(data.stats.years[0]?.months).toEqual([...Array(11).fill(0), 1]);
-	expect(data.stats).toMatchObject({
-		postCount: 13,
-		startedAt: '2025-12-21T04:00:00.000Z',
-		words: data.posts.reduce((sum, item) => sum + item.words, 0),
-	});
-	expect(data.post('sea').flower).toEqual({ month: 11, seed: '雨停之后去看海' });
-	expect(data.post('sea').words).toBeGreaterThan(200);
-	expect(data.post('sea').readingMinutes).toBe(2);
+	const listed = data.archive.flatMap(({ months }) => months.flatMap(({ posts }) => posts));
+	expect(listed).toEqual(data.posts);
 });
 
-it('按站点时区跨年分组；空时间线不虚构建站日', async () => {
+it('按站点时区跨年分组；没有文章时各处都是空的', async () => {
 	const [entry] = snapshot.posts;
 	if (!entry) throw new Error('示例缺少文章');
 	const prepared = await prepareContent(
@@ -107,28 +68,22 @@ it('按站点时区跨年分组；空时间线不虚构建站日', async () => {
 		images,
 		origin,
 	);
-	expect(prepared.posts[0]?.item).toMatchObject({ year: 2026, flower: { month: 1 } });
+	expect(prepared.posts[0]?.item.date).toEqual({ year: 2026, month: 1, day: 1 });
 	const empty = createData({ ...content, posts: [] });
-	expect(empty.stats).toEqual({ postCount: 0, words: 0, years: [], startedAt: null });
 	expect(empty.archive).toEqual([]);
-	expect(empty.channels.every((channel) => channel.posts.length === 0)).toBe(true);
+	expect(empty.pageInfo(urls.home).modified).toBe(snapshot.generatedAt);
 });
 
-it('导航只列可见页面，非文章实体也排序，照片与封面共享同一派生结果', () => {
-	expect(data.pages.map(({ slug }) => slug)).toEqual(['about', 'now']);
-	expect(data.nav.map(({ url }) => url)).toContain('/about/');
-	expect(data.nav.map(({ url }) => url)).not.toContain('/now/');
-	expect(data.friends[0]?.name).toBe('麦田');
-	expect(data.projects[0]?.name).toBe('忘却之庭');
-	expect(data.albums[0]?.slug).toBe('winter');
-	expect(data.albums[1]?.photos[0]?.src).toEqual(data.post('sea').cover?.src);
-	expect(data.notes[0]?.id).toBe('flowers');
+it('导航固定三项，友链按次序排，标签去重', () => {
+	expect(data.nav.map(({ url }) => url)).toEqual(['/posts/', '/friends/', '/about/']);
+	expect(data.friends.map(({ name }) => name)).toEqual(['麦田', '南风']);
+	expect(data.friends[0]?.avatar).toBeNull();
+	expect(data.post('sea').tags).toEqual(['出门', '海']);
 });
 
-it('正文、短记和独立页共用渲染器，保留目录、特性、文章卡片和派生图', () => {
+it('文章与关于页共用渲染器，保留特性、文章卡片和派生图', () => {
 	const sea = data.post('sea').body;
 	expect(sea.features.footnotes).toBe(true);
-	expect(sea.headings.map(({ text }) => text)).toEqual(['防波堤上的人', '堤下的小店', '回程']);
 	expect(sea.html).toContain('wave.avif');
 	expect(sea.html).toContain('wave.webp');
 	expect(sea.html).not.toContain('wave.png');
@@ -139,8 +94,7 @@ it('正文、短记和独立页共用渲染器，保留目录、特性、文章�
 		table: true,
 	});
 	expect(data.post('agent').body.html).toContain('md-postcard');
-	expect(data.notes[1]?.body.html).toContain('<code');
-	expect(data.pages[1]?.body.headings[0]?.text).toBe('十二月');
+	expect(data.about.body.html).toContain('<h2');
 });
 
 it('正文原图链接也要改写，外部图片不能让静态阅读发起第三方请求', async () => {
@@ -182,28 +136,20 @@ it('回复按父楼归入，无父楼的回复不展示，站主身份不丢失'
 	expect(data.guestbook.floors[0]?.replies[0]?.isOwner).toBe(true);
 });
 
-it('只有公开地址与站点、单篇或留言板开关同时允许时才能提交', async () => {
-	expect(data.post('sea').discussion).toMatchObject({
-		enabled: true,
-		canSubmit: false,
-		endpoint: null,
-	});
-	expect(data.guestbook.canSubmit).toBe(false);
-	const enabled = createData(content, origin);
-	expect(enabled.guestbook.endpoint).toBe(origin + buildPath('commentSubmit'));
-	expect(enabled.post('sea').discussion.canSubmit).toBe(true);
-	expect(enabled.post('library').discussion.canSubmit).toBe(false);
-	const closed = createData(
-		await prepareContent(
-			{ ...snapshot, site: { ...snapshot.site, commentsEnabled: false } },
-			images,
-			origin,
-		),
-		origin,
-	);
-	expect(closed.guestbook.canSubmit).toBe(false);
-	expect(closed.post('sea').discussion.canSubmit).toBe(false);
+it('只有填了公开地址、站点与单篇开关都打开时才能提交', async () => {
+	expect(data.post('sea').discussion).toMatchObject({ enabled: true, endpoint: null });
+	expect(data.friendApply).toEqual({ enabled: true, endpoint: null });
+	const open = createData(content, origin);
+	expect(open.guestbook.endpoint).toBe(origin + buildPath('commentSubmit'));
+	expect(open.post('sea').discussion.endpoint).toBe(origin + buildPath('commentSubmit'));
+	expect(open.post('library').discussion).toMatchObject({ enabled: false, endpoint: null });
+	expect(open.friendApply.endpoint).toBe(origin + buildPath('friendApply'));
+	const site = { ...snapshot.site, commentsEnabled: false, friendApplyEnabled: false };
+	const closed = createData(await prepareContent({ ...snapshot, site }, images, origin), origin);
+	expect(closed.guestbook.endpoint).toBeNull();
+	expect(closed.post('sea').discussion.endpoint).toBeNull();
 	expect(closed.post('sea').discussion.floors).toHaveLength(2);
+	expect(closed.friendApply).toEqual({ enabled: false, endpoint: null });
 });
 
 it('每类页面的 head 有绝对地址、分享图和结构化数据，文章使用内容修改时间', () => {
@@ -234,8 +180,8 @@ it('每类页面的 head 有绝对地址、分享图和结构化数据，文章�
 	});
 	expect(head.structured['@graph'][2]).toMatchObject({
 		itemListElement: [
-			{ position: 1, name: '忘却之庭' },
-			{ position: 2, name: '技术' },
+			{ position: 1, name: 'BakaBlog' },
+			{ position: 2, name: '文章' },
 			{ position: 3, name: item.title },
 		],
 	});
@@ -254,7 +200,7 @@ it('文章整图排除搜索，订阅按原顺序还原成功和失败的图表�
 	const sample = createData(
 		await prepareContent({ ...snapshot, posts: [{ ...entry, body }] }, images, origin),
 	);
-	const page = decorateBody(sample.post(entry.slug).body.html, 'tech').html;
+	const page = decoratePost(sample.post(entry.slug).body.html);
 	expect(page.match(/<figure class="md-mermaid"[^>]*data-pagefind-ignore/g)).toHaveLength(3);
 	expect(page.match(/<svg /g)).toHaveLength(2);
 	expect(page).not.toContain('graph LR');
@@ -271,16 +217,15 @@ it('文章整图排除搜索，订阅按原顺序还原成功和失败的图表�
 });
 
 it('RSS 与 JSON Feed 输出等价全文，图片候选、引用和脚注均为绝对地址', () => {
-	const { rss, json } = subscription(data, 'life');
+	const { rss, json } = subscription(data);
 	const parsed = new XMLParser({ parseTagValue: false }).parse(rss);
-	expect(json.items).toHaveLength(7);
-	const first = json.items[0];
-	expect(parsed.rss.channel.item[0]['content:encoded']).toBe(first?.content_html);
+	expect(json.items).toHaveLength(13);
+	const first = json.items[1];
+	expect(parsed.rss.channel.item[1]['content:encoded']).toBe(first?.content_html);
 	expect(first?.content_html).toContain('https://example.com/media/wave.avif');
 	expect(first?.content_html).toContain('https://example.com/posts/sea/#fn-1');
 	expect(first?.content_html).toContain('后来查到了');
-	expect(subscription(data, 'tech').json.items).toHaveLength(6);
-	expect(subscription(data).json.items).toHaveLength(13);
+	expect(first?.tags).toEqual(['生活', '出门', '海']);
 });
 
 it('文章改名时旧地址去重且现址优先，站点地图只列应索引的新地址', () => {
@@ -297,21 +242,12 @@ it('文章改名时旧地址去重且现址优先，站点地图只列应索引�
 	expect(sitemap).not.toContain('line-breaks');
 	expect(sitemap).not.toContain('/search/');
 	expect(sitemap).toContain('/posts/compose/</loc><lastmod>2026-12-10T11:00:00Z</lastmod>');
-	expect(sitemap).toContain('/tags/%E6%B5%B7/');
 });
 
-it('404 与含扩展名的标签不能产生供 Pagefind 误读的 HTML 目录', () => {
+it('404 的字体样式不能产生供 Pagefind 误读的 HTML 目录', () => {
 	expect(urls.fontStyle(urls.notFound)).toBe('/fonts/pages/404.css');
 	expect(urls.tables(urls.notFound)).toBe('/fonts/pages/404.json');
-	const paths = [
-		...data.routes.map(({ url }) => url),
-		urls.tag('a.html'),
-		urls.collection('说明.HTML'),
-	];
-	const assets = paths.flatMap((url) => [urls.fontStyle(url), urls.tables(url)]);
+	const assets = data.routes.flatMap(({ url }) => [urls.fontStyle(url), urls.tables(url)]);
 	expect(new Set(assets).size).toBe(assets.length);
-	for (const path of [...paths, ...assets]) expect(path).not.toMatch(/\.html\//iu);
-	expect(segment('C/C++')).not.toContain('/');
-	expect(segment('..')).not.toBe('..');
-	expect(segment('CON')).not.toBe('CON');
+	for (const path of assets) expect(path).not.toMatch(/\.html\//iu);
 });

@@ -43,22 +43,11 @@ function example(background: string) {
 		.toBuffer();
 }
 
-it('只从相册摘取七项参数；各档双格式不过采样，散列对应实际字节，元数据不发布', async () => {
+it('各档双格式不过采样，散列对应实际字节，元数据不发布', async () => {
 	const bytes = await example('#224466');
-	const { asset, camera } = await deriveImage(bytes, directory, true);
-	expect(camera).toEqual({
-		model: 'Camera',
-		lens: 'Lens',
-		focalLength: 23,
-		aperture: 2.8,
-		exposureSeconds: 1 / 125,
-		iso: 400,
-		takenAt: '2026:11:23 09:40:00',
-	});
-	expect((await deriveImage(bytes, directory, false)).camera).toBeUndefined();
+	const asset = await deriveImage(bytes, directory);
 	expect(asset.variants.map(({ width }) => width)).toEqual([480, 720]);
 	expect(asset.placeholder).toMatch(/^#[a-f0-9]{6}$/);
-	expect(JSON.stringify({ asset, camera })).not.toMatch(/gps|latitude|longitude/i);
 	for (const variant of asset.variants) {
 		for (const format of ['webp', 'avif'] as const) {
 			const file = basename(variant[format]);
@@ -82,18 +71,16 @@ it('只从相册摘取七项参数；各档双格式不过采样，散列对应�
 
 it('同内容再次构建不重写；缺档可恢复，像素改变会换地址', async () => {
 	const bytes = await example('#114499');
-	const { asset } = await deriveImage(bytes, directory, false);
+	const asset = await deriveImage(bytes, directory);
 	const file = join(directory, basename(asset.src));
 	utimesSync(file, 1, 1);
 	const previous = statSync(file).mtimeMs;
-	expect((await deriveImage(bytes, directory, true)).asset).toEqual(asset);
+	expect(await deriveImage(bytes, directory)).toEqual(asset);
 	expect(statSync(file).mtimeMs).toBe(previous);
 	unlinkSync(file);
-	await deriveImage(bytes, directory, false);
+	await deriveImage(bytes, directory);
 	expect(statSync(file).size).toBeGreaterThan(0);
-	expect((await deriveImage(await example('#884411'), directory, false)).asset.src).not.toBe(
-		asset.src,
-	);
+	expect((await deriveImage(await example('#884411'), directory)).src).not.toBe(asset.src);
 });
 
 it('小竖图先按方向纠正尺寸，再按实际像素收尾', async () => {
@@ -101,7 +88,7 @@ it('小竖图先按方向纠正尺寸，再按实际像素收尾', async () => {
 		.withMetadata({ orientation: 6 })
 		.jpeg()
 		.toBuffer();
-	const { asset } = await deriveImage(bytes, directory, false);
+	const asset = await deriveImage(bytes, directory);
 	expect(asset).toMatchObject({ width: 120, height: 180, variants: [{ width: 120, height: 180 }] });
 });
 
@@ -114,7 +101,7 @@ it.each([
 		const bytes = await sharp({ create: { width, height: 18000, channels: 3, background: 'red' } })
 			.png()
 			.toBuffer();
-		const { asset } = await deriveImage(bytes, directory, false);
+		const asset = await deriveImage(bytes, directory);
 		const size = { width: actual, height: 16383 };
 		expect(asset).toMatchObject({ ...size, variants: [size] });
 		const [variant] = asset.variants;
@@ -153,7 +140,7 @@ it.each([
 		path: `/media/${id}/${filename}`,
 		createdAt: '2026-01-01T00:00:00Z',
 	};
-	await expect(publishImages({ albums: [], media: [item] })).rejects.toMatchObject({
+	await expect(publishImages({ media: [item] })).rejects.toMatchObject({
 		message: expect.stringContaining(`${id}（${filename}，${width} × ${height}）`),
 		cause: expect.any(Error),
 	});

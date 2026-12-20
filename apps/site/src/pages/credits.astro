@@ -1,7 +1,6 @@
 ---
 import { readFileSync } from 'node:fs';
-import '../styles/credits.css';
-import PageHead from '../components/PageHead.astro';
+import PageTitle from '../components/PageTitle.astro';
 import { urls } from '../data/index.ts';
 import Page from '../layouts/Page.astro';
 
@@ -9,39 +8,39 @@ import Page from '../layouts/Page.astro';
  * 致谢与开源许可。许可全文在构建时从设计包读出来，和随字体分发的文件是同一份。
  * 构建从站点目录启动，路径按这个目录算（数据层读缓存也是这样）。
  */
-const licenseDir = '../../packages/design/fonts/licenses/';
-const licenseText = (file: string) => readFileSync(licenseDir + file, 'utf8').replace(/^﻿/u, '');
+const licenseText = (file: string) =>
+	readFileSync(`../../packages/design/fonts/licenses/${file}`, 'utf8').replace(/^\uFEFF/u, '');
 
 const fonts = [
 	{
-		name: '霞鹜新致宋',
+		id: 'fraunces',
+		name: 'Fraunces',
+		role: '站名、数字与西文副题',
+		by: 'The Fraunces Project Authors',
+		href: 'https://github.com/undercasetype/Fraunces',
+		font: 'latin',
+		sample: '2026 Archive',
+		file: 'Fraunces-OFL.txt',
+	},
+	{
+		id: 'noto-serif',
+		name: '思源宋体',
 		role: '标题与正文',
-		by: 'LXGW（霞鹜），基于 IPA 明朝',
-		href: 'https://github.com/lxgw/LxgwNeoZhiSong',
-		license: 'IPA 字体许可 1.0',
-		gist: '可以自由使用、复制与再分发；做出派生字体时要换掉原名，以同一许可发布，并附上这份许可的全文。',
-		sample: 'serif',
-		file: 'IPA-1.0.txt',
+		by: 'Adobe、Google 及贡献者',
+		href: 'https://github.com/notofonts/noto-cjk',
+		font: 'black',
+		sample: '生活与代码',
+		file: 'NotoSerif-OFL.txt',
 	},
 	{
-		name: '霞鹜文楷 GB',
-		role: '题词、短记与摘要',
-		by: 'LXGW（霞鹜），基于 Klee One',
-		href: 'https://github.com/lxgw/LxgwWenkaiGB',
-		license: 'SIL 开源字体许可 1.1',
-		gist: '可以自由使用、嵌入网页、复制与再分发，也可以修改；字体本身不能单独出售，改过的版本不能沿用保留的字体名，并且仍要以同一许可发布。',
-		sample: 'kai',
-		file: 'WenKai-GB-OFL.txt',
-	},
-	{
-		name: 'LXGW Bright Code',
-		role: '代码与日期数字',
-		by: 'LXGW（霞鹜），融合 Monaspace',
-		href: 'https://github.com/lxgw/LxgwBright-Code',
-		license: 'SIL 开源字体许可 1.1',
-		gist: '可以自由使用、嵌入网页、复制与再分发，也可以修改；字体本身不能单独出售，改过的版本不能沿用保留的字体名，并且仍要以同一许可发布。',
-		sample: 'mono',
-		file: 'Bright-Code-OFL.txt',
+		id: 'courier-prime',
+		name: 'Courier Prime',
+		role: '代码',
+		by: 'The Courier Prime Project Authors',
+		href: 'https://github.com/quoteunquoteapps/CourierPrime',
+		font: 'mono',
+		sample: 'const a = 1;',
+		file: 'CourierPrime-OFL.txt',
 	},
 ];
 
@@ -52,64 +51,106 @@ const software = [
 	['KaTeX', '数学公式', 'https://katex.org/'],
 	['Pagefind', '静态全文搜索', 'https://pagefind.app/'],
 	['sharp', '图片的缩放与转码', 'https://sharp.pixelplumbing.com/'],
-	['Satori 与 resvg', '生成分享卡片', 'https://github.com/vercel/satori'],
+	['Satori 与 resvg', '生成分享图', 'https://github.com/vercel/satori'],
 	['Zod', '前后端共用的数据校验', 'https://zod.dev/'],
 	['Hono', '内容管理后台的服务端', 'https://hono.dev/'],
-	['Svelte 与 CodeMirror', '内容管理后台的界面与编辑器', 'https://svelte.dev/'],
+	['Svelte', '内容管理后台的界面', 'https://svelte.dev/'],
+	['ProseMirror 与 CodeMirror', '内容管理后台的编辑器', 'https://prosemirror.net/'],
 	['subset-font 与 fontkit', '按页面裁切字体', 'https://github.com/papandreou/subset-font'],
 ] as const;
 ---
 <Page url={urls.credits}>
-	<PageHead
-		title="致谢与开源许可"
-		flower={{ month: 8, seed: '致谢' }}
-		note="这座庭院是借着许多人慷慨公开的字体与软件搭起来的。下面记下它们的名字和许可。"
-	/>
-	<div class="ui-pagebody">
-		<article class="ui-paper ui-paper--page ui-credits">
-			<section aria-labelledby="ui-credits-fonts">
-				<h2 class="ui-rule" id="ui-credits-fonts">字体</h2>
-				<ul class="ui-credits__fonts" role="list">
-					{fonts.map((font) => (
-						<li class="ui-credits__font">
-							<p class={`ui-credits__sample ui-credits__sample--${font.sample}`} data-font={font.sample === 'kai' ? 'kai' : undefined} aria-hidden="true">
-								{font.sample === 'mono' ? '2026-12-14' : '忘却之庭'}
-							</p>
-							<h3><a href={font.href}>{font.name}</a></h3>
-							<p class="ui-credits__role">{font.role}</p>
-							<p>{font.by}</p>
-							<p class="ui-credits__gist">
-								<a href={`#ui-license-${font.file.replace('.txt', '')}`}>{font.license}</a>：{font.gist}
-							</p>
-						</li>
-					))}
-				</ul>
-				<p class="ui-credits__note">
-					页面上的字体都是按页裁出的子集，只转成 WOFF2 供网页显示，没有改动字形，也没有改名另发。
-				</p>
-			</section>
-
-			<section aria-labelledby="ui-credits-software">
-				<h2 class="ui-rule" id="ui-credits-software">开源软件</h2>
-				<dl class="ui-credits__software">
-					{software.map(([name, use, href]) => (
-						<div>
-							<dt><a href={href}>{name}</a></dt>
-							<dd>{use}</dd>
-						</div>
-					))}
-				</dl>
-			</section>
-
-			<section aria-labelledby="ui-credits-texts">
-				<h2 class="ui-rule" id="ui-credits-texts">许可全文</h2>
-				{fonts.map((font) => (
-					<details class="ui-credits__license" id={`ui-license-${font.file.replace('.txt', '')}`}>
-						<summary>{font.name} · {font.license}</summary>
-						<pre>{licenseText(font.file)}</pre>
-					</details>
-				))}
-			</section>
-		</article>
-	</div>
+	<PageTitle title="致谢" aside="Credits" />
+	<section class="block ui-rise" style="--i: 1" aria-labelledby="fonts">
+		<h2 data-font="black" id="fonts">字体</h2>
+		<ul class="fonts" role="list">
+			{fonts.map((font) => (
+				<li>
+					<p class="fonts__sample" data-font={font.font} aria-hidden="true">{font.sample}</p>
+					<h3 data-font="bold"><a class="ui-link" href={font.href}>{font.name}</a></h3>
+					<p>{font.role}</p>
+					<p class="soft">{font.by}</p>
+				</li>
+			))}
+		</ul>
+		<p>三套字体都以 SIL 开源字体许可 1.1 发布，可以自由使用、嵌入网页和再分发，也可以修改。网页上用的是转成 WOFF2 的版本，思源宋体另按每页的用字裁切，都没有改动字形。</p>
+		{fonts.map((font) => (
+			<details class="license" id={`license-${font.id}`}>
+				<summary data-font="bold">{font.name}的许可全文</summary>
+				<pre data-font="mono">{licenseText(font.file)}</pre>
+			</details>
+		))}
+	</section>
+	<section class="block ui-rise" style="--i: 2" aria-labelledby="software">
+		<h2 data-font="black" id="software">开源软件</h2>
+		<dl class="software">
+			{software.map(([name, use, href]) => (
+				<div>
+					<dt data-font="bold"><a class="ui-link" href={href}>{name}</a></dt>
+					<dd>{use}</dd>
+				</div>
+			))}
+		</dl>
+	</section>
 </Page>
+
+<style>
+	.block {
+		padding-block-start: 2.75rem;
+	}
+	.block h2 {
+		margin-block-end: 0.75rem;
+		font-size: 1.625rem;
+		line-height: 1.4;
+	}
+	.soft {
+		color: var(--ink-soft);
+		font-size: 0.875rem;
+	}
+	.fonts {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+		gap: 0 2.5rem;
+		margin-block-end: 1.5rem;
+		border-block-start: 2px solid var(--ink);
+	}
+	.fonts li {
+		padding-block: 1.5rem;
+		border-block-end: var(--rule-soft);
+	}
+	.fonts__sample {
+		font-size: 2.25rem;
+		line-height: 1.5;
+	}
+	.fonts h3 {
+		font-size: 1.125rem;
+	}
+	.license {
+		margin-block-start: 0.75rem;
+		border-block-end: var(--rule-soft);
+	}
+	.license summary {
+		padding-block: 0.625rem;
+		cursor: pointer;
+	}
+	.license pre {
+		margin: 0 0 1rem;
+		font-size: 0.8125rem;
+		line-height: 1.6;
+		overflow-wrap: anywhere;
+		white-space: pre-wrap;
+	}
+	.software {
+		border-block-start: 2px solid var(--ink);
+	}
+	.software div {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 1.5rem;
+		padding-block: 0.875rem;
+		border-block-end: var(--rule-soft);
+	}
+	.software dt {
+		flex: 0 0 17rem;
+	}
+</style>

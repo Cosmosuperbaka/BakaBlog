@@ -8,6 +8,7 @@ import { publications } from '../src/data/publications.ts';
 import { prepareContent } from '../src/data/render.ts';
 import { urls } from '../src/data/urls.ts';
 import { createData } from '../src/data/views.ts';
+import { publishAvatars } from './avatars.ts';
 import { cache, output, save } from './files.ts';
 import { publishImages } from './images.ts';
 import { publishCards } from './share.ts';
@@ -36,6 +37,7 @@ const content = await prepareContent(
 	snapshot,
 	records,
 	new URL(SITE_URL || 'https://example.com').origin,
+	await publishAvatars(snapshot.friends),
 	{ light, dark },
 );
 save(join(cache, 'content.json'), JSON.stringify(content));

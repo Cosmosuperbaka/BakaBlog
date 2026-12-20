@@ -23,7 +23,6 @@ const form = document.querySelector<HTMLFormElement>('form[data-seek]');
 const input = form?.querySelector<HTMLInputElement>('input[name="q"]');
 const state = document.querySelector<HTMLElement>('[data-seek-state]');
 const list = document.querySelector<HTMLOListElement>('[data-seek-list]');
-const ways = document.querySelector<HTMLElement>('[data-seek-ways]');
 const shown = 20;
 const batch = 10;
 
@@ -40,7 +39,7 @@ const tidyEnd = (text: string) => tidy(text).replace(/，$/u, '');
 const wantsWhole = (query: string) =>
 	/\p{Script=Han}/u.test(query) && !/\s/u.test(query) && !query.includes('"');
 
-if (form && input && state && list && ways) {
+if (form && input && state && list) {
 	let engine: Promise<Pagefind> | null = null;
 	const load = () => {
 		// 索引在构建最后一步才生成，路径不交给打包器解析。
@@ -86,20 +85,21 @@ if (form && input && state && list && ways) {
 	const card = (result: PagefindResult, whole: string | null) => {
 		const item = document.createElement('li');
 		const link = document.createElement('a');
-		link.className = 'ui-hit';
+		link.className = 'hit';
 		link.href = result.url;
 		const title = document.createElement('strong');
-		title.className = 'ui-hit__title';
+		title.className = 'hit__title';
+		title.dataset.font = 'bold';
 		title.textContent = result.meta.title || result.url;
 		link.append(title);
 		if (result.meta.kind) {
 			const kind = document.createElement('span');
-			kind.className = 'ui-hit__kind';
+			kind.className = 'hit__kind';
 			kind.textContent = result.meta.kind;
 			link.append(kind);
 		}
 		const excerpt = document.createElement('span');
-		excerpt.className = 'ui-hit__excerpt';
+		excerpt.className = 'hit__excerpt';
 		if (whole) excerpt.append(snippet(result.content, whole));
 		else excerpt.innerHTML = tidyEnd(result.excerpt.replace(/<(?!\/?mark>)[^>]*>/giu, ''));
 		link.append(excerpt);
@@ -109,11 +109,10 @@ if (form && input && state && list && ways) {
 
 	const say = (...parts: (string | Node)[]) => state.replaceChildren(...parts);
 	const empty = (query: string) => {
-		const archive = document.createElement('a');
-		archive.href = state.dataset.archive ?? '/';
-		archive.textContent = '归档';
-		say(`没有找到「${query}」。换个说法，或者去`, archive, '里翻翻。');
-		ways.hidden = false;
+		const posts = document.createElement('a');
+		posts.href = state.dataset.posts ?? '/';
+		posts.textContent = '文章';
+		say(`没有找到「${query}」。换个说法，或者去`, posts, '页按时间找。');
 	};
 
 	let latest = 0;
@@ -123,7 +122,6 @@ if (form && input && state && list && ways) {
 		if (query) url.searchParams.set('q', query);
 		else url.searchParams.delete('q');
 		history.replaceState(history.state, '', url);
-		ways.hidden = true;
 		if (!query) {
 			say();
 			list.replaceChildren();

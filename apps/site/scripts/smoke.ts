@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { channelSchema, exportSnapshotSchema } from '@bakablog/contract';
+import { exportSnapshotSchema } from '@bakablog/contract';
 import { probeText } from '@bakablog/typeset';
 import { advanceOf } from '@bakablog/typeset/font';
 import { XMLParser } from 'fast-xml-parser';
@@ -21,26 +21,8 @@ const parseXml = (url: string) => {
 	const text = read(url);
 	return new XMLParser({ isArray: (name) => name === 'item' || name === 'url' }).parse(text);
 };
-const paths = [
-	urls.home,
-	urls.archive,
-	urls.notes,
-	urls.projects,
-	urls.albums,
-	urls.tags,
-	urls.series,
-	urls.friends,
-	urls.guestbook,
-	urls.search,
-	urls.credits,
-	urls.notFound,
-	...channelSchema.options.map(urls.channel),
-	...snapshot.posts.map((post) => urls.post(post.slug)),
-	...snapshot.albums.map((album) => urls.album(album.slug)),
-	...snapshot.pages.map((page) => urls.page(page.slug)),
-	...data.tags.map((tag) => tag.url),
-	...data.series.map((group) => group.url),
-];
+const paths = data.routes.map((route) => route.url);
+for (const post of snapshot.posts) assert.ok(paths.includes(urls.post(post.slug)), post.slug);
 for (const url of paths) {
 	const html = read(url);
 	assert.match(html, /<h1[ >]/u, url);
@@ -53,8 +35,8 @@ for (const url of paths) {
 	visit(tree, 'element', ({ tagName, properties }) => {
 		if (Array.isArray(properties.className)) {
 			const names = properties.className;
-			math ||= names.includes('md-math') || names.includes('md-math-inline');
 			prose ||= names.includes('prose');
+			math ||= names.includes('md-math') || names.includes('md-math-inline');
 		}
 		if (
 			tagName === 'link' &&
@@ -82,6 +64,12 @@ for (const url of paths) {
 		}
 	});
 	for (const match of html.matchAll(/<style\b[^>]*>(.*?)<\/style>/gsu)) styles.push(match[1] ?? '');
+	// 少了引擎自己的样式，自检会判定字宽不符，整页悄悄退回原生排版。
+	if (prose)
+		assert.ok(
+			styles.some((style) => style.includes('.bt-set')),
+			`${url} 缺少排版引擎的样式`,
+		);
 	const mathStyles = styles.filter((style) => /KaTeX_|\.katex-html/u.test(style));
 	assert.equal(mathStyles.length, math ? 1 : 0, `${url} 的公式样式与正文不匹配`);
 	for (const style of mathStyles) {
@@ -93,35 +81,25 @@ for (const url of paths) {
 	}
 	const css = read(urls.fontStyle(url));
 	assert.ok(css.includes('ascent-override'), url);
-	for (const weight of [300, 400])
-		assert.ok(
-			css.includes(`font-family: "Baka Serif Display";\n  font-weight: ${weight};`),
-			`${url} 缺少标题宋体 ${weight}`,
-		);
+	for (const family of ['Baka Serif', 'Baka Serif Bold', 'Baka Serif Black', 'Baka Fraunces'])
+		assert.ok(css.includes(`font-family: "${family}";`), `${url} 缺少 ${family}`);
+	assert.match(html, /<link rel="preload" as="font"/u, url);
 	for (const [, path] of css.matchAll(/url\("([^"]+)"\)/gu))
 		assert.ok(path && existsSync(builtFile(path)), path);
 	const tables = JSON.parse(read(urls.tables(url)));
-	for (const group of ['serif', 'kai']) {
-		if (group === 'kai' && !prose && !tables.kai.advances.length) continue;
-		for (const weight of group === 'serif' ? [300, 400] : [400, 500])
-			assert.ok(css.includes(`/fonts/${group}-${weight}.`), `${url} 缺少 ${group} ${weight}`);
+	for (const group of ['serif', 'bold', 'black'])
 		for (const char of probeText)
 			assert.ok(
 				advanceOf(tables[group], char.charCodeAt(0)),
 				`${url} ${group} 自检字宽缺少 ${char}`,
 			);
-	}
 }
 for (const { from, to } of data.redirects) {
 	assert.ok(read(from).includes(`href="${absolute(to, data.origin)}"`), from);
 	assert.ok(read(urls.redirects).includes(`${from} ${to} 301`), from);
 }
-for (const channel of [undefined, ...channelSchema.options]) {
-	const rss = parseXml(urls.feed('rss', channel));
-	const json = JSON.parse(read(urls.feed('json', channel)));
-	assert.equal(rss.rss.channel.item?.length ?? 0, data.feed(channel).length);
-	assert.equal(json.items.length, data.feed(channel).length);
-}
+assert.equal(parseXml(urls.rss).rss.channel.item?.length ?? 0, data.posts.length);
+assert.equal(JSON.parse(read(urls.jsonFeed)).items.length, data.posts.length);
 const sitemap = parseXml(urls.sitemap);
 assert.equal(
 	sitemap.urlset.url.length,
@@ -130,10 +108,7 @@ assert.equal(
 assert.ok(read(urls.robots).includes(absolute(urls.sitemap, data.origin)));
 assert.equal(JSON.parse(read(urls.manifest)).name, data.site.title);
 assert.ok(existsSync(join(dist, 'pagefind', 'pagefind.js')));
-for (const url of [
-	urls.linkCard(),
-	...data.posts.flatMap(({ slug }) => [urls.linkCard(slug), urls.shareCard(slug)]),
-]) {
+for (const url of [urls.linkCard(), ...data.posts.map(({ slug }) => urls.linkCard(slug))]) {
 	assert.equal((await sharp(builtFile(url)).metadata()).format, 'png', url);
 }
 const sizes = { fonts: 0, images: 0, other: 0 };
@@ -153,6 +128,6 @@ for (const path of readdirSync(dist, { recursive: true, encoding: 'utf8' })) {
 	sizes[url.startsWith(urls.fonts) ? 'fonts' : image ? 'images' : 'other'] += stat.size;
 }
 console.log(
-	`已检查 ${paths.length} 个页面、${data.redirects.length} 个跳转和六份订阅，产物字节数：`,
+	`已检查 ${paths.length} 个页面、${data.redirects.length} 个跳转和两份订阅，产物字节数：`,
 	sizes,
 );
