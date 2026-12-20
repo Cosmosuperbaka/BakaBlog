@@ -83,7 +83,11 @@ export async function fixture(
 			else headers.set('Cookie', credential);
 		}
 		if (options.origin !== null && method !== 'GET')
-			headers.set('Origin', options.origin ?? (name === 'commentSubmit' ? readerOrigin : origin));
+			headers.set(
+				'Origin',
+				options.origin ??
+					(name === 'commentSubmit' || name === 'friendApply' ? readerOrigin : origin),
+			);
 		if (options.forwarded) headers.set('X-Forwarded-For', options.forwarded);
 		const init: RequestInit = { method, headers };
 		if (options.data !== undefined) {
@@ -169,7 +173,7 @@ export async function failure(
 	expect(error.code).toBe(code);
 	return error;
 }
-export const draft = { title: '标题', body: '草稿正文', channel: 'life' } as const;
+export const draft = { title: '标题', body: '草稿正文', category: '生活' } as const;
 
 export function picture(label: number, filename = '图片.gif') {
 	const form = new FormData();

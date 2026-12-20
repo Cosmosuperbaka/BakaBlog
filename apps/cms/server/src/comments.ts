@@ -1,4 +1,3 @@
-import { createHmac } from 'node:crypto';
 import {
 	type AdminComment,
 	type CommentListItem,
@@ -13,9 +12,8 @@ import { activity } from './activity.ts';
 import type { Documents } from './db.ts';
 import type { Dependencies } from './deps.ts';
 import { ApiError, invalid, missing } from './errors.ts';
+import type { Receive } from './submissions.ts';
 
-const tenMinutes = 600_000;
-const day = 86_400_000;
 // 留言开关只控制新投稿。已有留言的展示取决于所属文章及顶层留言是否公开。
 const publicContext = `(post_id IS NULL OR EXISTS (
 	SELECT 1 FROM posts WHERE id=comments.post_id AND status='published' AND deleted_at IS NULL
@@ -24,32 +22,13 @@ const publicContext = `(post_id IS NULL OR EXISTS (
 ))`;
 const publicFilter = `status='approved' AND ${publicContext}`;
 
-export function comments(deps: Dependencies, store: Documents, changed: () => void) {
-	const { config, db } = deps;
-	const shortLimit = config.commentLimit10m ?? 3;
-	const dailyLimit = config.commentLimitDay ?? 20;
-	const pendingLimit = config.commentPendingLimit ?? 500;
-	const hops = config.trustedProxyHops ?? 0;
-	if (
-		![shortLimit, dailyLimit, pendingLimit].every((n) => Number.isSafeInteger(n) && n > 0) ||
-		!Number.isSafeInteger(hops) ||
-		hops < 0
-	)
-		throw new Error('留言配额须为正整数，代理层数须为非负整数');
-	if (config.readerOrigin) {
-		const origin = new URL(config.readerOrigin);
-		if (
-			origin.origin !== config.readerOrigin ||
-			!['http:', 'https:'].includes(origin.protocol) ||
-			(config.production && origin.protocol !== 'https:')
-		)
-			throw new Error('读者来源须为精确的站点来源，生产要求 HTTPS');
-		if (!/^[0-9a-f]{64}$/i.test(config.commentHashKey ?? ''))
-			throw new Error('请配置独立的 32 字节留言散列密钥');
-	}
-	const key = Buffer.from(config.commentHashKey ?? '', 'hex');
-	const digest = (purpose: string, value: string) =>
-		createHmac('sha256', key).update(purpose).update('\0').update(value).digest('hex');
+export function comments(
+	deps: Dependencies,
+	store: Documents,
+	changed: (id: string) => void,
+	receive: Receive,
+) {
+	const { db } = deps;
 	const records = store.comments;
 	const pending = () => records.count("WHERE status='pending'");
 	function checkPost(id: string | null) {
@@ -67,16 +46,16 @@ export function comments(deps: Dependencies, store: Documents, changed: () => vo
 			invalid('parentId', '顶层留言尚未批准');
 		return parent.parentId ?? parent.id;
 	}
-	function moderate(id: string, status: CommentStatus, author: string) {
+	function moderate(item: AdminComment, status: CommentStatus, author: string) {
 		// 待审上限只限制新投稿，队列已满时站主仍可撤回误批的留言。
-		const item = records.get(id);
+		const { id } = item;
 		if (status === item.status) return false;
 		records.update(id, { ...item, status });
 		if (
 			(status === 'approved' || item.status === 'approved') &&
 			records.count(`WHERE id=? AND ${publicContext}`, id)
 		)
-			changed();
+			changed(id);
 		activity(
 			deps,
 			'comment.moderate',
@@ -91,20 +70,29 @@ export function comments(deps: Dependencies, store: Documents, changed: () => vo
 		// 先校验全部 ID。根与回复同时选中时，回复只随根级联删除一次。
 		const items = [...selected].map((id) => records.get(id));
 		let count = 0;
-		let visible = false;
 		for (const { id, parentId } of items) {
 			if (parentId !== null && selected.has(parentId)) continue;
-			visible ||= records.count(`WHERE id=? AND ${publicFilter}`, id) > 0;
+			for (const row of db
+				.prepare(`SELECT id FROM comments WHERE (id=? OR parent_id=?) AND ${publicFilter}`)
+				.all(id, id))
+				changed(String(row.id));
 			count += 1 + records.count('WHERE parent_id=?', id);
 			records.remove(id);
 			activity(deps, 'comment.delete', author, '留言', id);
 		}
-		if (visible) changed();
 		return { count };
 	}
 	return {
-		pending,
-		moderate,
+		moderate: (id: string, status: CommentStatus, author: string) =>
+			moderate(records.get(id), status, author),
+		moderateBatch(ids: string[], status: CommentStatus, author: string) {
+			// 批准时先公开顶层，撤回时先隐藏回复，让每条被审核的留言按可见时的状态记账。
+			const items = [...new Set(ids)].map((id) => records.get(id));
+			const first = (item: AdminComment) =>
+				status === 'approved' ? item.parentId === null : item.parentId !== null;
+			items.sort((a, b) => Number(first(b)) - Number(first(a)));
+			return { count: items.filter((item) => moderate(item, status, author)).length };
+		},
 		remove,
 		list(q: CommentListQuery, withPosts = false) {
 			const filters: string[] = [],
@@ -195,41 +183,27 @@ export function comments(deps: Dependencies, store: Documents, changed: () => vo
 			if (!site.commentsEnabled || !(post?.commentsEnabled ?? site.guestbookEnabled))
 				throw new ApiError('forbidden', '这里已关闭留言');
 			const parentId = root(input.postId, input.parentId ?? null);
-			const source = digest('source', address);
 			const website = input.website ?? null;
-			const fingerprint = digest(
-				'submission',
-				JSON.stringify([input.postId, parentId, input.nickname, website, input.body]),
+			receive(
+				'comment',
+				address,
+				[input.postId, parentId, input.nickname, website, input.body],
+				pending,
+				(id, createdAt, source) => {
+					records.insert(id, {
+						id,
+						postId: input.postId,
+						parentId,
+						nickname: input.nickname,
+						website,
+						body: input.body,
+						isOwner: false,
+						status: 'pending',
+						createdAt,
+					});
+					db.prepare('UPDATE comments SET source_hash=? WHERE id=?').run(source, id);
+				},
 			);
-			const now = deps.now();
-			const t = now.getTime();
-			const usage = db
-				.prepare(`SELECT count(*) AS daily,
-				count(*) FILTER (WHERE received_at>?) AS recent,
-				count(*) FILTER (WHERE received_at>? AND fingerprint=?) AS duplicate
-				FROM comment_receipts WHERE source_hash=? AND received_at>?`)
-				.get(t - tenMinutes, t - tenMinutes, fingerprint, source, t - day);
-			if (Number(usage?.duplicate)) return;
-			if (Number(usage?.recent) >= shortLimit || Number(usage?.daily) >= dailyLimit)
-				throw new ApiError('rate_limited', '这个来源提交得太频繁，请稍后再试');
-			if (pending() >= pendingLimit)
-				throw new ApiError('rate_limited', '待审核留言已满，请等站主审核后再来');
-			const id = deps.newId();
-			records.insert(id, {
-				id,
-				postId: input.postId,
-				parentId,
-				nickname: input.nickname,
-				website,
-				body: input.body,
-				isOwner: false,
-				status: 'pending',
-				createdAt: now.toISOString(),
-			});
-			db.prepare('UPDATE comments SET source_hash=? WHERE id=?').run(source, id);
-			db.prepare(
-				'INSERT INTO comment_receipts(source_hash,fingerprint,received_at) VALUES(?,?,?)',
-			).run(source, fingerprint, t);
 		},
 		reply(id: string, body: string, author: string) {
 			const target = records.get(id);
@@ -248,7 +222,7 @@ export function comments(deps: Dependencies, store: Documents, changed: () => vo
 			};
 			records.insert(item.id, item);
 			activity(deps, 'comment.reply', author, '站主回复', item.id);
-			changed();
+			changed(item.id);
 			return item;
 		},
 		spamSource(id: string, author: string) {

@@ -26,7 +26,7 @@ it('留言工具按权限发现和调用，不可信文本只放在有提示的�
 	const f = await fixture();
 	await f.login();
 	await success(
-		c.commentReceivedSchema,
+		c.submissionReceivedSchema,
 		f.request('commentSubmit', {
 			data: { postId: null, nickname: '读者', body: '这是一段读者文本' },
 		}),
@@ -109,50 +109,57 @@ it('留言工具按权限发现和调用，不可信文本只放在有提示的�
 	}
 });
 
-it('MCP 更新短记、相册与发布相册检查顶层写入序号', async () => {
+it('MCP 写作说明提供当前分类，建稿和更新在事务内校验分类，来源不可覆盖', async () => {
 	const f = await fixture();
 	await f.login();
+	const site = await success(c.siteSettingsSchema, f.request('siteSettingsGet'));
+	const categories = ['随笔', '音乐'];
+	await success(
+		c.siteSettingsSchema,
+		f.request('siteSettingsUpdate', { data: { ...site, categories } }),
+	);
 	const client = await connect(f, {
-		authorization: `Bearer ${(await f.token(['content:write', 'content:publish'])).token}`,
+		authorization: `Bearer ${(await f.token(c.tokenScopeSchema.options)).token}`,
 	});
 	try {
-		const note = await success(
-			c.noteSchema,
-			f.request('noteCreate', { data: { body: '短记' } }),
-			201,
+		const call = (name: c.McpToolName, args: Record<string, unknown>) =>
+			client.callTool({ name, arguments: args });
+		expect((await client.listTools()).tools.map((t) => t.name)).toEqual(Object.keys(c.mcpTools));
+		expect(
+			c.writingGuideSchema.parse((await call('get_writing_guide', {})).structuredContent)
+				.categories,
+		).toEqual(categories);
+		const post = c.postSchema.parse(
+			(await call('create_post', { ...draft, category: '音乐' })).structuredContent,
 		);
-		const album = await success(
-			c.albumSchema,
-			f.request('albumCreate', { data: { title: '相册' } }),
-			201,
-		);
-		for (const [name, args, version] of [
-			['update_note', { id: note.id, patch: { body: '改后' } }, 1],
-			['update_album', { id: album.id, patch: { title: '改后' } }, 1],
-			['publish_album', { id: album.id }, 2],
+		expect(post.origin).toBe('agent');
+		for (const [name, args] of [
+			['create_post', draft],
+			['update_post', { id: post.id, expectedVersion: 1, patch: { category: '生活' } }],
 		] as const) {
-			const call = (expectedVersion?: number) =>
-				client.callTool({ name, arguments: { ...args, expectedVersion } });
-			expect(await call()).toMatchObject({
+			expect(await call(name, args)).toMatchObject({
 				isError: true,
 				structuredContent: {
-					error: { code: 'invalid_input', fields: { expectedVersion: expect.any(String) } },
+					error: { code: 'invalid_input', fields: { category: expect.any(String) } },
 				},
 			});
-			expect(await call(version)).toMatchObject({
-				isError: false,
-				structuredContent: { version: version + 1 },
-			});
-			expect(await call(version)).toMatchObject({
-				isError: true,
-				structuredContent: { error: { code: 'conflict', version: version + 1 } },
-			});
 		}
+		expect(
+			await call('update_post', { id: post.id, expectedVersion: 1, patch: { origin: 'manual' } }),
+		).toMatchObject({
+			isError: true,
+			structuredContent: { error: { fields: { 'patch.origin': '未知字段' } } },
+		});
+		expect(
+			await call('update_post', { id: post.id, expectedVersion: 1, patch: { category: '随笔' } }),
+		).toMatchObject({ isError: false, structuredContent: { category: '随笔', origin: 'agent' } });
+		expect(await call('list_posts', { category: '音乐' })).toMatchObject({
+			structuredContent: { total: 0 },
+		});
 	} finally {
 		await client.close();
 	}
 });
-
 it('SDK 初始化只接受 Bearer，工具按权限列出且调用时再次检查', async () => {
 	const f = await fixture();
 	const cookie = (await f.login()).split(';')[0] ?? '';
@@ -172,7 +179,7 @@ it('SDK 初始化只接受 Bearer，工具按权限列出且调用时再次检�
 		);
 		for (const [name, args] of [
 			['publish_post', { id: 'id-1' }],
-			['create_note', { body: '直接发布' }],
+			['get_post', { id: 'id-1' }],
 		] as const) {
 			const result = await client.callTool({ name, arguments: args });
 			expect(result).toMatchObject({
@@ -324,32 +331,6 @@ it('SDK 上传、建草稿、发布共用媒体和修订，快照只在发布后
 			body: post.body,
 		});
 		expect(await call('unpublish_post', { id: post.id })).toMatchObject({ version: 6 });
-		const note = c.noteSchema.parse(
-			await call('create_note', { body: '草稿短记', status: 'draft' }),
-		);
-		expect(
-			await call('update_note', {
-				id: note.id,
-				expectedVersion: note.version,
-				patch: { images: [{ mediaId: media.id, alt: '照片' }] },
-			}),
-		).toMatchObject({ images: [{ mediaId: media.id }] });
-		const album = c.albumSchema.parse(await call('create_album', { title: '相册' }));
-		expect(
-			await call('update_album', {
-				id: album.id,
-				expectedVersion: album.version,
-				patch: { description: '简介' },
-			}),
-		).toMatchObject({ description: '简介' });
-		expect(await call('publish_album', { id: album.id, expectedVersion: 2 })).toMatchObject({
-			status: 'published',
-		});
-		expect(await call('list_albums', { status: 'published' })).toMatchObject({
-			total: 1,
-			items: [{ id: album.id }],
-		});
-		expect(await call('unpublish_album', { id: album.id })).toMatchObject({ status: 'draft' });
 		expect((await f.request('postDelete', { params: { id: post.id } })).status).toBe(204);
 		for (const ref of [{ id: post.id }, { slug: post.slug }]) {
 			expect(await client.callTool({ name: 'get_post', arguments: ref })).toMatchObject({
@@ -358,8 +339,8 @@ it('SDK 上传、建草稿、发布共用媒体和修订，快照只在发布后
 			});
 		}
 		expect(await call('get_site', {})).toMatchObject({
-			site: { title: '忘却之庭' },
-			stats: { pendingDeploy: true },
+			site: { title: 'BakaBlog' },
+			stats: { pendingChanges: 1 },
 		});
 	} finally {
 		await client.close();
@@ -418,51 +399,32 @@ it('MCP 拒绝未知查询参数，修改非草稿对象或恢复定时文章时
 			structuredContent: { status: 'scheduled', body: draft.body },
 		});
 		const withdrawn = await success(c.postSchema, f.request('postUnpublish', { params }));
-		const note = await success(
-			c.noteSchema,
-			f.request('noteCreate', { data: { body: '草稿', status: 'draft' } }),
-			201,
-		);
-		const album = await success(
-			c.albumSchema,
-			f.request('albumCreate', { data: { title: '草稿' } }),
-			201,
-		);
-		for (const [{ id, version }, name, publish, field] of [
-			[withdrawn, 'update_post', 'postPublish', 'body'],
-			[note, 'update_note', 'notePublish', 'body'],
-			[album, 'update_album', 'albumPublish', 'title'],
-		] as const) {
-			const edit = (client: Client, text: string, expectedVersion: number) =>
-				client.callTool({
-					name,
-					arguments: {
-						id,
-						expectedVersion,
-						patch: { [field]: text },
-					},
-				});
-			expect(await edit(limited, '改草稿', version)).toMatchObject({
-				isError: false,
-				structuredContent: { [field]: '改草稿' },
+		const { id, version } = withdrawn;
+		const edit = (client: Client, text: string, expectedVersion: number) =>
+			client.callTool({
+				name: 'update_post',
+				arguments: { id, expectedVersion, patch: { body: text } },
 			});
-			expect(
-				(
-					await f.request(publish, {
-						params: { id },
-						data: { expectedVersion: version + 1 },
-					})
-				).status,
-			).toBe(200);
-			expect(await edit(limited, '公开更新', version + 2)).toMatchObject({
-				isError: true,
-				structuredContent: { error: { code: 'forbidden' } },
-			});
-			expect(await edit(allowed, '公开更新', version + 2)).toMatchObject({
-				isError: false,
-				structuredContent: { [field]: '公开更新' },
-			});
-		}
+		expect(await edit(limited, '改草稿', version)).toMatchObject({
+			isError: false,
+			structuredContent: { body: '改草稿' },
+		});
+		expect(
+			(
+				await f.request('postPublish', {
+					params: { id },
+					data: { expectedVersion: version + 1 },
+				})
+			).status,
+		).toBe(200);
+		expect(await edit(limited, '公开更新', version + 2)).toMatchObject({
+			isError: true,
+			structuredContent: { error: { code: 'forbidden' } },
+		});
+		expect(await edit(allowed, '公开更新', version + 2)).toMatchObject({
+			isError: false,
+			structuredContent: { body: '公开更新' },
+		});
 	} finally {
 		await limited.close();
 		await allowed.close();

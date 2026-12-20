@@ -61,12 +61,12 @@ export function deployments(deps: Dependencies, store: Documents) {
 		return transaction(db, () => {
 			store.deployRecords.insert(record.id, record);
 			activity(deps, 'deploy.trigger', actor, '前台部署', record.id);
-			if (ok)
-				db.prepare(`UPDATE deploy_progress SET deployed=max(deployed,?),
-				delivered_publication=max(delivered_publication,?) WHERE id=1`).run(
-					Number(generation),
-					Number(published),
-				);
+			if (ok) {
+				db.prepare('DELETE FROM pending_changes WHERE generation<=?').run(Number(generation));
+				db.prepare(
+					'UPDATE deploy_progress SET delivered_publication=max(delivered_publication,?) WHERE id=1',
+				).run(Number(published));
+			}
 			db.exec(
 				'DELETE FROM deploy_records WHERE rowid NOT IN (SELECT rowid FROM deploy_records ORDER BY rowid DESC LIMIT 100)',
 			);

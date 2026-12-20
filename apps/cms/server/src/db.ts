@@ -1,18 +1,17 @@
-import { readFileSync } from 'node:fs';
-import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
+import { randomUUID } from 'node:crypto';
+import { linkSync, lstatSync, readFileSync, rmSync } from 'node:fs';
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import {
+	aboutSchema,
 	activitySchema,
 	adminCommentSchema,
-	albumSchema,
 	deployRecordSchema,
 	deploySettingsSchema,
+	friendApplicationSchema,
 	friendSchema,
 	mediaSchema,
-	noteSchema,
-	pageSchema,
 	postRevisionSchema,
 	postSchema,
-	projectSchema,
 	siteSettingsSchema,
 	writingGuideInputSchema,
 } from '@bakablog/contract';
@@ -32,32 +31,63 @@ export function transaction<T>(db: DatabaseSync, action: () => T, write = true):
 	}
 }
 
-export function initialize({ db, now, newId }: Pick<Dependencies, 'db' | 'now' | 'newId'>) {
-	db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;');
+function databaseVersion(db: DatabaseSync) {
+	return Number(db.prepare('PRAGMA user_version').get()?.user_version);
+}
+
+function backupBeforeUpgrade(db: DatabaseSync, version: number) {
+	const file = db.location();
+	if (!file || version < 1 || version > 4) return;
+	const backup = `${file}.v${version}.bak`;
+	const existing = lstatSync(backup, { throwIfNoEntry: false });
+	if (existing) {
+		if (!existing.isFile()) throw new Error('升级备份路径已被占用');
+		// 重试只能复用同版本的完整库，不能把同名残片当成删表前的保障。
+		using saved = new DatabaseSync(backup, { readOnly: true });
+		if (
+			databaseVersion(saved) !== version ||
+			saved.prepare('PRAGMA quick_check').get()?.quick_check !== 'ok'
+		)
+			throw new Error('已有升级备份无效或版本不符');
+		return;
+	}
+	// VACUUM 不能在事务内执行。只在完整写出后才以正式文件名发布，防止重试误用残片。
+	const temp = `${backup}.${randomUUID()}.tmp`;
+	try {
+		db.prepare('VACUUM INTO ?').run(temp);
+		linkSync(temp, backup);
+	} finally {
+		rmSync(temp, { force: true });
+	}
+}
+
+export function initialize({ db, now }: Pick<Dependencies, 'db' | 'now'>) {
+	db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
+	backupBeforeUpgrade(db, databaseVersion(db));
+	db.exec('PRAGMA journal_mode=WAL');
 	transaction(db, () => {
-		const version = Number(db.prepare('PRAGMA user_version').get()?.user_version);
-		if (version > 4) throw new Error('数据库版本高于当前服务');
+		const version = databaseVersion(db);
+		const migrations = [
+			'001-initial',
+			'002-comments',
+			'003-post-version',
+			'004-content-version',
+			'005-paper',
+		];
+		if (version > migrations.length) throw new Error('数据库版本高于当前服务');
+		if (version === migrations.length) return;
+		for (const name of migrations.slice(version))
+			db.exec(readFileSync(new URL(`./migrations/${name}.sql`, import.meta.url), 'utf8'));
+		const store = documents(db);
+		if (!store.about.count())
+			store.about.insert('about', { version: 1, body: '', updatedAt: now().toISOString() });
+		const defaults = { categories: ['技术', '生活', '随笔', '游戏'], friendApplyEnabled: true };
 		if (version === 0) {
-			db.exec(readFileSync(new URL('./migrations/001-initial.sql', import.meta.url), 'utf8'));
-			db.exec('PRAGMA user_version=1');
-			const store = documents(db);
-			const time = now().toISOString();
-			const id = newId();
-			store.pages.insert(id, {
-				id,
-				version: 1,
-				slug: 'about',
-				title: '关于',
-				body: '',
-				showInNav: true,
-				sort: 0,
-				createdAt: time,
-				updatedAt: time,
-			});
 			store.settings.insert('site', {
+				...defaults,
 				commentsEnabled: true,
 				guestbookEnabled: true,
-				title: '忘却之庭',
+				title: 'BakaBlog',
 				subtitle: '',
 				description: '',
 				author: { name: '博主', bio: '', avatar: null, links: [] },
@@ -67,21 +97,12 @@ export function initialize({ db, now, newId }: Pick<Dependencies, 'db' | 'now' |
 				analytics: null,
 				verification: { google: '', bing: '', baidu: '' },
 			});
-		}
-		if (version < 2) {
-			db.exec(readFileSync(new URL('./migrations/002-comments.sql', import.meta.url), 'utf8'));
-			db.exec('PRAGMA user_version=2');
-		}
-		if (version < 3) {
-			db.exec(readFileSync(new URL('./migrations/003-post-version.sql', import.meta.url), 'utf8'));
-			db.exec('PRAGMA user_version=3');
-		}
-		if (version < 4) {
-			db.exec(
-				readFileSync(new URL('./migrations/004-content-version.sql', import.meta.url), 'utf8'),
+		} else if (version < 5) {
+			db.prepare("UPDATE settings SET data=json_patch(data,?) WHERE id='site'").run(
+				JSON.stringify(defaults),
 			);
-			db.exec('PRAGMA user_version=4');
 		}
+		db.exec(`PRAGMA user_version=${migrations.length}`);
 	});
 }
 
@@ -129,18 +150,16 @@ function collection<S extends z.ZodType>(db: DatabaseSync, table: string, schema
 
 export function documents(db: DatabaseSync) {
 	return {
+		about: collection(db, 'about', aboutSchema),
+		applications: collection(db, 'friend_applications', friendApplicationSchema),
 		comments: collection(db, 'comments', adminCommentSchema),
 		activity: collection(db, 'activity', activitySchema),
-		albums: collection(db, 'albums', albumSchema),
-		projects: collection(db, 'projects', projectSchema),
 		guide: collection(db, 'writing_guide', writingGuideInputSchema),
 		deploySettings: collection(db, 'deploy_settings', deploySettingsSchema),
 		deployRecords: collection(db, 'deploy_records', deployRecordSchema),
 		posts: collection(db, 'posts', postSchema),
-		notes: collection(db, 'notes', noteSchema),
 		revisions: collection(db, 'revisions', postRevisionSchema),
 		friends: collection(db, 'friends', friendSchema),
-		pages: collection(db, 'pages', pageSchema),
 		settings: collection(db, 'settings', siteSettingsSchema),
 		media: collection(db, 'media', mediaSchema),
 	};

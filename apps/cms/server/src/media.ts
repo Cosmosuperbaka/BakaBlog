@@ -216,7 +216,7 @@ export function mediaFiles(deps: Dependencies, store: Documents) {
 				const record = store.media.get(id);
 				const { owners, historical } = mediaReferences(store);
 				const labels = (owners.get(id) ?? []).map((o) =>
-					o.id ? `${o.label} (${o.id})` : '站点设置（作者头像）',
+					o.id ? `${o.label} (${o.id})` : o.kind === 'about' ? o.label : '站点设置（作者头像）',
 				);
 				if (historical.has(id)) labels.push('文章历史修订');
 				if (labels.length) throw new ApiError('conflict', `媒体正在被引用：${labels.join('、')}`);

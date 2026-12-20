@@ -74,7 +74,7 @@ it('备份可解包、固定读取时刻、包含回收站和历史，凭据及�
 		f.request('writingGuideUpdate', { data: { conventions: '写作约定' } }),
 	);
 	await success(
-		c.commentReceivedSchema,
+		c.submissionReceivedSchema,
 		f.request('commentSubmit', { data: { nickname: '读者', body: '备份留言', postId: null } }),
 	);
 	const { items: comments } = await success(c.commentListResponseSchema, f.request('commentList'));
@@ -105,44 +105,25 @@ it('备份可解包、固定读取时刻、包含回收站和历史，凭据及�
 		f.request('mediaUpload', { form: picture(55, '书影.gif') }),
 		201,
 	);
-	const page = await success(
-		c.pageSchema,
-		f.request('pageCreate', {
-			data: { slug: 'today', title: '今日', body, showInNav: false, sort: 2 },
+	const about = await success(
+		c.aboutSchema,
+		f.request('aboutUpdate', { data: { body, expectedVersion: 1 } }),
+	);
+	const email = 'private@example.com';
+	await success(
+		c.submissionReceivedSchema,
+		f.request('friendApply', {
+			data: { name: '未审申请', url: 'https://example.com', email, description: '待审简介' },
 		}),
-		201,
 	);
-	const note = await success(
-		c.noteSchema,
-		f.request('noteCreate', { data: { body: '备份短记', status: 'draft' } }),
-		201,
-	);
-	const album = await success(
-		c.albumSchema,
-		f.request('albumCreate', { data: { title: '空相册' } }),
-		201,
-	);
+	expect(
+		(await success(c.friendApplicationListResponseSchema, f.request('friendApplicationList')))
+			.items[0]?.email,
+	).toBe(email);
 	const friend = await success(
 		c.friendSchema,
 		f.request('friendCreate', {
 			data: { name: '友人', url: 'https://example.com', avatarUrl: null, description: '', sort: 0 },
-		}),
-		201,
-	);
-	const project = await success(
-		c.projectSchema,
-		f.request('projectCreate', {
-			data: {
-				name: '样例',
-				summary: '',
-				url: null,
-				repo: null,
-				cover: null,
-				tags: [],
-				state: 'active',
-				year: null,
-				sort: 0,
-			},
 		}),
 		201,
 	);
@@ -159,29 +140,11 @@ it('备份可解包、固定读取时刻、包含回收站和历史，凭据及�
 	const bytes = Buffer.from(await res.arrayBuffer()),
 		files = unpack(bytes);
 	expect([...files.keys()].sort()).toEqual(
-		[
-			'content.json',
-			'posts/entry.md',
-			'pages/about.md',
-			'pages/today.md',
-			`media/${media.id}/书影.gif`,
-		].sort(),
+		['content.json', 'posts/entry.md', 'about.md', `media/${media.id}/书影.gif`].sort(),
 	);
 	const content = JSON.parse(files.get('content.json')?.toString() ?? '');
 	expect(Object.keys(content).sort()).toEqual(
-		[
-			'site',
-			'conventions',
-			'posts',
-			'revisions',
-			'comments',
-			'notes',
-			'albums',
-			'projects',
-			'friends',
-			'pages',
-			'media',
-		].sort(),
+		['site', 'conventions', 'posts', 'revisions', 'comments', 'about', 'friends', 'media'].sort(),
 	);
 	expect(content.comments).toEqual(
 		comments.map(
@@ -199,24 +162,24 @@ it('备份可解包、固定读取时刻、包含回收站和历史，凭据及�
 	expect(content).toMatchObject({
 		conventions: '写作约定',
 		posts: [{ id: post.id, deletedAt: f.deps.now().toISOString() }],
-		notes: [note],
-		albums: [album],
-		projects: [project],
+		about,
 		friends: [friend],
 		media: [media],
-		site: { title: '忘却之庭' },
+		site: { title: 'BakaBlog' },
 	});
 	expect(content.revisions.map((r: c.PostRevision) => r.body)).toEqual([body, '第二版']);
-	expect(content.pages).toContainEqual(page);
 	expect(files.get('posts/entry.md')?.toString()).toContain(
 		`title: ${JSON.stringify(post.title)}\n`,
 	);
-	expect(files.get('pages/today.md')?.toString()).toContain(`\n---\n\n${body}`);
+	expect(files.get('about.md')?.toString()).toContain(`\n---\n\n${body}`);
 	const original = picture(55).get('file') as File;
 	expect(files.get(`media/${media.id}/书影.gif`)).toEqual(
 		Buffer.from(await original.arrayBuffer()),
 	);
 	for (const secret of [
+		email,
+		'未审申请',
+		'待审简介',
 		token.token,
 		token.record.prefix,
 		cookie.split(';')[0]?.split('=')[1] ?? '',
@@ -246,10 +209,7 @@ it('ZIP 传输中读失败时中断流，日志和适配器收到的错误均不
 	await f.login();
 	const response = await f.request('backupDownload');
 	const dir = join(f.mediaDir, readdirSync(f.mediaDir)[0] ?? '');
-	// 第一项是 content.json，拿走后续页面的暂存文件，让读取在送出文件头之后失败。
-	const page = readdirSync(dir).find((name) => /^\d+$/.test(name));
-	if (!page) throw new Error('缺少暂存页面');
-	unlinkSync(join(dir, page));
+	unlinkSync(join(dir, 'about.md'));
 	if (!response.body) throw new Error('缺少 ZIP 响应流');
 	const reader = response.body.getReader();
 	expect((await reader.read()).value?.length).toBeGreaterThan(0);

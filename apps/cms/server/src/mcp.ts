@@ -74,17 +74,6 @@ export function mcpEndpoint(
 			cms.restore(id, revisionId, expectedVersion, t),
 		publish_post: (ref, t) => cms.publishPost(ref.id, ref.expectedVersion, t.name),
 		unpublish_post: (ref, t) => cms.unpublishPost(ref.id, t.name),
-		list_notes: cms.listNotes,
-		create_note: cms.createNote,
-		update_note: ({ id, expectedVersion, patch }, t) =>
-			cms.updateNote(id, { ...patch, expectedVersion }, t),
-		list_albums: cms.listAlbums,
-		create_album: (v, t) => cms.createAlbum(v, t.name),
-		update_album: ({ id, expectedVersion, patch }, t) =>
-			cms.updateAlbum(id, { ...patch, expectedVersion }, t),
-		publish_album: ({ id, expectedVersion }, t) =>
-			cms.publishAlbum(id, 'published', t.name, expectedVersion),
-		unpublish_album: ({ id }, t) => cms.publishAlbum(id, 'draft', t.name),
 		list_media: media.list,
 		upload_media: (value, t) => {
 			if (value.dataBase64.length > 4 * Math.ceil(media.limit / 3))
@@ -113,8 +102,7 @@ export function mcpEndpoint(
 			{ name: 'bakablog', version: '1' },
 			{
 				capabilities: { tools: {} },
-				instructions:
-					'博客分生活向（life）和技术向（tech）。先上传配图，再用图片路径建文章草稿，检查正文后发布。',
+				instructions: '先读取写作说明选择分类，上传配图，再用图片路径建文章草稿，检查正文后发布。',
 			},
 		);
 		server.setRequestHandler(ListToolsRequestSchema, async () => ({

@@ -87,15 +87,18 @@ it('提交后合并公开变更，失败保留待部署状态，新变更不会�
 		f.request('postUpdate', { params, data: { expectedVersion: 2, body: '修改' } }),
 	);
 	expect(upstream).not.toHaveBeenCalled();
-	expect((await stats()).pendingDeploy).toBe(true);
+	expect((await stats()).pendingChanges).toBe(1);
 	await flush();
 	expect(await stats()).toMatchObject({
-		pendingDeploy: true,
+		pendingChanges: 1,
 		lastDeploy: { ok: false, httpStatus: 503, trigger: 'publish' },
 	});
-	await success(c.noteSchema, f.request('noteCreate', { data: { body: '短记' } }), 201);
+	await success(
+		c.postSchema,
+		f.request('postUpdate', { params, data: { expectedVersion: 3, body: '再次修改' } }),
+	);
 	await flush();
-	expect((await stats()).pendingDeploy).toBe(false);
+	expect((await stats()).pendingChanges).toBe(0);
 	let accepted!: () => void;
 	const started = Promise.withResolvers<void>();
 	upstream.mockImplementationOnce(
@@ -110,13 +113,13 @@ it('提交后合并公开变更，失败保留待部署状态，新变更不会�
 	await success(c.postSchema, f.request('postUnpublish', { params }));
 	accepted();
 	await pending;
-	expect((await stats()).pendingDeploy).toBe(true);
+	expect((await stats()).pendingChanges).toBe(1);
 	// 在途请求成功只确认了旧序号。模拟丢失刚才排入内存的撤回钩子。
 	jobs.clear();
 	upstream.mockResolvedValueOnce(new Response());
 	await f.restart({ abrupt: true });
 	await flush();
-	expect((await stats()).pendingDeploy).toBe(false);
+	expect((await stats()).pendingChanges).toBe(0);
 	expect(upstream).toHaveBeenCalledTimes(4);
 });
 
@@ -128,7 +131,11 @@ it('正常关闭会发出已排队的钩子，清理旧记录后仍保留成功�
 	const f = await fixture({ hookOrigins: [origin] }, { fetch: upstream, schedule: () => () => {} });
 	await f.login();
 	await f.request('deploySettingsUpdate', { data: settings });
-	await success(c.noteSchema, f.request('noteCreate', { data: { body: '短记' } }), 201);
+	const { id } = await success(c.postSchema, f.request('postCreate', { data: draft }), 201);
+	await success(
+		c.postSchema,
+		f.request('postPublish', { params: { id }, data: { expectedVersion: 1 } }),
+	);
 	await f.app.close();
 	expect(upstream).toHaveBeenCalledTimes(1);
 	for (let i = 0; i < 100; i++) await success(c.deployRecordSchema, f.request('deployTrigger'));
@@ -136,7 +143,7 @@ it('正常关闭会发出已排队的钩子，清理旧记录后仍保留成功�
 	expect(items).toHaveLength(100);
 	expect(items.every((item) => !item.ok)).toBe(true);
 	expect(await success(c.statsResponseSchema, f.request('stats'))).toMatchObject({
-		pendingDeploy: false,
+		pendingChanges: 0,
 		lastDeploy: items[0],
 	});
 });
@@ -178,7 +185,11 @@ it.each([202, 503])('重启补发等待期间手动部署返回 %i，发送前�
 	const f = await fixture({ hookOrigins: [origin] }, { fetch: upstream });
 	await f.login();
 	await success(c.deploySettingsSchema, f.request('deploySettingsUpdate', { data: settings }));
-	await success(c.noteSchema, f.request('noteCreate', { data: { body: '公开短记' } }), 201);
+	const { id } = await success(c.postSchema, f.request('postCreate', { data: draft }), 201);
+	await success(
+		c.postSchema,
+		f.request('postPublish', { params: { id }, data: { expectedVersion: 1 } }),
+	);
 	await f.restart({ abrupt: true });
 	await f.advance(500);
 	await success(c.deployRecordSchema, f.request('deployTrigger'));
@@ -201,7 +212,11 @@ it('关闭自动部署时不补发，失败留待重启，只有手动重建的�
 		c.deploySettingsSchema,
 		f.request('deploySettingsUpdate', { data: { ...settings, autoDeploy: false } }),
 	);
-	await success(c.noteSchema, f.request('noteCreate', { data: { body: '一条短记' } }), 201);
+	const { id } = await success(c.postSchema, f.request('postCreate', { data: draft }), 201);
+	await success(
+		c.postSchema,
+		f.request('postPublish', { params: { id }, data: { expectedVersion: 1 } }),
+	);
 	await f.restart();
 	await f.advance(1000);
 	expect(upstream).not.toHaveBeenCalled();
@@ -219,5 +234,152 @@ it('关闭自动部署时不补发，失败留待重启，只有手动重建的�
 	await f.restart();
 	await f.advance(1000);
 	expect(upstream).toHaveBeenCalledTimes(2);
-	expect((await success(c.statsResponseSchema, f.request('stats'))).pendingDeploy).toBe(true);
+	expect((await success(c.statsResponseSchema, f.request('stats'))).pendingChanges).toBe(1);
+});
+
+it('未同步改动按公开对象合并，草稿、未到期定时、同值保存和待审记录都不计入', async () => {
+	const hook = vi.fn<typeof fetch>().mockImplementation(async () => new Response());
+	const f = await fixture({ hookOrigins: [origin] }, { fetch: hook });
+	await f.login();
+	await success(c.deploySettingsSchema, f.request('deploySettingsUpdate', { data: settings }));
+	const pending = async () =>
+		(await success(c.statsResponseSchema, f.request('stats'))).pendingChanges;
+	const post = await success(c.postSchema, f.request('postCreate', { data: draft }), 201);
+	const params = { id: post.id };
+	const change = (name: c.RouteName, data?: unknown) =>
+		success(c.postSchema, f.request(name, { params, data }));
+	await change('postUpdate', { expectedVersion: 1, body: '草稿' });
+	await change('postSchedule', { expectedVersion: 2, at: '2026-06-01T00:00:00Z' });
+	await change('postUpdate', { expectedVersion: 3, title: '待发布' });
+	await change('postUnpublish');
+	expect((await f.request('postDelete', { params })).status).toBe(204);
+	const restored = await change('trashPostRestore');
+	await success(
+		c.writingGuideSchema,
+		f.request('writingGuideUpdate', { data: { conventions: '约定' } }),
+	);
+	await success(
+		c.submissionReceivedSchema,
+		f.request('commentSubmit', { data: { postId: null, nickname: '读者', body: '待审' } }),
+	);
+	await success(
+		c.submissionReceivedSchema,
+		f.request('friendApply', {
+			data: { name: '读者', url: 'https://example.com', description: '投稿' },
+		}),
+	);
+	await f.advance(1000);
+	expect(await pending()).toBe(0);
+	const about = (body: string, expectedVersion: number) =>
+		success(c.aboutSchema, f.request('aboutUpdate', { data: { body, expectedVersion } }));
+	await about('作者', 1);
+	await about('作者简介', 2);
+	expect(await pending()).toBe(1);
+	const site = await success(c.siteSettingsSchema, f.request('siteSettingsGet'));
+	for (const title of ['甲', '乙'])
+		await success(
+			c.siteSettingsSchema,
+			f.request('siteSettingsUpdate', { data: { ...site, title } }),
+		);
+	expect(await pending()).toBe(2);
+	const application = (
+		await success(c.friendApplicationListResponseSchema, f.request('friendApplicationList'))
+	).items[0];
+	const friend = await success(
+		c.friendSchema,
+		f.request('friendApplicationApprove', { params: { id: application?.id ?? '' } }),
+		201,
+	);
+	const updateFriend = (expectedVersion: number) =>
+		success(
+			c.friendSchema,
+			f.request('friendUpdate', {
+				params: { id: friend.id },
+				data: {
+					name: '友人',
+					url: friend.url,
+					description: '',
+					avatarUrl: null,
+					sort: 1,
+					expectedVersion,
+				},
+			}),
+		);
+	await updateFriend(1);
+	expect(await pending()).toBe(3);
+	await f.advance(1000);
+	expect(hook).not.toHaveBeenCalled();
+	await success(c.deployRecordSchema, f.request('deployTrigger'));
+	await about('作者简介', 3);
+	await updateFriend(2);
+	await success(
+		c.siteSettingsSchema,
+		f.request('siteSettingsUpdate', { data: { ...site, title: '乙' } }),
+	);
+	expect(await pending()).toBe(0);
+	expect((await f.request('friendDelete', { params: { id: friend.id } })).status).toBe(204);
+	await f.advance(1000);
+	expect(hook).toHaveBeenCalledTimes(1);
+	expect(await pending()).toBe(1);
+	const published = await change('postPublish', { expectedVersion: restored.version });
+	const edited = await change('postUpdate', {
+		expectedVersion: published.version,
+		title: '公开修订',
+	});
+	expect(await pending()).toBe(2);
+	await f.advance(1000);
+	expect(hook).toHaveBeenCalledTimes(2);
+	expect(await pending()).toBe(0);
+	await change('postUpdate', { expectedVersion: edited.version, title: edited.title });
+	expect(await pending()).toBe(0);
+	await change('postUnpublish');
+	expect(await pending()).toBe(1);
+	await f.advance(1000);
+	expect(await pending()).toBe(0);
+	expect((await f.request('postDelete', { params })).status).toBe(204);
+	expect((await f.request('trashPostPurge', { params })).status).toBe(204);
+	expect(await pending()).toBe(0);
+});
+
+it('部署在途重改同一对象，成功只清除已发送的其他对象，较旧请求晚到也不误清', async () => {
+	const older = Promise.withResolvers<Response>(),
+		newer = Promise.withResolvers<Response>();
+	const hook = vi
+		.fn<typeof fetch>()
+		.mockReturnValueOnce(older.promise)
+		.mockReturnValueOnce(newer.promise);
+	const f = await fixture({ hookOrigins: [origin] }, { fetch: hook });
+	await f.login();
+	await success(
+		c.deploySettingsSchema,
+		f.request('deploySettingsUpdate', { data: { ...settings, autoDeploy: false } }),
+	);
+	const pending = async () =>
+		(await success(c.statsResponseSchema, f.request('stats'))).pendingChanges;
+	const edit = (expectedVersion: number) =>
+		success(
+			c.aboutSchema,
+			f.request('aboutUpdate', { data: { expectedVersion, body: String(expectedVersion) } }),
+		);
+	const site = await success(c.siteSettingsSchema, f.request('siteSettingsGet'));
+	await success(
+		c.siteSettingsSchema,
+		f.request('siteSettingsUpdate', { data: { ...site, title: '重建' } }),
+	);
+	await edit(1);
+	expect(await pending()).toBe(2);
+	const first = f.request('deployTrigger');
+	await vi.waitFor(() => expect(hook).toHaveBeenCalledTimes(1));
+	await edit(2);
+	const second = f.request('deployTrigger');
+	await vi.waitFor(() => expect(hook).toHaveBeenCalledTimes(2));
+	await edit(3);
+	newer.resolve(new Response());
+	await success(c.deployRecordSchema, second);
+	expect(await pending()).toBe(1);
+	older.resolve(new Response());
+	await success(c.deployRecordSchema, first);
+	await f.restart();
+	expect(await pending()).toBe(1);
+	expect(f.db.prepare('SELECT kind FROM pending_changes').all()).toEqual([{ kind: 'about' }]);
 });
