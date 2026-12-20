@@ -169,9 +169,13 @@ export function postcard(p: Element, context: RenderContext) {
 	if (post)
 		return h(
 			'a.md-postcard',
-			{ href, dataChannel: post.channel },
+			{ href },
 			h('span.md-postcard-title', post.title),
 			h('span.md-postcard-summary', post.summary),
-			h('time.md-postcard-date', { dateTime: post.publishedAt }, post.dateText),
+			h(
+				'span.md-postcard-meta',
+				h('time', { dateTime: post.publishedAt }, post.dateText),
+				` · ${post.category}`,
+			),
 		);
 }

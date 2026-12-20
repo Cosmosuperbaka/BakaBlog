@@ -228,14 +228,13 @@ export function createVerbatim(themes: RenderOptions['themes']) {
 			dataLang: lang ? label : 'text',
 			dataLines: lines.length,
 		});
-		const head = h('figcaption.md-code-head');
+		// 块头始终都在：左边是语言，其后是文件名，右边留给页面放复制按钮。
+		const head = h('figcaption.md-code-head', h('span.md-code-lang', lang ? label : '文本'));
 		if (title) {
 			figure.properties.dataTitle = title;
 			head.children.push(h('span.md-code-title', title));
 		}
-		if (lang) head.children.push(h('span.md-code-lang', label));
-		if (head.children.length) figure.children.push(head);
-		figure.children.push(pre);
+		figure.children.push(head, pre);
 		return figure;
 	}
 	return async (slot: Slot) => {

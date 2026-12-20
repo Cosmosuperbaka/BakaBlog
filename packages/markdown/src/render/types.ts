@@ -1,4 +1,3 @@
-import type { Channel } from '@bakablog/contract';
 import type { Root } from 'hast';
 import type { ThemeRegistration } from 'shiki/core';
 
@@ -20,7 +19,7 @@ export interface ResolvedImage {
 export interface PostCard {
 	title: string;
 	summary: string;
-	channel: Channel;
+	category: string;
 	publishedAt: string;
 	dateText: string;
 }

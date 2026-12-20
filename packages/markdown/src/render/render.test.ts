@@ -11,7 +11,7 @@ const files = (
 const post = {
 	title: '来自河港',
 	summary: '下一班船',
-	channel: 'life' as const,
+	category: '生活',
 	publishedAt: '2026-11-02T08:00:00.000Z',
 	dateText: '2026-11-02',
 };
@@ -90,7 +90,6 @@ describe('共享正文', () => {
 		expect(card.properties).toEqual({
 			className: ['md-postcard'],
 			href: '/posts/one/',
-			dataChannel: 'life',
 		});
 		expect(
 			card.children.map(
@@ -99,7 +98,7 @@ describe('共享正文', () => {
 		).toEqual([
 			['span', ['md-postcard-title'], post.title],
 			['span', ['md-postcard-summary'], post.summary],
-			['time', ['md-postcard-date'], post.dateText],
+			['span', ['md-postcard-meta'], `${post.dateText} · ${post.category}`],
 		]);
 		expect(only(tree, 'time').properties.dateTime).toBe(post.publishedAt);
 		expect(elements(tree, 'p')).toHaveLength(2);
@@ -195,7 +194,7 @@ describe('共享正文', () => {
 			dataLines: '6',
 			dataTitle: 'src/x.ts',
 		});
-		expect(elements(only(code, 'figcaption'), 'span').map(plainText)).toEqual(['src/x.ts', 'ts']);
+		expect(elements(only(code, 'figcaption'), 'span').map(plainText)).toEqual(['ts', 'src/x.ts']);
 		const pre = only(code, 'pre');
 		expect(pre.properties).toMatchObject({ className: ['shiki'], tabIndex: 0 });
 		const lines = only(code, 'code').children.filter((n) => n.type === 'element');
@@ -217,7 +216,7 @@ describe('共享正文', () => {
 		).toEqual(['hunk', 'add', 'remove', undefined]);
 		for (const block of [required(unknown), required(plain)]) {
 			expect(block.properties.dataLang).toBe('text');
-			expect(elements(block, 'figcaption')).toHaveLength(0);
+			expect(plainText(only(block, 'figcaption'))).toBe('文本');
 		}
 		expect(plainText(only(unknown, 'code'))).toBe('<raw>&');
 		expect(elements(tree, 'button')).toHaveLength(0);
