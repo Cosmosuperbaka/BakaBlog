@@ -2,28 +2,25 @@ import { z } from 'zod';
 import { activityGroupSchema } from './activity.ts';
 import { commentListItemSchema, commentStatusSchema, publicCommentSchema } from './comments.ts';
 import {
+	aboutSchema,
 	activitySchema,
-	albumSchema,
 	apiTokenSchema,
-	channelSchema,
+	categorySchema,
 	contentVersionSchema,
 	deployRecordSchema,
 	friendSchema,
 	idSchema,
 	mediaSchema,
 	mediaUsageSchema,
-	noteSchema,
-	pageSchema,
 	postRevisionSummarySchema,
 	postSchema,
 	postStatusSchema,
 	postSummarySchema,
-	projectSchema,
-	publishStatusSchema,
 	siteSettingsSchema,
 	tagSchema,
 	timestampSchema,
 } from './entities.ts';
+import { friendApplicationSchema } from './friends.ts';
 
 /** 所有非 2xx 响应的统一形状。 */
 export const errorCodeSchema = z.enum([
@@ -81,7 +78,7 @@ export const commentListResponseSchema = listResponseSchema(commentListItemSchem
 
 export const postListQuerySchema = z.strictObject({
 	...pagingQuery,
-	channel: channelSchema.optional(),
+	category: categorySchema.optional(),
 	status: postStatusSchema.optional(),
 	tag: tagSchema.optional(),
 	/** 在标题、摘要与正文里做子串匹配。 */
@@ -90,18 +87,6 @@ export const postListQuerySchema = z.strictObject({
 export type PostListQuery = z.infer<typeof postListQuerySchema>;
 /** 普通列表与回收站列表都用这个形状；回收站按移入时间倒序。 */
 export const postListResponseSchema = listResponseSchema(postSummarySchema);
-
-export const noteListQuerySchema = z.strictObject({
-	...pagingQuery,
-	status: publishStatusSchema.optional(),
-});
-export const noteListResponseSchema = listResponseSchema(noteSchema);
-
-export const albumListQuerySchema = z.strictObject({
-	...pagingQuery,
-	status: publishStatusSchema.optional(),
-});
-export const albumListResponseSchema = listResponseSchema(albumSchema);
 
 export const mediaListQuerySchema = z.strictObject({
 	...pagingQuery,
@@ -115,16 +100,6 @@ export const mediaUsageResponseSchema = itemsResponseSchema(mediaUsageSchema);
 
 export const tagCountSchema = z.strictObject({ tag: tagSchema, count: z.number().int().min(1) });
 export const tagListResponseSchema = z.strictObject({ items: z.array(tagCountSchema) });
-
-/** 把一个标签改名；目标标签已存在时等于合并。 */
-export const tagRenameRequestSchema = z.strictObject({ from: tagSchema, to: tagSchema });
-export const tagRenameResponseSchema = z.strictObject({
-	/** 被改动的文章与作品总数。 */
-	updated: z.number().int().min(0),
-});
-
-export const tagDeleteRequestSchema = z.strictObject({ tag: tagSchema });
-export const tagDeleteResponseSchema = z.strictObject({ updated: z.number().int().nonnegative() });
 
 export const loginRequestSchema = z.strictObject({ password: z.string().min(1).max(200) });
 export const authResponseSchema = z.strictObject({ authenticated: z.boolean() });
@@ -141,11 +116,6 @@ export const apiTokenCreatedSchema = z.strictObject({
 	record: apiTokenSchema,
 });
 
-const draftAndPublished = z.strictObject({
-	draft: z.number().int().min(0),
-	published: z.number().int().min(0),
-});
-
 export const statsResponseSchema = z.strictObject({
 	posts: z.strictObject({
 		draft: z.number().int().min(0),
@@ -153,28 +123,19 @@ export const statsResponseSchema = z.strictObject({
 		published: z.number().int().min(0),
 		trashed: z.number().int().min(0),
 	}),
-	notes: draftAndPublished,
-	albums: draftAndPublished,
-	projects: z.number().int().min(0),
-	pages: z.number().int().min(0),
+	/** 等待审核的留言与友链申请。 */
+	pendingComments: z.number().int().min(0),
+	pendingFriendApplications: z.number().int().min(0),
 	media: z.number().int().min(0),
 	/** 全部媒体文件的字节数。 */
 	mediaBytes: z.number().int().min(0),
 	/** 已发布文章的总字数，算法与发布前检查里的字数一致。 */
 	words: z.number().int().min(0),
 	/**
-	 * 最近 371 天里每天发布的文章与短记数，按站点时区分日，只列有内容的日子，日期升序。
-	 * 管理界面用它画写作日历。
+	 * 最近一次成功部署之后，有多少处公开内容变了而前台还没同步。
+	 * 同一个对象改多少次都只算一处：每篇文章、每条友链、每条留言各算一处，关于页与站点设置各算一处。
 	 */
-	days: z.array(
-		z.strictObject({
-			date: z.iso.date(),
-			posts: z.number().int().min(0),
-			notes: z.number().int().min(0),
-		}),
-	),
-	/** 最近一次内容变更晚于最近一次成功部署时为真，即前台还没同步。 */
-	pendingDeploy: z.boolean(),
+	pendingChanges: z.number().int().min(0),
 	lastDeploy: deployRecordSchema.nullable(),
 });
 export type StatsResponse = z.infer<typeof statsResponseSchema>;
@@ -197,11 +158,10 @@ export const writingGuideSchema = z.strictObject({
 	conventions: z.string().max(20_000),
 	/** 正文支持的 Markdown 写法说明，由渲染器给出。 */
 	syntax: z.string(),
-	channels: z.array(z.strictObject({ key: channelSchema, name: z.string(), note: z.string() })),
+	/** 文章可用的分类。 */
+	categories: z.array(categorySchema),
 	/** 已有标签及使用次数，写新文章时尽量复用。 */
 	tags: z.array(tagCountSchema),
-	/** 已有系列及各自的篇数。 */
-	series: z.array(z.strictObject({ name: z.string(), count: z.number().int().min(1) })),
 });
 export type WritingGuide = z.infer<typeof writingGuideSchema>;
 export const writingGuideInputSchema = z.strictObject({
@@ -210,26 +170,23 @@ export const writingGuideInputSchema = z.strictObject({
 
 /**
  * 前台构建用的内容快照：只含已发布的内容，以及它们引用到的媒体。
- * 文章、短记与相册按发布时间倒序，作品、友链与页面按 sort 升序。
+ * 文章按发布时间倒序，友链按 sort 升序。
  */
 export const exportSnapshotSchema = z.strictObject({
 	generatedAt: timestampSchema,
 	site: siteSettingsSchema,
 	posts: z.array(postSchema.extend({ comments: z.array(publicCommentSchema) })),
 	guestbookComments: z.array(publicCommentSchema),
-	notes: z.array(noteSchema),
-	albums: z.array(albumSchema),
-	projects: z.array(projectSchema),
 	friends: z.array(friendSchema),
-	pages: z.array(pageSchema),
+	about: aboutSchema,
 	media: z.array(mediaSchema),
 });
 export type ExportSnapshot = z.infer<typeof exportSnapshotSchema>;
 
 export const postRevisionListResponseSchema = itemsResponseSchema(postRevisionSummarySchema);
-export const projectListResponseSchema = itemsResponseSchema(projectSchema);
 export const friendListResponseSchema = itemsResponseSchema(friendSchema);
-export const pageListResponseSchema = itemsResponseSchema(pageSchema);
+/** 友链申请按提交时间倒序。 */
+export const friendApplicationListResponseSchema = itemsResponseSchema(friendApplicationSchema);
 export const apiTokenListResponseSchema = itemsResponseSchema(apiTokenSchema);
 /** 部署记录按时间倒序，只保留最近的一批。 */
 export const deployListResponseSchema = itemsResponseSchema(deployRecordSchema);

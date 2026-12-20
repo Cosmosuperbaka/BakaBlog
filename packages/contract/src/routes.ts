@@ -8,8 +8,8 @@ import type { TokenScope } from './entities.ts';
  *
  * 令牌的两条界线：
  * - 不可恢复的删除只给登录会话。文章移入回收站可以恢复，所以令牌能做。
- * - 改动读者看得到的内容要有 content:publish。页面、作品、友链与标签改名没有草稿状态，写入一律要它；
- *   文章、短记与相册的写入只要 content:write，但对象不是草稿时（已发布，或文章已定时发布；含把文章移入回收站）
+ * - 改动读者看得到的内容要有 content:publish。关于页与友链没有草稿状态，写入一律要它；
+ *   文章的写入只要 content:write，但对象不是草稿时（已发布，或文章已定时发布；含把文章移入回收站）
  *   服务端还要求 content:publish：定时中的文章到点就会公开，改它等于改读者将要看到的内容。
  *   留言的批准与站主回复由 comments:write 单独授权。
  */
@@ -35,7 +35,6 @@ export const routes = {
 	commentSubmit: route('POST', '/api/public/comments', 'public'),
 	commentPreflight: route('OPTIONS', '/api/public/comments', 'public'),
 	commentList: route('GET', '/api/comments', 'comments:read'),
-	commentPendingCount: route('GET', '/api/comments/pending-count', 'comments:read'),
 	commentStatus: route('PATCH', '/api/comments/:id', 'comments:write'),
 	commentDelete: route('DELETE', '/api/comments/:id', 'session'),
 	commentReply: route('POST', '/api/comments/:id/reply', 'comments:write'),
@@ -75,31 +74,7 @@ export const routes = {
 	/** 永久删除，连同历史版本。 */
 	trashPostPurge: route('DELETE', '/api/trash/posts/:id', 'session'),
 
-	noteList: route('GET', '/api/notes', 'content:read'),
-	/** 以 published 状态新建时还要求 content:publish。 */
-	noteCreate: route('POST', '/api/notes', 'content:write'),
-	noteGet: route('GET', '/api/notes/:id', 'content:read'),
-	noteUpdate: route('PATCH', '/api/notes/:id', 'content:write'),
-	noteDelete: route('DELETE', '/api/notes/:id', 'session'),
-	notePublish: route('POST', '/api/notes/:id/publish', 'content:publish'),
-	noteUnpublish: route('POST', '/api/notes/:id/unpublish', 'content:publish'),
-
-	albumList: route('GET', '/api/albums', 'content:read'),
-	albumCreate: route('POST', '/api/albums', 'content:write'),
-	albumGet: route('GET', '/api/albums/:id', 'content:read'),
-	albumUpdate: route('PATCH', '/api/albums/:id', 'content:write'),
-	albumDelete: route('DELETE', '/api/albums/:id', 'session'),
-	albumPublish: route('POST', '/api/albums/:id/publish', 'content:publish'),
-	albumUnpublish: route('POST', '/api/albums/:id/unpublish', 'content:publish'),
-
-	projectList: route('GET', '/api/projects', 'content:read'),
-	projectCreate: route('POST', '/api/projects', 'content:publish'),
-	projectUpdate: route('PUT', '/api/projects/:id', 'content:publish'),
-	projectDelete: route('DELETE', '/api/projects/:id', 'session'),
-
 	tagList: route('GET', '/api/tags', 'content:read'),
-	tagDelete: route('POST', '/api/tags/delete', 'session'),
-	tagRename: route('POST', '/api/tags/rename', 'content:publish'),
 
 	mediaList: route('GET', '/api/media', 'content:read'),
 	/** multipart/form-data，文件字段名为 file。 */
@@ -115,11 +90,17 @@ export const routes = {
 	friendUpdate: route('PUT', '/api/friends/:id', 'content:publish'),
 	friendDelete: route('DELETE', '/api/friends/:id', 'session'),
 
-	pageList: route('GET', '/api/pages', 'content:read'),
-	pageCreate: route('POST', '/api/pages', 'content:publish'),
-	pageGet: route('GET', '/api/pages/:id', 'content:read'),
-	pageUpdate: route('PUT', '/api/pages/:id', 'content:publish'),
-	pageDelete: route('DELETE', '/api/pages/:id', 'session'),
+	/** 读者在友链页提交的申请。申请里可能有邮箱，所以列表与处理都只给登录会话。 */
+	friendApply: route('POST', '/api/public/friend-applications', 'public'),
+	friendApplyPreflight: route('OPTIONS', '/api/public/friend-applications', 'public'),
+	friendApplicationList: route('GET', '/api/friend-applications', 'session'),
+	/** 把申请变成友链，排在最后；返回 201 与新友链，申请随即删除。 */
+	friendApplicationApprove: route('POST', '/api/friend-applications/:id/approve', 'session'),
+	/** 拒绝并删除申请。 */
+	friendApplicationReject: route('DELETE', '/api/friend-applications/:id', 'session'),
+
+	aboutGet: route('GET', '/api/about', 'content:read'),
+	aboutUpdate: route('PUT', '/api/about', 'content:publish'),
 
 	siteSettingsGet: route('GET', '/api/settings/site', 'content:read'),
 	siteSettingsUpdate: route('PUT', '/api/settings/site', 'session'),

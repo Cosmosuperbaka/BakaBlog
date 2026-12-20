@@ -10,10 +10,9 @@ const required: Record<string, string> = {
 	password: '请填写密码',
 	label: '请填写链接名称',
 	siteId: '请填写站点标识',
-	tag: '请填写标签',
 	tags: '请填写标签',
-	from: '请选择原标签',
-	to: '请填写新标签',
+	category: '请选择分类',
+	categories: '请至少留一个分类',
 };
 
 // 只改默认提示，长度和数量直接取自触发校验的规则。
@@ -27,7 +26,7 @@ export const inputError: z.core.$ZodErrorMap = (issue) => {
 			if (issue.origin === 'array' && issue.inclusive)
 				return field === 'scopes'
 					? `请至少选择 ${issue.minimum} 项权限`
-					: `请至少选择 ${issue.minimum} 项`;
+					: (prompt ?? `请至少选择 ${issue.minimum} 项`);
 			if (issue.origin === 'number')
 				return `${issue.inclusive ? '不能小于' : '要大于'} ${issue.minimum}`;
 			break;
@@ -43,7 +42,7 @@ export const inputError: z.core.$ZodErrorMap = (issue) => {
 				return issue.input?.trim() ? '网址格式不对，例如 https://example.com' : empty;
 			if (issue.format === 'regex' && field === 'slug')
 				return issue.input ? '请用小写字母或数字，词之间可以用一个连字符连接' : empty;
-			if (issue.format === 'regex' && field === 'website')
+			if (issue.format === 'regex' && ['website', 'url', 'avatarUrl'].includes(field))
 				return '网址要以 http:// 或 https:// 开头';
 			if (issue.format === 'datetime') return '请填写有效的日期和时间';
 			break;

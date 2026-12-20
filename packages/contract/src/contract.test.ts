@@ -5,17 +5,18 @@ import {
 	buildPath,
 	commentBatchStatusSchema,
 	contentPreconditionSchema,
+	exportSnapshotSchema,
+	friendApplicationSchema,
+	friendApplyEnvelopeSchema,
+	friendApplySchema,
 	friendInputSchema,
 	mcpTools,
-	pageSlugSchema,
 	postCreateSchema,
 	postScheduleSchema,
 	postUpdateSchema,
-	projectInputSchema,
 	routes,
 	siteSettingsSchema,
 	slugSchema,
-	tagDeleteRequestSchema,
 } from './index.ts';
 
 describe('slug', () => {
@@ -29,17 +30,13 @@ describe('slug', () => {
 });
 
 describe('文章输入', () => {
-	const minimal = { title: '标题', body: '正文', channel: 'life' };
+	const minimal = { title: '标题', body: '正文', category: '生活' };
 
-	it('文章与作品标签去除首尾空白后按首次出现的顺序去重，仍限制原始个数', () => {
+	it('标签去除首尾空白后按首次出现的顺序去重，仍限制原始个数', () => {
 		const tags = ['海', '出门', ' 海 ', '海'];
-		for (const [schema, limit] of [
-			[postCreateSchema.shape.tags, 12],
-			[projectInputSchema.shape.tags, 6],
-		] as const) {
-			expect(schema.parse(tags)).toEqual(['海', '出门']);
-			expect(schema.safeParse(Array(limit + 1).fill('海')).success).toBe(false);
-		}
+		const schema = postCreateSchema.shape.tags;
+		expect(schema.parse(tags)).toEqual(['海', '出门']);
+		expect(schema.safeParse(Array(13).fill('海')).success).toBe(false);
 	});
 
 	it('操作记录关键词上限与搜索框共用，刚好到上限可查', () => {
@@ -73,8 +70,12 @@ describe('文章输入', () => {
 		expect(postUpdateSchema.safeParse({ expectedVersion: 1, version: 2 }).success).toBe(false);
 	});
 
-	it('拒绝契约外的栏目', () => {
-		expect(postCreateSchema.safeParse({ ...minimal, channel: 'news' }).success).toBe(false);
+	it('来源由服务端认定，输入里不能带', () => {
+		expect(postCreateSchema.safeParse({ ...minimal, origin: 'manual' }).success).toBe(false);
+	});
+
+	it.each(['', '  ', '字'.repeat(13)])('拒绝不合长度的分类 %j', (category) => {
+		expect(postCreateSchema.safeParse({ ...minimal, category }).success).toBe(false);
 	});
 });
 
@@ -93,13 +94,51 @@ describe('路由', () => {
 	});
 });
 
-describe('独立页面的地址', () => {
-	it('接受普通 slug', () => {
-		expect(pageSlugSchema.safeParse('about').success).toBe(true);
+describe('友链申请', () => {
+	const input = { name: '某个博客', url: 'https://example.com', description: '写点东西' };
+
+	it('头像与邮箱可以不填，也可以给 null', () => {
+		expect(friendApplySchema.safeParse(input).success).toBe(true);
+		expect(friendApplySchema.safeParse({ ...input, avatarUrl: null, email: null }).success).toBe(
+			true,
+		);
 	});
 
-	it.each(['posts', 'albums', 'guestbook', 'media'])('拒绝被固定页面占用的 %s', (slug) => {
-		expect(pageSlugSchema.safeParse(slug).success).toBe(false);
+	it.each([
+		['url', ''],
+		['url', 'ftp://example.com'],
+		['url', 'https://name:pwd@example.com'],
+		['avatarUrl', 'javascript:void(0)'],
+		['email', '不是邮箱'],
+		['name', '\u200b'],
+		['name', '字'.repeat(41)],
+		['description', ''],
+		['description', '第一行\n第二行'],
+		['subject', '广告'],
+		['sort', 1],
+	])('拒绝 %s 为 %j', (key, value) => {
+		expect(friendApplySchema.safeParse({ ...input, [key]: value }).success).toBe(false);
+	});
+
+	it('没填网址时提示去填，不说超长', () => {
+		const issue = friendApplySchema.safeParse({ ...input, url: '' }).error?.issues[0];
+		expect(issue?.message).toBe('请填写网址');
+	});
+
+	it('外壳放过填了蜜罐的投稿，仍拒绝未知字段', () => {
+		expect(friendApplyEnvelopeSchema.safeParse({ ...input, subject: '广告' }).success).toBe(true);
+		expect(friendApplyEnvelopeSchema.safeParse({ ...input, extra: 1 }).success).toBe(false);
+	});
+
+	it('申请只给登录会话看，邮箱不进快照', () => {
+		for (const name of [
+			'friendApplicationList',
+			'friendApplicationApprove',
+			'friendApplicationReject',
+		] as const)
+			expect(routes[name].access).toBe('session');
+		expect(Object.keys(friendApplicationSchema.shape)).toContain('email');
+		expect(Object.keys(exportSnapshotSchema.shape.friends.element.shape)).not.toContain('email');
 	});
 });
 
@@ -107,7 +146,9 @@ describe('站点设置', () => {
 	const settings = {
 		commentsEnabled: true,
 		guestbookEnabled: true,
-		title: '忘却之庭',
+		friendApplyEnabled: true,
+		categories: ['技术', '生活'],
+		title: 'BakaBlog',
 		subtitle: '',
 		description: '',
 		timezone: 'Asia/Shanghai',
@@ -120,6 +161,11 @@ describe('站点设置', () => {
 
 	it('接受完整的设置', () => {
 		expect(siteSettingsSchema.safeParse(settings).success).toBe(true);
+	});
+
+	it('分类不能为空，也不能重名', () => {
+		for (const categories of [[], ['技术', ' 技术 ']])
+			expect(siteSettingsSchema.safeParse({ ...settings, categories }).success).toBe(false);
 	});
 
 	it('拒绝不存在的时区', () => {
@@ -139,15 +185,7 @@ describe('令牌的界线', () => {
 	});
 
 	it('没有草稿状态的内容，写入都要发布权限', () => {
-		const names = [
-			'pageCreate',
-			'pageUpdate',
-			'projectCreate',
-			'projectUpdate',
-			'friendCreate',
-			'friendUpdate',
-			'tagRename',
-		] as const;
+		const names = ['aboutUpdate', 'friendCreate', 'friendUpdate'] as const;
 		expect(names.map((name) => routes[name].access)).toEqual(names.map(() => 'content:publish'));
 	});
 });
@@ -179,6 +217,4 @@ it('筛选和批量操作严格校验', () => {
 	expect(commentBatchStatusSchema.safeParse({ ids: ['a'], status: 'spam', extra: 1 }).success).toBe(
 		false,
 	);
-	expect(tagDeleteRequestSchema.safeParse({ tag: '  ' }).success).toBe(false);
-	expect(routes.tagDelete.access).toBe('session');
 });
