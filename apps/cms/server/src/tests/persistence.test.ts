@@ -15,7 +15,7 @@ it('文件库开启外键与 WAL，重新打开保留会话和媒体并清理中
 		const app = createApp({ ...f.deps, db, mediaDir });
 		expect(db.prepare('PRAGMA journal_mode').get()?.journal_mode).toBe('wal');
 		expect(db.prepare('PRAGMA foreign_keys').get()?.foreign_keys).toBe(1);
-		expect(db.prepare('PRAGMA user_version').get()?.user_version).toBe(4);
+		expect(db.prepare('PRAGMA user_version').get()?.user_version).toBe(5);
 		const login = await app.request('/api/auth/login', {
 			method: 'POST',
 			headers: { Origin: origin, 'Content-Type': 'application/json' },

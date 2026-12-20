@@ -12,21 +12,14 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import {
-	mediaSchema,
-	type Page,
-	type Post,
-	pageSchema,
-	postSchema,
-	routes,
-} from '@bakablog/contract';
+import { type About, mediaSchema, type Post, postSchema, routes } from '@bakablog/contract';
 import { activity } from './activity.ts';
 import { type Documents, transaction } from './db.ts';
 import type { Dependencies } from './deps.ts';
 import { report } from './errors.ts';
 import { type ArchiveFile, zip } from './zip.ts';
 
-function markdown({ body, ...metadata }: Post | Page) {
+function markdown({ body, ...metadata }: Post | About) {
 	// JSON 标量和流式集合都是合法的 YAML，可无损保留换行、引号与数组。
 	return [
 		'---',
@@ -133,17 +126,13 @@ export function backupDownload(
 					fd,
 					`{"site":${JSON.stringify(store.settings.get('site'))},"conventions":${JSON.stringify(store.guide.get('guide').conventions)}`,
 				);
-				for (const table of [
-					'posts',
-					'revisions',
-					'comments',
-					'notes',
-					'albums',
-					'projects',
-					'friends',
-					'pages',
-					'media',
-				] as const) {
+				const about = store.about.get('about');
+				writeFileSync(fd, `,"about":${JSON.stringify(about)}`);
+				const aboutPath = join(dir, 'about.md');
+				const aboutText = markdown(about);
+				writeFileSync(aboutPath, aboutText);
+				files.push({ name: 'about.md', path: aboutPath, size: Buffer.byteLength(aboutText) });
+				for (const table of ['posts', 'revisions', 'comments', 'friends', 'media'] as const) {
 					writeFileSync(fd, `,"${table}":[`);
 					let first = true;
 					for (const row of deps.db.prepare(`SELECT data FROM ${table} ORDER BY rowid`).iterate()) {
@@ -151,8 +140,8 @@ export function backupDownload(
 						writeFileSync(fd, (first ? '' : ',') + json);
 						first = false;
 						const path = join(dir, String(files.length));
-						if (table === 'posts' || table === 'pages') {
-							const item = (table === 'posts' ? postSchema : pageSchema).parse(JSON.parse(json));
+						if (table === 'posts') {
+							const item = postSchema.parse(JSON.parse(json));
 							const text = markdown(item);
 							writeFileSync(path, text);
 							files.push({ name: `${table}/${item.slug}.md`, path, size: Buffer.byteLength(text) });

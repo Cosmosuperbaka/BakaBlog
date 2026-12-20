@@ -1,32 +1,19 @@
 import type {
-	Album,
-	AlbumCreate,
-	AlbumUpdate,
+	AboutUpdate,
+	FriendApply,
 	FriendInput,
 	FriendUpdate,
-	Note,
-	NoteCreate,
-	NoteUpdate,
-	PageInput,
-	PageUpdate,
 	Post,
 	PostCreate,
 	PostListQuery,
 	PostPatch,
 	PostSchedule,
 	PostUpdate,
-	ProjectInput,
-	ProjectUpdate,
-	PublishStatus,
 	SiteSettings,
 	WritingGuide,
 } from '@bakablog/contract';
 import {
-	albumSchema,
-	channelNotes,
-	channelSchema,
-	type noteListQuerySchema,
-	noteSchema,
+	friendInputSchema,
 	PREVIOUS_SLUGS_LIMIT,
 	postRevisionListResponseSchema,
 	postRevisionSchema,
@@ -37,18 +24,16 @@ import {
 import { syntaxGuide } from '@bakablog/markdown/guide';
 import { lintPostForPublish } from '@bakablog/markdown/lint';
 import { measureText } from '@bakablog/markdown/stats';
-import type { z } from 'zod';
 import { activity } from './activity.ts';
 import { type Actor, requireAccess } from './auth.ts';
 import { comments } from './comments.ts';
 import { type Documents, transaction } from './db.ts';
 import type { Dependencies } from './deps.ts';
-import { ApiError, invalid, missing } from './errors.ts';
+import { ApiError, invalid, missing, parseInput } from './errors.ts';
 import { checkMedia, referencedMedia } from './references.ts';
 import { generatedSlug } from './slugs.ts';
 import { statistics } from './statistics.ts';
-
-type PublicationChange = ['draft', string] | ['published', string, number];
+import { submissions } from './submissions.ts';
 
 function checkVersion(
 	item: { version: number },
@@ -67,18 +52,31 @@ function writeVersion<T extends { id: string; version: number }>(
 }
 
 const publishedOrder = "ORDER BY data ->> 'publishedAt' DESC, rowid DESC";
-const newestPublished = `WHERE status='published' ${publishedOrder}`;
 const sortOrder = "ORDER BY data ->> 'sort', rowid";
 
 export function content(deps: Dependencies, store: Documents, wake: (time: number) => void) {
 	const { db, newId } = deps;
 	const now = () => deps.now().toISOString();
-	function changed(publication = true) {
+	function changed(
+		...[kind, id]: ['post' | 'friend' | 'comment', string] | ['settings' | 'about']
+	) {
+		const auto = kind === 'post' || kind === 'comment';
 		db.prepare('UPDATE deploy_progress SET generation=generation+1, published=published+?').run(
-			Number(publication),
+			Number(auto),
+		);
+		db.prepare(`INSERT INTO pending_changes(kind,object_id,generation)
+			SELECT ?,?,generation FROM deploy_progress WHERE id=1
+			ON CONFLICT(kind,object_id) DO UPDATE SET generation=excluded.generation`).run(
+			kind,
+			id ?? '',
 		);
 	}
-	const discussion = comments(deps, store, changed);
+	const receive = submissions(deps);
+	const discussion = comments(deps, store, (id) => changed('comment', id), receive);
+	function checkCategory(category: string) {
+		if (!store.settings.get('site').categories.includes(category))
+			invalid('category', '请选择站点设置中已有的分类');
+	}
 	function getPost(id: string, trashed = false) {
 		const post = store.posts.get(id);
 		return Boolean(post.deletedAt) === trashed ? post : missing();
@@ -107,7 +105,7 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 				owner.deleted_at ? '这个地址被回收站里的文章占用' : '文章地址已被使用',
 			);
 	}
-	function requireNonDraftWrite(actor: Actor, item: Post | Note | Album) {
+	function requireNonDraftWrite(actor: Actor, item: Post) {
 		if (item.status !== 'draft') requireAccess(actor, 'content:publish');
 	}
 	function pruneRevisions(postId: string) {
@@ -164,6 +162,7 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 		return revision.postId === postId ? revision : missing();
 	}
 	function savePost(post: Post, input: PostPatch, actor: Actor, restore = false) {
+		if (input.category !== undefined) checkCategory(input.category);
 		if (input.slug && input.slug !== post.slug) checkSlug(input.slug, post.id);
 		checkMedia(store, input.cover, 'cover.mediaId');
 		const next = postSchema.parse({ ...post, ...input });
@@ -186,20 +185,10 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 			].slice(-PREVIOUS_SLUGS_LIMIT);
 		const saved = writePost(next);
 		if (contentChanged) revision(next, actor, bodyChanged, restore);
-		if (next.status === 'published') changed();
+		if (next.status === 'published') changed('post', next.id);
 		return saved;
 	}
-	function publication<T extends Post | Note | Album>(item: T, status: PublishStatus): T {
-		const time = now();
-		if (item.status === 'published' || status === 'published') changed();
-		return {
-			...item,
-			status,
-			updatedAt: time,
-			publishedAt: item.publishedAt ?? (status === 'published' ? time : null),
-		};
-	}
-	function setPublication(post: Post, status: PublishStatus, author: string) {
+	function setPublication(post: Post, status: 'draft' | 'published', author: string) {
 		const { id } = post;
 		if (post.status === status) return writePost(post);
 		if (status === 'published') {
@@ -214,8 +203,13 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 			post.title,
 			id,
 		);
+		const time = now();
+		if (post.status === 'published' || status === 'published') changed('post', id);
 		return writePost({
-			...publication(post, status),
+			...post,
+			status,
+			updatedAt: time,
+			publishedAt: post.publishedAt ?? (status === 'published' ? time : null),
 			scheduledAt: null,
 			scheduledBy: null,
 		});
@@ -223,9 +217,9 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 	function listPosts(query: PostListQuery, trashed = false) {
 		const tests: string[] = [trashed ? 'deleted_at IS NOT NULL' : 'deleted_at IS NULL'];
 		const args: string[] = [];
-		if (query.channel) {
-			tests.push("data ->> 'channel'=?");
-			args.push(query.channel);
+		if (query.category) {
+			tests.push("data ->> 'category'=?");
+			args.push(query.category);
 		}
 		if (query.status) {
 			tests.push('status=?');
@@ -258,95 +252,37 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 			total: store.posts.count(where, ...args),
 		};
 	}
-	function tagCounts(management: boolean) {
-		// 同一条内容只计一次，历史记录可能含重复标签。
-		const scope = management
-			? "UNION ALL SELECT DISTINCT projects.id, tags.value FROM projects,json_each(projects.data,'$.tags') AS tags"
-			: 'WHERE deleted_at IS NULL';
+	function tagCounts(includeTrash = false) {
 		const items = db
 			.prepare(`SELECT tag,count(*) AS count FROM (
 			SELECT DISTINCT posts.id, tags.value AS tag FROM posts,json_each(posts.data,'$.tags') AS tags
-			${scope}) GROUP BY tag ORDER BY count DESC,tag`)
+			${includeTrash ? '' : 'WHERE deleted_at IS NULL'}) GROUP BY tag ORDER BY count DESC,tag`)
 			.all();
 		return tagListResponseSchema.parse({ items });
 	}
-	function changeTag(from: string, to: string | null, author: string) {
-		if (from === to) return { updated: 0 };
-		const clause = "WHERE EXISTS (SELECT 1 FROM json_each(data,'$.tags') WHERE value=?)";
-		const replace = (tags: string[]) =>
-			to === null
-				? tags.filter((tag) => tag !== from)
-				: [...new Set(tags.map((tag) => (tag === from ? to : tag)))];
-		let updated = 0,
-			visible = false;
-		for (const post of store.posts.list(clause, from)) {
-			writePost({ ...post, tags: replace(post.tags), updatedAt: now() });
-			updated++;
-			if (!post.deletedAt && post.status === 'published') visible = true;
-		}
-		for (const project of store.projects.list(clause, from)) {
-			writeVersion(store.projects, { ...project, tags: replace(project.tags) });
-			updated++;
-			visible = true;
-		}
-		if (visible) changed(false);
-		if (updated) {
-			if (to === null) activity(deps, 'tag.delete', author, from);
-			else activity(deps, 'tag.rename', author, `${from} → ${to}`);
-		}
-		return { updated };
-	}
 	function guide(): WritingGuide {
-		const series = db
-			.prepare(
-				`SELECT data->>'$.series.name' AS name,count(*) AS n FROM posts WHERE deleted_at IS NULL AND name IS NOT NULL GROUP BY name ORDER BY n DESC,name`,
-			)
-			.all();
 		return {
 			...store.guide.get('guide'),
 			syntax: syntaxGuide,
-			channels: channelSchema.options.map((key) => ({ key, ...channelNotes[key] })),
-			tags: tagCounts(false).items,
-			series: series.map((row) => ({ name: String(row.name), count: Number(row.n) })),
+			categories: store.settings.get('site').categories,
+			tags: tagCounts().items,
 		};
 	}
-	function listByStatus<T extends Note | Album>(
-		collection: {
-			list: (q: string, ...args: (string | number)[]) => T[];
-			count: (q: string, ...args: string[]) => number;
-		},
-		query: z.output<typeof noteListQuerySchema>,
+	function addFriend(
+		input: FriendInput,
+		author: string,
+		action: 'friend.create' | 'friend.approve',
 	) {
-		const where = query.status ? 'WHERE status=?' : '';
-		const args = query.status ? [query.status] : [];
-		return {
-			items: collection.list(
-				`${where} ORDER BY data->>'createdAt' DESC,rowid DESC LIMIT ? OFFSET ?`,
-				...args,
-				query.limit,
-				query.offset,
-			),
-			total: collection.count(where, ...args),
-		};
-	}
-	function albumSlug(slug: string, id = '') {
-		return Boolean(db.prepare('SELECT 1 FROM albums WHERE slug=? AND id<>?').get(slug, id));
-	}
-	function validateAlbum(input: Pick<AlbumCreate, 'slug' | 'cover' | 'photos'>, id?: string) {
-		if (input.slug && albumSlug(input.slug, id)) throw new ApiError('conflict', '相册地址已被使用');
-		checkMedia(store, input.cover, 'cover.mediaId');
-		for (const [i, ref] of (input.photos ?? []).entries())
-			checkMedia(store, ref, `photos.${i}.mediaId`);
-	}
-	function checkPageSlug(slug: string, id = '') {
-		if (db.prepare("SELECT 1 FROM pages WHERE data->>'slug'=? AND id<>?").get(slug, id))
-			throw new ApiError('conflict', '页面地址已被使用');
+		const id = newId();
+		changed('friend', id);
+		activity(deps, action, author, input.name, id);
+		return store.friends.insert(id, { id, version: 1, ...input });
 	}
 	return {
 		comments: discussion,
 		listPosts,
 		getPost,
-		tags: () => tagCounts(false),
+		tags: () => tagCounts(),
 		managementTags: () => tagCounts(true),
 		guide,
 		updateGuide(conventions: string, author: string) {
@@ -355,8 +291,6 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 			activity(deps, 'guide.update', author);
 			return guide();
 		},
-		deleteTag: (tag: string, author: string) => changeTag(tag, null, author),
-		renameTag: (from: string, to: string, author: string) => changeTag(from, to, author),
 		async checkPost(id: string) {
 			// 同一快照读取文章和引用目标，结束只读事务后再加载插件和布局。
 			const { post, postSlugs, mediaPaths } = transaction(
@@ -383,6 +317,7 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 			return { issues, stats: measureText(post.body) };
 		},
 		createPost(input: PostCreate, actor: Actor) {
+			checkCategory(input.category);
 			const slug = input.slug ?? generatedSlug(input.title, 'post', (s) => Boolean(postOwner(s)));
 			checkSlug(slug);
 			checkMedia(store, input.cover, 'cover.mediaId');
@@ -392,10 +327,9 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 				version: 1,
 				summary: input.summary ?? '',
 				tags: input.tags ?? [],
-				series: input.series ?? null,
+				origin: actor.kind === 'session' ? 'manual' : 'agent',
 				cover: input.cover ?? null,
 				commentsEnabled: input.commentsEnabled ?? true,
-				pinned: input.pinned ?? false,
 				id: newId(),
 				slug,
 				status: 'draft',
@@ -421,7 +355,7 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 		deletePost(id: string, actor: Actor) {
 			const post = getPost(id);
 			requireNonDraftWrite(actor, post);
-			if (post.status === 'published') changed();
+			if (post.status === 'published') changed('post', id);
 			const time = now();
 			writePost({
 				...post,
@@ -492,147 +426,51 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 			const rev = getRevision(id, revisionId);
 			return savePost(post, { title: rev.title, body: rev.body }, actor, true);
 		},
-		listNotes: (q: z.output<typeof noteListQuerySchema>) => listByStatus(store.notes, q),
-		createNote(input: NoteCreate, identity: Actor) {
-			if ((input.status ?? 'published') === 'published') requireAccess(identity, 'content:publish');
-			const images = input.images ?? [];
-			for (const [i, ref] of images.entries()) checkMedia(store, ref, `images.${i}.mediaId`);
-			const time = now();
-			const status = input.status ?? 'published';
-			const note: Note = {
-				version: 1,
-				id: newId(),
-				body: input.body,
-				images,
-				status,
-				createdAt: time,
-				updatedAt: time,
-				publishedAt: status === 'published' ? time : null,
-			};
-			if (status === 'published') changed();
-			activity(deps, 'note.create', identity.name, '短记', note.id);
-			return store.notes.insert(note.id, note);
-		},
-		updateNote(id: string, { expectedVersion, ...input }: NoteUpdate, actor: Actor) {
-			const note = store.notes.get(id);
-			requireNonDraftWrite(actor, note);
-			checkVersion(note, expectedVersion);
-			for (const [i, ref] of (input.images ?? []).entries())
-				checkMedia(store, ref, `images.${i}.mediaId`);
-			const next = noteSchema.parse({ ...note, ...input });
-			if (JSON.stringify(next) === JSON.stringify(note)) return writeVersion(store.notes, note);
-			activity(deps, 'note.update', actor.name, '短记', id);
-			if (note.status === 'published') changed();
-			return writeVersion(store.notes, { ...next, updatedAt: now() });
-		},
-		deleteNote(id: string, author: string) {
-			if (store.notes.get(id).status === 'published') changed();
-			store.notes.remove(id);
-			activity(deps, 'note.delete', author, '短记', id);
-		},
-		publishNote(id: string, ...[status, author, expectedVersion]: PublicationChange) {
-			const note = store.notes.get(id);
-			if (status === 'published') checkVersion(note, expectedVersion);
-			if (note.status === status) return writeVersion(store.notes, note);
-			activity(
-				deps,
-				status === 'published' ? 'note.publish' : 'note.unpublish',
-				author,
-				'短记',
-				id,
+		submitApplication(input: FriendApply, address: string) {
+			if (!store.settings.get('site').friendApplyEnabled)
+				throw new ApiError('forbidden', '这里已关闭友链申请');
+			const { name, url, description, avatarUrl = null, email = null } = input;
+			receive(
+				'friend',
+				address,
+				[name, url, avatarUrl, description, email],
+				() => store.applications.count(),
+				(id, createdAt) => {
+					store.applications.insert(id, {
+						id,
+						createdAt,
+						name,
+						url,
+						avatarUrl,
+						description,
+						email,
+					});
+				},
 			);
-			return writeVersion(store.notes, publication(note, status));
 		},
-		listAlbums: (q: z.output<typeof noteListQuerySchema>) => listByStatus(store.albums, q),
-		createAlbum(input: AlbumCreate, author: string) {
-			validateAlbum(input);
-			const time = now(),
-				id = newId();
-			const item: Album = {
-				version: 1,
-				...input,
-				id,
-				slug: input.slug ?? generatedSlug(input.title, 'album', albumSlug),
-				description: input.description ?? '',
-				period: input.period ?? '',
-				place: input.place ?? '',
-				photos: input.photos ?? [],
-				cover: input.cover ?? null,
-				status: 'draft',
-				publishedAt: null,
-				createdAt: time,
-				updatedAt: time,
-			};
-			activity(deps, 'album.create', author, item.title, id);
-			return store.albums.insert(id, item);
+		approveApplication(id: string, author: string) {
+			const { name, url, description, avatarUrl } = store.applications.get(id);
+			const max = db.prepare("SELECT max(data->>'sort') AS last FROM friends").get()?.last;
+			const sort = max == null ? 0 : Number(max) + 1;
+			const input = parseInput(friendInputSchema, { name, url, description, avatarUrl, sort });
+			const friend = addFriend(input, author, 'friend.approve');
+			store.applications.remove(id);
+			return friend;
 		},
-		updateAlbum(id: string, { expectedVersion, ...input }: AlbumUpdate, actor: Actor) {
-			const album = store.albums.get(id);
-			requireNonDraftWrite(actor, album);
-			checkVersion(album, expectedVersion);
-			validateAlbum(input, id);
-			const next = albumSchema.parse({ ...album, ...input });
-			if (JSON.stringify(next) === JSON.stringify(album)) return writeVersion(store.albums, album);
-			activity(deps, 'album.update', actor.name, next.title, id);
-			if (album.status === 'published') changed();
-			return writeVersion(store.albums, { ...next, updatedAt: now() });
-		},
-		publishAlbum(id: string, ...[status, author, expectedVersion]: PublicationChange) {
-			const album = store.albums.get(id);
-			if (status === 'published') checkVersion(album, expectedVersion);
-			if (album.status === status) return writeVersion(store.albums, album);
-			activity(
-				deps,
-				status === 'published' ? 'album.publish' : 'album.unpublish',
-				author,
-				album.title,
-				id,
-			);
-			return writeVersion(store.albums, publication(album, status));
-		},
-		deleteAlbum(id: string, author: string) {
-			const album = store.albums.get(id);
-			if (album.status === 'published') changed();
-			store.albums.remove(id);
-			activity(deps, 'album.delete', author, album.title, id);
-		},
-		projects: () => ({ items: store.projects.list(sortOrder) }),
-		createProject(input: ProjectInput, author: string) {
-			checkMedia(store, input.cover, 'cover.mediaId');
-			const id = newId();
-			activity(deps, 'project.create', author, input.name, id);
-			changed(false);
-			return store.projects.insert(id, { id, version: 1, ...input });
-		},
-		updateProject(id: string, { expectedVersion, ...input }: ProjectUpdate, author: string) {
-			const old = store.projects.get(id);
-			checkVersion(old, expectedVersion);
-			checkMedia(store, input.cover, 'cover.mediaId');
-			const item = { ...old, ...input };
-			if (JSON.stringify(old) !== JSON.stringify(item)) {
-				activity(deps, 'project.update', author, item.name, id);
-				changed(false);
-			}
-			return writeVersion(store.projects, item);
-		},
-		deleteProject(id: string, author: string) {
-			activity(deps, 'project.delete', author, store.projects.get(id).name, id);
-			store.projects.remove(id);
-			changed(false);
+		rejectApplication(id: string, author: string) {
+			store.applications.remove(id);
+			activity(deps, 'friend.reject', author, '友链申请', id);
 		},
 		friends: () => ({ items: store.friends.list(sortOrder) }),
 		createFriend(input: FriendInput, author: string) {
-			const id = newId();
-			changed(false);
-			activity(deps, 'friend.create', author, input.name, id);
-			return store.friends.insert(id, { id, version: 1, ...input });
+			return addFriend(input, author, 'friend.create');
 		},
 		updateFriend(id: string, { expectedVersion, ...input }: FriendUpdate, author: string) {
 			const old = store.friends.get(id);
 			checkVersion(old, expectedVersion);
 			const item = { ...old, ...input };
 			if (JSON.stringify(old) !== JSON.stringify(item)) {
-				changed(false);
+				changed('friend', id);
 				activity(deps, 'friend.update', author, input.name, id);
 			}
 			return writeVersion(store.friends, item);
@@ -640,40 +478,37 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 		deleteFriend(id: string, author: string) {
 			activity(deps, 'friend.delete', author, store.friends.get(id).name, id);
 			store.friends.remove(id);
-			changed(false);
+			changed('friend', id);
 		},
-		pages: () => ({ items: store.pages.list(sortOrder) }),
-		createPage(input: PageInput, author: string) {
-			checkPageSlug(input.slug);
-			const id = newId(),
-				time = now();
-			activity(deps, 'page.create', author, input.title, id);
-			changed(false);
-			return store.pages.insert(id, { id, version: 1, ...input, createdAt: time, updatedAt: time });
-		},
-		updatePage(id: string, { expectedVersion, ...input }: PageUpdate, author: string) {
-			const old = store.pages.get(id);
-			checkVersion(old, expectedVersion);
-			checkPageSlug(input.slug, id);
-			const item = { ...old, ...input };
-			if (JSON.stringify(old) !== JSON.stringify(item)) {
-				activity(deps, 'page.update', author, item.title, id);
-				changed(false);
-				item.updatedAt = now();
+		updateAbout({ expectedVersion, body }: AboutUpdate, author: string) {
+			const about = store.about.get('about');
+			checkVersion(about, expectedVersion);
+			const edited = body !== about.body;
+			if (edited) {
+				activity(deps, 'about.update', author, '关于页');
+				changed('about');
 			}
-			return writeVersion(store.pages, item);
-		},
-		deletePage(id: string, author: string) {
-			activity(deps, 'page.delete', author, store.pages.get(id).title, id);
-			store.pages.remove(id);
-			changed(false);
+			return store.about.update('about', {
+				version: about.version + 1,
+				body,
+				updatedAt: edited ? now() : about.updatedAt,
+			});
 		},
 		updateSite(input: SiteSettings, author: string) {
 			const old = store.settings.get('site');
 			if (JSON.stringify(old) === JSON.stringify(input)) return old;
+			const removed = old.categories.filter((category) => !input.categories.includes(category));
+			if (removed.length) {
+				const used = db
+					.prepare(`SELECT data->>'category' AS category,count(*) AS n FROM posts
+					WHERE data->>'category' IN (SELECT value FROM json_each(?)) GROUP BY category LIMIT 1`)
+					.get(JSON.stringify(removed));
+				if (used)
+					invalid('categories', `分类「${used.category}」仍有 ${used.n} 篇文章在用（含回收站）`);
+			}
 			activity(deps, 'settings.update', author, '站点设置');
 			checkMedia(store, input.author.avatar, 'author.avatar.mediaId');
-			changed(false);
+			changed('settings');
 			return store.settings.update('site', input);
 		},
 		stats: () => statistics(deps, store),
@@ -681,16 +516,9 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 			const posts = store.posts.list(
 				`WHERE deleted_at IS NULL AND status='published' ${publishedOrder}`,
 			);
-			const notes = store.notes.list(newestPublished);
-			const pages = store.pages.list(sortOrder),
-				albums = store.albums.list(newestPublished),
-				projects = store.projects.list(sortOrder);
+			const about = store.about.get('about');
 			const site = store.settings.get('site');
-			const ids = [
-				...new Set(
-					[...posts, ...notes, ...pages, ...albums, ...projects, site].flatMap(referencedMedia),
-				),
-			];
+			const ids = [...new Set([...posts, about, site].flatMap(referencedMedia))];
 			const media = store.media.list(
 				'WHERE id IN (SELECT value FROM json_each(?)) ORDER BY rowid',
 				JSON.stringify(ids),
@@ -700,10 +528,7 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 				site,
 				posts: posts.map((post) => ({ ...post, comments: discussion.approved(post.id) })),
 				guestbookComments: discussion.approved(null),
-				notes,
-				pages,
-				albums,
-				projects,
+				about,
 				friends: store.friends.list(sortOrder),
 				media,
 			};

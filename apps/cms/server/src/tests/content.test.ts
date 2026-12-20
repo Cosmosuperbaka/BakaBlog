@@ -1,6 +1,5 @@
 import * as contract from '@bakablog/contract';
 import { expect, it } from 'vitest';
-import { z } from 'zod';
 import { draft, failure, fixture, success } from './fixture.ts';
 
 it('文章 slug 全局唯一，分页筛选与子串搜索保留过滤后总数', async () => {
@@ -13,7 +12,7 @@ it('文章 slug 全局唯一，分页筛选与子串搜索保留过滤后总数'
 	const tech = await create({
 		...draft,
 		title: 'Release Notes',
-		channel: 'tech',
+		category: '技术',
 		body: 'DEBUG 内容',
 	});
 	expect(first.slug).not.toBe(next.slug);
@@ -30,9 +29,9 @@ it('文章 slug 全局唯一，分页筛选与子串搜索保留过滤后总数'
 	const search = (query: string) =>
 		success(contract.postListResponseSchema, f.request('postList', { query }));
 	expect((await search('?q=%25')).items.map((p) => p.id)).toEqual([first.id]);
-	expect((await search('?q=debug&channel=tech')).items.map((p) => p.id)).toEqual([tech.id]);
+	expect((await search('?q=debug&category=技术')).items.map((p) => p.id)).toEqual([tech.id]);
 	expect((await search('?q=release')).total).toBe(1);
-	expect((await search('?q=release&channel=life')).total).toBe(0);
+	expect((await search('?q=release&category=生活')).total).toBe(0);
 	const page = await search('?tag=日志&status=draft&limit=1&offset=1');
 	expect(page.total).toBe(2);
 	expect(page.items.map((p) => p.id)).toEqual([first.id]);
@@ -126,14 +125,14 @@ it('首次发布时间保留，公开变更标记在最后一条内容撤回和�
 	const snapshot = () => success(contract.exportSnapshotSchema, f.request('exportSnapshot'));
 	const post = await success(contract.postSchema, f.request('postCreate', { data: draft }), 201);
 	const params = { id: post.id };
-	expect((await stats()).pendingDeploy).toBe(false);
+	expect((await stats()).pendingChanges).toBe(0);
 	f.tick();
 	const first = await success(
 		contract.postSchema,
 		f.request('postPublish', { data: { expectedVersion: post.version }, params }),
 	);
 	expect(first.publishedAt).toBe(f.deps.now().toISOString());
-	expect((await stats()).pendingDeploy).toBe(true);
+	expect((await stats()).pendingChanges).toBe(1);
 	f.tick();
 	expect(
 		(await success(contract.postSchema, f.request('postUnpublish', { params }))).publishedAt,
@@ -159,68 +158,28 @@ it('首次发布时间保留，公开变更标记在最后一条内容撤回和�
 	expect((await snapshot()).posts.map((p) => p.id)).toEqual([later.id, post.id]);
 	for (const id of [post.id, later.id])
 		expect((await f.request('postDelete', { params: { id } })).status).toBe(204);
-	const note = await success(
-		contract.noteSchema,
-		f.request('noteCreate', { data: { body: '短记' } }),
-		201,
-	);
-	const n = { id: note.id };
-	await success(
-		contract.noteSchema,
-		f.request('noteUpdate', { params: n, data: { body: '改后', expectedVersion: note.version } }),
-	);
-	const withdrawn = await success(contract.noteSchema, f.request('noteUnpublish', { params: n }));
-	expect(
-		(
-			await success(
-				contract.noteListResponseSchema,
-				f.request('noteList', { query: '?status=published' }),
-			)
-		).total,
-	).toBe(0);
-	expect(
-		(
-			await success(
-				contract.noteSchema,
-				f.request('notePublish', { params: n, data: { expectedVersion: withdrawn.version } }),
-			)
-		).publishedAt,
-	).toBe(note.publishedAt);
-	expect((await f.request('noteDelete', { params: n })).status).toBe(204);
 	expect(await stats()).toMatchObject({
 		posts: { draft: 0, published: 0 },
-		notes: { draft: 0, published: 0 },
-		pendingDeploy: true,
+		pendingChanges: 2,
 		lastDeploy: null,
 	});
 });
-it('首次读取页面和站点设置有初值，重新装配保留修改与友链顺序', async () => {
+it('首次读取关于页和站点设置有初值，重新装配保留修改与友链顺序', async () => {
 	const f = await fixture();
 	await f.login();
-	const about = (await success(contract.pageListResponseSchema, f.request('pageList'))).items[0];
-	if (!about) throw new Error('缺少关于页面');
-	const params = { id: about.id };
-	const page = await success(contract.pageSchema, f.request('pageGet', { params }));
-	expect(page.title).toBe('关于');
+	const about = await success(contract.aboutSchema, f.request('aboutGet'));
+	expect(about).toMatchObject({ body: '', version: 1 });
 	const site = await success(contract.siteSettingsSchema, f.request('siteSettingsGet'));
-	expect(site.title).toBe('忘却之庭');
-	await success(
-		contract.pageSchema,
-		f.request('pageUpdate', {
-			params,
-			data: {
-				expectedVersion: page.version,
-				title: '关于我',
-				body: '简介',
-				slug: 'about',
-				showInNav: true,
-				sort: 0,
-			},
-		}),
-	);
-	expect((await success(contract.statsResponseSchema, f.request('stats'))).pendingDeploy).toBe(
-		true,
-	);
+	expect(site.title).toBe('BakaBlog');
+	const save = (expectedVersion: number, body: string) =>
+		f.request('aboutUpdate', { data: { expectedVersion, body } });
+	f.tick();
+	const edited = await success(contract.aboutSchema, save(1, '简介'));
+	expect(edited).toEqual({ version: 2, body: '简介', updatedAt: f.deps.now().toISOString() });
+	expect((await failure(save(1, '覆盖'), 409, 'conflict')).version).toBe(2);
+	f.tick();
+	expect(await success(contract.aboutSchema, save(2, '简介'))).toEqual({ ...edited, version: 3 });
+	expect((await success(contract.statsResponseSchema, f.request('stats'))).pendingChanges).toBe(1);
 	await success(
 		contract.siteSettingsSchema,
 		f.request('siteSettingsUpdate', { data: { ...site, subtitle: '一座花园' } }),
@@ -229,7 +188,10 @@ it('首次读取页面和站点设置有初值，重新装配保留修改与友�
 	expect((await success(contract.siteSettingsSchema, f.request('siteSettingsGet'))).subtitle).toBe(
 		'一座花园',
 	);
-	expect((await success(contract.pageSchema, f.request('pageGet', { params }))).body).toBe('简介');
+	expect(await success(contract.aboutSchema, f.request('aboutGet'))).toEqual({
+		...edited,
+		version: 3,
+	});
 	const data = {
 		name: '友人',
 		url: 'https://example.com',
@@ -250,10 +212,7 @@ it('首次读取页面和站点设置有初值，重新装配保留修改与友�
 			data: { ...data, expectedVersion: two.version, sort: 0 },
 		}),
 	);
-	const list = await success(
-		z.strictObject({ items: z.array(contract.friendSchema) }),
-		f.request('friendList'),
-	);
+	const list = await success(contract.friendListResponseSchema, f.request('friendList'));
 	expect(list.items.map((friend) => friend.id)).toEqual([two.id, one.id]);
 	expect((await f.request('friendDelete', { params: { id: one.id } })).status).toBe(204);
 	expect(

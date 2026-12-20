@@ -89,66 +89,93 @@ export function createApp(deps: Dependencies) {
 		};
 	}
 	const { comments } = cms;
-	const accepted = contract.commentReceivedSchema.parse({ message: '已收到，等待审核' });
-	const handlers = {
-		commentSubmit: async ({ c }: Call) => {
-			const input = await body(contract.commentSubmissionEnvelopeSchema, 32 * 1024)(c);
+	const accepted = contract.submissionReceivedSchema.parse({ message: '已收到，等待审核' });
+	function submission<S extends z.ZodType>(
+		envelope: z.ZodType<{ subject?: string | undefined }>,
+		schema: S,
+		save: (input: z.output<S>, address: string) => void,
+	) {
+		return async ({ c }: Call) => {
+			const input = await body(envelope, 32 * 1024)(c);
 			if (!input.subject) {
-				const submission = parseInput(contract.commentSubmitSchema, input);
+				const value = parseInput(schema, input);
 				const address = clientAddress(c, deps.config.trustedProxyHops ?? 0);
-				transaction(deps.db, () => comments.submit(submission, address));
+				transaction(deps.db, () => save(value, address));
 			}
 			return c.json(accepted);
-		},
-		commentPreflight: ({ c }: Call) => {
-			if (
-				c.req.header('Access-Control-Request-Method') !== 'POST' ||
-				c.req
-					.header('Access-Control-Request-Headers')
-					?.split(',')
-					.some((h) => h.trim().toLowerCase() !== 'content-type')
-			)
-				throw new ApiError('forbidden', '只允许 JSON 留言提交');
-			c.header('Access-Control-Allow-Methods', 'POST');
-			c.header('Access-Control-Allow-Headers', 'Content-Type');
-			return c.body(null, 204);
-		},
+		};
+	}
+	function preflight({ c }: Call) {
+		if (
+			c.req.header('Access-Control-Request-Method') !== 'POST' ||
+			c.req
+				.header('Access-Control-Request-Headers')
+				?.split(',')
+				.some((h) => h.trim().toLowerCase() !== 'content-type')
+		)
+			throw new ApiError('forbidden', '只允许 JSON 投稿');
+		c.header('Access-Control-Allow-Methods', 'POST');
+		c.header('Access-Control-Allow-Headers', 'Content-Type');
+		return c.body(null, 204);
+	}
+	function countEndpoint<T>(
+		decode: Decoder<T>,
+		action: (input: T, call: Call) => { count: number },
+	) {
+		return async (call: Call) => {
+			const input = await decode(call.c);
+			return deploy.run(call.author, () => call.c.json(action(input, call)));
+		};
+	}
+	const handlers = {
+		commentSubmit: submission(
+			contract.commentSubmissionEnvelopeSchema,
+			contract.commentSubmitSchema,
+			comments.submit,
+		),
+		commentPreflight: preflight,
+		friendApply: submission(
+			contract.friendApplyEnvelopeSchema,
+			contract.friendApplySchema,
+			cms.submitApplication,
+		),
+		friendApplyPreflight: preflight,
+		friendApplicationList: endpoint(empty, contract.friendApplicationListResponseSchema, () => ({
+			items: store.applications.list("ORDER BY data->>'createdAt' DESC, rowid DESC"),
+		})),
+		friendApplicationApprove: endpoint(
+			empty,
+			contract.friendSchema,
+			(_, { id, author }) => cms.approveApplication(id, author),
+			201,
+		),
+		friendApplicationReject: endpoint(empty, null, (_, { id, author }) =>
+			cms.rejectApplication(id, author),
+		),
 		commentList: endpoint(
 			paging(contract.commentListQuerySchema),
 			contract.commentListResponseSchema,
 			(q, { identity }) => comments.list(q, identity.kind === 'session'),
 		),
-		commentPendingCount: endpoint(empty, contract.commentCountSchema, () => ({
-			count: comments.pending(),
-		})),
 		commentStatus: endpoint(
 			body(contract.commentStatusInputSchema),
 			null,
 			({ status }, { id, author }) => comments.moderate(id, status, author),
 		),
-		commentDelete: endpoint(empty, contract.commentCountSchema, (_, { id, author }) =>
-			comments.remove([id], author),
-		),
+		commentDelete: countEndpoint(empty, (_, { id, author }) => comments.remove([id], author)),
 		commentReply: endpoint(
 			body(contract.commentReplySchema),
 			contract.adminCommentSchema,
 			({ body }, { id, author }) => comments.reply(id, body, author),
 			201,
 		),
-		commentSourceSpam: endpoint(empty, contract.commentCountSchema, (_, { id, author }) =>
-			comments.spamSource(id, author),
-		),
-		commentBatchStatus: endpoint(
+		commentSourceSpam: countEndpoint(empty, (_, { id, author }) => comments.spamSource(id, author)),
+		commentBatchStatus: countEndpoint(
 			body(contract.commentBatchStatusSchema),
-			contract.commentCountSchema,
-			({ ids, status }, { author }) => ({
-				count: [...new Set(ids)].filter((id) => comments.moderate(id, status, author)).length,
-			}),
+			({ ids, status }, { author }) => comments.moderateBatch(ids, status, author),
 		),
-		commentBatchDelete: endpoint(
-			body(contract.commentBatchSchema),
-			contract.commentCountSchema,
-			({ ids }, { author }) => comments.remove(ids, author),
+		commentBatchDelete: countEndpoint(body(contract.commentBatchSchema), ({ ids }, { author }) =>
+			comments.remove(ids, author),
 		),
 		login: async ({ c }: Call) => {
 			const { password } = await body(contract.loginRequestSchema)(c);
@@ -222,81 +249,6 @@ export function createApp(deps: Dependencies) {
 					authenticated(identity),
 				),
 		),
-		noteList: endpoint(paging(contract.noteListQuerySchema), contract.noteListResponseSchema, (q) =>
-			cms.listNotes(q),
-		),
-		noteCreate: endpoint(
-			body(contract.noteCreateSchema),
-			contract.noteSchema,
-			(input, { identity }) => cms.createNote(input, authenticated(identity)),
-			201,
-		),
-		noteGet: endpoint(empty, contract.noteSchema, (_, { id }) => store.notes.get(id)),
-		noteUpdate: endpoint(
-			body(contract.noteUpdateSchema),
-			contract.noteSchema,
-			(input, { id, identity }) => cms.updateNote(id, input, authenticated(identity)),
-		),
-		noteDelete: endpoint(empty, null, (_, { id, author }) => cms.deleteNote(id, author)),
-		notePublish: endpoint(
-			body(contract.contentPreconditionSchema),
-			contract.noteSchema,
-			({ expectedVersion }, { id, author }) =>
-				cms.publishNote(id, 'published', author, expectedVersion),
-		),
-		noteUnpublish: endpoint(empty, contract.noteSchema, (_, { id, author }) =>
-			cms.publishNote(id, 'draft', author),
-		),
-		albumList: endpoint(
-			paging(contract.albumListQuerySchema),
-			contract.albumListResponseSchema,
-			cms.listAlbums,
-		),
-		albumCreate: endpoint(
-			body(contract.albumCreateSchema),
-			contract.albumSchema,
-			(v, { author }) => cms.createAlbum(v, author),
-			201,
-		),
-		albumGet: endpoint(empty, contract.albumSchema, (_, { id }) => store.albums.get(id)),
-		albumUpdate: endpoint(
-			body(contract.albumUpdateSchema),
-			contract.albumSchema,
-			(v, { id, identity }) => cms.updateAlbum(id, v, authenticated(identity)),
-		),
-		albumPublish: endpoint(
-			body(contract.contentPreconditionSchema),
-			contract.albumSchema,
-			({ expectedVersion }, { id, author }) =>
-				cms.publishAlbum(id, 'published', author, expectedVersion),
-		),
-		albumUnpublish: endpoint(empty, contract.albumSchema, (_, { id, author }) =>
-			cms.publishAlbum(id, 'draft', author),
-		),
-		albumDelete: endpoint(empty, null, (_, { id, author }) => cms.deleteAlbum(id, author)),
-		projectList: endpoint(empty, contract.projectListResponseSchema, cms.projects),
-		projectCreate: endpoint(
-			body(contract.projectInputSchema),
-			contract.projectSchema,
-			(v, { author }) => cms.createProject(v, author),
-			201,
-		),
-		projectUpdate: endpoint(
-			body(contract.projectUpdateSchema),
-			contract.projectSchema,
-			(v, { id, author }) => cms.updateProject(id, v, author),
-		),
-		projectDelete: endpoint(empty, null, (_, { id, author }) => cms.deleteProject(id, author)),
-		tagDelete: endpoint(
-			body(contract.tagDeleteRequestSchema),
-			contract.tagDeleteResponseSchema,
-			({ tag }, { author }) => cms.deleteTag(tag, author),
-		),
-		tagRename: endpoint(
-			body(contract.tagRenameRequestSchema),
-			contract.tagRenameResponseSchema,
-			({ from, to }, { author }) => cms.renameTag(from, to, author),
-		),
 		tagList: endpoint(empty, contract.tagListResponseSchema, cms.managementTags),
 		mediaList: endpoint(
 			paging(contract.mediaListQuerySchema),
@@ -326,20 +278,12 @@ export function createApp(deps: Dependencies) {
 			(input, { id, author }) => cms.updateFriend(id, input, author),
 		),
 		friendDelete: endpoint(empty, null, (_, { id, author }) => cms.deleteFriend(id, author)),
-		pageList: endpoint(empty, contract.pageListResponseSchema, cms.pages),
-		pageGet: endpoint(empty, contract.pageSchema, (_, { id }) => store.pages.get(id)),
-		pageCreate: endpoint(
-			body(contract.pageInputSchema),
-			contract.pageSchema,
-			(v, { author }) => cms.createPage(v, author),
-			201,
+		aboutGet: endpoint(empty, contract.aboutSchema, () => store.about.get('about')),
+		aboutUpdate: endpoint(
+			body(contract.aboutUpdateSchema),
+			contract.aboutSchema,
+			(input, { author }) => cms.updateAbout(input, author),
 		),
-		pageUpdate: endpoint(
-			body(contract.pageUpdateSchema),
-			contract.pageSchema,
-			(v, { id, author }) => cms.updatePage(id, v, author),
-		),
-		pageDelete: endpoint(empty, null, (_, { id, author }) => cms.deletePage(id, author)),
 		writingGuideGet: endpoint(empty, contract.writingGuideSchema, cms.guide),
 		writingGuideUpdate: endpoint(
 			body(contract.writingGuideInputSchema),
@@ -411,10 +355,13 @@ export function createApp(deps: Dependencies) {
 		const { method, path, access } = contract.routes[name];
 		app.on(method, path, async (c) => {
 			if (name !== 'mediaFile') c.header('Cache-Control', 'no-store');
-			if (name === 'commentSubmit' || name === 'commentPreflight') {
+			if (
+				path === contract.routes.commentSubmit.path ||
+				path === contract.routes.friendApply.path
+			) {
 				c.header(
 					'Vary',
-					name === 'commentPreflight'
+					method === 'OPTIONS'
 						? 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers'
 						: 'Origin',
 				);
@@ -426,17 +373,7 @@ export function createApp(deps: Dependencies) {
 			requireAccess(identity, access);
 			if (name === 'login' || (method !== 'GET' && identity.kind === 'session'))
 				auth.verifyOrigin(c);
-			if (
-				![
-					'commentList',
-					'postList',
-					'noteList',
-					'mediaList',
-					'trashPostList',
-					'albumList',
-					'activityList',
-				].includes(name)
-			)
+			if (!['commentList', 'postList', 'mediaList', 'trashPostList', 'activityList'].includes(name))
 				query(noQuery, c);
 			const params: Record<string, string> = c.req.param();
 			for (const field of ['id', 'revisionId'])

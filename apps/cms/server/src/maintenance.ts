@@ -32,7 +32,7 @@ export function maintenance(
 			if (time >= nextCleanup) {
 				const cutoff = new Date(time - 30 * day).toISOString();
 				deploy.run('系统', () => {
-					db.prepare('DELETE FROM comment_receipts WHERE received_at<=?').run(time - day);
+					db.prepare('DELETE FROM submission_receipts WHERE received_at<=?').run(time - day);
 					for (const { id } of db.prepare('SELECT id FROM posts WHERE deleted_at<=?').all(cutoff))
 						cms.purge(String(id), '系统');
 				});

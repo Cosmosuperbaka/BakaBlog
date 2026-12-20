@@ -111,57 +111,21 @@ it('令牌只显示一次，记录使用时间，按权限、过期和吊销实�
 	expect((await f.request('tokenDelete', { params: { id: second.record.id } })).status).toBe(204);
 	await failure(f.request('stats', { auth: `Bearer ${second.token}` }), 401, 'unauthenticated');
 });
-it('短记默认发布和显式发布都需要写入与发布两个权限', async () => {
-	const f = await fixture();
-	await f.login();
-	const writer = `Bearer ${(await f.token(['content:write'])).token}`;
-	for (const status of [undefined, 'published'])
-		await failure(
-			f.request('noteCreate', { auth: writer, data: { body: '短记', status }, origin: null }),
-			403,
-			'forbidden',
-		);
-	const note = await success(
-		contract.noteSchema,
-		f.request('noteCreate', {
-			auth: writer,
-			data: { body: '草稿', status: 'draft' },
-			origin: null,
-		}),
-		201,
-	);
-	expect(note.publishedAt).toBeNull();
-	const publisher = `Bearer ${(await f.token(['content:publish'])).token}`;
-	await failure(
-		f.request('noteCreate', { auth: publisher, data: { body: '短记' } }),
-		403,
-		'forbidden',
-	);
-	const both = `Bearer ${(await f.token(['content:write', 'content:publish'])).token}`;
-	expect(
-		(
-			await success(
-				contract.noteSchema,
-				f.request('noteCreate', { auth: both, data: { body: '短记' }, origin: null }),
-				201,
-			)
-		).status,
-	).toBe('published');
-});
 it('请求体、查询、嵌套字段和无请求体操作均严格校验', async () => {
 	const f = await fixture();
 	await f.login();
 	for (const [pending, field] of [
 		[f.request('postCreate', { data: { ...draft, status: 'published' } }), 'status'],
 		[
-			f.request('noteCreate', {
-				data: { body: '短记', images: [{ mediaId: 'xx', alt: '', extra: true }] },
+			f.request('postCreate', {
+				data: { ...draft, cover: { mediaId: 'xx', alt: '', extra: true } },
 			}),
-			'images.0.extra',
+			'cover.extra',
 		],
+		[f.request('postCreate', { data: { ...draft, origin: 'agent' } }), 'origin'],
 		[f.request('postList', { query: '?extra=1' }), 'extra'],
 		[f.request('postList', { query: '?limit=1&limit=2' }), 'limit'],
-		[f.request('noteList', { query: '?limit=0' }), 'limit'],
+		[f.request('postList', { query: '?limit=0' }), 'limit'],
 		[f.request('stats', { query: '?extra=1' }), 'extra'],
 		[f.request('logout', { data: { extra: 1 } }), '$'],
 	] as const)
@@ -174,47 +138,30 @@ it('令牌改已发布对象需要发布权限，草稿只需写入权限', asyn
 	const writer = `Bearer ${(await f.token(['content:write'])).token}`;
 	const both = `Bearer ${(await f.token(['content:write', 'content:publish'])).token}`;
 	const post = await success(contract.postSchema, f.request('postCreate', { data: draft }), 201);
-	const note = await success(
-		contract.noteSchema,
-		f.request('noteCreate', { data: { body: '草稿', status: 'draft' } }),
-		201,
-	);
-	const album = await success(
-		contract.albumSchema,
-		f.request('albumCreate', { data: { title: '草稿' } }),
-		201,
-	);
 	const rev = (
 		await success(
 			contract.postRevisionListResponseSchema,
 			f.request('postRevisionList', { params: { id: post.id } }),
 		)
 	).items[0];
-	for (const [id, update, publish, field] of [
-		[post.id, 'postUpdate', 'postPublish', 'body'],
-		[note.id, 'noteUpdate', 'notePublish', 'body'],
-		[album.id, 'albumUpdate', 'albumPublish', 'title'],
-	] as const) {
-		const params = { id };
-		const edit = (auth: string, value: string, expectedVersion: number) =>
-			f.request(update, {
-				params,
-				auth,
-				data: { [field]: value, expectedVersion },
-			});
-		expect((await edit(writer, '改草稿', 1)).status).toBe(200);
-		expect(
-			(
-				await f.request(publish, {
-					params,
-					data: { expectedVersion: 2 },
-				})
-			).status,
-		).toBe(200);
-		await failure(edit(writer, '改公开内容', 3), 403, 'forbidden');
-		expect((await edit(both, '改公开内容', 3)).status).toBe(200);
-	}
 	const params = { id: post.id, revisionId: rev?.id ?? '' };
+	const edit = (auth: string, value: string, expectedVersion: number) =>
+		f.request('postUpdate', {
+			params,
+			auth,
+			data: { body: value, expectedVersion },
+		});
+	expect((await edit(writer, '改草稿', 1)).status).toBe(200);
+	expect(
+		(
+			await f.request('postPublish', {
+				params,
+				data: { expectedVersion: 2 },
+			})
+		).status,
+	).toBe(200);
+	await failure(edit(writer, '改公开内容', 3), 403, 'forbidden');
+	expect((await edit(both, '改公开内容', 3)).status).toBe(200);
 	for (const name of ['postRevisionRestore', 'postDelete'] as const) {
 		await failure(
 			f.request(name, {
@@ -281,16 +228,15 @@ it.each(['postUpdate', 'postRevisionRestore', 'postDelete'] as const)(
 	},
 );
 
-it('不可恢复的删除只给会话，页面、作品、友链与标签写入受发布权限控制', async () => {
+it('不可恢复的删除与申请审核只给会话，关于页和友链的写入需要发布权限', async () => {
 	const f = await fixture();
 	await f.login();
 	const full = `Bearer ${(await f.token(contract.tokenScopeSchema.options)).token}`;
 	for (const name of [
-		'noteDelete',
-		'albumDelete',
-		'projectDelete',
+		'friendApplicationList',
+		'friendApplicationApprove',
+		'friendApplicationReject',
 		'friendDelete',
-		'pageDelete',
 		'mediaDelete',
 		'trashPostPurge',
 		'tokenDelete',
@@ -298,49 +244,28 @@ it('不可恢复的删除只给会话，页面、作品、友链与标签写入�
 		await failure(f.request(name, { params: { id: 'id' }, auth: full }), 403, 'forbidden');
 	const writer = `Bearer ${(await f.token(['content:write'])).token}`;
 	const publisher = `Bearer ${(await f.token(['content:publish'])).token}`;
-	for (const [create, update, data] of [
-		[
-			'pageCreate',
-			'pageUpdate',
-			{ slug: 'now', title: '此刻', body: '正文', showInNav: true, sort: 0 },
-		],
-		[
-			'projectCreate',
-			'projectUpdate',
-			{
-				name: '作品',
-				summary: '',
-				url: null,
-				repo: null,
-				cover: null,
-				tags: [],
-				state: 'active',
-				year: null,
-				sort: 0,
-			},
-		],
-		[
-			'friendCreate',
-			'friendUpdate',
-			{ name: '友人', url: 'https://example.com', avatarUrl: null, description: '', sort: 0 },
-		],
-	] as const) {
-		await failure(f.request(create, { auth: writer, data }), 403, 'forbidden');
-		const res = await f.request(create, { auth: publisher, data });
-		expect(res.status).toBe(201);
-		const params = z.object({ id: contract.idSchema }).parse(await res.json());
-		await failure(f.request(update, { params, auth: writer, data }), 403, 'forbidden');
-		expect(
-			(
-				await f.request(update, {
-					params,
-					auth: publisher,
-					data: { ...data, expectedVersion: 1, sort: 1 },
-				})
-			).status,
-		).toBe(200);
-	}
-	const data = { from: '甲', to: '乙' };
-	await failure(f.request('tagRename', { auth: writer, data }), 403, 'forbidden');
-	expect((await f.request('tagRename', { auth: publisher, data })).status).toBe(200);
+	const about = { body: '简介', expectedVersion: 1 };
+	await failure(f.request('aboutUpdate', { auth: writer, data: about }), 403, 'forbidden');
+	await success(contract.aboutSchema, f.request('aboutUpdate', { auth: publisher, data: about }));
+	const data = {
+		name: '友人',
+		url: 'https://example.com',
+		avatarUrl: null,
+		description: '',
+		sort: 0,
+	};
+	await failure(f.request('friendCreate', { auth: writer, data }), 403, 'forbidden');
+	const res = await f.request('friendCreate', { auth: publisher, data });
+	expect(res.status).toBe(201);
+	const params = z.object({ id: contract.idSchema }).parse(await res.json());
+	await failure(f.request('friendUpdate', { params, auth: writer, data }), 403, 'forbidden');
+	expect(
+		(
+			await f.request('friendUpdate', {
+				params,
+				auth: publisher,
+				data: { ...data, expectedVersion: 1, sort: 1 },
+			})
+		).status,
+	).toBe(200);
 });

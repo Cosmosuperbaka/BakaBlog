@@ -133,18 +133,15 @@ it('拒绝伪装图片、损坏图片、未知表单字段、重复文件和实�
 it('快照只导出当前公开版本的内容及其引用，管理端删除检查也涵盖草稿及修订', async () => {
 	const f = await fixture();
 	await f.login();
-	const [cover, body, noteImage, noteBody, avatar, pageBody, privateImage, oldImage, unused] =
-		await Promise.all([
-			upload(f, 1),
-			upload(f, 2),
-			upload(f, 3),
-			upload(f, 4),
-			upload(f, 5),
-			upload(f, 6),
-			upload(f, 7),
-			upload(f, 8),
-			upload(f, 9),
-		]);
+	const [cover, body, avatar, aboutImage, privateImage, oldImage, unused] = await Promise.all([
+		upload(f, 1),
+		upload(f, 2),
+		upload(f, 5),
+		upload(f, 6),
+		upload(f, 7),
+		upload(f, 8),
+		upload(f, 9),
+	]);
 	const ref = (m: contract.Media) => ({ mediaId: m.id, alt: '说明' });
 	const makePost = (data: unknown) =>
 		success(contract.postSchema, f.request('postCreate', { data }), 201);
@@ -172,18 +169,6 @@ it('快照只导出当前公开版本的内容及其引用，管理端删除检�
 		body: '保密正文',
 		cover: ref(privateImage),
 	});
-	const publicNote = await success(
-		contract.noteSchema,
-		f.request('noteCreate', { data: { body: noteBody.path, images: [ref(noteImage)] } }),
-		201,
-	);
-	const hiddenNote = await success(
-		contract.noteSchema,
-		f.request('noteCreate', {
-			data: { body: '秘密短记', status: 'draft', images: [ref(privateImage)] },
-		}),
-		201,
-	);
 	const site = await success(contract.siteSettingsSchema, f.request('siteSettingsGet'));
 	await success(
 		contract.siteSettingsSchema,
@@ -192,20 +177,11 @@ it('快照只导出当前公开版本的内容及其引用，管理端删除检�
 		}),
 	);
 	await success(
-		contract.pageSchema,
-		f.request('pageUpdate', {
-			params: {
-				id:
-					(await success(contract.pageListResponseSchema, f.request('pageList'))).items[0]?.id ??
-					'',
-			},
+		contract.aboutSchema,
+		f.request('aboutUpdate', {
 			data: {
 				expectedVersion: 1,
-				slug: 'about',
-				showInNav: true,
-				sort: 0,
-				title: '关于我',
-				body: `<img src="${pageBody.path}">`,
+				body: `<img src="${aboutImage.path}">`,
 			},
 		}),
 	);
@@ -215,9 +191,8 @@ it('快照只导出当前公开版本的内容及其引用，管理端删除检�
 		f.request('exportSnapshot', { auth }),
 	);
 	expect(snapshot.posts.map((p) => p.id)).toEqual([pub.id]);
-	expect(snapshot.notes.map((n) => n.id)).toEqual([publicNote.id]);
 	expect(snapshot.media.map((m) => m.id).sort()).toEqual(
-		[cover, body, noteImage, noteBody, avatar, pageBody].map((m) => m.id).sort(),
+		[cover, body, avatar, aboutImage].map((m) => m.id).sort(),
 	);
 	for (const secret of ['秘密', '保密正文', privateImage.path, oldImage.path, unused.path])
 		expect(JSON.stringify(snapshot)).not.toContain(secret);
@@ -225,12 +200,9 @@ it('快照只导出当前公开版本的内容及其引用，管理端删除检�
 		[cover, pub.id],
 		[body, pub.id],
 		[privateImage, hidden.id],
-		[privateImage, hiddenNote.id],
-		[noteImage, publicNote.id],
-		[noteBody, publicNote.id],
 		[oldImage, '修订'],
 		[avatar, '头像'],
-		[pageBody, '关于我'],
+		[aboutImage, '关于页'],
 	] as const) {
 		expect(
 			(await failure(f.request('mediaDelete', { params: { id: item.id } }), 409, 'conflict'))
@@ -238,11 +210,9 @@ it('快照只导出当前公开版本的内容及其引用，管理端删除检�
 		).toContain(owner);
 	}
 	await success(contract.postSchema, f.request('postUnpublish', { params: { id: pub.id } }));
-	await success(contract.noteSchema, f.request('noteUnpublish', { params: { id: publicNote.id } }));
 	const after = await success(contract.exportSnapshotSchema, f.request('exportSnapshot'));
 	expect(after.posts).toEqual([]);
-	expect(after.notes).toEqual([]);
-	expect(after.media.map((m) => m.id).sort()).toEqual([avatar.id, pageBody.id].sort());
+	expect(after.media.map((m) => m.id).sort()).toEqual([avatar.id, aboutImage.id].sort());
 	expect((await f.request('mediaDelete', { params: { id: unused.id } })).status).toBe(204);
 });
 

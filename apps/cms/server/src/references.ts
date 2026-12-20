@@ -1,23 +1,12 @@
-import type {
-	Album,
-	MediaRef,
-	MediaUsage,
-	Note,
-	Page,
-	Post,
-	Project,
-	SiteSettings,
-} from '@bakablog/contract';
+import type { About, MediaRef, MediaUsage, Post, SiteSettings } from '@bakablog/contract';
 import { referencedMediaIds } from '@bakablog/markdown/media';
 import type { Documents } from './db.ts';
 import { invalid } from './errors.ts';
 
-export function referencedMedia(item: Post | Note | Page | Album | Project | SiteSettings) {
+export function referencedMedia(item: Post | About | SiteSettings) {
 	if ('author' in item) return item.author.avatar ? [item.author.avatar.mediaId] : [];
-	const ids = 'body' in item ? referencedMediaIds(item.body) : [];
-	if ('photos' in item) ids.push(...item.photos.map((photo) => photo.mediaId));
+	const ids = referencedMediaIds(item.body);
 	if ('cover' in item && item.cover) ids.push(item.cover.mediaId);
-	if ('images' in item) ids.push(...item.images.map((image) => image.mediaId));
 	return ids;
 }
 
@@ -43,29 +32,12 @@ export function mediaReferences(store: Documents) {
 			label: post.title,
 			trashed: post.deletedAt !== null,
 		});
-	for (const note of store.notes.iterate())
-		add(referencedMedia(note), {
-			kind: 'note',
-			trashed: false,
-			id: note.id,
-			label: Array.from(note.body).slice(0, 20).join(''),
-		});
-	for (const album of store.albums.iterate())
-		add(referencedMedia(album), {
-			kind: 'album',
-			id: album.id,
-			label: album.title,
-			trashed: false,
-		});
-	for (const project of store.projects.iterate())
-		add(referencedMedia(project), {
-			kind: 'project',
-			id: project.id,
-			label: project.name,
-			trashed: false,
-		});
-	for (const page of store.pages.iterate())
-		add(referencedMedia(page), { kind: 'page', id: page.id, label: page.title, trashed: false });
+	add(referencedMedia(store.about.get('about')), {
+		kind: 'about',
+		id: null,
+		label: '关于页',
+		trashed: false,
+	});
 	add(referencedMedia(store.settings.get('site')), {
 		kind: 'settings',
 		trashed: false,

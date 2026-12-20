@@ -196,9 +196,11 @@ it('定时只在到点后发布，跨重启保留操作者，关机错过的时�
 	expect(fetch).toHaveBeenCalledTimes(0);
 	await f.advance(1);
 	await success(
-		c.noteSchema,
-		f.request('noteCreate', { data: { body: '同时发生的公开变更' } }),
-		201,
+		c.postSchema,
+		f.request('postUpdate', {
+			params,
+			data: { expectedVersion: 4, summary: '同时发生的公开变更' },
+		}),
 	);
 	expect(await get()).toMatchObject({
 		status: 'published',
@@ -211,7 +213,7 @@ it('定时只在到点后发布，跨重启保留操作者，关机错过的时�
 			(item) => item.action === 'post.publish',
 		),
 	).toMatchObject({ actor: '发文助手', subjectId: post.id });
-	await failure(schedule(new Date(+f.deps.now() + 1000).toISOString(), 4), 409, 'conflict');
+	await failure(schedule(new Date(+f.deps.now() + 1000).toISOString(), 5), 409, 'conflict');
 	await f.advance(1000);
 	expect((await success(c.deployListResponseSchema, f.request('deployList'))).items).toMatchObject([
 		{ actor: '管理界面', trigger: 'publish', ok: true },
@@ -219,7 +221,7 @@ it('定时只在到点后发布，跨重启保留操作者，关机错过的时�
 	]);
 	await success(c.postSchema, f.request('postUnpublish', { params }));
 	await f.advance(1000);
-	await success(c.postSchema, schedule(new Date(+f.deps.now() + 30_000).toISOString(), 5));
+	await success(c.postSchema, schedule(new Date(+f.deps.now() + 30_000).toISOString(), 6));
 	f.tick(60_000);
 	await f.restart();
 	expect(await get()).toMatchObject({

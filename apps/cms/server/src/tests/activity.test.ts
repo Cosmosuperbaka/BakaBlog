@@ -1,6 +1,5 @@
 import * as c from '@bakablog/contract';
 import { expect, it } from 'vitest';
-import { z } from 'zod';
 import { transaction } from '../db.ts';
 import { draft, failure, fixture, picture, success } from './fixture.ts';
 
@@ -38,7 +37,7 @@ it('每种实际变更都有记录，失败登录匿名，失败写入随事务�
 		await success(c.postRevisionListResponseSchema, f.request('postRevisionList', { params }))
 	).items[0];
 	if (!rev) throw new Error('缺少初始修订');
-	await ok('tagRename', { data: { from: '甲', to: '乙' } });
+	await ok('postUpdate', { params, data: { expectedVersion: 3, tags: ['乙'] } });
 	await ok('postUpdate', { params, data: { expectedVersion: 4, title: '新标题' } });
 	await ok('postRevisionRestore', {
 		params: { ...params, revisionId: rev.id },
@@ -55,58 +54,18 @@ it('每种实际变更都有记录，失败登录匿名，失败写入随事务�
 	await ok('postDelete');
 	await ok('trashPostRestore');
 	await ok('postDelete');
-	await ok('tagDelete', { data: { tag: '乙' } });
 	await ok('trashPostPurge');
-	const note = await success(
-		c.noteSchema,
-		f.request('noteCreate', { data: { body: '短记正文标记' } }),
-		201,
-	);
-	await ok('noteUpdate', {
-		params: { id: note.id },
-		data: { expectedVersion: 1, body: '正文标记' },
-	});
-	await unchanged('notePublish', { params: { id: note.id }, data: { expectedVersion: 2 } });
-	await unchanged('noteUpdate', {
-		params: { id: note.id },
-		data: { expectedVersion: 3, body: '正文标记' },
-	});
-	for (const name of ['noteUnpublish', 'notePublish', 'noteDelete'] as const)
-		await ok(name, {
-			params: { id: note.id },
-			...(name === 'notePublish' && { data: { expectedVersion: 5 } }),
+	await ok('aboutUpdate', { data: { body: '正文标记', expectedVersion: 1 } });
+	await unchanged('aboutUpdate', { data: { body: '正文标记', expectedVersion: 2 } });
+	for (const action of ['friendApplicationApprove', 'friendApplicationReject'] as const) {
+		await ok('friendApply', {
+			data: { name: action, url: 'https://example.com', description: '来访' },
 		});
-	const album = await success(
-		c.albumSchema,
-		f.request('albumCreate', { data: { title: '相册' } }),
-		201,
-	);
-	await ok('albumUpdate', {
-		params: { id: album.id },
-		data: { expectedVersion: 1, title: '修改' },
-	});
-	await unchanged('albumUnpublish', { params: { id: album.id } });
-	await unchanged('albumUpdate', {
-		params: { id: album.id },
-		data: { expectedVersion: 3, title: '修改' },
-	});
-	for (const name of ['albumPublish', 'albumUnpublish', 'albumDelete'] as const)
-		await ok(name, {
-			params: { id: album.id },
-			...(name === 'albumPublish' && { data: { expectedVersion: 4 } }),
-		});
-	const project = {
-		name: '作品',
-		sort: 1,
-		url: null,
-		repo: null,
-		summary: '',
-		cover: null,
-		state: 'active',
-		year: null,
-		tags: [],
-	};
-	const page = { title: '测试页', slug: 'test', sort: 1, showInNav: true, body: '正文标记' };
+		const application = (
+			await success(c.friendApplicationListResponseSchema, f.request('friendApplicationList'))
+		).items[0];
+		await ok(action, { params: { id: application?.id ?? '' } });
+	}
 	const friend = {
 		name: '友人',
 		sort: 1,
@@ -114,22 +73,20 @@ it('每种实际变更都有记录，失败登录匿名，失败写入随事务�
 		avatarUrl: null,
 		description: '',
 	};
-	for (const [create, update, del, data] of [
-		['projectCreate', 'projectUpdate', 'projectDelete', project],
-		['pageCreate', 'pageUpdate', 'pageDelete', page],
-		['friendCreate', 'friendUpdate', 'friendDelete', friend],
-	] as const) {
-		const res = await f.request(create, { data });
-		expect(res.status).toBe(201);
-		const params = z.object({ id: c.idSchema }).parse(await res.json());
-		await unchanged(update, { params, data: { ...data, expectedVersion: 1 } });
-		await ok(update, { params, data: { ...data, expectedVersion: 2, sort: 2 } });
-		await ok(del, { params });
-	}
+	const created = await success(c.friendSchema, f.request('friendCreate', { data: friend }), 201);
+	const targetFriend = { id: created.id };
+	await unchanged('friendUpdate', {
+		params: targetFriend,
+		data: { ...friend, expectedVersion: 1 },
+	});
+	await ok('friendUpdate', {
+		params: targetFriend,
+		data: { ...friend, expectedVersion: 2, sort: 2 },
+	});
+	await ok('friendDelete', { params: targetFriend });
 	const media = await success(c.mediaSchema, f.request('mediaUpload', { form: picture(1) }), 201);
 	await unchanged('mediaUpload', { form: picture(1) });
 	await ok('mediaDelete', { params: { id: media.id } });
-	await unchanged('tagRename', { data: { from: '甲', to: '乙' } });
 	await unchanged('writingGuideUpdate', { data: { conventions: '' } });
 	await ok('writingGuideUpdate', { data: { conventions: '约定标记' } });
 	const site = await success(c.siteSettingsSchema, f.request('siteSettingsGet'));
@@ -168,9 +125,9 @@ it('每种实际变更都有记录，失败登录匿名，失败写入随事务�
 		subject: post.title,
 		subjectId: post.id,
 	});
-	expect(await list('?group=content&q=标签&limit=1&offset=1')).toMatchObject({
+	expect(await list('?group=content&q=申请&limit=1&offset=1')).toMatchObject({
 		total: 2,
-		items: [{ action: 'tag.rename' }],
+		items: [{ action: 'friend.approve' }],
 	});
 	expect(await list('?group=content&q=发文助手')).toMatchObject({
 		total: 1,
