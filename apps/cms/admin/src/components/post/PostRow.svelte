@@ -87,9 +87,9 @@ async function remove() {
 		text-decoration: none;
 	}
 	.title a:hover {
-		color: var(--link);
+		color: var(--ink);
 		text-decoration: underline;
-		text-decoration-color: var(--gold-line);
+		text-decoration-color: var(--line);
 		text-underline-offset: 0.25em;
 	}
 	.sub {
@@ -109,7 +109,7 @@ async function remove() {
 		display: inline-flex;
 		align-items: center;
 		gap: 0.2rem;
-		color: var(--cinnabar);
+		color: var(--red);
 	}
 	.channel {
 		display: inline-flex;
@@ -122,10 +122,10 @@ async function remove() {
 		inline-size: 0.5rem;
 		block-size: 0.5rem;
 		border-radius: 1px;
-		background: var(--malachite);
+		background: var(--green);
 	}
 	.channel[data-channel='tech']::before {
-		background: var(--ultramarine);
+		background: var(--ink-soft);
 		transform: rotate(45deg);
 	}
 	.when {
@@ -142,9 +142,8 @@ async function remove() {
 		display: inline-block;
 		margin: 0.1rem 0.3rem 0.1rem 0;
 		padding: 0 0.45rem;
-		border-radius: var(--r-ctl);
 		background: var(--tint-ok);
-		color: color-mix(in oklab, var(--malachite) 70%, var(--ink));
+		color: color-mix(in oklab, var(--green) 70%, var(--ink));
 		font-size: var(--fs--2);
 		line-height: 1.6;
 	}

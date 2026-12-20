@@ -24,8 +24,7 @@ const media = $derived(mediaIndex.find(id));
 		inline-size: var(--size);
 		block-size: var(--size);
 		overflow: hidden;
-		border: 1px solid var(--line-strong);
-		border-radius: var(--r-seal);
+		border: 1px solid var(--ink);
 		background-color: var(--paper-lo);
 		color: var(--ink-faint);
 	}

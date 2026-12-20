@@ -63,12 +63,11 @@ let {
 		inline-size: 2.25rem;
 		block-size: 1.25rem;
 		margin-block-start: 0.125em;
-		border: 1px solid var(--line-strong);
-		border-radius: var(--r-round);
+		border: 1px solid var(--ink);
 		background-color: var(--paper-lo);
 		transition:
-			background-color var(--t-2) var(--ease-out),
-			border-color var(--t-2) var(--ease-out);
+			background-color var(--t-2) var(--ease-rise),
+			border-color var(--t-2) var(--ease-rise);
 	}
 	.thumb {
 		position: absolute;
@@ -76,19 +75,15 @@ let {
 		inset-inline-start: 0.125rem;
 		inline-size: 0.875rem;
 		block-size: 0.875rem;
-		border-radius: 50%;
 		background-color: var(--ink-soft);
 		transform: translateY(-50%);
 		transition:
-			transform var(--t-2) var(--ease-settle),
-			background-color var(--t-2) var(--ease-out);
-	}
-	input:hover:not(:disabled) + .track {
-		border-color: var(--ink-soft);
+			transform var(--t-2) var(--ease-rise),
+			background-color var(--t-2) var(--ease-rise);
 	}
 	input:checked + .track {
-		border-color: var(--malachite);
-		background-color: var(--malachite);
+		border-color: var(--green);
+		background-color: var(--green);
 	}
 	input:checked + .track .thumb {
 		background-color: var(--paper-hi);
@@ -107,8 +102,8 @@ let {
 	}
 	.hint {
 		color: var(--ink-soft);
-		font-family: var(--f-kai);
-		font-weight: var(--w-kai);
+		font-family: var(--f-serif);
+		font-weight: 400;
 		font-size: var(--fs--1);
 	}
 </style>

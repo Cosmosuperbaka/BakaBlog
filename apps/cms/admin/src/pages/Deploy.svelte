@@ -165,7 +165,7 @@ const sync = $derived.by(() => {
 		font-variant-numeric: tabular-nums;
 	}
 	.fail {
-		color: var(--cinnabar);
+		color: var(--red);
 	}
 	p {
 		margin: 0;

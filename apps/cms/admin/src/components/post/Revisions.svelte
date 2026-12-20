@@ -112,8 +112,8 @@ async function restore() {
 	}
 	.name {
 		color: var(--ink-soft);
-		font-family: var(--f-kai);
-		font-weight: var(--w-kai);
+		font-family: var(--f-serif);
+		font-weight: 400;
 	}
 	.cols {
 		display: grid;
@@ -127,19 +127,17 @@ async function restore() {
 		max-block-size: calc(100dvh - 8rem);
 		overflow-y: auto;
 		border: 1px solid var(--line);
-		border-radius: var(--r-sheet);
 		background: var(--paper);
-		box-shadow: var(--shadow-sheet);
 		scrollbar-width: thin;
 	}
 	.latest {
-		color: var(--malachite);
+		color: var(--green);
 		font-size: var(--fs--2);
 		letter-spacing: 0.08em;
 	}
 	.old-title {
 		color: var(--ink-soft);
-		font-family: var(--f-kai);
+		font-family: var(--f-serif);
 		font-size: var(--fs--1);
 	}
 	.view {
@@ -156,7 +154,7 @@ async function restore() {
 	}
 	h2 {
 		font-size: var(--fs-1);
-		font-weight: var(--w-display);
+		font-weight: 900;
 		letter-spacing: 0.06em;
 		font-variant-numeric: tabular-nums;
 	}
@@ -172,12 +170,12 @@ async function restore() {
 		font-size: var(--fs-1);
 	}
 	.retitle .del {
-		color: var(--cinnabar);
+		color: var(--red);
 		text-decoration: line-through;
 		text-decoration-thickness: 1px;
 	}
 	.retitle .add {
-		color: var(--malachite);
+		color: var(--green);
 	}
 	@media (width < 60rem) {
 		.cols {

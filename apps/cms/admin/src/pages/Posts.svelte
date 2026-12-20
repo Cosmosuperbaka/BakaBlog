@@ -144,8 +144,8 @@ function clear() {
 	}
 	.lead {
 		color: var(--ink-soft);
-		font-family: var(--f-kai);
-		font-weight: var(--w-kai);
+		font-family: var(--f-serif);
+		font-weight: 400;
 	}
 	.skeleton {
 		padding: var(--s-4) var(--s-5);

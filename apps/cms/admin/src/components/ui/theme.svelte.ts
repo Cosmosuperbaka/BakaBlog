@@ -4,7 +4,7 @@
  */
 
 export type Scheme = 'light' | 'dark';
-const KEY = 'bakablog-theme';
+const KEY = 'bakablog.theme';
 
 const system = window.matchMedia('(prefers-color-scheme: dark)');
 

@@ -79,7 +79,6 @@ const tools = Object.entries(mcpTools).map(([name, tool]) => ({
 		padding: var(--s-3);
 		overflow-x: auto;
 		border: 1px solid var(--line);
-		border-radius: var(--r-ctl);
 		background-color: var(--paper-lo);
 		font-family: var(--f-mono);
 		font-size: var(--fs--1);
@@ -100,7 +99,7 @@ const tools = Object.entries(mcpTools).map(([name, tool]) => ({
 		padding-block: var(--s-1);
 	}
 	.tools summary:focus-visible {
-		outline: 2px solid var(--ultramarine);
+		outline: 2px solid var(--ink-soft);
 		outline-offset: 2px;
 	}
 	.tools ul {

@@ -1,10 +1,9 @@
 <script lang="ts">
-import { moonIcon } from 'virtual:patterns';
 import { theme } from './theme.svelte.ts';
 
 /**
- * 昼夜切换：按钮就是一枚月相，日间一弯淡月，夜间盈成满月（DESIGN.md「月」）。
- * 月相的盈亏跟着 --night 走，不需要脚本。withLabel 时旁边写出当前是日间还是夜间。
+ * 昼夜切换：与前台同一个半黑半白的圆，夜间翻个面。
+ * withLabel 时旁边写出当前是日间还是夜间。
  */
 let { withLabel = false }: { withLabel?: boolean | undefined } = $props();
 const night = $derived(theme.scheme === 'dark');
@@ -12,12 +11,12 @@ const night = $derived(theme.scheme === 'dark');
 
 <button
 	type="button"
-	class={['toggle', withLabel && 'wide']}
+	class={['toggle', withLabel && 'wide', night && 'night']}
 	aria-label={withLabel ? undefined : night ? '换成日间' : '换成夜间'}
 	title={night ? '换成日间' : '换成夜间'}
 	onclick={() => theme.toggle()}
 >
-	<span class="moon" aria-hidden="true">{@html moonIcon}</span>
+	<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" /><path class="half" d="M12 4a8 8 0 0 1 0 16z" /></svg>
 	{#if withLabel}
 		<span class="text">{night ? '夜间' : '日间'}</span>
 		<span class="sr-only">，按下{night ? '换成日间' : '换成夜间'}</span>
@@ -29,32 +28,37 @@ const night = $derived(theme.scheme === 'dark');
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		gap: 0.4rem;
+		gap: 0.5rem;
 		block-size: var(--ctl-h);
 		min-inline-size: var(--ctl-h);
 		padding: 0;
 		border: 0;
-		border-radius: var(--r-ctl);
 		background: none;
-		color: var(--ink-soft);
+		color: var(--ink);
 		cursor: pointer;
-		transition:
-			background-color var(--t-1) var(--ease-out),
-			color var(--t-1) var(--ease-out);
-	}
-	.wide {
-		padding-inline: 0.4rem 0.7rem;
+		transition: color var(--t-1) var(--ease-rise);
 	}
 	.toggle:hover {
-		background-color: var(--hover);
-		color: var(--ink);
+		color: var(--red);
 	}
-	.moon {
-		display: inline-flex;
-		font-size: 0.8rem;
-	}
-	.text {
+	.wide {
+		padding-inline: 0.5rem 0.75rem;
 		font-size: var(--fs--1);
-		letter-spacing: 0.08em;
+	}
+	svg {
+		inline-size: 1.25rem;
+		block-size: 1.25rem;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.8;
+	}
+	.half {
+		fill: currentColor;
+		stroke: none;
+		transform-origin: center;
+		transition: rotate var(--t-2) var(--ease-rise);
+	}
+	.night .half {
+		rotate: 180deg;
 	}
 </style>

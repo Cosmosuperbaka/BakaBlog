@@ -79,7 +79,7 @@ function onkeydown(event: KeyboardEvent) {
 		margin: 0;
 		padding: 0;
 		list-style: none;
-		transition: opacity var(--t-2) var(--ease-out);
+		transition: opacity var(--t-2) var(--ease-rise);
 	}
 	.busy {
 		opacity: 0.6;
@@ -91,15 +91,14 @@ function onkeydown(event: KeyboardEvent) {
 		inline-size: 100%;
 		padding: 0.35rem;
 		border: 1px solid transparent;
-		border-radius: var(--r-ctl);
 		background: none;
 		color: var(--ink-soft);
 		font: inherit;
 		text-align: start;
 		cursor: pointer;
 		transition:
-			background-color var(--t-1) var(--ease-out),
-			border-color var(--t-1) var(--ease-out);
+			background-color var(--t-1) var(--ease-rise),
+			border-color var(--t-1) var(--ease-rise);
 	}
 	.cell:hover {
 		background: var(--hover);
@@ -112,8 +111,8 @@ function onkeydown(event: KeyboardEvent) {
 		background: none;
 	}
 	.cell[aria-pressed='true'] {
-		border-color: var(--ultramarine);
-		background: var(--tint-info);
+		border-color: var(--ink-soft);
+		background: var(--paper-lo);
 		color: var(--ink);
 	}
 	.frame {
@@ -131,7 +130,7 @@ function onkeydown(event: KeyboardEvent) {
 		inline-size: 100%;
 		block-size: 100%;
 		object-fit: cover;
-		transition: transform var(--t-3) var(--ease-out);
+		transition: transform var(--t-2) var(--ease-rise);
 	}
 	.cell:hover img {
 		transform: scale(1.04);
@@ -151,10 +150,10 @@ function onkeydown(event: KeyboardEvent) {
 		inline-size: 1.3rem;
 		block-size: 1.3rem;
 		border-radius: 50%;
-		background: var(--ultramarine);
-		color: var(--chalk-hi);
+		background: var(--ink-soft);
+		color: var(--paper-hi);
 		box-shadow: 0 0 0 2px var(--paper-hi);
-		animation: pop var(--t-2) var(--ease-settle);
+		animation: pop var(--t-2) var(--ease-rise);
 	}
 	.rank {
 		font-size: var(--fs--2);

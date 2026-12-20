@@ -158,9 +158,9 @@ const counts = $derived({
 		position: absolute;
 		inset: auto 0 -1px;
 		block-size: 1px;
-		background: var(--accent);
+		background: var(--red);
 		scale: 0 1;
-		transition: scale var(--t-2) var(--ease-out);
+		transition: scale var(--t-2) var(--ease-rise);
 	}
 	.tabs button[aria-selected='true'] {
 		color: var(--ink);
@@ -182,17 +182,17 @@ const counts = $derived({
 		min-inline-size: 1.25rem;
 		padding: 0 0.3rem;
 		border-radius: var(--r-round);
-		color: var(--chalk-hi);
+		color: var(--paper-hi);
 		font-family: var(--f-mono);
 		font-size: var(--fs--2);
 		line-height: 1.35;
 		text-align: center;
 	}
 	.count[data-level='error'] {
-		background: var(--danger);
+		background: var(--red);
 	}
 	.count[data-level='warning'] {
-		background: var(--warn);
+		background: var(--ochre);
 	}
 	.count[data-level='hint'] {
 		background: var(--ink-faint);
@@ -203,7 +203,6 @@ const counts = $derived({
 		inline-size: 1.75rem;
 		block-size: 1.75rem;
 		border: none;
-		border-radius: var(--r-ctl);
 		background: none;
 		color: var(--ink-faint);
 		cursor: pointer;
@@ -212,11 +211,11 @@ const counts = $derived({
 			color var(--t-1);
 	}
 	.close:hover {
-		background: var(--chalk-lo);
+		background: var(--paper-lo);
 		color: var(--ink);
 	}
 	.close:active {
-		background: var(--sand);
+		background: var(--paper-lo);
 	}
 	.body {
 		flex: 1;
@@ -230,7 +229,7 @@ const counts = $derived({
 	.empty {
 		margin: var(--s-2) var(--s-2);
 		color: var(--ink-faint);
-		font-family: var(--f-kai);
+		font-family: var(--f-serif);
 		line-height: 1.7;
 	}
 	ol,
@@ -244,7 +243,6 @@ const counts = $derived({
 		inline-size: 100%;
 		padding: 0.25rem var(--s-2) 0.25rem calc(var(--s-2) + var(--depth) * 1em);
 		border: none;
-		border-radius: var(--r-ctl);
 		background: none;
 		color: var(--ink-soft);
 		font: inherit;
@@ -254,18 +252,18 @@ const counts = $derived({
 		transition:
 			background-color var(--t-1),
 			color var(--t-1),
-			box-shadow var(--t-2) var(--ease-out);
+			box-shadow var(--t-2) var(--ease-rise);
 	}
 	.outline button:hover {
-		background: var(--chalk-lo);
+		background: var(--paper-lo);
 		color: var(--ink);
 	}
 	.outline button:active {
-		background: var(--sand);
+		background: var(--paper-lo);
 	}
 	.outline button.current {
 		color: var(--ink);
-		box-shadow: inset 2px 0 0 var(--accent);
+		box-shadow: inset 2px 0 0 var(--red);
 	}
 	.issues li + li {
 		margin-block-start: 2px;
@@ -276,7 +274,6 @@ const counts = $derived({
 		inline-size: 100%;
 		padding: var(--s-2);
 		border: none;
-		border-radius: var(--r-ctl);
 		background: none;
 		color: var(--ink);
 		font: inherit;
@@ -286,10 +283,10 @@ const counts = $derived({
 		transition: background-color var(--t-1);
 	}
 	.issues button:hover:not(:disabled) {
-		background: var(--chalk-lo);
+		background: var(--paper-lo);
 	}
 	.issues button:active:not(:disabled) {
-		background: var(--sand);
+		background: var(--paper-lo);
 	}
 	.issues button:disabled {
 		cursor: default;
@@ -302,10 +299,10 @@ const counts = $derived({
 		border-radius: 50%;
 	}
 	[data-level='error'] .dot {
-		background: var(--danger);
+		background: var(--red);
 	}
 	[data-level='warning'] .dot {
-		background: var(--warn);
+		background: var(--ochre);
 	}
 	[data-level='hint'] .dot {
 		box-shadow: inset 0 0 0 1.5px var(--ink-faint);

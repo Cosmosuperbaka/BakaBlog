@@ -37,7 +37,7 @@ let {
 
 <style>
 	.seal {
-		font-family: var(--f-display);
+		font-family: var(--f-black);
 		font-size: 1.0625rem;
 		letter-spacing: 0.22em;
 		min-block-size: var(--ctl-h);

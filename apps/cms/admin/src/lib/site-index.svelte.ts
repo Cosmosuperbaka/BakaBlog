@@ -1,4 +1,4 @@
-import { channelNotes, type Media, type PostSummary } from '@bakablog/contract';
+import type { Media, PostSummary } from '@bakablog/contract';
 import type { MediaInfo, PostCard } from '@bakablog/markdown/render';
 import { api } from './app.ts';
 import { mediaIndex } from './media-index.svelte.ts';
@@ -62,12 +62,14 @@ const size = (item: Media): MediaInfo => ({ width: item.width, height: item.heig
 
 function card(item: PostSummary): PostCard {
 	const date = item.publishedAt ?? item.createdAt;
+	const local = new Date(date);
 	return {
 		title: item.title,
 		summary: item.summary,
-		channel: item.channel,
+		category: item.category,
 		publishedAt: date,
-		dateText: `${channelNotes[item.channel].name} · ${new Date(date).toLocaleDateString('zh-CN')}`,
+		// 与前台文章卡片的日期写法一致。
+		dateText: `${local.getFullYear()} 年 ${local.getMonth() + 1} 月 ${local.getDate()} 日`,
 	};
 }
 

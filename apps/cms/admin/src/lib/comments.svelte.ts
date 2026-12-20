@@ -1,5 +1,6 @@
 import type { CommentListItem, CommentStatus } from '@bakablog/contract';
 import type { Client } from './api.ts';
+import type { Overview } from './operations.svelte.ts';
 import { PagedList, Task } from './state.svelte.ts';
 
 export function canReply(item: CommentListItem) {
@@ -11,22 +12,7 @@ export function canReply(item: CommentListItem) {
 	);
 }
 
-export function pendingCount(api: Client) {
-	let count = $state<number | null>(null);
-	const task = new Task();
-	return {
-		task,
-		get count() {
-			return count;
-		},
-		load: () =>
-			task.latest(api.commentPendingCount, (value) => {
-				count = value.count;
-			}),
-	};
-}
-
-export function comments(api: Client, badge: ReturnType<typeof pendingCount>) {
+export function comments(api: Client, summary: Overview) {
 	let posts = $state.raw<{ value: string; label: string }[]>([]);
 	let request = 0;
 	const list = new PagedList(async (query?: Parameters<Client['commentList']>[0]) => {
@@ -79,7 +65,7 @@ export function comments(api: Client, badge: ReturnType<typeof pendingCount>) {
 			result = null;
 			await change();
 			reset();
-			await Promise.all([list.load(), badge.load()]);
+			await Promise.all([list.load(), summary.load()]);
 		});
 	}
 	return {

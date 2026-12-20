@@ -299,25 +299,24 @@ export type ToolEntry = ToolItem | 'sep' | 'spring';
 		block-size: 2.125rem;
 		padding: 0 var(--s-2);
 		border: 1px solid transparent;
-		border-radius: var(--r-ctl);
 		background: transparent;
 		color: var(--ink-soft);
 		font: inherit;
 		font-size: var(--fs--1);
 		cursor: pointer;
 		transition:
-			background-color var(--t-1) var(--ease-out),
-			color var(--t-1) var(--ease-out),
-			border-color var(--t-1) var(--ease-out),
-			transform var(--t-1) var(--ease-out);
+			background-color var(--t-1) var(--ease-rise),
+			color var(--t-1) var(--ease-rise),
+			border-color var(--t-1) var(--ease-rise),
+			transform var(--t-1) var(--ease-rise);
 	}
 	button:hover:not(:disabled) {
-		background: var(--chalk-lo);
+		background: var(--paper-lo);
 		color: var(--ink);
 	}
 	button:active:not(:disabled) {
 		transform: translateY(1px);
-		background: color-mix(in oklab, var(--chalk-lo), var(--ink) 6%);
+		background: color-mix(in oklab, var(--paper-lo), var(--ink) 6%);
 	}
 	button:focus-visible {
 		outline: 2px solid var(--focus);
@@ -325,8 +324,8 @@ export type ToolEntry = ToolItem | 'sep' | 'spring';
 	}
 	button[aria-pressed='true'] {
 		color: var(--ink);
-		background: var(--chalk-hi);
-		border-color: var(--line-strong);
+		background: var(--paper-hi);
+		border-color: var(--ink);
 	}
 	button:disabled {
 		color: var(--ink-faint);
@@ -342,10 +341,8 @@ export type ToolEntry = ToolItem | 'sep' | 'spring';
 		margin: 0;
 		min-inline-size: 11rem;
 		padding: 0.3rem;
-		border: 1px solid var(--line-strong);
-		border-radius: var(--r-sheet);
-		background: var(--chalk-hi);
-		box-shadow: var(--shadow-float);
+		border: 1px solid var(--ink);
+		background: var(--paper-hi);
 		color: var(--ink);
 	}
 	.formats:not(:popover-open) {
@@ -365,7 +362,7 @@ export type ToolEntry = ToolItem | 'sep' | 'spring';
 	}
 	.formats button:focus-visible,
 	.formats button:hover:not(:disabled) {
-		background: var(--chalk-lo);
+		background: var(--paper-lo);
 	}
 	.tip {
 		position: fixed;
@@ -376,14 +373,12 @@ export type ToolEntry = ToolItem | 'sep' | 'spring';
 		gap: var(--s-2);
 		padding: 0.2rem 0.55rem;
 		border: 1px solid var(--line);
-		border-radius: var(--r-ctl);
-		background: var(--chalk-hi);
-		box-shadow: var(--shadow-float);
+		background: var(--paper-hi);
 		color: var(--ink);
 		font-size: var(--fs--1);
 		white-space: nowrap;
 		pointer-events: none;
-		animation: tip-in var(--t-1) var(--ease-out);
+		animation: tip-in var(--t-1) var(--ease-rise);
 	}
 	.tip.above {
 		translate: -50% -100%;

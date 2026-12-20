@@ -47,17 +47,17 @@ let {
 		min-block-size: 3rem;
 		padding: 0.6rem var(--s-5);
 		border-block-end: 1px solid var(--line);
-		transition: background-color var(--t-1) var(--ease-out);
+		transition: background-color var(--t-1) var(--ease-rise);
 	}
 	.row:last-child {
 		border-block-end: 0;
 	}
 	.row:hover {
-		background-color: color-mix(in oklab, var(--paper-lo) 70%, transparent);
+		background-color: var(--hover);
 	}
 	.selected,
 	.selected:hover {
-		background-color: var(--tint-selected);
+		background-color: var(--red-wash);
 	}
 	.leading,
 	.trailing {
@@ -87,7 +87,7 @@ let {
 		text-decoration: none;
 	}
 	a.title:hover {
-		color: var(--link);
+		color: var(--ink);
 	}
 	/* 整行可点：标题链接的点击区铺满一行。 */
 	.linked a.title::after {

@@ -1,51 +1,74 @@
 <script lang="ts">
-import ExternalLink from '@lucide/svelte/icons/external-link';
-import LogOut from '@lucide/svelte/icons/log-out';
 import { paths } from '../../lib/admin.svelte.ts';
 import { admin } from '../../lib/app.ts';
-import Badge from '../ui/Badge.svelte';
 import ThemeToggle from '../ui/ThemeToggle.svelte';
-import Masthead from './Masthead.svelte';
-import { groups, type Screen, titles } from './nav.ts';
+import { type Section, sections } from './nav.ts';
 
-/** 侧栏：题头、分组导航、底部的昼夜、前台与退出。宽窗口常驻，窄窗口装进抽屉。 */
-let { current }: { current: Screen | null } = $props();
+/**
+ * 侧栏：品牌、五项导航，底部是未同步的改动与「重新构建前台」，再下面是昼夜、前台与退出。
+ * 宽窗口常驻，窄窗口装进抽屉。
+ */
+let { current }: { current: Section | null } = $props();
+const stats = $derived(admin.summary.stats);
 const site = $derived(admin.readerOrigin);
-const pending = $derived(admin.badge.count ?? 0);
+const deploy = admin.deploy;
+
+function count(key: Section) {
+	if (!stats) return '';
+	if (key === 'posts') {
+		const { draft, scheduled, published } = stats.posts;
+		return String(draft + scheduled + published);
+	}
+	if (key === 'friends' && stats.pendingFriendApplications)
+		return `${stats.pendingFriendApplications} 待审`;
+	if (key === 'comments' && stats.pendingComments) return `${stats.pendingComments} 待审`;
+	return '';
+}
+const pending = $derived(stats?.pendingChanges ?? 0);
 </script>
 
 <div class="sidebar">
-	<Masthead />
-	<nav class="nav" aria-label="管理界面">
-		{#each groups as group (group.label)}
-			<div class="group">
-				<p class="label" id={`nav-${group.label}`}>{group.label}</p>
-				<ul aria-labelledby={`nav-${group.label}`}>
-					{#each group.items as item (item.key)}
-						<li>
-							<a class={['link', current === item.key && 'on']} href={paths[item.key]} aria-current={current === item.key ? 'page' : undefined}>
-								<item.icon size={16} strokeWidth={1.6} aria-hidden="true" />
-								<span class="text">{titles[item.key]}</span>
-								{#if item.key === 'comments' && pending > 0}
-									<Badge tone="danger" solid><span class="sr-only">待审 </span>{pending}</Badge>
-								{/if}
-							</a>
-						</li>
-					{/each}
-				</ul>
-			</div>
-		{/each}
+	<a class="brand" href={paths.posts}>
+		<span class="name">BakaBlog</span><span class="tag">后台</span>
+	</a>
+	<nav aria-label="管理界面">
+		<ul>
+			{#each sections as item (item.key)}
+				{@const text = count(item.key)}
+				<li>
+					<a class={['link', current === item.key && 'on']} href={paths[item.href]} aria-current={current === item.key ? 'page' : undefined}>
+						<span>{item.label}</span>
+						{#if text}<span class="count latin">{text}</span>{/if}
+					</a>
+				</li>
+			{/each}
+		</ul>
 	</nav>
-	<div class="foot">
+	<div class="sync">
+		<p class="state" role="status">
+			{#if !stats}
+				<span class="dot idle" aria-hidden="true"></span>正在读取同步状态
+			{:else if pending}
+				<span class="dot" aria-hidden="true"></span>有 {pending} 处改动未同步到前台
+			{:else}
+				<span class="dot done" aria-hidden="true"></span>前台已是最新
+			{/if}
+		</p>
+		<button
+			type="button"
+			class="rebuild"
+			disabled={deploy.action.busy || deploy.hooked === false}
+			aria-busy={deploy.action.busy || undefined}
+			title={deploy.hooked === false ? '先在设置里填好部署钩子' : undefined}
+			onclick={deploy.trigger}
+		>{deploy.action.busy ? '正在通知构建…' : '重新构建前台'}</button>
+		{#if deploy.action.error}<p class="error" role="alert">{deploy.action.error.message}</p>{/if}
+		{#if deploy.hooked === false}<p class="hint">还没有部署钩子，<a href={paths.deploy}>去设置</a>。</p>{/if}
+	</div>
+	<div class="tools">
 		<ThemeToggle withLabel />
-		{#if site}
-			<a class="tool" href={site} target="_blank" rel="noopener">
-				<ExternalLink size={15} strokeWidth={1.6} aria-hidden="true" />前台
-			</a>
-		{/if}
-		<button type="button" class="tool" disabled={admin.auth.busy} onclick={admin.logout}>
-			<LogOut size={15} strokeWidth={1.6} aria-hidden="true" />退出
-		</button>
+		{#if site}<a class="tool" href={site} target="_blank" rel="noopener">前台 ↗</a>{/if}
+		<button type="button" class="tool" disabled={admin.auth.busy} onclick={admin.logout}>退出</button>
 	</div>
 </div>
 
@@ -53,94 +76,141 @@ const pending = $derived(admin.badge.count ?? 0);
 	.sidebar {
 		display: flex;
 		flex-direction: column;
+		gap: var(--s-6);
 		block-size: 100%;
+		overflow-y: auto;
+		padding: var(--s-6) var(--s-5) var(--s-4);
 		background-color: var(--paper-lo);
 	}
-	.nav {
-		flex: 1;
-		overflow-y: auto;
-		padding: var(--s-2) var(--s-3) var(--s-3);
-		scrollbar-width: thin;
+	.brand {
+		display: flex;
+		align-items: baseline;
+		gap: 0.625rem;
+		text-decoration: none;
 	}
-	.group + .group {
-		margin-block-start: var(--s-2);
+	.name {
+		font-family: var(--f-latin);
+		font-weight: 900;
+		font-style: italic;
+		font-size: 1.875rem;
+		letter-spacing: -0.02em;
+		line-height: 1;
 	}
-	.label {
-		padding: var(--s-2) var(--s-3) 0.2rem;
-		color: var(--ink-soft);
-		font-family: var(--f-kai);
+	.tag {
+		color: var(--red);
 		font-size: var(--fs--2);
-		letter-spacing: 0.3em;
+		letter-spacing: 0.2em;
 	}
 	ul {
+		display: grid;
+		gap: var(--s-1);
 		margin: 0;
 		padding: 0;
 		list-style: none;
 	}
 	.link {
-		position: relative;
 		display: flex;
 		align-items: center;
-		gap: 0.65rem;
-		min-block-size: 1.875rem;
-		padding-inline: var(--s-3) var(--s-2);
-		border-radius: var(--r-ctl);
-		color: var(--ink-soft);
+		justify-content: space-between;
+		min-block-size: 2.75rem;
+		padding-inline: 0.875rem;
+		font-family: var(--f-bold);
+		font-weight: 700;
 		text-decoration: none;
-		letter-spacing: 0.06em;
 		transition:
-			background-color var(--t-1) var(--ease-out),
-			color var(--t-1) var(--ease-out);
-	}
-	.link :global(svg) {
-		flex: none;
-	}
-	.text {
-		flex: 1;
+			background-color var(--t-1) var(--ease-rise),
+			color var(--t-1) var(--ease-rise);
 	}
 	.link:hover {
 		background-color: var(--hover);
 		color: var(--ink);
 	}
-	/* 当前页：抬起的纸，左边一道朱砂的短线，像书页里夹的签。 */
+	/* 当前项墨底纸字：不只靠颜色，底色整块换掉。 */
 	.on,
 	.on:hover {
-		background-color: var(--paper-hi);
-		color: var(--ink);
-		box-shadow: 0 0 0 1px var(--line);
-	}
-	.on::before {
-		content: "";
-		position: absolute;
-		inset-block: 0.5rem;
-		inset-inline-start: -1px;
-		inline-size: 2px;
-		border-radius: 1px;
-		background-color: var(--cinnabar);
+		background-color: var(--ink);
+		color: var(--paper);
 	}
 	.link:focus-visible {
 		outline-offset: -2px;
 	}
-	.foot {
+	.count {
+		font-weight: 400;
+		font-size: 0.875rem;
+	}
+	.sync {
+		display: grid;
+		gap: var(--s-3);
+		margin-block-start: auto;
+		padding-block-start: var(--s-4);
+		border-block-start: var(--rule);
+	}
+	.state {
 		display: flex;
 		align-items: center;
+		gap: var(--s-2);
+		font-size: 0.875rem;
+	}
+	.dot {
+		flex: none;
+		inline-size: 0.5rem;
+		block-size: 0.5rem;
+		border-radius: 50%;
+		background-color: var(--red);
+	}
+	.dot.done {
+		background-color: var(--green);
+	}
+	.dot.idle {
+		background-color: var(--ink-faint);
+	}
+	.rebuild {
+		inline-size: 100%;
+		min-block-size: var(--ctl-h);
+		border: var(--rule);
+		background-color: var(--paper);
+		font-family: var(--f-bold);
+		font-weight: 700;
+		cursor: pointer;
+		transition: background-color var(--t-1) var(--ease-rise);
+	}
+	.rebuild:hover:not(:disabled) {
+		background-color: var(--paper-hi);
+	}
+	.rebuild:disabled {
+		color: var(--ink-soft);
+		cursor: not-allowed;
+	}
+	.rebuild[aria-busy] {
+		cursor: progress;
+	}
+	.error,
+	.hint {
+		font-size: var(--fs--2);
+		line-height: 1.6;
+	}
+	.error {
+		color: var(--red);
+	}
+	.hint {
+		color: var(--ink-soft);
+	}
+	.tools {
+		display: flex;
 		flex-wrap: wrap;
+		align-items: center;
 		gap: var(--s-1);
-		padding: var(--s-2) var(--s-3);
-		border-block-start: 1px solid var(--line);
+		margin-inline: calc(-1 * var(--s-2));
 	}
 	.tool {
 		display: inline-flex;
 		align-items: center;
-		gap: 0.35rem;
 		block-size: var(--ctl-h);
-		padding-inline: 0.6rem;
+		padding-inline: var(--s-2);
 		border: 0;
-		border-radius: var(--r-ctl);
 		background: none;
 		color: var(--ink-soft);
 		font-size: var(--fs--1);
-		letter-spacing: 0.08em;
 		text-decoration: none;
 		cursor: pointer;
 	}
@@ -148,11 +218,9 @@ const pending = $derived(admin.badge.count ?? 0);
 		margin-inline-start: auto;
 	}
 	.tool:hover:not(:disabled) {
-		background-color: var(--hover);
-		color: var(--ink);
+		color: var(--red);
 	}
 	.tool:disabled {
 		cursor: progress;
-		opacity: 0.6;
 	}
 </style>

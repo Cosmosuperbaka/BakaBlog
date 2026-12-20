@@ -1,85 +1,37 @@
-import type { LucideIcon } from '@lucide/svelte';
-import Archive from '@lucide/svelte/icons/archive';
-import BookOpen from '@lucide/svelte/icons/book-open';
-import FileText from '@lucide/svelte/icons/file-text';
-import History from '@lucide/svelte/icons/history';
-import Image from '@lucide/svelte/icons/image';
-import Images from '@lucide/svelte/icons/images';
-import KeyRound from '@lucide/svelte/icons/key-round';
-import LayoutDashboard from '@lucide/svelte/icons/layout-dashboard';
-import Link from '@lucide/svelte/icons/link';
-import MessageSquare from '@lucide/svelte/icons/message-square';
-import NotebookPen from '@lucide/svelte/icons/notebook-pen';
-import PanelsTopLeft from '@lucide/svelte/icons/panels-top-left';
-import Rocket from '@lucide/svelte/icons/rocket';
-import Settings from '@lucide/svelte/icons/settings';
-import Settings2 from '@lucide/svelte/icons/settings-2';
-import Shapes from '@lucide/svelte/icons/shapes';
-import Tag from '@lucide/svelte/icons/tag';
-import Trash2 from '@lucide/svelte/icons/trash-2';
 import type { paths } from '../../lib/admin.svelte.ts';
 
 export type Screen = Exclude<keyof typeof paths, 'login'>;
 
-/** 每个页面在导航与页头上的名字。 */
+/** 每个页面的名字：设置下的各页显示在页签上，其余的就是页题。 */
 export const titles: Record<Screen, string> = {
-	dashboard: '概览',
 	posts: '文章',
 	trash: '回收站',
-	notes: '短记',
-	albums: '相册',
-	projects: '作品',
-	pages: '页面',
-	comments: '留言',
 	friends: '友链',
-	library: '媒体库',
-	tags: '标签',
-	site: '站点设置',
-	deploy: '部署',
-	deploySettings: '部署设置',
-	guide: '写作约定',
+	comments: '留言',
+	about: '关于页',
+	site: '站点',
+	library: '图片',
 	tokens: '令牌与 MCP',
+	guide: '写作约定',
+	deploy: '部署',
 	activity: '操作记录',
 	backup: '备份',
 };
 
-export const groups: { label: string; items: { key: Screen; icon: LucideIcon }[] }[] = [
-	{
-		label: '写作',
-		items: [
-			{ key: 'dashboard', icon: LayoutDashboard },
-			{ key: 'posts', icon: FileText },
-			{ key: 'notes', icon: NotebookPen },
-			{ key: 'albums', icon: Images },
-			{ key: 'projects', icon: Shapes },
-			{ key: 'pages', icon: PanelsTopLeft },
-			{ key: 'trash', icon: Trash2 },
-		],
-	},
-	{
-		label: '读者',
-		items: [
-			{ key: 'comments', icon: MessageSquare },
-			{ key: 'friends', icon: Link },
-		],
-	},
-	{
-		label: '资料',
-		items: [
-			{ key: 'library', icon: Image },
-			{ key: 'tags', icon: Tag },
-		],
-	},
-	{
-		label: '站点',
-		items: [
-			{ key: 'site', icon: Settings },
-			{ key: 'deploy', icon: Rocket },
-			{ key: 'deploySettings', icon: Settings2 },
-			{ key: 'guide', icon: BookOpen },
-			{ key: 'tokens', icon: KeyRound },
-			{ key: 'activity', icon: History },
-			{ key: 'backup', icon: Archive },
-		],
-	},
+/** 侧栏的五项。回收站归在文章下，设置下的各页归在设置下。 */
+export type Section = 'posts' | 'friends' | 'comments' | 'about' | 'settings';
+export const sections: { key: Section; label: string; href: Screen }[] = [
+	{ key: 'posts', label: '文章', href: 'posts' },
+	{ key: 'friends', label: '友链', href: 'friends' },
+	{ key: 'comments', label: '留言', href: 'comments' },
+	{ key: 'about', label: '关于页', href: 'about' },
+	{ key: 'settings', label: '设置', href: 'site' },
 ];
+
+export const settingsTabs: Screen[] = ['site', 'library', 'tokens', 'guide', 'deploy', 'activity', 'backup'];
+
+export function sectionOf(screen: Screen): Section {
+	if (screen === 'trash') return 'posts';
+	if (settingsTabs.includes(screen)) return 'settings';
+	return screen as Section;
+}

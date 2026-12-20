@@ -98,7 +98,7 @@ const slugHint = $derived(
 		grid-template-columns: minmax(0, 1fr) 5.5rem;
 		gap: var(--s-3);
 		padding-inline-start: var(--s-3);
-		border-inline-start: 2px solid var(--gold-line);
+		border-inline-start: 2px solid var(--line);
 	}
 	.meta :global(.mono input) {
 		font-family: var(--f-mono);

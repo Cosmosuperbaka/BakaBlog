@@ -5,10 +5,10 @@ import type { HTMLAnchorAttributes, HTMLButtonAttributes } from 'svelte/elements
 import Spinner from './Spinner.svelte';
 
 type Props = {
-	/** primary 墨底，一处只放一个；secondary 纸面描边；ghost 无边，用于行内与工具栏。 */
+	/** primary 朱红底，一屏只放一个；secondary 墨线描边；ghost 无边，用于行内与工具栏。 */
 	variant?: 'primary' | 'secondary' | 'ghost' | undefined;
 	size?: 'md' | 'sm' | undefined;
-	/** 危险动作：换朱砂色，形制不变。 */
+	/** 危险动作：换朱红，形制不变。 */
 	danger?: boolean | undefined;
 	icon?: LucideIcon | undefined;
 	/** 仅图标的按钮必须给 label，作读屏名与悬停提示。 */
@@ -77,11 +77,11 @@ const classes = $derived(
 
 <style>
 	.btn {
-		--btn-bg: var(--paper-hi);
+		--btn-bg: var(--paper);
 		--btn-fg: var(--ink);
-		--btn-bd: var(--line-strong);
-		--btn-hover-bg: var(--paper);
-		--btn-hover-bd: var(--ink-soft);
+		--btn-bd: var(--ink);
+		--btn-hover-bg: var(--paper-lo);
+		--btn-hover-bd: var(--ink);
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
@@ -90,10 +90,11 @@ const classes = $derived(
 		block-size: var(--ctl-h);
 		padding-inline: var(--ctl-px);
 		border: 1px solid var(--btn-bd);
-		border-radius: var(--r-ctl);
 		background-color: var(--btn-bg);
 		color: var(--btn-fg);
-		font-size: var(--fs-ui);
+		font-family: var(--f-bold);
+		font-weight: 700;
+		font-size: var(--fs-0);
 		line-height: 1;
 		letter-spacing: 0.06em;
 		white-space: nowrap;
@@ -101,10 +102,10 @@ const classes = $derived(
 		cursor: pointer;
 		user-select: none;
 		transition:
-			background-color var(--t-1) var(--ease-out),
-			border-color var(--t-1) var(--ease-out),
-			color var(--t-1) var(--ease-out),
-			transform var(--t-1) var(--ease-out);
+			background-color var(--t-1) var(--ease-rise),
+			border-color var(--t-1) var(--ease-rise),
+			color var(--t-1) var(--ease-rise),
+			transform var(--t-1) var(--ease-rise);
 	}
 	.btn:hover:not(:disabled, [aria-disabled]) {
 		background-color: var(--btn-hover-bg);
@@ -128,13 +129,15 @@ const classes = $derived(
 	}
 
 	.primary {
-		--btn-bg: var(--ink);
-		--btn-fg: var(--paper-hi);
-		--btn-bd: var(--ink);
-		--btn-hover-bg: color-mix(in oklab, var(--ink) 84%, var(--ultramarine));
+		--btn-bg: var(--red-fill);
+		--btn-fg: var(--on-red);
+		--btn-bd: var(--red-fill);
+		--btn-hover-bg: color-mix(in oklab, var(--red-fill) 86%, var(--ink));
 		--btn-hover-bd: var(--btn-hover-bg);
 	}
 	.ghost {
+		font-family: var(--f-serif);
+		font-weight: 400;
 		--btn-bg: transparent;
 		--btn-fg: var(--ink-soft);
 		--btn-bd: transparent;
@@ -145,23 +148,21 @@ const classes = $derived(
 		color: var(--ink);
 	}
 	.danger {
-		--btn-fg: var(--cinnabar);
-		--btn-bd: color-mix(in oklab, var(--cinnabar) 45%, transparent);
-		--btn-hover-bg: var(--tint-danger);
-		--btn-hover-bd: var(--cinnabar);
+		--btn-fg: var(--red);
+		--btn-bd: var(--red);
+		--btn-hover-bg: var(--red-wash);
+		--btn-hover-bd: var(--red);
 	}
 	.ghost.danger {
 		--btn-bd: transparent;
 		--btn-hover-bd: transparent;
 	}
 	.ghost.danger:hover:not(:disabled, [aria-disabled]) {
-		color: var(--cinnabar);
+		color: var(--red);
 	}
 	.primary.danger {
-		--btn-bg: var(--cinnabar);
-		--btn-fg: var(--paper-hi);
-		--btn-bd: var(--cinnabar);
-		--btn-hover-bg: color-mix(in oklab, var(--cinnabar) 86%, var(--ink));
+		--btn-fg: var(--on-red);
+		--btn-bd: var(--red-fill);
 		--btn-hover-bd: var(--btn-hover-bg);
 	}
 

@@ -765,12 +765,10 @@ const toolEntries = $derived.by((): ToolEntry[] => {
 		min-block-size: 24rem;
 		overflow: hidden;
 		border: 1px solid var(--line);
-		border-radius: var(--r-sheet);
-		background: var(--chalk);
-		box-shadow: var(--shadow-sheet);
+		background: var(--paper);
 		color: var(--ink);
 		font-family: var(--f-serif);
-		font-weight: var(--w-serif);
+		font-weight: 400;
 	}
 	.editor.compact {
 		min-block-size: 12rem;
@@ -782,7 +780,7 @@ const toolEntries = $derived.by((): ToolEntry[] => {
 		border: none;
 		border-radius: 0;
 		box-shadow: none;
-		animation: focus-in var(--t-2) var(--ease-out);
+		animation: focus-in var(--t-2) var(--ease-rise);
 	}
 	/* 专注时只留文字：行号与检查标记都收起来，退出专注再看。 */
 	.editor.focus :global(.cm-gutters) {
@@ -799,10 +797,10 @@ const toolEntries = $derived.by((): ToolEntry[] => {
 	.bar {
 		position: relative;
 		flex: none;
-		background: var(--chalk-hi);
+		background: var(--paper-hi);
 		/* 金线：一粗一细两道，像裱边。 */
-		border-block-end: 1px solid var(--line-strong);
-		box-shadow: 0 2px 0 -1px var(--chalk-hi), 0 3px 0 -1px var(--line);
+		border-block-end: 1px solid var(--ink);
+		box-shadow: 0 2px 0 -1px var(--paper-hi), 0 3px 0 -1px var(--line);
 		z-index: 1;
 	}
 	.body {
@@ -818,7 +816,7 @@ const toolEntries = $derived.by((): ToolEntry[] => {
 		min-block-size: 0;
 	}
 	.pane:not(.hidden) {
-		animation: pane-in var(--t-2) var(--ease-out);
+		animation: pane-in var(--t-2) var(--ease-rise);
 	}
 	.hidden {
 		display: none;
@@ -830,7 +828,7 @@ const toolEntries = $derived.by((): ToolEntry[] => {
 		--editor-measure: 34em;
 	}
 	.preview {
-		background: var(--chalk-hi);
+		background: var(--paper-hi);
 	}
 	.split .preview {
 		border-inline-start: 1px solid var(--line);
@@ -840,16 +838,15 @@ const toolEntries = $derived.by((): ToolEntry[] => {
 		inline-size: 15rem;
 		min-block-size: 0;
 		border-inline-end: 1px solid var(--line);
-		background: color-mix(in oklab, var(--chalk), var(--chalk-lo));
+		background: color-mix(in oklab, var(--paper), var(--paper-lo));
 	}
 	.aside-wrap.floating {
 		position: absolute;
 		inset: 0 auto 0 0;
 		z-index: 3;
 		inline-size: min(17rem, 86%);
-		background: var(--chalk-hi);
-		box-shadow: var(--shadow-float);
-		animation: drawer-in var(--t-2) var(--ease-out);
+		background: var(--paper-hi);
+		animation: drawer-in var(--t-2) var(--ease-rise);
 	}
 	.scrim {
 		position: absolute;
@@ -858,7 +855,7 @@ const toolEntries = $derived.by((): ToolEntry[] => {
 		border: none;
 		background: color-mix(in oklab, var(--ink) 14%, transparent);
 		cursor: default;
-		animation: fade-in var(--t-2) var(--ease-out);
+		animation: fade-in var(--t-2) var(--ease-rise);
 	}
 	.write :global(.cm-editor) {
 		block-size: 100%;
@@ -876,7 +873,7 @@ const toolEntries = $derived.by((): ToolEntry[] => {
 		padding: 0.25rem 0.7rem;
 		border: 1px solid var(--line);
 		border-radius: var(--r-round);
-		background: var(--chalk-hi);
+		background: var(--paper-hi);
 		color: var(--ink-soft);
 		font: inherit;
 		font-size: var(--fs--1);
@@ -893,7 +890,7 @@ const toolEntries = $derived.by((): ToolEntry[] => {
 		color: var(--ink);
 	}
 	.exit-focus:active {
-		background: var(--chalk-lo);
+		background: var(--paper-lo);
 	}
 	.exit-focus:focus-visible {
 		outline: 2px solid var(--focus);
@@ -921,16 +918,14 @@ const toolEntries = $derived.by((): ToolEntry[] => {
 		gap: var(--s-2);
 		padding: var(--s-2) var(--s-2) var(--s-2) var(--s-3);
 		border: 1px solid var(--line);
-		border-inline-start: 3px solid var(--ultramarine);
-		border-radius: var(--r-ctl);
-		background: var(--chalk-hi);
-		box-shadow: var(--shadow-float);
+		border-inline-start: 3px solid var(--ink-soft);
+		background: var(--paper-hi);
 		font-size: var(--fs--1);
 		line-height: 1.6;
-		animation: rise-in var(--t-2) var(--ease-out);
+		animation: rise-in var(--t-2) var(--ease-rise);
 	}
 	.notice[data-tone='error'] {
-		border-inline-start-color: var(--danger);
+		border-inline-start-color: var(--red);
 	}
 	.notice button {
 		flex: none;
@@ -939,13 +934,12 @@ const toolEntries = $derived.by((): ToolEntry[] => {
 		inline-size: 1.5rem;
 		block-size: 1.5rem;
 		border: none;
-		border-radius: var(--r-ctl);
 		background: none;
 		color: var(--ink-faint);
 		cursor: pointer;
 	}
 	.notice button:hover {
-		background: var(--chalk-lo);
+		background: var(--paper-lo);
 		color: var(--ink);
 	}
 	.notice button:focus-visible {

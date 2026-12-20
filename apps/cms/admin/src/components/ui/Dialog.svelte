@@ -88,16 +88,14 @@ function outside(event: PointerEvent) {
 		max-block-size: min(calc(100dvh - 3rem), 48rem);
 		margin: auto;
 		padding: 0;
-		border: 1px solid var(--line-strong);
-		border-radius: var(--r-sheet);
+		border: 1px solid var(--ink);
 		background-color: var(--paper);
 		color: var(--ink);
-		box-shadow: var(--shadow-float);
 		opacity: 0;
 		transform: translateY(0.5rem) scale(0.985);
 		transition:
-			opacity var(--t-2) var(--ease-out),
-			transform var(--t-2) var(--ease-out),
+			opacity var(--t-2) var(--ease-rise),
+			transform var(--t-2) var(--ease-rise),
 			overlay var(--t-2) allow-discrete,
 			display var(--t-2) allow-discrete;
 	}
@@ -118,10 +116,10 @@ function outside(event: PointerEvent) {
 		}
 	}
 	.dialog::backdrop {
-		background-color: light-dark(rgb(34 30 24 / 0.32), rgb(0 0 0 / 0.55));
+		background-color: color-mix(in oklab, var(--ink) 35%, transparent);
 		opacity: 0;
 		transition:
-			opacity var(--t-2) var(--ease-out),
+			opacity var(--t-2) var(--ease-rise),
 			overlay var(--t-2) allow-discrete,
 			display var(--t-2) allow-discrete;
 	}
@@ -138,8 +136,8 @@ function outside(event: PointerEvent) {
 		display: flex;
 		flex-direction: column;
 		max-block-size: inherit;
-		/* 顶上一道金线压边，像笺纸的天头。 */
-		border-block-start: 3px solid var(--leaf);
+		/* 顶上一道双线，与页眉同一种线。 */
+		border-block-start: var(--rule-double);
 	}
 	.head {
 		padding: var(--s-4) calc(var(--ctl-h-sm) + var(--s-5)) var(--s-2) var(--s-5);
@@ -155,13 +153,12 @@ function outside(event: PointerEvent) {
 		padding-block-start: 0.2rem;
 	}
 	h2 {
-		font-size: var(--fs-1);
-		letter-spacing: 0.08em;
+		font-size: var(--fs-2);
 	}
 	.desc {
 		color: var(--ink-soft);
-		font-family: var(--f-kai);
-		font-weight: var(--w-kai);
+		font-family: var(--f-serif);
+		font-weight: 400;
 		font-size: var(--fs--1);
 	}
 	.body {
@@ -175,6 +172,6 @@ function outside(event: PointerEvent) {
 		gap: var(--s-2);
 		padding: var(--s-3) var(--s-5);
 		border-block-start: 1px solid var(--line);
-		background-color: color-mix(in oklab, var(--paper-lo) 60%, transparent);
+		background-color: var(--paper-lo);
 	}
 </style>

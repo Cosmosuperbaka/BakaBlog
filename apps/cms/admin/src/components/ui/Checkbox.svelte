@@ -57,19 +57,15 @@ let {
 		inline-size: 1.05rem;
 		block-size: 1.05rem;
 		margin: 0.2em 0 0;
-		border: 1px solid var(--line-strong);
-		border-radius: 3px;
+		border: 1px solid var(--ink);
 		background-color: var(--paper-hi);
 		cursor: inherit;
 		transition:
-			background-color var(--t-1) var(--ease-out),
-			border-color var(--t-1) var(--ease-out);
+			background-color var(--t-1) var(--ease-rise),
+			border-color var(--t-1) var(--ease-rise);
 	}
 	.bare input {
 		margin: 0;
-	}
-	input:hover:not(:disabled) {
-		border-color: var(--ink-soft);
 	}
 	input:checked,
 	input:indeterminate {
@@ -84,13 +80,13 @@ let {
 		inset-inline-start: 50%;
 		inline-size: 0.3rem;
 		block-size: 0.55rem;
-		border: solid var(--paper-hi);
+		border: solid var(--paper);
 		border-width: 0 1.6px 1.6px 0;
 		transform: translate(-50%, -50%) rotate(45deg) scale(0.4);
 		opacity: 0;
 		transition:
-			transform var(--t-2) var(--ease-settle),
-			opacity var(--t-1) var(--ease-out);
+			transform var(--t-2) var(--ease-rise),
+			opacity var(--t-1) var(--ease-rise);
 	}
 	input:checked::after {
 		opacity: 1;
@@ -117,8 +113,8 @@ let {
 	}
 	.hint {
 		color: var(--ink-soft);
-		font-family: var(--f-kai);
-		font-weight: var(--w-kai);
+		font-family: var(--f-serif);
+		font-weight: 400;
 		font-size: var(--fs--1);
 	}
 </style>

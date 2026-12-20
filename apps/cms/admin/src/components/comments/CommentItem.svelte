@@ -150,7 +150,7 @@ function send(event: KeyboardEvent) {
 		gap: var(--s-3);
 		padding: var(--s-4) var(--s-5);
 		border-block-end: 1px solid var(--line);
-		transition: background-color var(--t-1) var(--ease-out);
+		transition: background-color var(--t-1) var(--ease-rise);
 	}
 	.comment:last-child {
 		border-block-end: 0;
@@ -163,17 +163,17 @@ function send(event: KeyboardEvent) {
 		inset-inline-start: 0;
 		inline-size: 3px;
 		background-color: transparent;
-		transition: background-color var(--t-2) var(--ease-out);
+		transition: background-color var(--t-2) var(--ease-rise);
 	}
 	.pending::before {
-		background-color: var(--gamboge);
+		background-color: var(--ochre);
 	}
 	.comment:hover {
 		background-color: color-mix(in oklab, var(--paper-lo) 60%, transparent);
 	}
 	.selected,
 	.selected:hover {
-		background-color: var(--tint-selected);
+		background-color: var(--red-wash);
 	}
 	.comment:focus {
 		outline: 0;
@@ -190,27 +190,26 @@ function send(event: KeyboardEvent) {
 		padding-block-start: 0.35rem;
 	}
 	.avatar {
-		--tone: var(--ultramarine);
+		--tone: var(--ink-soft);
 		display: grid;
 		place-items: center;
 		inline-size: 2.25rem;
 		block-size: 2.25rem;
 		border: 1px solid color-mix(in oklab, var(--tone) 45%, transparent);
-		border-radius: var(--r-seal);
 		background-color: color-mix(in oklab, var(--tone) 12%, var(--paper-hi));
 		color: var(--tone);
-		font-family: var(--f-kai);
+		font-family: var(--f-serif);
 		font-size: var(--fs-1);
 		line-height: 1;
 	}
 	.avatar.ok {
-		--tone: var(--malachite);
+		--tone: var(--green);
 	}
 	.avatar.warn {
-		--tone: var(--gamboge);
+		--tone: var(--ochre);
 	}
 	.avatar.danger {
-		--tone: var(--cinnabar);
+		--tone: var(--red);
 	}
 	.spam .avatar {
 		--tone: var(--ink-faint);
@@ -237,7 +236,7 @@ function send(event: KeyboardEvent) {
 		min-inline-size: 1.6rem;
 		block-size: 1.6rem;
 		padding-inline: 0.3rem;
-		border: 1px solid var(--gold-line);
+		border: 1px solid var(--line);
 		border-radius: var(--r-round);
 		color: var(--ink);
 		font-size: var(--fs--2);
@@ -258,7 +257,7 @@ function send(event: KeyboardEvent) {
 		white-space: nowrap;
 	}
 	.site:hover {
-		color: var(--link);
+		color: var(--ink);
 	}
 	.when {
 		margin-inline-start: auto;
@@ -277,11 +276,11 @@ function send(event: KeyboardEvent) {
 	}
 	.where a {
 		color: var(--ink-soft);
-		text-decoration: underline dotted color-mix(in oklab, var(--gamboge) 70%, transparent);
+		text-decoration: underline dotted color-mix(in oklab, var(--ochre) 70%, transparent);
 		text-underline-offset: 0.25em;
 	}
 	.where a:hover {
-		color: var(--link);
+		color: var(--ink);
 	}
 	.in {
 		display: inline-flex;
@@ -307,7 +306,7 @@ function send(event: KeyboardEvent) {
 		gap: var(--s-2);
 		margin-block-start: var(--s-2);
 		padding: var(--s-3) var(--s-4);
-		border-inline-start: 2px solid var(--gold-line);
+		border-inline-start: 2px solid var(--line);
 		background-color: color-mix(in oklab, var(--paper-hi) 60%, transparent);
 	}
 	.send {

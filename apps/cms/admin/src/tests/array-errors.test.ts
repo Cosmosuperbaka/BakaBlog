@@ -6,10 +6,8 @@ import { expect, it, vi } from 'vitest';
 import MediaPicker from '../components/media/MediaPicker.svelte';
 import { ApiError } from '../lib/api.ts';
 import { api } from '../lib/app.ts';
-import { noteImageMax } from '../lib/limits.ts';
 import { Task } from '../lib/state.svelte.ts';
 import FeedbackFixture from './fixtures/FeedbackFixture.svelte';
-import NotesFixture from './fixtures/NotesFixture.svelte';
 
 vi.mock('../lib/app.ts', async () => ({ api: (await import('../lib/api.ts')).createClient() }));
 
@@ -30,34 +28,6 @@ const media = (n: number): Media => ({
 	path: `/media/${id(n)}/${n}.png`,
 	sha256: '0'.repeat(64),
 	createdAt: '2026-01-01T00:00:00Z',
-});
-
-it('字段上限取自契约', () => {
-	expect(noteImageMax).toBe(9);
-});
-
-it('短记配图超过上限时，整体错误显示在配图下面，而不是被收起的提示条吞掉', async () => {
-	api.noteList = vi.fn().mockResolvedValue({ items: [], total: 0 });
-	api.mediaList = vi.fn().mockResolvedValue({ items: [], total: 0 });
-	let model: ReturnType<typeof import('../lib/catalog.svelte.ts').notes> | undefined;
-	const app = mount(NotesFixture, {
-		target: document.body,
-		props: { onmodel: (value) => (model = value) },
-	});
-	await settle();
-	if (!model) throw new Error('模型没有创建');
-	model.edit.form.body = '一句话';
-	for (let i = 0; i < 10; i++) model.edit.form.images.push({ mediaId: id(i), alt: '图' });
-	await settle();
-	expect(await model.edit.save()).toBe(false);
-	await settle();
-	const message = model.edit.action.fields.images;
-	expect(message).toBeTruthy();
-	const alerts = [...document.querySelectorAll('p.error[role="alert"]')].map((node) =>
-		node.textContent?.trim(),
-	);
-	expect(alerts).toContain(message);
-	unmount(app);
 });
 
 it('提示条只在有字段没有显示位置时才收起不了，并且只列出这些漏网的字段', async () => {

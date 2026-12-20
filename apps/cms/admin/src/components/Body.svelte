@@ -165,7 +165,7 @@ onMount(() => {
 	}
 	.error {
 		margin: 0;
-		color: var(--cinnabar);
+		color: var(--red);
 		font-size: var(--fs--1);
 	}
 	.sr-only {

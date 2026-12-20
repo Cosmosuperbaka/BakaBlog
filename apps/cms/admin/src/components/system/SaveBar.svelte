@@ -51,13 +51,11 @@ let {
 		gap: var(--s-4);
 		padding: var(--s-3) var(--s-4);
 		border: 1px solid var(--line);
-		border-radius: var(--r-sheet);
 		background-color: var(--paper-hi);
-		box-shadow: var(--shadow-float);
-		transition: border-color var(--t-2) var(--ease-out);
+		transition: border-color var(--t-2) var(--ease-rise);
 	}
 	.bar.dirty {
-		border-color: var(--gold-line);
+		border-color: var(--line);
 	}
 	.state {
 		display: inline-flex;
@@ -74,7 +72,7 @@ let {
 		inline-size: 0.5rem;
 		block-size: 0.5rem;
 		border-radius: var(--r-round);
-		background-color: var(--gamboge);
+		background-color: var(--ochre);
 	}
 	.buttons {
 		display: flex;

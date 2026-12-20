@@ -109,10 +109,8 @@ function edit(index: number) {
 		display: inline-flex;
 		align-items: center;
 		block-size: 1.625rem;
-		border: 1px solid color-mix(in oklab, var(--malachite) 35%, transparent);
-		border-radius: var(--r-ctl);
-		background-color: var(--tint-ok);
-		color: var(--malachite);
+		border: 1px solid var(--ink);
+		color: var(--ink);
 		font-size: var(--fs--1);
 	}
 	.chip button {
@@ -131,15 +129,13 @@ function edit(index: number) {
 	}
 	.chip .remove {
 		padding-inline: 0.2rem 0.35rem;
-		border-radius: 0 var(--r-ctl) var(--r-ctl) 0;
 	}
 	.remove:hover:not(:disabled) {
-		color: var(--cinnabar);
+		color: var(--red);
 	}
 	.chip button:focus-visible {
 		outline: 2px solid var(--focus);
 		outline-offset: -1px;
-		border-radius: var(--r-ctl);
 	}
 	.tags .ui-input {
 		flex: 1 0 6rem;

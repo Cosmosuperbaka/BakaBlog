@@ -111,7 +111,7 @@ onMount(() => {
 	}
 	.error {
 		margin: var(--s-2) 0 0;
-		color: var(--cinnabar);
+		color: var(--red);
 		font-size: var(--fs--1);
 	}
 	.plain {
@@ -160,7 +160,6 @@ onMount(() => {
 		max-block-size: 24rem;
 		overflow: auto;
 		padding: var(--s-3);
-		border-radius: var(--r-ctl);
 		background-color: var(--paper-lo);
 		font-family: var(--f-mono);
 		font-size: var(--fs--1);

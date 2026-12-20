@@ -86,8 +86,8 @@ const view = $derived.by(() => {
 		letter-spacing: 0.04em;
 		white-space: nowrap;
 		transition:
-			color var(--t-2) var(--ease-out),
-			background-color var(--t-2) var(--ease-out);
+			color var(--t-2) var(--ease-rise),
+			background-color var(--t-2) var(--ease-rise);
 	}
 	.dot {
 		inline-size: 0.45rem;
@@ -97,15 +97,15 @@ const view = $derived.by(() => {
 		opacity: 0.7;
 	}
 	[data-tone='ok'] {
-		color: var(--malachite);
+		color: var(--green);
 	}
 	[data-tone='warn'] {
 		background: var(--tint-warn);
-		color: color-mix(in oklab, var(--gamboge) 70%, var(--ink));
+		color: color-mix(in oklab, var(--ochre) 70%, var(--ink));
 	}
 	[data-tone='danger'] {
-		background: var(--tint-danger);
-		color: var(--cinnabar);
+		background: var(--red-wash);
+		color: var(--red);
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.status {

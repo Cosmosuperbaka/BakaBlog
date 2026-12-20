@@ -71,6 +71,6 @@ async function purge() {
 		font-size: var(--fs--2);
 	}
 	.soon {
-		color: var(--cinnabar);
+		color: var(--red);
 	}
 </style>

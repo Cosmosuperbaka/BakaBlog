@@ -129,11 +129,9 @@ async function revoke(item: ApiToken) {
 		display: grid;
 		gap: var(--s-3);
 		padding: var(--s-5);
-		border: 1px solid var(--gold-line);
-		border-inline-start: 3px solid var(--gamboge);
-		border-radius: var(--r-sheet);
+		border: 1px solid var(--line);
+		border-inline-start: 3px solid var(--ochre);
 		background-color: var(--paper-hi);
-		box-shadow: var(--shadow-sheet);
 	}
 	.secret header {
 		display: flex;
@@ -157,15 +155,14 @@ async function revoke(item: ApiToken) {
 		min-inline-size: 0;
 		block-size: var(--ctl-h);
 		padding-inline: var(--ctl-px);
-		border: 1px solid var(--line-strong);
-		border-radius: var(--r-ctl);
+		border: 1px solid var(--ink);
 		background-color: var(--paper-lo);
 		color: var(--ink);
 		font-family: var(--f-mono);
 		font-size: var(--fs--1);
 	}
 	.token:focus-visible {
-		outline: 2px solid var(--ultramarine);
+		outline: 2px solid var(--ink-soft);
 		outline-offset: 1px;
 	}
 	.after {

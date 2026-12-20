@@ -76,14 +76,12 @@ $effect(() => {
 		overscroll-behavior: contain;
 		padding: var(--s-1);
 		border: 1px solid var(--line);
-		border-radius: var(--r-ctl);
-		background: var(--chalk-hi);
-		box-shadow: var(--shadow-float);
+		background: var(--paper-hi);
 		color: var(--ink);
 		font-family: var(--f-serif);
 		font-size: var(--fs--1);
 		transform-origin: top left;
-		animation: menu-in var(--t-1) var(--ease-out);
+		animation: menu-in var(--t-1) var(--ease-rise);
 	}
 	.menu.above {
 		translate: 0 -100%;
@@ -107,11 +105,11 @@ $effect(() => {
 		padding: 0.3rem var(--s-2);
 		border-radius: calc(var(--r-ctl) - 1px);
 		cursor: pointer;
-		transition: background-color var(--t-1) var(--ease-out);
+		transition: background-color var(--t-1) var(--ease-rise);
 	}
 	.item[aria-selected='true'] {
-		background: var(--chalk-lo);
-		box-shadow: inset 2px 0 0 var(--accent);
+		background: var(--paper-lo);
+		box-shadow: inset 2px 0 0 var(--red);
 	}
 	.label {
 		white-space: nowrap;
@@ -119,7 +117,7 @@ $effect(() => {
 	.hint {
 		overflow: hidden;
 		color: var(--ink-faint);
-		font-family: var(--f-kai);
+		font-family: var(--f-serif);
 		font-size: var(--fs--2);
 		text-overflow: ellipsis;
 		white-space: nowrap;
@@ -128,7 +126,7 @@ $effect(() => {
 		margin: 0;
 		padding: var(--s-3) var(--s-2);
 		color: var(--ink-soft);
-		font-family: var(--f-kai);
+		font-family: var(--f-serif);
 	}
 	.foot {
 		position: sticky;
@@ -136,7 +134,7 @@ $effect(() => {
 		margin: var(--s-1) calc(-1 * var(--s-1)) calc(-1 * var(--s-1));
 		padding: var(--s-1) var(--s-3);
 		border-block-start: 1px solid var(--line);
-		background: var(--chalk-hi);
+		background: var(--paper-hi);
 		color: var(--ink-faint);
 		font-size: var(--fs--2);
 	}

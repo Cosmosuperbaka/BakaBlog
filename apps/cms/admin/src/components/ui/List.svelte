@@ -21,7 +21,7 @@ let {
 		margin: 0;
 		padding: 0;
 		list-style: none;
-		transition: opacity var(--t-2) var(--ease-out);
+		transition: opacity var(--t-2) var(--ease-rise);
 	}
 	.busy {
 		opacity: 0.55;

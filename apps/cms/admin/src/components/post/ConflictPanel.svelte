@@ -99,15 +99,13 @@ async function takeTheirs() {
 		grid-template-columns: auto minmax(0, 1fr);
 		gap: var(--s-3);
 		padding: var(--s-4) var(--s-5);
-		border: 1px solid color-mix(in oklab, var(--cinnabar) 35%, var(--line));
-		border-inline-start: 3px solid var(--cinnabar);
-		border-radius: var(--r-sheet);
-		background: linear-gradient(var(--tint-danger), var(--tint-danger)), var(--paper);
-		box-shadow: var(--shadow-sheet);
-		animation: rise var(--t-2) var(--ease-out);
+		border: 1px solid color-mix(in oklab, var(--red) 35%, var(--line));
+		border-inline-start: 3px solid var(--red);
+		background: linear-gradient(var(--red-wash), var(--red-wash)), var(--paper);
+		animation: rise var(--t-2) var(--ease-rise);
 	}
 	.mark {
-		color: var(--cinnabar);
+		color: var(--red);
 		padding-block-start: 0.15rem;
 	}
 	.main {
@@ -117,7 +115,7 @@ async function takeTheirs() {
 	}
 	h2 {
 		font-size: var(--fs-1);
-		font-weight: var(--w-display);
+		font-weight: 900;
 		letter-spacing: 0.08em;
 	}
 	.lead,
@@ -136,7 +134,6 @@ async function takeTheirs() {
 		gap: 0.4rem;
 		align-content: start;
 		padding: var(--s-2) var(--s-3);
-		border-radius: var(--r-ctl);
 		background: var(--paper-hi);
 		border: 1px solid var(--line);
 	}
@@ -152,13 +149,12 @@ async function takeTheirs() {
 	}
 	.chip {
 		padding: 0.05rem 0.5rem;
-		border-radius: var(--r-ctl);
 		background: var(--hover);
 		font-size: var(--fs--1);
 	}
 	[data-kind='both'] .chip {
-		background: var(--tint-danger);
-		color: var(--cinnabar);
+		background: var(--red-wash);
+		color: var(--red);
 	}
 	.none {
 		color: var(--ink-faint);
@@ -166,7 +162,7 @@ async function takeTheirs() {
 	}
 	.warn {
 		font-size: var(--fs--1);
-		color: var(--cinnabar);
+		color: var(--red);
 	}
 	.warn strong {
 		font-weight: inherit;

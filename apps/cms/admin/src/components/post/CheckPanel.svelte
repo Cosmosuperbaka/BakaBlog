@@ -86,7 +86,7 @@ const errors = $derived(issues.filter((issue) => issue.level === 'error').length
 		display: flex;
 		align-items: center;
 		gap: 0.4rem;
-		color: var(--malachite);
+		color: var(--green);
 		font-size: var(--fs--1);
 	}
 	.sum {
@@ -94,7 +94,7 @@ const errors = $derived(issues.filter((issue) => issue.level === 'error').length
 		font-size: var(--fs--1);
 	}
 	.sum.bad {
-		color: var(--cinnabar);
+		color: var(--red);
 	}
 	.list {
 		display: grid;
@@ -110,7 +110,6 @@ const errors = $derived(issues.filter((issue) => issue.level === 'error').length
 		inline-size: 100%;
 		padding: 0.45rem var(--s-2);
 		border: 0;
-		border-radius: var(--r-ctl);
 		background: none;
 		color: var(--ink);
 		font: inherit;
@@ -120,7 +119,7 @@ const errors = $derived(issues.filter((issue) => issue.level === 'error').length
 	}
 	button.row {
 		cursor: pointer;
-		transition: background-color var(--t-1) var(--ease-out);
+		transition: background-color var(--t-1) var(--ease-rise);
 	}
 	button.row:hover {
 		background: var(--hover);
@@ -129,13 +128,13 @@ const errors = $derived(issues.filter((issue) => issue.level === 'error').length
 		margin-block-start: 0.2em;
 	}
 	[data-level='error'] :global(svg) {
-		color: var(--cinnabar);
+		color: var(--red);
 	}
 	[data-level='warning'] :global(svg) {
-		color: color-mix(in oklab, var(--gamboge) 75%, var(--ink));
+		color: color-mix(in oklab, var(--ochre) 75%, var(--ink));
 	}
 	[data-level='hint'] :global(svg) {
-		color: var(--ultramarine);
+		color: var(--ink-soft);
 	}
 	.line {
 		color: var(--ink-soft);

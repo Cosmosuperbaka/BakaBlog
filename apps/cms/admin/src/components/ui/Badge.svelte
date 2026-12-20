@@ -2,10 +2,10 @@
 import type { Snippet } from 'svelte';
 
 /**
- * 徽标：状态（草稿、已发布、待审…）与计数。颜色按颜料的角色取：
- * ok 石绿（已发布、成功）、warn 藤黄（定时、待处理）、danger 朱砂（失败、垃圾）、
- * info 群青（技术向、进行中）、neutral 淡墨（草稿、其余）。
- * solid 是导航里的数字角标样式：圆形、实底。
+ * 徽标：状态（草稿、已发布、待审…）与计数。颜色按角色取：
+ * ok 松绿（成功）、warn 赭黄（定时、待处理）、danger 朱红（失败、垃圾）、
+ * info 淡墨底（站主之类的身份）、neutral 墨线（草稿、其余）。
+ * solid 实底：已发布这类确定的状态，以及数字角标。
  */
 let {
 	tone = 'neutral',
@@ -27,15 +27,14 @@ let {
 
 <style>
 	.badge {
-		--tone: var(--ink-soft);
-		--tint: var(--hover);
+		--tone: var(--ink);
+		--tint: transparent;
 		display: inline-flex;
 		align-items: center;
 		gap: 0.35em;
-		block-size: 1.375rem;
-		padding-inline: 0.5em;
-		border: 1px solid color-mix(in oklab, var(--tone) 30%, transparent);
-		border-radius: var(--r-ctl);
+		block-size: 1.5rem;
+		padding-inline: 0.6em;
+		border: 1px solid var(--tone);
 		background-color: var(--tint);
 		color: var(--tone);
 		font-size: var(--fs--2);
@@ -46,20 +45,20 @@ let {
 		font-variant-numeric: tabular-nums;
 	}
 	.ok {
-		--tone: var(--malachite);
+		--tone: var(--green);
 		--tint: var(--tint-ok);
 	}
 	.warn {
-		--tone: var(--gamboge);
+		--tone: var(--ochre);
 		--tint: var(--tint-warn);
 	}
 	.danger {
-		--tone: var(--cinnabar);
-		--tint: var(--tint-danger);
+		--tone: var(--red);
+		--tint: var(--red-wash);
 	}
 	.info {
-		--tone: var(--ultramarine);
-		--tint: var(--tint-info);
+		--tone: var(--ink-soft);
+		--tint: var(--paper-lo);
 	}
 	.dot {
 		inline-size: 0.4rem;
@@ -67,16 +66,15 @@ let {
 		border-radius: 50%;
 		background-color: currentColor;
 	}
-	/* 数字角标：实底，字用纸色。朱砂只在有待办时出现，面积小。 */
+	/* 实底：已发布这类确定的状态与数字角标，墨底纸字；朱红只在有待办时出现，面积小。 */
 	.solid {
 		justify-content: center;
 		min-inline-size: 1.25rem;
 		block-size: 1.25rem;
 		padding-inline: 0.35em;
 		border: 0;
-		border-radius: var(--r-round);
 		background-color: var(--tone);
-		color: var(--paper-hi);
+		color: var(--paper);
 		letter-spacing: 0;
 	}
 </style>

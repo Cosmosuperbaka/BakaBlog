@@ -37,7 +37,7 @@ let {
 		position: relative;
 		overflow-x: auto;
 	}
-	/* 刷新进度：表头下沿一道群青的线从左走到右。 */
+	/* 刷新进度：表头下沿一道淡墨的线从左走到右。 */
 	.busy::before {
 		content: "";
 		position: absolute;
@@ -45,10 +45,10 @@ let {
 		inset-block-start: 0;
 		z-index: 2;
 		block-size: 2px;
-		background: linear-gradient(90deg, transparent, var(--ultramarine), transparent);
+		background: linear-gradient(90deg, transparent, var(--ink-soft), transparent);
 		background-size: 40% 100%;
 		background-repeat: no-repeat;
-		animation: scan 1.2s var(--ease-in-out) infinite;
+		animation: scan 1.2s var(--ease-rise) infinite;
 	}
 	@keyframes scan {
 		from {
@@ -65,26 +65,26 @@ let {
 	}
 	.busy tbody {
 		opacity: 0.55;
-		transition: opacity var(--t-2) var(--ease-out);
+		transition: opacity var(--t-2) var(--ease-rise);
 	}
 	thead :global(th) {
 		position: sticky;
 		inset-block-start: 0;
 		z-index: 1;
-		padding: 0.55rem 0.75rem;
-		border-block-end: 1px solid var(--line-strong);
-		background-color: var(--paper-lo);
+		padding: 0.75rem 0.875rem;
+		border-block-end: 2px solid var(--ink);
+		background-color: var(--paper);
 		color: var(--ink-soft);
-		font-weight: inherit;
 		font-size: var(--fs--2);
-		letter-spacing: 0.12em;
+		letter-spacing: 0.15em;
 		text-align: start;
 		white-space: nowrap;
 	}
 	tbody :global(td),
 	tbody :global(th) {
-		padding: 0.7rem 0.75rem;
+		padding: 0.875rem;
 		border-block-end: 1px solid var(--line);
+		font-family: inherit;
 		font-weight: inherit;
 		text-align: start;
 		vertical-align: middle;
@@ -92,20 +92,14 @@ let {
 	.compact tbody :global(:is(td, th)) {
 		padding-block: 0.4rem;
 	}
-	table :global(:is(td, th):first-child) {
-		padding-inline-start: var(--s-5);
-	}
-	table :global(:is(td, th):last-child) {
-		padding-inline-end: var(--s-5);
-	}
 	tbody :global(tr) {
-		transition: background-color var(--t-1) var(--ease-out);
+		transition: background-color var(--t-1) var(--ease-rise);
 	}
 	tbody :global(tr:hover) {
-		background-color: color-mix(in oklab, var(--paper-lo) 70%, transparent);
+		background-color: var(--hover);
 	}
 	tbody :global(tr[aria-selected="true"]) {
-		background-color: var(--tint-selected);
+		background-color: var(--red-wash);
 	}
 	tbody :global(tr:last-child > *) {
 		border-block-end: 0;

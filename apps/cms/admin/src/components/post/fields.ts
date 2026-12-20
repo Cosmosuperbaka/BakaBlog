@@ -6,12 +6,10 @@ export const fieldNames = {
 	slug: '地址',
 	title: '标题',
 	summary: '摘要',
-	channel: '栏目',
+	category: '分类',
 	tags: '标签',
-	series: '系列',
 	cover: '封面',
 	body: '正文',
-	pinned: '置顶',
 	canonicalUrl: '规范链接',
 } satisfies Record<keyof PostForm, string>;
 

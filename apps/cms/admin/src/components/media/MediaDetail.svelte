@@ -128,7 +128,6 @@ async function remove() {
 		place-items: center;
 		max-block-size: 16rem;
 		overflow: hidden;
-		border-radius: var(--r-ctl);
 		background:
 			repeating-conic-gradient(var(--paper-lo) 0 25%, var(--paper-hi) 0 50%) 0 0 / 14px 14px;
 		box-shadow: inset 0 0 0 1px var(--line);
@@ -142,7 +141,7 @@ async function remove() {
 	}
 	.name {
 		font-size: var(--fs-0);
-		font-weight: var(--w-serif);
+		font-weight: 400;
 		overflow-wrap: anywhere;
 	}
 	.facts {
@@ -166,7 +165,6 @@ async function remove() {
 		align-items: center;
 		gap: 0.15rem;
 		padding: 0.2rem 0.2rem 0.2rem 0.6rem;
-		border-radius: var(--r-ctl);
 		background: var(--paper-lo);
 	}
 	code {
@@ -182,12 +180,12 @@ async function remove() {
 		display: grid;
 		gap: var(--s-2);
 		padding-block-start: var(--s-3);
-		border-block-start: 1px solid var(--gold-line);
+		border-block-start: 1px solid var(--line);
 	}
 	h4 {
 		color: var(--ink-soft);
 		font-size: var(--fs--1);
-		font-weight: var(--w-serif);
+		font-weight: 400;
 		letter-spacing: 0.2em;
 	}
 	ul {
@@ -211,12 +209,12 @@ async function remove() {
 	li a {
 		min-inline-size: 0;
 		overflow: hidden;
-		color: var(--link);
+		color: var(--ink);
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
 	.trashed {
-		color: var(--cinnabar);
+		color: var(--red);
 		font-size: var(--fs--2);
 	}
 	.muted {

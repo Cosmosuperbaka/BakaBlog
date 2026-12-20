@@ -71,7 +71,7 @@ async function download() {
 		grid-template-columns: auto minmax(0, 1fr);
 		gap: var(--s-3);
 		align-items: start;
-		color: var(--gamboge);
+		color: var(--ochre);
 	}
 	.parts div {
 		display: grid;

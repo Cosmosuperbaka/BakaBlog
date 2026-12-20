@@ -1,5 +1,5 @@
 /*
- * 文本框、多行文本、选择、标签输入共用的「格子」：抬起的纸、一道细边、群青的焦点线。
+ * 文本框、多行文本、选择、标签输入共用的「格子」：提亮的纸、一道墨线、朱红的焦点线。
  * 由各控件组件自己引入，页面不直接用这些类。
  */
 
@@ -11,36 +11,28 @@
 	min-inline-size: 0;
 	min-block-size: var(--ctl-h);
 	padding-inline: 0.75rem;
-	border: 1px solid var(--line-strong);
-	border-radius: var(--r-ctl);
+	border: var(--rule);
 	background-color: var(--paper-hi);
 	color: var(--ink);
-	box-shadow: inset 0 1px 2px light-dark(rgb(70 48 10 / 0.06), rgb(0 0 0 / 0.25));
-	transition:
-		border-color var(--t-1) var(--ease-out),
-		background-color var(--t-1) var(--ease-out);
-}
-.ui-box:hover:not(.ui-box--disabled) {
-	border-color: var(--ink-soft);
+	transition: background-color var(--t-1) var(--ease-rise);
 }
 /* 焦点线画在格子上，不画在里面的 input 上：前后缀与输入框是一体的。 */
 .ui-box:focus-within {
-	border-color: var(--focus);
-	outline: 1px solid var(--focus);
-	outline-offset: 0;
+	outline: 2px solid var(--focus);
+	outline-offset: -1px;
 }
 .ui-box--invalid,
 .ui-box--invalid:hover {
-	border-color: var(--cinnabar);
+	border-color: var(--red);
 }
 .ui-box--invalid:focus-within {
-	border-color: var(--cinnabar);
-	outline-color: var(--cinnabar);
+	border-color: var(--red);
+	outline-color: var(--red);
 }
 .ui-box--disabled {
+	border-color: var(--line);
 	background-color: var(--paper-lo);
 	color: var(--ink-soft);
-	box-shadow: none;
 	cursor: not-allowed;
 }
 .ui-box--sm {

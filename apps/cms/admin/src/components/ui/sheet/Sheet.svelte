@@ -45,7 +45,7 @@ import SheetForms from './SheetForms.svelte';
 	p {
 		margin-block-start: var(--s-2);
 		color: var(--ink-soft);
-		font-family: var(--f-kai);
+		font-family: var(--f-serif);
 	}
 	.sheet :global(.demo) {
 		display: flex;

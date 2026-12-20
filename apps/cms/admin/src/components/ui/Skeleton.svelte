@@ -31,7 +31,6 @@ let {
 		gap: 0.7rem;
 	}
 	.bar {
-		border-radius: var(--r-ctl);
 		background-color: color-mix(in oklab, var(--ink) 8%, transparent);
 		background-image: linear-gradient(
 			90deg,
@@ -41,7 +40,7 @@ let {
 		);
 		background-size: 200% 100%;
 		background-repeat: no-repeat;
-		animation: sheen 1.6s var(--ease-in-out) infinite;
+		animation: sheen 1.6s var(--ease-rise) infinite;
 	}
 	.line {
 		block-size: 0.85rem;

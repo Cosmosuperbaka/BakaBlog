@@ -96,7 +96,6 @@ const fmt = new Intl.NumberFormat('zh-CN');
 		gap: var(--s-2);
 		padding: 0.05rem var(--s-2);
 		border: 1px solid transparent;
-		border-radius: var(--r-ctl);
 		background: none;
 		color: inherit;
 		font: inherit;
@@ -106,11 +105,11 @@ const fmt = new Intl.NumberFormat('zh-CN');
 			border-color var(--t-1);
 	}
 	.issues:hover {
-		background: var(--chalk-lo);
+		background: var(--paper-lo);
 		border-color: var(--line);
 	}
 	.issues:active {
-		background: var(--sand);
+		background: var(--paper-lo);
 	}
 	.issues:focus-visible {
 		outline: 2px solid var(--focus);
@@ -129,16 +128,16 @@ const fmt = new Intl.NumberFormat('zh-CN');
 		border-radius: 50%;
 	}
 	.n[data-level='error']::before {
-		background: var(--danger);
+		background: var(--red);
 	}
 	.n[data-level='warning']::before {
-		background: var(--warn);
+		background: var(--ochre);
 	}
 	.n[data-level='hint']::before {
 		box-shadow: inset 0 0 0 1.2px var(--ink-faint);
 	}
 	.ok {
-		color: var(--ok);
+		color: var(--green);
 	}
 	.save {
 		display: inline-flex;
@@ -149,21 +148,21 @@ const fmt = new Intl.NumberFormat('zh-CN');
 		inline-size: 0.45rem;
 		block-size: 0.45rem;
 		border-radius: 50%;
-		background: var(--ok);
+		background: var(--green);
 		transition: background-color var(--t-2);
 	}
 	.save[data-state='dirty'] .mark {
-		background: var(--warn);
+		background: var(--ochre);
 	}
 	.save[data-state='saving'] .mark {
-		background: var(--ultramarine);
-		animation: pulse 1s var(--ease-in-out) infinite alternate;
+		background: var(--ink-soft);
+		animation: pulse 1s var(--ease-rise) infinite alternate;
 	}
 	.save[data-state='error'] {
-		color: var(--danger);
+		color: var(--red);
 	}
 	.save[data-state='error'] .mark {
-		background: var(--danger);
+		background: var(--red);
 	}
 	@keyframes pulse {
 		to {

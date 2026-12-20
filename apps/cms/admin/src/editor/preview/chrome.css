@@ -26,8 +26,8 @@
 	content: attr(data-error);
 	display: block;
 	margin-block-start: var(--s-2);
-	color: var(--danger);
-	font-family: var(--f-kai);
+	color: var(--red);
+	font-family: var(--f-serif);
 	font-size: var(--fs--1);
-	font-weight: var(--w-kai);
+	font-weight: 400;
 }

@@ -84,7 +84,7 @@ function toggle(scope: TokenScope, on: boolean) {
 	}
 	.req {
 		margin-inline-start: 0.4rem;
-		color: var(--cinnabar);
+		color: var(--red);
 		font-size: var(--fs--2);
 	}
 	.hint {
@@ -94,7 +94,7 @@ function toggle(scope: TokenScope, on: boolean) {
 	}
 	.error {
 		margin: 0;
-		color: var(--cinnabar);
+		color: var(--red);
 		font-size: var(--fs--1);
 	}
 	.presets {

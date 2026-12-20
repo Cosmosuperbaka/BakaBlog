@@ -261,7 +261,7 @@ function onkeydown(event: KeyboardEvent) {
 		inline-size: 1px;
 		block-size: 1.5rem;
 		margin-inline: var(--s-2);
-		background: var(--gold-line);
+		background: var(--line);
 	}
 	.alerts:empty {
 		display: none;
@@ -289,16 +289,16 @@ function onkeydown(event: KeyboardEvent) {
 		inline-size: 100%;
 		padding: 0.15em 0 0.3em;
 		border: 0;
-		border-block-end: 1px solid var(--gold-line);
+		border-block-end: 1px solid var(--line);
 		background: none;
 		color: var(--ink);
-		font-family: var(--f-display);
-		font-weight: var(--w-display);
+		font-family: var(--f-black);
+		font-weight: 900;
 		font-size: var(--fs-4);
 		line-height: 1.35;
 		letter-spacing: 0.03em;
 		outline: none;
-		transition: border-color var(--t-2) var(--ease-out);
+		transition: border-color var(--t-2) var(--ease-rise);
 	}
 	.title input::placeholder {
 		color: var(--ink-faint);
@@ -308,11 +308,11 @@ function onkeydown(event: KeyboardEvent) {
 		box-shadow: 0 1px 0 0 var(--focus);
 	}
 	.title input[aria-invalid='true'] {
-		border-block-end-color: var(--cinnabar);
+		border-block-end-color: var(--red);
 	}
 	.title-error {
 		margin-block-start: calc(-1 * var(--s-2));
-		color: var(--cinnabar);
+		color: var(--red);
 		font-size: var(--fs--1);
 	}
 	.side {
@@ -323,11 +323,9 @@ function onkeydown(event: KeyboardEvent) {
 		overflow-y: auto;
 		overscroll-behavior: contain;
 		border: 1px solid var(--line);
-		border-radius: var(--r-sheet);
 		background: var(--paper);
-		box-shadow: var(--shadow-sheet);
 		scrollbar-width: thin;
-		animation: side-in var(--t-2) var(--ease-out);
+		animation: side-in var(--t-2) var(--ease-rise);
 	}
 	.block {
 		display: grid;
@@ -335,7 +333,7 @@ function onkeydown(event: KeyboardEvent) {
 		padding: var(--s-4);
 	}
 	.block + .block {
-		border-block-start: 1px solid var(--gold-line);
+		border-block-start: 1px solid var(--line);
 	}
 	.block.flush {
 		gap: 0;
@@ -351,11 +349,11 @@ function onkeydown(event: KeyboardEvent) {
 		gap: var(--s-2);
 		color: var(--ink-soft);
 		font-size: var(--fs--1);
-		font-weight: var(--w-serif);
+		font-weight: 400;
 		letter-spacing: 0.3em;
 	}
 	.tag {
-		color: var(--malachite);
+		color: var(--green);
 		font-size: var(--fs--2);
 		letter-spacing: 0.08em;
 	}

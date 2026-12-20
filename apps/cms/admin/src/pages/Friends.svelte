@@ -35,11 +35,10 @@ $effect(() => {
 		place-items: center;
 		inline-size: 2.25rem;
 		block-size: 2.25rem;
-		border: 1px solid var(--gold-line);
-		border-radius: var(--r-seal);
-		background-color: color-mix(in oklab, var(--gamboge) 10%, var(--paper-hi));
-		color: var(--gamboge);
-		font-family: var(--f-kai);
+		border: 1px solid var(--line);
+		background-color: color-mix(in oklab, var(--ochre) 10%, var(--paper-hi));
+		color: var(--ochre);
+		font-family: var(--f-serif);
 		font-size: var(--fs-1);
 	}
 	.url {

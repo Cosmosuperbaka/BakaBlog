@@ -131,16 +131,14 @@ function choose(item: Exclude<MenuItem, 'separator'>) {
 		min-inline-size: 10rem;
 		max-inline-size: 18rem;
 		padding: 0.3rem;
-		border: 1px solid var(--line-strong);
-		border-radius: var(--r-sheet);
+		border: 1px solid var(--ink);
 		background-color: var(--paper-hi);
 		color: var(--ink);
-		box-shadow: var(--shadow-float);
 		opacity: 0;
 		transform: translateY(-4px);
 		transition:
-			opacity var(--t-1) var(--ease-out),
-			transform var(--t-1) var(--ease-out),
+			opacity var(--t-1) var(--ease-rise),
+			transform var(--t-1) var(--ease-rise),
 			overlay var(--t-1) allow-discrete,
 			display var(--t-1) allow-discrete;
 	}
@@ -162,7 +160,6 @@ function choose(item: Exclude<MenuItem, 'separator'>) {
 		min-block-size: 2rem;
 		padding: 0.3rem 0.6rem;
 		border: 0;
-		border-radius: var(--r-ctl);
 		background: none;
 		color: inherit;
 		font-size: var(--fs--1);
@@ -184,10 +181,10 @@ function choose(item: Exclude<MenuItem, 'separator'>) {
 	}
 	.danger,
 	.danger :global(svg) {
-		color: var(--cinnabar);
+		color: var(--red);
 	}
 	.danger:hover {
-		background-color: var(--tint-danger);
+		background-color: var(--red-wash);
 	}
 	.item[aria-disabled="true"] {
 		color: var(--ink-faint);

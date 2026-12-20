@@ -23,12 +23,10 @@ function draft(post?: Post): Draft {
 		slug: '',
 		title: '',
 		summary: '',
-		channel: 'life',
+		category: '',
 		tags: [],
-		series: null,
 		cover: null,
 		body: '',
-		pinned: false,
 		canonicalUrl: null,
 	};
 }
@@ -145,7 +143,16 @@ export function postEditor(
 	}
 	function load() {
 		return loading.run(async () => {
-			if (initialId) open(await api.postGet(initialId));
+			if (initialId) {
+				open(await api.postGet(initialId));
+				return;
+			}
+			// 新文章默认归到第一个分类；基线一起改，才不算作改动。
+			const [first] = (await api.siteSettingsGet()).categories;
+			if (first) {
+				baseline = { ...baseline, category: first };
+				form.category = first;
+			}
 		});
 	}
 	function loadRemote() {

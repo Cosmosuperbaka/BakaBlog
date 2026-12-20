@@ -80,13 +80,12 @@ const items = $derived.by(() => {
 		block-size: var(--ctl-h-sm);
 		padding-inline: 0.4rem;
 		border: 1px solid transparent;
-		border-radius: var(--r-ctl);
 		background: none;
 		color: var(--ink-soft);
 		cursor: pointer;
 		transition:
-			background-color var(--t-1) var(--ease-out),
-			color var(--t-1) var(--ease-out);
+			background-color var(--t-1) var(--ease-rise),
+			color var(--t-1) var(--ease-rise);
 	}
 	.n:hover:not(.current, :disabled) {
 		background-color: var(--hover);
@@ -96,7 +95,7 @@ const items = $derived.by(() => {
 		cursor: progress;
 	}
 	.current {
-		border-color: var(--line-strong);
+		border-color: var(--ink);
 		background-color: var(--paper-hi);
 		color: var(--ink);
 		cursor: default;

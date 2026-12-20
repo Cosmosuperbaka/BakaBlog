@@ -149,7 +149,6 @@ function replace(index: number) {
 		align-items: start;
 		padding: var(--s-3);
 		border: 1px solid var(--line);
-		border-radius: var(--r-seal);
 		background-color: color-mix(in oklab, var(--paper-hi) 55%, transparent);
 	}
 	.no {
@@ -169,7 +168,7 @@ function replace(index: number) {
 	}
 	.error {
 		margin: 0;
-		color: var(--cinnabar);
+		color: var(--red);
 		font-size: var(--fs--1);
 	}
 	.pick {
@@ -183,7 +182,6 @@ function replace(index: number) {
 	.pick:focus-visible {
 		outline: 2px solid var(--focus);
 		outline-offset: 2px;
-		border-radius: var(--r-seal);
 	}
 	/* 悬停或聚焦时罩一层「换图」，告诉人这里可以点。 */
 	.swap {
@@ -193,12 +191,11 @@ function replace(index: number) {
 		place-content: center;
 		justify-items: center;
 		gap: 0.15rem;
-		border-radius: var(--r-seal);
 		background-color: rgb(26 22 16 / 0.55);
-		color: var(--chalk-hi);
+		color: var(--paper-hi);
 		font-size: var(--fs--2);
 		opacity: 0;
-		transition: opacity var(--t-1) var(--ease-out);
+		transition: opacity var(--t-1) var(--ease-rise);
 	}
 	.pick:hover .swap,
 	.pick:focus-visible .swap {

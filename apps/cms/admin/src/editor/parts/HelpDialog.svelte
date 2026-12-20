@@ -99,9 +99,8 @@ function tabKey(event: KeyboardEvent) {
 		/* 两个标签页内容高矮不同，固定高度免得切换时对话框跳动。 */
 		block-size: min(44rem, calc(100dvh - 2rem));
 		padding: 0;
-		border: 1px solid var(--line-strong);
-		border-radius: var(--r-sheet);
-		background: var(--chalk);
+		border: 1px solid var(--ink);
+		background: var(--paper);
 		box-shadow: var(--shadow-sheet), var(--shadow-float);
 		color: var(--ink);
 		font-family: var(--f-serif);
@@ -110,11 +109,11 @@ function tabKey(event: KeyboardEvent) {
 	dialog[open] {
 		display: flex;
 		flex-direction: column;
-		animation: rise var(--t-2) var(--ease-out);
+		animation: rise var(--t-2) var(--ease-rise);
 	}
 	dialog::backdrop {
 		background: color-mix(in oklab, var(--ink) 28%, transparent);
-		animation: fade var(--t-2) var(--ease-out);
+		animation: fade var(--t-2) var(--ease-rise);
 	}
 	header {
 		display: flex;
@@ -149,7 +148,7 @@ function tabKey(event: KeyboardEvent) {
 	}
 	.tabs button[aria-selected='true'] {
 		color: var(--ink);
-		box-shadow: inset 0 -1px 0 var(--accent, var(--ink));
+		box-shadow: inset 0 -1px 0 var(--red, var(--ink));
 	}
 	button:focus-visible {
 		outline: 2px solid var(--focus);
@@ -162,18 +161,17 @@ function tabKey(event: KeyboardEvent) {
 		block-size: 2rem;
 		margin-block-end: var(--s-2);
 		border: none;
-		border-radius: var(--r-ctl);
 		background: none;
 		color: var(--ink-soft);
 		cursor: pointer;
 		transition: background-color var(--t-1);
 	}
 	.close:hover {
-		background: var(--chalk-lo);
+		background: var(--paper-lo);
 		color: var(--ink);
 	}
 	.close:active {
-		background: var(--sand);
+		background: var(--paper-lo);
 	}
 	.body {
 		flex: 1;
@@ -216,8 +214,7 @@ function tabKey(event: KeyboardEvent) {
 		padding: 0 0.35rem;
 		border: 1px solid var(--line);
 		border-block-end-width: 2px;
-		border-radius: var(--r-ctl);
-		background: var(--chalk-hi);
+		background: var(--paper-hi);
 		color: var(--ink-soft);
 		font-family: var(--f-mono);
 		font-size: var(--fs--2);
@@ -227,7 +224,7 @@ function tabKey(event: KeyboardEvent) {
 	}
 	.note {
 		color: var(--ink-faint);
-		font-family: var(--f-kai);
+		font-family: var(--f-serif);
 	}
 	@keyframes rise {
 		from {

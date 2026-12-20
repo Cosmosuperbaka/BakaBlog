@@ -69,12 +69,10 @@ async function discard(key: string, version: number) {
 		display: grid;
 		gap: var(--s-3);
 		padding: var(--s-4) var(--s-5);
-		border: 1px solid color-mix(in oklab, var(--gamboge) 40%, var(--line));
-		border-inline-start: 3px solid var(--gamboge);
-		border-radius: var(--r-sheet);
+		border: 1px solid color-mix(in oklab, var(--ochre) 40%, var(--line));
+		border-inline-start: 3px solid var(--ochre);
 		background: linear-gradient(var(--tint-warn), var(--tint-warn)), var(--paper);
-		box-shadow: var(--shadow-sheet);
-		animation: rise var(--t-2) var(--ease-out);
+		animation: rise var(--t-2) var(--ease-rise);
 	}
 	header {
 		display: grid;
@@ -82,12 +80,12 @@ async function discard(key: string, version: number) {
 		gap: var(--s-3);
 	}
 	.mark {
-		color: color-mix(in oklab, var(--gamboge) 75%, var(--ink));
+		color: color-mix(in oklab, var(--ochre) 75%, var(--ink));
 		padding-block-start: 0.15rem;
 	}
 	h2 {
 		font-size: var(--fs-1);
-		font-weight: var(--w-display);
+		font-weight: 900;
 		letter-spacing: 0.08em;
 	}
 	header p,
@@ -102,7 +100,6 @@ async function discard(key: string, version: number) {
 		padding: 0;
 		list-style: none;
 		border: 1px solid var(--line);
-		border-radius: var(--r-ctl);
 		background: var(--line);
 		overflow: hidden;
 	}
@@ -119,7 +116,7 @@ async function discard(key: string, version: number) {
 		place-items: center;
 		inline-size: 1.6rem;
 		block-size: 1.6rem;
-		border: 1px solid var(--gold-line);
+		border: 1px solid var(--line);
 		border-radius: 50%;
 		color: var(--ink-soft);
 		font-size: var(--fs--2);
@@ -150,7 +147,6 @@ async function discard(key: string, version: number) {
 	}
 	.chip {
 		padding: 0.05rem 0.5rem;
-		border-radius: var(--r-ctl);
 		background: var(--hover);
 		color: var(--ink);
 	}
@@ -158,7 +154,7 @@ async function discard(key: string, version: number) {
 		color: var(--ink-faint);
 	}
 	.warn {
-		color: var(--cinnabar);
+		color: var(--red);
 		font-size: var(--fs--1);
 	}
 	.ops {

@@ -1,44 +1,30 @@
 import type { Activity, DeployRecord, StatsResponse } from '@bakablog/contract';
 import { ApiError, type Client } from './api.ts';
-import { pendingCount } from './comments.svelte.ts';
 import { Collection, PagedList, type Schedule, schedule, Task } from './state.svelte.ts';
 
-export function dashboard(api: Client, badge = pendingCount(api)) {
+/**
+ * 后台各处共用的概况：侧栏的计数、待审数与未同步改动数都读它。
+ * 登录后、回到页面时与每次改动公开内容之后刷新。
+ */
+export function overview(api: Client) {
 	const task = new Task();
 	let stats = $state.raw<StatsResponse | null>(null);
-	let activity = $state.raw<Activity[]>([]);
-	let deploys = $state.raw<DeployRecord[]>([]);
 	return {
 		task,
-		badge,
 		get stats() {
 			return stats;
 		},
-		get activity() {
-			return activity;
-		},
-		get deploys() {
-			return deploys;
-		},
 		load: () =>
-			task.run(async () => {
-				const [counts, recent, records] = await Promise.all([
-					api.stats(),
-					api.activityList({ limit: 5 }),
-					api.deployList(),
-					badge.task.busy ? undefined : badge.load(),
-				]);
-				stats = counts;
-				activity = recent.items;
-				deploys = records.items.slice(0, 5);
+			task.latest(api.stats, (value) => {
+				stats = value;
 			}),
 	};
 }
+export type Overview = ReturnType<typeof overview>;
 
-export function deployments(api: Client, later: Schedule = schedule) {
+export function deployments(api: Client, summary: Overview, later: Schedule = schedule) {
 	const list = new Collection(api.deployList);
 	const status = new Task();
-	let stats = $state.raw<StatsResponse | null>(null);
 	let hooked = $state<boolean | null>(null);
 	const action = new Task();
 	let last = $state.raw<DeployRecord | null>(null);
@@ -58,19 +44,15 @@ export function deployments(api: Client, later: Schedule = schedule) {
 		list,
 		action,
 		dispose,
-		get stats() {
-			return stats;
-		},
 		get hooked() {
 			return hooked;
 		},
-		// 状态与部署记录独立读取，任一状态请求失败都回到未知状态。
+		// 部署钩子读不到时回到未知状态，不当成没配置。
 		loadStatus: () =>
 			status.latest(
-				() => Promise.all([api.stats(), api.deploySettingsGet()]).catch(() => null),
+				() => api.deploySettingsGet().catch(() => null),
 				(result) => {
-					stats = result?.[0] ?? null;
-					hooked = result ? !!result[1].hookUrl : null;
+					hooked = result ? !!result.hookUrl : null;
 				},
 			),
 		get last() {
@@ -86,7 +68,7 @@ export function deployments(api: Client, later: Schedule = schedule) {
 				} finally {
 					const reload = active;
 					dispose();
-					if (reload) await list.load();
+					if (reload) await Promise.all([list.load(), summary.load()]);
 				}
 			}),
 	};

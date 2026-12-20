@@ -48,43 +48,40 @@ const uid = $props.id();
 	.seg {
 		display: inline-flex;
 		align-items: stretch;
-		gap: 2px;
-		padding: 2px;
-		border: 1px solid var(--line-strong);
-		border-radius: var(--r-ctl);
-		background-color: var(--paper-lo);
+		border: 1px solid var(--ink);
+		background-color: var(--paper-hi);
 	}
 	.opt {
 		position: relative;
 		display: inline-flex;
 		align-items: center;
 		gap: 0.4rem;
-		block-size: calc(var(--ctl-h) - 6px);
-		padding-inline: 0.75rem;
-		border-radius: 3px;
+		block-size: calc(var(--ctl-h) - 2px);
+		padding-inline: 0.875rem;
 		color: var(--ink-soft);
 		font-size: var(--fs--1);
 		letter-spacing: 0.06em;
 		white-space: nowrap;
 		cursor: pointer;
 		transition:
-			background-color var(--t-1) var(--ease-out),
-			color var(--t-1) var(--ease-out);
+			background-color var(--t-1) var(--ease-rise),
+			color var(--t-1) var(--ease-rise);
 	}
 	.sm .opt {
-		block-size: calc(var(--ctl-h-sm) - 6px);
+		block-size: calc(var(--ctl-h-sm) - 2px);
 		padding-inline: 0.55rem;
 	}
 	.opt:hover:not(.on) {
 		color: var(--ink);
 		background-color: var(--hover);
 	}
+	.opt + .opt {
+		border-inline-start: 1px solid var(--line);
+	}
+	/* 选中项墨底纸字，与侧栏的当前项一致。 */
 	.on {
-		background-color: var(--paper-hi);
-		color: var(--ink);
-		box-shadow:
-			0 0 0 1px var(--line),
-			0 1px 2px light-dark(rgb(70 48 10 / 0.12), rgb(0 0 0 / 0.4));
+		background-color: var(--ink);
+		color: var(--paper);
 	}
 	input {
 		position: absolute;
@@ -95,7 +92,7 @@ const uid = $props.id();
 	}
 	.opt:has(input:focus-visible) {
 		outline: 2px solid var(--focus);
-		outline-offset: 1px;
+		outline-offset: -2px;
 	}
 	.opt:has(input:disabled) {
 		cursor: not-allowed;
@@ -106,6 +103,6 @@ const uid = $props.id();
 		font-size: var(--fs--2);
 	}
 	.on .count {
-		color: var(--ink-soft);
+		color: var(--paper-lo);
 	}
 </style>

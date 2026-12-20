@@ -54,18 +54,17 @@ const chunks = $derived<DiffChunk[]>(expanded || !changed ? lines : foldSame(lin
 		font-size: var(--fs--1);
 	}
 	.plus {
-		color: var(--malachite);
+		color: var(--green);
 	}
 	.minus {
-		color: var(--cinnabar);
+		color: var(--red);
 	}
 	.toggle {
 		margin-inline-start: auto;
 		padding: 0.2rem 0.5rem;
 		border: 0;
-		border-radius: var(--r-ctl);
 		background: none;
-		color: var(--link);
+		color: var(--ink);
 		font: inherit;
 		cursor: pointer;
 	}
@@ -75,9 +74,7 @@ const chunks = $derived<DiffChunk[]>(expanded || !changed ? lines : foldSame(lin
 	.sheet {
 		overflow-x: auto;
 		border: 1px solid var(--line);
-		border-radius: var(--r-sheet);
 		background: var(--paper-hi);
-		box-shadow: var(--shadow-sheet);
 		font-family: var(--f-mono);
 		font-size: 0.8125rem;
 		line-height: 1.7;
@@ -107,18 +104,18 @@ const chunks = $derived<DiffChunk[]>(expanded || !changed ? lines : foldSame(lin
 		background: var(--tint-ok);
 	}
 	.add .sign {
-		color: var(--malachite);
+		color: var(--green);
 	}
 	.del {
-		background: var(--tint-danger);
+		background: var(--red-wash);
 	}
 	.del .sign {
-		color: var(--cinnabar);
+		color: var(--red);
 	}
 	.del .text {
-		color: color-mix(in oklab, var(--ink) 75%, var(--cinnabar));
+		color: color-mix(in oklab, var(--ink) 75%, var(--red));
 		text-decoration: line-through;
-		text-decoration-color: color-mix(in oklab, var(--cinnabar) 55%, transparent);
+		text-decoration-color: color-mix(in oklab, var(--red) 55%, transparent);
 	}
 	.fold {
 		display: block;

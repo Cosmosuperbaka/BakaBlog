@@ -264,9 +264,8 @@ function key(event: KeyboardEvent) {
 		min-inline-size: 1.4rem;
 		margin-inline: 0.15rem 0.25rem;
 		padding: 0 0.3rem;
-		border: 1px solid var(--line-strong);
+		border: 1px solid var(--ink);
 		border-block-end-width: 2px;
-		border-radius: var(--r-ctl);
 		background-color: var(--paper-hi);
 		color: var(--ink);
 		font-family: var(--f-mono);

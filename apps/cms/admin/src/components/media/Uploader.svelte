@@ -114,21 +114,20 @@ const statusText = {
 		justify-content: center;
 		gap: var(--s-2) var(--s-3);
 		padding: var(--s-4);
-		border: 1px dashed var(--gold-line);
-		border-radius: var(--r-sheet);
+		border: 1px dashed var(--line);
 		background: var(--paper-hi);
 		color: var(--ink-soft);
 		transition:
-			background-color var(--t-2) var(--ease-out),
-			border-color var(--t-2) var(--ease-out);
+			background-color var(--t-2) var(--ease-rise),
+			border-color var(--t-2) var(--ease-rise);
 	}
 	.compact .drop {
 		padding: var(--s-3);
 	}
 	.drop.over {
 		border-style: solid;
-		border-color: var(--ultramarine);
-		background: var(--tint-info);
+		border-color: var(--ink-soft);
+		background: var(--paper-lo);
 		color: var(--ink);
 	}
 	.drop p {
@@ -144,7 +143,7 @@ const statusText = {
 	}
 	.rejected,
 	.error {
-		color: var(--cinnabar);
+		color: var(--red);
 		font-size: var(--fs--1);
 	}
 	.queue {
@@ -154,7 +153,6 @@ const statusText = {
 		padding: 0;
 		list-style: none;
 		border: 1px solid var(--line);
-		border-radius: var(--r-ctl);
 		background: var(--line);
 		overflow: hidden;
 	}
@@ -179,10 +177,10 @@ const statusText = {
 		font-variant-numeric: tabular-nums;
 	}
 	[data-status='done'] .state {
-		color: var(--malachite);
+		color: var(--green);
 	}
 	[data-status='failed'] .state {
-		color: var(--cinnabar);
+		color: var(--red);
 	}
 	.bar {
 		grid-column: 1 / -1;
@@ -194,12 +192,12 @@ const statusText = {
 	.bar span {
 		display: block;
 		block-size: 100%;
-		background: var(--ultramarine);
+		background: var(--ink-soft);
 		transform-origin: left;
-		transition: transform var(--t-2) var(--ease-out);
+		transition: transform var(--t-2) var(--ease-rise);
 	}
 	[data-status='done'] .bar span {
-		background: var(--malachite);
+		background: var(--green);
 	}
 	[data-status='failed'] .bar span,
 	[data-status='cancelled'] .bar span {

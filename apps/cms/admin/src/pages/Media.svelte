@@ -136,11 +136,9 @@ function clear() {
 		overflow-y: auto;
 		padding: var(--s-4);
 		border: 1px solid var(--line);
-		border-radius: var(--r-sheet);
 		background: var(--paper);
-		box-shadow: var(--shadow-sheet);
 		scrollbar-width: thin;
-		animation: side-in var(--t-2) var(--ease-out);
+		animation: side-in var(--t-2) var(--ease-rise);
 	}
 	@keyframes side-in {
 		from {

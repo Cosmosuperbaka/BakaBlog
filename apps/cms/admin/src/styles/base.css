@@ -1,36 +1,38 @@
 /*
  * 管理界面的全局样式：只放根元素、通用元素的底子与管理界面自己的派生令牌。
- * 颜料、字体、间距、动效一律引用 @bakablog/design/tokens.css；控件的样式写在各自组件里。
+ * 颜色、字体、动效一律引用 @bakablog/design/tokens.css；控件的样式写在各自组件里。
  */
 
 :root {
-	/* 界面文字比前台正文小一档、行距紧一些：工具要密。 */
-	--fs-ui: 0.9375rem;
+	/* 间距阶梯，以 4px 为单位。 */
+	--s-1: 0.25rem;
+	--s-2: 0.5rem;
+	--s-3: 0.75rem;
+	--s-4: 1rem;
+	--s-5: 1.5rem;
+	--s-6: 2rem;
+	--s-7: 3rem;
+	--s-8: 4rem;
+	--s-9: 6rem;
+	/* 字号阶梯：界面字比前台正文小一档，表头与标注最小，页题最大。 */
+	--fs--2: 0.8125rem;
+	--fs--1: 0.9375rem;
+	--fs-0: 1rem;
+	--fs-1: 1.0625rem;
+	--fs-2: 1.375rem;
+	--fs-3: 1.75rem;
+	--fs-4: 2.5rem;
 	--lh-ui: 1.6;
-	/* 控件高度：默认一档、紧凑一档（表格行内、工具栏）。 */
-	--ctl-h: 2.25rem;
-	--ctl-h-sm: 1.875rem;
-	--ctl-px: 0.875rem;
-	/* 纸面的三层：工作区的纸、抬起的纸（输入框、浮层）、压下去的纸（表头、悬停）。 */
-	--paper: var(--chalk);
-	--paper-hi: var(--chalk-hi);
-	--paper-lo: var(--chalk-lo);
-	/* 金线：分隔区块的细线，比 --line 更有金气。 */
-	--gold-line: light-dark(rgb(169 133 58 / 0.45), rgb(169 176 188 / 0.28));
-	/* 状态的淡底：矿物色兑水，只作底色，字仍用原色。 */
-	--tint-ok: color-mix(in oklab, var(--malachite) 13%, transparent);
-	--tint-warn: color-mix(in oklab, var(--gamboge) 15%, transparent);
-	--tint-danger: color-mix(in oklab, var(--cinnabar) 12%, transparent);
-	--tint-info: color-mix(in oklab, var(--ultramarine) 11%, transparent);
-	/* 选中行的底：昼里用藤黄兑进纸色，不发灰；夜里沿用群青。 */
-	--tint-selected: light-dark(
-		color-mix(in oklab, var(--gamboge) 17%, transparent),
-		color-mix(in oklab, var(--ultramarine) 14%, transparent)
-	);
+	/* 控件高度：默认一档够手指点中，紧凑一档用在表格行内与工具栏。 */
+	--ctl-h: 2.75rem;
+	--ctl-h-sm: 2.25rem;
+	--ctl-px: 1rem;
+	/* 状态的淡底：只作底色，字仍用原色。 */
+	--tint-ok: color-mix(in oklab, var(--green) 14%, transparent);
+	--tint-warn: color-mix(in oklab, var(--ochre) 16%, transparent);
 	--hover: color-mix(in oklab, var(--ink) 6%, transparent);
-	--press: color-mix(in oklab, var(--ink) 10%, transparent);
-	--sidebar-w: 15.5rem;
-	--topbar-h: 3.5rem;
+	--press: color-mix(in oklab, var(--ink) 11%, transparent);
+	--sidebar-w: 14.5rem;
 }
 
 *,
@@ -40,25 +42,20 @@
 }
 
 html {
-	background-color: var(--sand);
+	background-color: var(--paper);
 	color: var(--ink);
 	font-family: var(--f-serif);
-	font-weight: var(--w-serif);
 	font-size: 100%;
 	line-height: var(--lh-ui);
 	-webkit-text-size-adjust: 100%;
 	text-size-adjust: 100%;
-	scrollbar-color: var(--line-strong) transparent;
-	/* 主题切换时颜色整体缓一缓，月相同时盈亏。 */
-	transition:
-		background-color var(--t-3) var(--ease-in-out),
-		color var(--t-3) var(--ease-in-out);
+	scrollbar-color: var(--line) transparent;
 }
 
 body {
 	margin: 0;
 	min-block-size: 100dvh;
-	font-size: var(--fs-ui);
+	font-size: var(--fs-0);
 }
 
 h1,
@@ -73,20 +70,33 @@ dd {
 	margin: 0;
 }
 
+/* 标题用黑体字重的宋体：族名与字重成对换，见设计规范。 */
 h1,
 h2,
 h3,
 h4 {
-	font-family: var(--f-display);
-	font-weight: var(--w-serif);
-	line-height: 1.35;
+	font-family: var(--f-black);
+	font-weight: 900;
+	line-height: 1.3;
 	text-wrap: balance;
 }
 
+strong,
+b,
+th {
+	font-family: var(--f-bold);
+	font-weight: 700;
+}
+
 a {
-	color: var(--link);
+	color: inherit;
+	text-decoration-color: var(--red);
 	text-decoration-thickness: 1px;
-	text-underline-offset: 0.2em;
+	text-underline-offset: 0.25em;
+	transition: color var(--t-1) var(--ease-rise);
+}
+a:hover {
+	color: var(--red);
 }
 
 button,
@@ -104,15 +114,21 @@ textarea {
 }
 
 ::selection {
-	background-color: color-mix(in oklab, var(--ultramarine) 24%, transparent);
+	background-color: var(--red-wash);
 }
 
-/* 等宽：编号、令牌前缀、字节数这类要对齐的东西。 */
+/* 等宽：编号、地址、令牌前缀、字节数这类要对齐的东西。 */
 code,
 kbd,
 samp {
 	font-family: var(--f-mono);
 	font-size: 0.92em;
+}
+
+/* 西文数字：日期、计数、序号，用 Fraunces。 */
+.latin {
+	font-family: var(--f-latin);
+	font-variant-numeric: lining-nums;
 }
 
 /* 只给读屏的文字。 */
@@ -143,12 +159,12 @@ samp {
 }
 
 /*
- * 还没换成通用控件的原生表单元素先有一个不刺眼的底子。用 :where 把优先级压到零，
+ * 还没换成通用控件的原生表单元素先有一个底子。用 :where 把优先级压到零，
  * 通用控件自己的类总能盖过它。
  */
 :where(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea) {
 	padding: 0.3rem 0.5rem;
-	border: 1px solid var(--line-strong);
-	border-radius: var(--r-ctl);
+	border: var(--rule);
+	border-radius: 0;
 	background-color: var(--paper-hi);
 }

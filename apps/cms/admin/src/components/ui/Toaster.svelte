@@ -65,29 +65,27 @@ function timer(node: HTMLElement, item: Toast) {
 		pointer-events: none;
 	}
 	.toast {
-		--tone: var(--malachite);
+		--tone: var(--green);
 		display: flex;
 		align-items: flex-start;
 		gap: 0.6rem;
 		inline-size: fit-content;
 		max-inline-size: 100%;
 		padding: 0.7rem 0.6rem 0.7rem 0.9rem;
-		border: 1px solid var(--line-strong);
+		border: 1px solid var(--ink);
 		border-inline-start: 3px solid var(--tone);
-		border-radius: var(--r-sheet);
 		background-color: var(--paper-hi);
-		box-shadow: var(--shadow-float);
 		color: var(--ink);
 		pointer-events: auto;
 	}
 	.info {
-		--tone: var(--ultramarine);
+		--tone: var(--ink-soft);
 	}
 	.warn {
-		--tone: var(--gamboge);
+		--tone: var(--ochre);
 	}
 	.danger {
-		--tone: var(--cinnabar);
+		--tone: var(--red);
 	}
 	.toast > :global(svg) {
 		flex: none;
@@ -106,7 +104,6 @@ function timer(node: HTMLElement, item: Toast) {
 		margin-inline-start: 0.25rem;
 		padding: 0;
 		border: 0;
-		border-radius: var(--r-ctl);
 		background: none;
 		color: var(--ink-soft);
 		cursor: pointer;

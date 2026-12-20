@@ -53,19 +53,14 @@ const hid = $derived(headingId ?? `panel-${uid}`);
 		flex-direction: column;
 		min-inline-size: 0;
 		border: 1px solid var(--line);
-		border-radius: var(--r-sheet);
 		background-color: var(--paper);
-		box-shadow: var(--shadow-sheet);
 	}
 	.head {
 		display: flex;
 		align-items: flex-start;
 		gap: var(--s-4);
 		padding: var(--s-4) var(--s-5) var(--s-3);
-		/* 题目下的一道金线，两端收淡。 */
-		background:
-			linear-gradient(90deg, transparent, var(--gold-line) 12%, var(--gold-line) 88%, transparent)
-			bottom / 100% 1px no-repeat;
+		border-block-end: var(--rule-soft);
 	}
 	.titles {
 		display: grid;
@@ -75,15 +70,14 @@ const hid = $derived(headingId ?? `panel-${uid}`);
 	}
 	.title {
 		font-size: var(--fs-1);
-		letter-spacing: 0.08em;
 	}
 	h3.title {
 		font-size: var(--fs-0);
 	}
 	.desc {
 		color: var(--ink-soft);
-		font-family: var(--f-kai);
-		font-weight: var(--w-kai);
+		font-family: var(--f-serif);
+		font-weight: 400;
 		font-size: var(--fs--1);
 	}
 	.actions {
@@ -106,7 +100,7 @@ const hid = $derived(headingId ?? `panel-${uid}`);
 		gap: var(--s-2);
 		padding: var(--s-3) var(--s-5);
 		border-block-start: 1px solid var(--line);
-		background-color: color-mix(in oklab, var(--paper-lo) 60%, transparent);
+		background-color: var(--paper-lo);
 	}
 	@media (width < 40rem) {
 		.head {

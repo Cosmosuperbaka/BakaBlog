@@ -98,10 +98,10 @@ $effect(() => {
 		padding: var(--s-4) var(--s-5);
 	}
 	.act.danger {
-		color: var(--cinnabar);
+		color: var(--red);
 	}
 	.act.ok {
-		color: var(--malachite);
+		color: var(--green);
 	}
 	.subject {
 		overflow-wrap: anywhere;

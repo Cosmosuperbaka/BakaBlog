@@ -88,14 +88,17 @@ provideField({
 		gap: 0.5rem;
 		min-inline-size: 0;
 	}
+	/* 字段名与表头同一种写法：小号、加粗、拉开字距、淡墨。 */
 	label {
-		color: var(--ink);
-		font-size: var(--fs--1);
-		letter-spacing: 0.05em;
+		color: var(--ink-soft);
+		font-family: var(--f-bold);
+		font-weight: 700;
+		font-size: var(--fs--2);
+		letter-spacing: 0.15em;
 	}
 	.req {
-		color: var(--cinnabar);
-		font-family: var(--f-kai);
+		color: var(--red);
+		font-family: var(--f-serif);
 		font-size: var(--fs--2);
 		letter-spacing: 0.08em;
 	}
@@ -112,8 +115,8 @@ provideField({
 	}
 	.note {
 		color: var(--ink-soft);
-		font-family: var(--f-kai);
-		font-weight: var(--w-kai);
+		font-family: var(--f-serif);
+		font-weight: 400;
 		font-size: var(--fs--1);
 		line-height: 1.55;
 	}
@@ -121,7 +124,7 @@ provideField({
 		display: flex;
 		align-items: flex-start;
 		gap: 0.35rem;
-		color: var(--cinnabar);
+		color: var(--red);
 	}
 	.error :global(svg) {
 		flex: none;

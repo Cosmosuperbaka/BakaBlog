@@ -110,15 +110,14 @@ onMount(() => {
 		aspect-ratio: 4 / 3;
 		overflow: hidden;
 		padding: 0;
-		border: 1px dashed var(--gold-line);
-		border-radius: var(--r-ctl);
+		border: 1px dashed var(--line);
 		background: var(--paper-hi);
 		color: var(--ink-soft);
 		cursor: pointer;
-		transition: border-color var(--t-1) var(--ease-out);
+		transition: border-color var(--t-1) var(--ease-rise);
 	}
 	.thumb:hover {
-		border-color: var(--ultramarine);
+		border-color: var(--ink-soft);
 		color: var(--ink);
 	}
 	.thumb:has(img) {
@@ -126,7 +125,7 @@ onMount(() => {
 		border-color: var(--line);
 	}
 	.invalid .thumb {
-		border-color: var(--cinnabar);
+		border-color: var(--red);
 	}
 	img {
 		inline-size: 100%;
@@ -135,7 +134,7 @@ onMount(() => {
 	}
 	.missing {
 		padding: 0.25rem;
-		color: var(--cinnabar);
+		color: var(--red);
 		font-size: var(--fs--2);
 		text-align: center;
 	}
@@ -166,7 +165,7 @@ onMount(() => {
 		margin-inline-start: 0;
 	}
 	.error {
-		color: var(--cinnabar);
+		color: var(--red);
 		font-size: var(--fs--1);
 	}
 </style>

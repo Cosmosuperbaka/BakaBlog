@@ -1,15 +1,7 @@
-import type {
-	Album,
-	AlbumCreate,
-	ContentPrecondition,
-	FriendInput,
-	Note,
-	PageInput,
-	ProjectInput,
-} from '@bakablog/contract';
+import type { ContentPrecondition, FriendApplication, FriendInput } from '@bakablog/contract';
 import { ApiError, type Client } from './api.ts';
 import { listReorder } from './reorder.svelte.ts';
-import { Collection, move, PagedList, Task } from './state.svelte.ts';
+import { Collection, Task } from './state.svelte.ts';
 
 type Entry = { id: string; version: number };
 type CatalogList<Item> = { items: Item[]; load(): Promise<boolean>; error: ApiError | null };
@@ -114,105 +106,6 @@ function editor<Item extends Entry, Form extends object>(
 	};
 }
 
-function publication(
-	list: CatalogList<Entry>,
-	mutate: (operation: () => Promise<unknown>) => Promise<boolean>,
-	publish: (id: string, input: ContentPrecondition) => Promise<unknown>,
-	unpublish: (id: string) => Promise<unknown>,
-) {
-	return (id: string, visible: boolean) => {
-		const item = list.items.find((item) => item.id === id);
-		if (!item) return Promise.resolve(false);
-		return mutate(() => (visible ? publish(id, { expectedVersion: item.version }) : unpublish(id)));
-	};
-}
-
-export function notes(api: Client) {
-	const list = new PagedList(api.noteList);
-	const edit = editor(
-		list,
-		(): Pick<Note, 'body' | 'images' | 'status'> => ({ body: '', images: [], status: 'draft' }),
-		api.noteCreate,
-		(id, { body, images, expectedVersion }) =>
-			api.noteUpdate(id, { body, images, expectedVersion }),
-		api.noteDelete,
-		api.noteGet,
-	);
-	return {
-		list,
-		edit,
-		publish: publication(list, edit.mutate, api.notePublish, api.noteUnpublish),
-		addImage() {
-			edit.form.images.push({ mediaId: '', alt: '' });
-		},
-		removeImage(index: number) {
-			edit.form.images.splice(index, 1);
-		},
-		moveImage(from: number, to: number) {
-			move(edit.form.images, from, to);
-		},
-	};
-}
-
-export function albums(api: Client) {
-	const list = new PagedList(api.albumList);
-	const edit = editor(
-		list,
-		(): Pick<Album, keyof AlbumCreate> => ({
-			title: '',
-			slug: '',
-			description: '',
-			place: '',
-			period: '',
-			cover: null,
-			photos: [],
-		}),
-		({ slug, ...fields }) => api.albumCreate(slug ? { slug, ...fields } : fields),
-		api.albumUpdate,
-		api.albumDelete,
-		api.albumGet,
-	);
-	return {
-		list,
-		edit,
-		publish: publication(list, edit.mutate, api.albumPublish, api.albumUnpublish),
-		addPhoto() {
-			edit.form.photos.push({ mediaId: '', alt: '', caption: '' });
-		},
-		removePhoto(index: number) {
-			edit.form.photos.splice(index, 1);
-		},
-		movePhoto(from: number, to: number) {
-			move(edit.form.photos, from, to);
-		},
-	};
-}
-
-export function projects(api: Client) {
-	const list = new Collection(api.projectList);
-	const edit = editor(
-		list,
-		(): ProjectInput => ({
-			name: '',
-			summary: '',
-			url: null,
-			repo: null,
-			cover: null,
-			tags: [],
-			state: 'active',
-			year: null,
-			sort: 0,
-		}),
-		api.projectCreate,
-		api.projectUpdate,
-		api.projectDelete,
-	);
-	const order = listReorder(list, edit, ({ id, version, ...fields }, sort) =>
-		api.projectUpdate(id, { ...fields, sort, expectedVersion: version }),
-	);
-	return { list, edit, order };
-}
-
 export function friends(api: Client) {
 	const list = new Collection(api.friendList);
 	const edit = editor(
@@ -225,53 +118,31 @@ export function friends(api: Client) {
 	const order = listReorder(list, edit, ({ id, version, ...fields }, sort) =>
 		api.friendUpdate(id, { ...fields, sort, expectedVersion: version }),
 	);
-	return { list, edit, order };
-}
-
-export function pages(api: Client) {
-	const list = new Collection(api.pageList);
-	const edit = editor(
-		list,
-		(): PageInput => ({ title: '', slug: '', body: '', sort: 0, showInNav: false }),
-		api.pageCreate,
-		api.pageUpdate,
-		api.pageDelete,
-		api.pageGet,
-	);
-	const order = listReorder(
-		list,
-		edit,
-		({ id, version, createdAt: _created, updatedAt: _updated, ...fields }, sort) =>
-			api.pageUpdate(id, { ...fields, sort, expectedVersion: version }),
-	);
-	return { list, edit, order };
-}
-
-export function tags(api: Client) {
-	const list = new Collection(api.tagList);
-	const action = new Task();
-	const form = $state({ from: '', to: '' });
-	let updated = $state<number | null>(null);
+	const applications = new Collection(api.friendApplicationList);
+	const review = new Task();
+	// 处理一条申请时只锁这一条，别的申请照常可点。
+	let busy = $state<string | null>(null);
+	function decide(application: FriendApplication, operation: (id: string) => Promise<unknown>) {
+		busy = application.id;
+		return review
+			.run(async () => {
+				await operation(application.id);
+				await Promise.all([applications.load(), list.load()]);
+			})
+			.finally(() => {
+				if (busy === application.id) busy = null;
+			});
+	}
 	return {
 		list,
-		action,
-		form,
-		get updated() {
-			return updated;
+		edit,
+		order,
+		applications,
+		review,
+		get busy() {
+			return busy;
 		},
-		remove: (tag: string) =>
-			action.run(async () => {
-				updated = null;
-				updated = (await api.tagDelete({ tag })).updated;
-				if (form.from === tag) form.from = form.to = '';
-				await list.load();
-			}),
-		rename: () =>
-			action.run(async () => {
-				updated = null;
-				updated = (await api.tagRename(form)).updated;
-				form.from = form.to = '';
-				await list.load();
-			}),
+		approve: (application: FriendApplication) => decide(application, api.friendApplicationApprove),
+		reject: (application: FriendApplication) => decide(application, api.friendApplicationReject),
 	};
 }

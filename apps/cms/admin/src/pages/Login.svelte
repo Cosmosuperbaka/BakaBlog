@@ -121,11 +121,11 @@ $effect(() => {
 		align-items: center;
 		gap: var(--s-4);
 		/* 印钤在金地上，留白处透出金来。 */
-		--pt-seal-ground: var(--leaf);
+		--pt-seal-ground: var(--green);
 	}
 	.name {
-		font-family: var(--f-display);
-		font-weight: var(--w-display);
+		font-family: var(--f-black);
+		font-weight: 900;
 		font-size: clamp(2.75rem, 5vw, 4.25rem);
 		line-height: 1;
 		letter-spacing: 0.22em;
@@ -134,16 +134,15 @@ $effect(() => {
 		color: var(--ink);
 	}
 	.seal {
-		font-family: var(--f-display);
+		font-family: var(--f-black);
 		font-size: clamp(1rem, 1.6vw, 1.35rem);
 		writing-mode: vertical-rl;
-		--pt-delay: var(--t-3);
+		--pt-delay: var(--t-2);
 	}
 	.theme {
 		position: absolute;
 		inset-block-start: var(--s-4);
 		inset-inline-end: var(--s-4);
-		border-radius: var(--r-ctl);
 		background-color: color-mix(in oklab, var(--paper) 55%, transparent);
 	}
 	.card {
@@ -151,22 +150,20 @@ $effect(() => {
 		inline-size: min(23rem, calc(100vw - 2rem));
 		margin-inline-end: clamp(1rem, 9vw, 10rem);
 		padding: var(--s-6) var(--s-6) var(--s-6);
-		border: 1px solid var(--line-strong);
-		border-block-start: 3px solid var(--leaf-deep);
-		border-radius: var(--r-sheet);
+		border: 1px solid var(--ink);
+		border-block-start: 3px solid var(--green);
 		background-color: var(--paper);
-		box-shadow: var(--shadow-float);
 	}
 	h1 {
 		font-size: var(--fs-3);
-		font-weight: var(--w-display);
+		font-weight: 900;
 		letter-spacing: 0.3em;
 	}
 	.lead {
 		margin-block: var(--s-2) var(--s-5);
 		color: var(--ink-soft);
-		font-family: var(--f-kai);
-		font-weight: var(--w-kai);
+		font-family: var(--f-serif);
+		font-weight: 400;
 	}
 	form {
 		display: grid;
@@ -180,7 +177,6 @@ $effect(() => {
 		margin-inline-end: -0.35rem;
 		padding: 0;
 		border: 0;
-		border-radius: var(--r-ctl);
 		background: none;
 		color: var(--ink-soft);
 		cursor: pointer;

@@ -141,7 +141,7 @@ const empty = $derived(value.trim() === '');
 		margin: 0;
 		padding: var(--s-7) var(--s-6);
 		color: var(--ink-faint);
-		font-family: var(--f-kai);
+		font-family: var(--f-serif);
 		font-size: var(--fs-0);
 		text-align: center;
 	}
@@ -157,10 +157,10 @@ const empty = $derived(value.trim() === '');
 		padding: 0.1rem 0.6rem;
 		border: 1px solid var(--line);
 		border-radius: var(--r-round);
-		background: var(--chalk-hi);
+		background: var(--paper-hi);
 		color: var(--ink-faint);
 		font-size: var(--fs--2);
-		animation: fade-in var(--t-2) var(--ease-out) var(--t-2) both;
+		animation: fade-in var(--t-2) var(--ease-rise) var(--t-2) both;
 	}
 	.error {
 		display: flex;
@@ -168,13 +168,11 @@ const empty = $derived(value.trim() === '');
 		gap: var(--s-2);
 		max-inline-size: 26rem;
 		padding: var(--s-2) var(--s-3);
-		border: 1px solid color-mix(in oklab, var(--danger) 40%, var(--line));
-		border-radius: var(--r-ctl);
-		background: var(--chalk-hi);
-		box-shadow: var(--shadow-float);
-		color: var(--danger);
+		border: 1px solid color-mix(in oklab, var(--red) 40%, var(--line));
+		background: var(--paper-hi);
+		color: var(--red);
 		pointer-events: auto;
-		animation: fade-in var(--t-2) var(--ease-out);
+		animation: fade-in var(--t-2) var(--ease-rise);
 	}
 	.error :global(svg) {
 		flex: none;
@@ -194,9 +192,8 @@ const empty = $derived(value.trim() === '');
 	.error button {
 		flex: none;
 		padding: 0.1rem 0.6rem;
-		border: 1px solid var(--line-strong);
-		border-radius: var(--r-ctl);
-		background: var(--chalk);
+		border: 1px solid var(--ink);
+		background: var(--paper);
 		color: var(--ink);
 		font: inherit;
 		font-size: var(--fs--1);
@@ -204,10 +201,10 @@ const empty = $derived(value.trim() === '');
 		transition: background-color var(--t-1);
 	}
 	.error button:hover {
-		background: var(--chalk-lo);
+		background: var(--paper-lo);
 	}
 	.error button:active {
-		background: var(--sand);
+		background: var(--paper-lo);
 	}
 	.error button:focus-visible {
 		outline: 2px solid var(--focus);

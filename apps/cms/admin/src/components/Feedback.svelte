@@ -107,12 +107,12 @@ function locate(field: string) {
 		background: none;
 		color: var(--ink);
 		text-align: start;
-		text-decoration: underline dotted color-mix(in oklab, var(--cinnabar) 60%, transparent);
+		text-decoration: underline dotted color-mix(in oklab, var(--red) 60%, transparent);
 		text-underline-offset: 0.25em;
 		cursor: pointer;
 	}
 	.locate:hover {
-		color: var(--cinnabar);
+		color: var(--red);
 	}
 	code {
 		color: var(--ink-soft);

@@ -1,33 +1,26 @@
 import { createClient, type Transport } from './api.ts';
-import { pendingCount } from './comments.svelte.ts';
 import { hasUnsaved, leaveMessage } from './leave-guard.svelte.ts';
+import { deployments, overview } from './operations.svelte.ts';
 import { postEditor } from './post-editor.svelte.ts';
 import { Task } from './state.svelte.ts';
 
 export const paths = {
-	dashboard: '/',
-	posts: '/posts',
+	posts: '/',
 	trash: '/trash',
-	notes: '/notes',
-	albums: '/albums',
-	projects: '/projects',
 	friends: '/friends',
-	pages: '/pages',
-	tags: '/tags',
-	library: '/library',
 	comments: '/comments',
+	about: '/about',
 	site: '/settings',
-	deploySettings: '/settings/deploy',
-	guide: '/guide',
-	tokens: '/tokens',
-	deploy: '/deploy',
-	activity: '/activity',
-	backup: '/backup',
+	library: '/settings/media',
+	tokens: '/settings/tokens',
+	guide: '/settings/guide',
+	deploy: '/settings/deploy',
+	activity: '/settings/activity',
+	backup: '/settings/backup',
 	login: '/login',
 };
 
-export const editPath = (id: string | null) =>
-	`${paths.posts}/${id ? encodeURIComponent(id) : 'new'}`;
+export const editPath = (id: string | null) => `/posts/${id ? encodeURIComponent(id) : 'new'}`;
 export const revisionPath = (id: string, revisionId?: string) =>
 	`${editPath(id)}/revisions${revisionId ? `/${encodeURIComponent(revisionId)}` : ''}`;
 
@@ -71,7 +64,8 @@ export function createAdmin(browser: Window, transport?: Transport) {
 	let retained: ReturnType<typeof postEditor> | null = null;
 	let retainedPath = '';
 	const api = createClient({ ...(transport && { fetch: transport }), onExpired: expire });
-	const badge = pendingCount(api);
+	const summary = overview(api);
+	const deploy = deployments(api, summary);
 
 	function sync(remount = true) {
 		route = match(location.pathname);
@@ -100,14 +94,15 @@ export function createAdmin(browser: Window, transport?: Transport) {
 			replace(
 				target && target.origin === location.origin && match(target.pathname).page !== 'login'
 					? target.pathname + target.search + target.hash
-					: paths.dashboard,
+					: paths.posts,
 			);
 		}
 		if (retained && address() !== retainedPath) {
 			retained.dispose();
 			retained = null;
 		}
-		void badge.load();
+		void summary.load();
+		void deploy.loadStatus();
 	}
 	function canLeave() {
 		if (editor?.needsConfirmation) return browser.confirm('文章尚未保存或正在操作，确定离开？');
@@ -172,7 +167,8 @@ export function createAdmin(browser: Window, transport?: Transport) {
 	return {
 		api,
 		auth,
-		badge,
+		summary,
+		deploy,
 		go,
 		click,
 		pop,

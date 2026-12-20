@@ -36,29 +36,28 @@ const Icon = $derived(icons[tone]);
 
 <style>
 	.notice {
-		--tone: var(--ultramarine);
-		--tint: var(--tint-info);
+		--tone: var(--ink-soft);
+		--tint: var(--paper-lo);
 		display: flex;
 		align-items: flex-start;
 		gap: 0.65rem;
 		padding: 0.7rem 0.9rem;
 		border: 1px solid color-mix(in oklab, var(--tone) 35%, transparent);
 		border-inline-start: 3px solid var(--tone);
-		border-radius: var(--r-sheet);
 		background-color: var(--tint);
 		color: var(--ink);
 	}
 	.ok {
-		--tone: var(--malachite);
+		--tone: var(--green);
 		--tint: var(--tint-ok);
 	}
 	.warn {
-		--tone: var(--gamboge);
+		--tone: var(--ochre);
 		--tint: var(--tint-warn);
 	}
 	.danger {
-		--tone: var(--cinnabar);
-		--tint: var(--tint-danger);
+		--tone: var(--red);
+		--tint: var(--red-wash);
 	}
 	.notice > :global(svg) {
 		flex: none;
@@ -85,7 +84,7 @@ const Icon = $derived(icons[tone]);
 	}
 	.content:not(:has(.title)) .text {
 		color: var(--ink);
-		font-size: var(--fs-ui);
+		font-size: var(--fs-0);
 	}
 	.actions {
 		display: flex;
