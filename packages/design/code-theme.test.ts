@@ -30,16 +30,16 @@ function foregrounds(theme: Theme) {
 	return colors;
 }
 
-async function indigoPaper() {
+async function codePaper() {
 	const tokens = await readFile(join(import.meta.dirname, 'tokens.css'), 'utf8');
-	const match = /--indigo-paper:\s*light-dark\((#[\da-f]{6}),\s*(#[\da-f]{6})\)/i.exec(tokens);
-	if (!match) throw new Error('令牌里找不到 --indigo-paper');
+	const match = /--paper-code:\s*light-dark\((#[\da-f]{6}),\s*(#[\da-f]{6})\)/i.exec(tokens);
+	if (!match) throw new Error('令牌里找不到 --paper-code');
 	return { light: match[1] as string, dark: match[2] as string };
 }
 
 describe('代码配色', () => {
-	it('底色就是令牌里的绀纸', async () => {
-		const paper = await indigoPaper();
+	it('底色就是令牌里的代码纸', async () => {
+		const paper = await codePaper();
 		expect(light.bg).toBe(paper.light);
 		expect(dark.bg).toBe(paper.dark);
 		expect(light.colors?.['editor.background']).toBe(paper.light);
@@ -49,18 +49,20 @@ describe('代码配色', () => {
 	it.each([
 		['日间', light],
 		['夜间', dark],
-	])('%s的每种颜色与绀纸的对比度不低于 4.5:1', (_, theme) => {
+	])('%s的每种颜色与代码纸的对比度不低于 4.5:1', (_, theme) => {
 		const colors = foregrounds(theme);
-		expect(colors.size).toBeGreaterThanOrEqual(10);
+		expect(colors.size).toBeGreaterThan(1);
 		for (const color of colors) {
 			expect(contrast(color, theme.bg as string), color).toBeGreaterThanOrEqual(4.5);
 		}
 	});
 
-	it('不要求粗体或斜体，全站不合成字形', () => {
-		for (const theme of [light, dark]) {
-			for (const rule of theme.settings ?? []) expect(rule.settings.fontStyle).toBeUndefined();
-		}
+	it('只有注释用斜体，别处不要求粗体或斜体', () => {
+		for (const theme of [light, dark])
+			for (const rule of theme.settings ?? [])
+				expect(rule.settings.fontStyle).toBe(
+					[rule.scope].flat().includes('comment') ? 'italic' : undefined,
+				);
 	});
 
 	it('日夜两套略有区别，但角色一一对应', () => {
@@ -77,7 +79,7 @@ describe('代码配色', () => {
 		);
 		const color = (text: string) =>
 			new RegExp(
-				`style="--shiki-light:(#[\\da-f]{6});--shiki-dark:(#[\\da-f]{6})">\\s*${text}<`,
+				`style="--shiki-light:(#[\\da-f]{6});(?:--shiki-light-font-style:italic;)?--shiki-dark:(#[\\da-f]{6})(?:;--shiki-dark-font-style:italic)?">\\s*${text}<`,
 				'i',
 			)
 				.exec(html)

@@ -1,10 +1,9 @@
 /**
  * 代码高亮的配色，交给渲染器的 `createRenderer({ themes })`。
  *
- * 全部代码块日夜都落在绀纸上，所以两套都是深底配色，颜色取矿物颜料的亮色：
- * 朱砂是关键字，石绿是字符串，泥金是函数，白群是类型与标签，珊瑚是数与常量，藤黄是正则与转义。
- * 夜间整体压暗一点、收一点艳度，免得在暗纸上刺眼。底色必须与令牌里的 `--indigo-paper` 一致，
- * 测试会核对，并核对每种颜色与底色的对比度。全站不合成粗体与斜体，所以这里不设 fontStyle。
+ * 像两色套印的书页：墨是正文，朱红是关键字，松绿是字符串，注释用淡墨斜体，其余只给很收敛的深色。
+ * 底色必须与令牌里的 `--paper-code` 一致，测试会核对，并核对每种颜色与底色的对比度。
+ * 只有注释用斜体，因为 Courier Prime 自带斜体字面；别的角色不设 fontStyle，全站不合成字形。
  * 强调行、增删行的底纹画在 prose.css 里，不由主题负责。
  */
 import type { RenderOptions } from '@bakablog/markdown/render';
@@ -12,56 +11,56 @@ import type { RenderOptions } from '@bakablog/markdown/render';
 type Theme = NonNullable<RenderOptions['themes']>['light'];
 
 interface Palette {
-	/** 绀纸，与令牌 `--indigo-paper` 同值。 */
+	/** 代码纸，与令牌 `--paper-code` 同值。 */
 	background: string;
-	/** 胡粉色的字：变量、参数与没有归类的代码。 */
+	/** 墨：变量、参数与没有归类的代码。 */
 	foreground: string;
-	/** 比代码淡，但仍然读得清。 */
+	/** 淡墨：注释。 */
 	comment: string;
-	/** 朱砂：关键字、存储类型、删除行。 */
+	/** 朱红：关键字、存储类型、删除行。 */
 	keyword: string;
-	/** 石绿：字符串、新增行。 */
+	/** 松绿：字符串、新增行。 */
 	string: string;
-	/** 泥金：函数名、Markdown 标题。 */
+	/** 函数名、Markdown 标题：与正文同墨，靠位置就认得出来。 */
 	func: string;
-	/** 白群：类型、类名、HTML 标签、diff 的区段号。 */
+	/** 黛蓝：类型、类名、HTML 标签、diff 的区段号。 */
 	type: string;
-	/** 珊瑚：数字、布尔值与常量。 */
+	/** 赭：数字、布尔值与常量。 */
 	number: string;
-	/** 藤黄：正则、转义字符、修改行。 */
+	/** 绛紫：正则、转义字符、修改行。 */
 	regex: string;
-	/** 淡群青：标点与运算符。 */
+	/** 标点与运算符。 */
 	punctuation: string;
-	/** 属性名与对象键：比正文略冷，与变量区分开。 */
+	/** 属性名与对象键。 */
 	property: string;
 }
 
 const day: Palette = {
-	background: '#1b2856',
-	foreground: '#ece4cc',
-	comment: '#8e9ac4',
-	keyword: '#f09a84',
-	string: '#8fd3b1',
-	func: '#ebd089',
-	type: '#9fc6e9',
-	number: '#f4a8b0',
-	regex: '#f0c46c',
-	punctuation: '#a7b2d6',
-	property: '#cfd6ee',
+	background: '#fbf8f1',
+	foreground: '#1b1a17',
+	comment: '#5f594e',
+	keyword: '#b03018',
+	string: '#2f5d50',
+	func: '#1b1a17',
+	type: '#2e4f6e',
+	number: '#80560c',
+	regex: '#7a3b62',
+	punctuation: '#4a453c',
+	property: '#3a362f',
 };
 
 const night: Palette = {
-	background: '#16224a',
-	foreground: '#dcd6c6',
-	comment: '#7f8bb3',
-	keyword: '#e48f79',
-	string: '#80c3a2',
-	func: '#d9c17c',
-	type: '#8fb6d9',
-	number: '#e49aa3',
-	regex: '#ddb463',
-	punctuation: '#97a2c6',
-	property: '#bfc6df',
+	background: '#1d1a15',
+	foreground: '#e9e2d5',
+	comment: '#aca393',
+	keyword: '#e5775f',
+	string: '#93c2af',
+	func: '#e9e2d5',
+	type: '#9dbbd6',
+	number: '#d8ae63',
+	regex: '#d3a0c0',
+	punctuation: '#bfb6a6',
+	property: '#d2c9ba',
 };
 
 /** 每种角色覆盖的 TextMate 作用域。更长的作用域优先，所以 `keyword.operator.new` 能压过 `keyword.operator`。 */
@@ -173,14 +172,17 @@ const scopes: Record<Exclude<keyof Palette, 'background'>, readonly string[]> = 
 	],
 };
 
-function theme(name: string, palette: Palette): Theme {
+function theme(name: string, type: 'light' | 'dark', palette: Palette): Theme {
 	const rules = Object.entries(scopes).map(([role, scope]) => ({
 		scope: [...scope],
-		settings: { foreground: palette[role as keyof typeof scopes] },
+		settings: {
+			foreground: palette[role as keyof typeof scopes],
+			...(role === 'comment' && { fontStyle: 'italic' }),
+		},
 	}));
 	return {
 		name,
-		type: 'dark',
+		type,
 		fg: palette.foreground,
 		bg: palette.background,
 		colors: {
@@ -194,5 +196,5 @@ function theme(name: string, palette: Palette): Theme {
 	};
 }
 
-export const light = theme('garden-day', day);
-export const dark = theme('garden-night', night);
+export const light = theme('paper-day', 'light', day);
+export const dark = theme('paper-night', 'dark', night);

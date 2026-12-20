@@ -1,57 +1,45 @@
 /*
- * 正文样式：文章、独立页面与管理界面的预览共用。方向见 DESIGN.md「正文排版」。
+ * 正文样式：文章、关于页与管理界面的编辑和预览共用。方向见 DESIGN.md「正文排版」。
  *
  * 用法：
- * - 正文容器加 .prose，并在同一个元素上用 data-channel 标明栏目（life 或 tech）。
- * - 纸面左右的留白经 --prose-bleed 告诉正文，宽图与通栏图按它向两侧伸出；不设时只铺满版心。
- * - 生活向第一段的首字由页面包成 <span class="md-dropcap">，排版引擎要量它，不用 ::first-letter。
- * - 标题里的锚点链接由页面补成 <a class="md-anchor">，渲染器只给标题 id。
+ * - 正文容器加 .prose。纸面左右的留白经 --prose-bleed 告诉正文，宽图与通栏图按它向两侧伸出。
+ * - 首段首字由页面包成 <span class="md-dropcap">，排版引擎要量它，不用 ::first-letter。
+ * - 最后一段末尾由页面补 <span class="md-end">，标题的锚点补成 <a class="md-anchor">，
+ *   代码块头补 <button class="md-copy">；渲染器不输出它们。
  * - 文字就是网址本身的链接由页面加上 class="md-url"，长网址才能贴着前文在任意处折行。
  * - 排版引擎接管断行时在 .prose 上设 data-typeset，「原生基线」那一段随之整体失效；
  *   字号、行高、版心与竖向节奏不随之改变。
  *
- * 引擎按字宽表算行，所以正文、标题、图注上不设字距、词距与大小写变换，
- * 行内元素也不加左右内边距：需要底色时用同色的 box-shadow 向外扩，不占行宽。
+ * 引擎按字宽表算行，所以段落里不设字距、词距与大小写变换，行内元素也不加左右内边距：
+ * 需要底色时用同色的 box-shadow 向外扩，不占行宽。
  */
 
 .prose {
-	/* 一行的高度，竖向节奏的单位。块与块之间、标题上下都取它的整数倍或半倍。 */
+	/* 一行的高度，竖向节奏的单位。 */
 	--prose-line: calc(var(--fs-body) * var(--lh-body));
-	/* 段间距：技术向段间空半行（连同行距看上去正好空出一行），生活向不空。 */
-	--prose-gap: calc(var(--prose-line) / 2);
-	/* 引文、图、代码这类块与上下文之间空一行。 */
-	--prose-block: var(--prose-line);
-	--prose-h2: var(--fs-3);
-	--prose-h3: var(--fs-2);
-	--prose-h4: var(--fs-1);
-	/* 图注、表格、脚注这类辅文字。 */
-	--prose-small: var(--fs-0);
-	--prose-code: var(--fs--1);
-	/* 宽图向两侧各伸出多少：不超过纸面留白。 */
-	--prose-wide: min(var(--prose-bleed, 0px), 4em);
-	/* 金线与装饰。夜里箔褪成银、暗面几乎看不见，改用亮面压暗一点。 */
-	--prose-gold: light-dark(var(--leaf-deep), color-mix(in oklab, var(--leaf-hi) 62%, var(--chalk)));
-	--prose-gold-faint: color-mix(in oklab, var(--prose-gold) 40%, transparent);
-	/* 绀纸上的字：与代码配色的前景同色系，没有高亮的代码块也用它。 */
-	--prose-code-fg: light-dark(var(--chalk), var(--ink));
+	--prose-gap: calc(var(--fs-body) * 1.2);
+	--prose-block: calc(var(--fs-body) * 1.6);
+	--prose-h2: 1.625rem;
+	--prose-h3: 1.3125rem;
+	--prose-pull: 1.75rem;
+	/* 列表、表格比正文小半号；图注、脚注再小一档。 */
+	--prose-list: 1.0625rem;
+	--prose-small: 0.875rem;
+	--prose-code: 0.9375rem;
+	--prose-wide: min(var(--prose-bleed, 0px), 8em);
 
 	max-inline-size: var(--measure);
 	color: var(--ink);
-	font-family: var(--f-body);
+	counter-reset: section;
+	font-family: var(--f-serif);
 	font-size: var(--fs-body);
-	font-weight: var(--w-body);
+	font-weight: 400;
 	line-height: var(--lh-body);
 	overflow-wrap: break-word;
 }
 
-.prose[data-channel="life"] {
-	--prose-gap: 0px;
-}
-
 /* ── 原生基线 ──────────────────────────────────────────
- * 引擎没有接管时，用浏览器自带的能力把断行做好：两端对齐、严格的禁则、
- * 标点挤压、中西文之间自动留空、避免末行只剩一两个字、短文字均衡折行。
- * 引擎接管后由它负责这些，整段失效。 */
+ * 引擎没有接管时，用浏览器自带的能力把断行做好；接管后整段失效。 */
 .prose:not([data-typeset]) {
 	text-align: justify;
 	line-break: strict;
@@ -59,29 +47,34 @@
 	text-autospace: normal;
 	text-wrap: pretty;
 }
-.prose:not([data-typeset]) :is(h2, h3, h4, figcaption, summary, .md-callout-title) {
+/* 短文字始终由浏览器均衡折行，引擎不碰。 */
+.prose :is(h2, h3, h4, figcaption, summary, .md-callout-title, .md-pull) {
 	text-wrap: balance;
+	line-break: strict;
+	text-autospace: normal;
 }
 
-/* ── 版心与竖向节奏 ────────────────────────────────────
- * 每个块都取字号的整数倍为宽，余下不足一字的空隙平分在两侧，所以窄屏上一行也是整字数。
- * 上下间距靠外边距折叠取两者中较大的一个：段落之间是段间距，段落与块之间是一行。 */
+/* ── 版心与竖向节奏 ──────────────────────────────────── */
 .prose :where(blockquote, figure, dl, dd, pre) {
-	margin-inline: 0;
+	margin: 0;
 }
 .prose > * {
 	box-sizing: border-box;
-	max-inline-size: round(down, 100%, var(--fs-body));
-	margin-inline: auto;
 	margin-block: 0;
 }
 .prose p {
-	margin-block: var(--prose-gap);
+	margin-block: 0 var(--prose-gap);
+}
+.prose > p {
+	text-indent: 2em;
+}
+.prose > p:has(> .md-dropcap) {
+	text-indent: 0;
 }
 .prose
 	> :is(
-		blockquote,
 		figure,
+		blockquote,
 		pre,
 		hr,
 		.md-callout,
@@ -95,7 +88,7 @@
 	margin-block: var(--prose-block);
 }
 .prose > :is(ul, ol) {
-	margin-block: calc(var(--prose-line) / 2);
+	margin-block: 0 1.3em;
 }
 .prose > :first-child {
 	margin-block-start: 0;
@@ -104,73 +97,51 @@
 	margin-block-end: 0;
 }
 
-/* ── 标题 ──────────────────────────────────────────────
- * 不加粗：靠字号、标题字重、留白与金线立住。行高与上下间距都取行高单位的整数倍或半倍，
- * 单行标题连同上下间距：二级三行半，三级三行，四级两行。 */
+/* ── 标题：二级前面是朱红的斜体罗马数字 ─────────────── */
 .prose :is(h2, h3, h4) {
 	position: relative;
-	color: var(--ink);
-	font-family: var(--f-display);
-	font-weight: var(--w-display);
+	font-family: var(--f-black);
+	font-weight: 900;
 	text-align: start;
-	scroll-margin-block-start: calc(var(--prose-line) * 2);
+	scroll-margin-block-start: 2rem;
 }
 .prose h2 {
-	margin-block: calc(var(--prose-line) * 1.5) calc(var(--prose-line) / 2);
-	padding-block-end: calc(var(--prose-line) / 4);
+	margin-block: 1.9em 0.6em;
 	font-size: var(--prose-h2);
-	line-height: calc(var(--prose-line) * 1.25);
-	/* 一道从左向右渐隐的金线，左端压一片小箔。 */
-	background:
-		linear-gradient(to right, var(--prose-gold), var(--prose-gold-faint) 55%, transparent) no-repeat
-		left bottom / 100% 1px;
+	line-height: 1.5;
+	counter-increment: section;
 }
-.prose h2::after {
-	content: "";
-	position: absolute;
-	inset-block-end: 0;
-	inset-inline-start: 0;
-	inline-size: 0.24em;
-	block-size: 0.24em;
-	background: var(--prose-gold);
-	translate: 0 50%;
-	rotate: 45deg;
+.prose h2::before {
+	content: counter(section, lower-roman) "." / "";
+	margin-inline-end: 0.46em;
+	color: var(--red);
+	font-family: var(--f-latin);
+	font-style: italic;
+	font-weight: 400;
 }
 .prose h3 {
-	margin-block: calc(var(--prose-line) * 1.5) calc(var(--prose-line) / 2);
+	margin-block: 1.7em 0.5em;
 	font-size: var(--prose-h3);
-	line-height: var(--prose-line);
-}
-/* 一片小箔挂在版心外，不占行首。 */
-.prose h3::before {
-	content: "";
-	position: absolute;
-	inset-block-start: calc(var(--prose-line) / 2 - 0.15em);
-	inset-inline-end: calc(100% + 0.5em);
-	inline-size: 0.3em;
-	block-size: 0.3em;
-	background: var(--prose-gold);
-	rotate: 45deg;
+	line-height: 1.55;
 }
 .prose h4 {
-	margin-block: var(--prose-line) 0;
-	font-family: var(--f-kai);
-	font-size: var(--prose-h4);
-	font-weight: var(--w-kai);
-	line-height: var(--prose-line);
+	margin-block: 1.4em 0.3em;
+	font-family: var(--f-bold);
+	font-size: 1em;
+	font-weight: 700;
+	line-height: 1.7;
 }
 .prose h2 + :is(h3, h4),
 .prose h3 + h4 {
-	margin-block-start: calc(var(--prose-line) / 2);
+	margin-block-start: 0.8em;
 }
-
-/* 锚点：绝对定位在标题末字之后，不占行宽；悬停标题或键盘聚焦时浮现。 */
 .prose .md-anchor {
 	position: absolute;
 	margin-inline-start: 0.3em;
-	color: var(--prose-gold);
-	font-family: var(--f-serif);
-	font-weight: var(--w-serif);
+	color: var(--red);
+	font-family: var(--f-latin);
+	font-style: italic;
+	font-weight: 400;
 	text-decoration: none;
 	opacity: 0;
 	transition: opacity var(--t-1);
@@ -179,144 +150,89 @@
 .prose .md-anchor:focus-visible {
 	opacity: 1;
 }
-.prose .md-anchor:hover {
-	color: var(--link);
-}
-.prose :is(h2, h3, h4):target {
-	text-decoration: underline 1px var(--prose-gold);
-	text-underline-offset: 0.25em;
-}
 
-/* ── 两个栏目 ──────────────────────────────────────────
- * 生活向像书：段首缩进两字、段间不空，第一段的首字下沉两行，落在一方金笺上。
- * 技术向像手册：段间空行、不缩进，没有首字。 */
-.prose[data-channel="life"] > p {
-	text-indent: 2em;
-}
-.prose[data-channel="life"] > p:has(> .md-dropcap) {
-	text-indent: 0;
-}
-/*
- * 金笺的上沿对齐首行字面的上沿，下沿对齐第二行字面的下沿，边长是一行加一字；
- * 连同右侧空隙正好占四字宽，所以前两行仍是整字数。尺寸都按正文字号算，首字自己的字号不影响它们。
- */
-.prose[data-channel="life"] .md-dropcap {
+/* 首字下沉正好两行。宽度连同右侧空隙不必是整字数，引擎会把余量分给前两行。 */
+.prose .md-dropcap {
 	float: inline-start;
-	display: grid;
-	place-items: center;
-	box-sizing: border-box;
-	inline-size: calc(var(--prose-line) + var(--fs-body));
-	block-size: calc(var(--prose-line) + var(--fs-body));
-	margin-block-start: calc((var(--prose-line) - var(--fs-body)) / 2);
-	margin-inline-end: calc(var(--fs-body) * 3 - var(--prose-line));
-	color: var(--ink);
-	font-family: var(--f-display);
-	font-size: calc(var(--fs-body) * 2.15);
-	font-weight: var(--w-display);
+	block-size: calc(var(--prose-line) * 2);
+	margin-inline-end: calc(var(--fs-body) * 0.5);
+	color: var(--red);
+	font-family: var(--f-black);
+	font-size: calc(var(--prose-line) * 2);
+	font-weight: 900;
 	line-height: 1;
 	text-indent: 0;
-	background: linear-gradient(
-		135deg,
-		color-mix(in oklab, var(--leaf-hi) 55%, var(--leaf)),
-		var(--leaf) 55%,
-		color-mix(in oklab, var(--leaf-deep) 45%, var(--leaf))
-	);
-	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--leaf-hi) 45%, transparent);
+}
+.prose .md-end {
+	color: var(--red);
 }
 
 /* ── 行内 ──────────────────────────────────────────────
- * 全站没有粗体与斜体：强调换楷体，着重加着重号。 */
-.prose em {
-	font-family: var(--prose-em-face, var(--f-kai));
-	font-style: normal;
-	font-weight: var(--prose-em-weight, var(--w-kai));
-}
-/*
- * 着重：字下朱砂着重号。纯中文最地道，不改字形与字宽，日夜都清楚，也不和金泥高亮、
- * 朱砂以外的链接色撞；夹着西文时每个字母下也会有点，读起来像一道点线，可以接受。
- * 用实心圆而不是默认的小点：小点在正文字号下只有一两个像素，几乎看不出来。
- */
+ * 着重用粗体，强调加着重号：思源宋体没有斜体，也不合成。 */
 .prose strong {
-	font-weight: inherit;
-	text-emphasis: filled circle var(--cinnabar);
+	font-family: var(--f-bold);
+	font-weight: 700;
+}
+.prose em {
+	font-style: normal;
+	text-emphasis: filled circle var(--red);
 	text-emphasis-position: under right;
 }
 .prose a {
-	color: var(--link);
+	color: inherit;
 	text-decoration-line: underline;
-	text-decoration-color: color-mix(in oklab, var(--link) 38%, transparent);
+	text-decoration-color: var(--red);
 	text-decoration-thickness: 1px;
 	text-underline-offset: 0.3em;
-	transition: text-decoration-color var(--t-1);
+	transition: color var(--t-1);
 }
 .prose a:hover {
-	text-decoration-color: currentColor;
+	color: var(--red);
 }
 /* 网址没有自然的断点，不让它整体折到下一行、把上一行撑出大空隙。 */
 .prose a.md-url {
 	word-break: break-all;
 }
-.prose :is(a, summary, [tabindex]):focus-visible {
+.prose :is(a, summary, button, [tabindex]):focus-visible {
 	outline: 2px solid var(--focus);
 	outline-offset: 2px;
-	border-radius: 1px;
 }
 .prose ::selection {
-	background: color-mix(in oklab, var(--leaf) 45%, transparent);
+	background: var(--red-wash);
 }
-
-/* 行内代码：群青淡底，底色靠 box-shadow 向外扩，不占行宽。 */
 .prose :not(pre) > code {
-	--prose-tint: color-mix(in oklab, var(--ultramarine) 9%, var(--chalk));
-	color: var(--ink);
 	font-family: var(--f-mono);
-	font-size: 0.875em;
+	font-size: 0.9em;
 	line-height: 1;
-	border-radius: 2px;
-	background: var(--prose-tint);
-	box-shadow: 0 0 0 0.16em var(--prose-tint);
+	background: var(--paper-lo);
+	box-shadow: 0 0 0 0.16em var(--paper-lo);
 	box-decoration-break: clone;
 }
 .prose kbd {
-	color: var(--ink);
 	font-family: var(--f-mono);
 	font-size: 0.8em;
 	line-height: 1;
-	border-radius: 2px;
-	background: var(--chalk-hi);
+	background: var(--paper-hi);
 	box-shadow:
-		0 0 0 0.22em var(--chalk-hi),
-		0 0 0 calc(0.22em + 1px) var(--line-strong),
-		0 calc(0.22em + 2px) 0 1px var(--line);
+		0 0 0 0.22em var(--paper-hi),
+		0 0 0 calc(0.22em + 1px) var(--ink);
 	box-decoration-break: clone;
 }
-/* 高亮：字的下半截刷一道金泥。 */
 .prose mark {
 	color: inherit;
-	background: linear-gradient(
-		transparent 52%,
-		light-dark(
-				color-mix(in oklab, var(--leaf) 55%, transparent),
-				color-mix(in oklab, var(--leaf-hi) 40%, transparent)
-			)
-			52%
-	);
+	background: var(--red-wash);
 	box-decoration-break: clone;
 }
 .prose :is(del, s) {
 	color: var(--ink-soft);
-	text-decoration-line: line-through;
-	text-decoration-color: color-mix(in oklab, var(--ink-soft) 80%, transparent);
-	text-decoration-thickness: 1px;
+	text-decoration: line-through 1px;
 }
 .prose ins {
-	text-decoration-line: underline;
-	text-decoration-color: var(--malachite);
-	text-decoration-thickness: 1px;
+	text-decoration: underline 1px var(--green);
 	text-underline-offset: 0.3em;
 }
 .prose abbr[title] {
-	text-decoration: underline dotted var(--ink-faint);
+	text-decoration: underline dotted var(--ink-soft);
 	text-underline-offset: 0.3em;
 	cursor: help;
 }
@@ -335,9 +251,7 @@
 }
 .prose rt {
 	color: var(--ink-soft);
-	font-family: var(--f-kai);
 	font-size: 0.5em;
-	font-weight: var(--w-kai);
 }
 .prose .md-inline-image {
 	display: inline;
@@ -346,14 +260,9 @@
 	vertical-align: -0.25em;
 }
 
-/* 剧透：一块淡墨遮住，悬停、聚焦或点按（可聚焦，点按即聚焦）后显现；页面也可以设 data-revealed 让它常显。 */
+/* 剧透：涂成墨条，悬停、聚焦或点按后显现；页面也可以设 data-revealed 让它常显。 */
 .prose .md-spoiler {
-	--prose-veil: light-dark(
-		color-mix(in oklab, var(--ink-soft) 62%, var(--chalk)),
-		color-mix(in oklab, var(--ink-soft) 45%, var(--chalk))
-	);
-	border-radius: 2px;
-	background-color: color-mix(in oklab, var(--ink) 6%, transparent);
+	background-color: var(--paper-lo);
 	box-decoration-break: clone;
 	cursor: pointer;
 	transition:
@@ -362,7 +271,7 @@
 }
 .prose .md-spoiler:not(:hover, :focus-within, [data-revealed]) {
 	color: transparent;
-	background-color: var(--prose-veil);
+	background-color: var(--ink);
 }
 .prose .md-spoiler:not(:hover, :focus-within, [data-revealed]) * {
 	color: transparent;
@@ -375,164 +284,126 @@
 	opacity: 0;
 }
 
-/* 脚注号：一枚朱砂小圆里的数字，不撑高行。
- * 前面垫一个不可见的连字符（U+2060），行末放不下时连同前一个字一起折到下一行，不单独落在行首；
- * 所以它得是普通的行内元素：行内块的前后总能断开，连字符拦不住。 */
-.prose sup:has(> [data-footnote-ref]) {
-	inset-block-start: 0;
-	font-size: 1em;
-}
+/* 脚注号：朱红上标。前面垫一个不可见的连字符（U+2060），
+ * 行末放不下时连同前一个字一起折到下一行；所以它得是普通的行内元素。 */
 .prose sup:has(> [data-footnote-ref])::before {
 	content: "\2060";
 }
 .prose [data-footnote-ref] {
-	position: relative;
-	isolation: isolate;
-	padding-inline: 0.5em;
-	/* 夜里朱砂提亮成浅色，数字改用墨地色才看得清。 */
-	color: light-dark(var(--chalk-hi), var(--chalk-lo));
-	font-family: var(--f-serif);
-	font-size: 0.625em;
-	font-weight: var(--w-serif);
-	font-variant-numeric: tabular-nums;
-	line-height: 0;
+	color: var(--red);
+	font-family: var(--f-latin);
 	text-decoration: none;
-	vertical-align: 0.6em;
 }
-.prose [data-footnote-ref]::before {
-	content: "";
-	position: absolute;
-	inset-block-start: 50%;
-	inset-inline-start: 50%;
-	z-index: -1;
-	inline-size: 1.32em;
-	block-size: 1.32em;
-	border-radius: 50%;
-	background: var(--cinnabar);
-	translate: -50% -50%;
-}
-.prose [data-footnote-ref]:hover::before {
-	background: var(--ink);
+.prose [data-footnote-ref]:hover {
+	text-decoration: underline 1px;
 }
 
-/* ── 列表 ──────────────────────────────────────────────
- * 缩进两字，与生活向的段首对齐；记号挂在缩进里。 */
+/* ── 列表 ────────────────────────────────────────────── */
 .prose :is(ul, ol) {
-	padding-inline-start: 2em;
+	padding-inline-start: 1.6em;
+	font-size: var(--prose-list);
 }
 .prose li > :is(ul, ol) {
 	margin-block: 0;
 }
 .prose li > p {
-	margin-block: calc(var(--prose-line) / 4);
+	margin-block: 0 0.4em;
 }
-/* 无序列表的记号是一片小箔，画在行的正中，不随字体的基线偏下。 */
-.prose ul > li {
-	position: relative;
-}
-.prose ul > li::marker {
-	content: "";
-}
-.prose ul:not(.md-tasklist) > li::before {
-	content: "";
-	position: absolute;
-	inset-block-start: calc(var(--prose-line) / 2 - 0.15em);
-	inset-inline-start: -1.15em;
-	inline-size: 0.3em;
-	block-size: 0.3em;
-	background: var(--prose-gold);
-	rotate: 45deg;
-}
-.prose ul ul:not(.md-tasklist) > li::before {
-	background: none;
-	box-shadow: inset 0 0 0 1px var(--prose-gold);
+.prose li::marker {
+	color: var(--red);
 }
 .prose ol > li::marker {
-	color: var(--ink-soft);
-	font-variant-numeric: tabular-nums;
+	font-family: var(--f-latin);
+}
+.prose ul {
+	list-style-type: "—";
+}
+.prose ul > li {
+	padding-inline-start: 0.5em;
+}
+.prose ul ul {
+	list-style-type: "·";
 }
 .prose ol ol {
 	list-style-type: lower-alpha;
 }
-/* 任务：复选框挂在缩进里，做完的印一方石绿。 */
 .prose .md-tasklist {
 	list-style: none;
+}
+.prose .md-task {
+	position: relative;
 }
 .prose .md-task > input,
 .prose .md-task > p:first-child > input {
 	appearance: none;
 	position: absolute;
-	inset-block-start: calc((var(--prose-line) - 0.8em) / 2);
-	inset-inline-start: -1.5em;
-	inline-size: 0.8em;
-	block-size: 0.8em;
+	inset-block-start: calc(1lh / 2 - 0.45em);
+	inset-inline-start: -1.1em;
+	inline-size: 0.9em;
+	block-size: 0.9em;
 	margin: 0;
-	border: 1px solid var(--prose-gold);
-	border-radius: 1px;
-	background: var(--chalk-hi);
+	border: 1px solid var(--ink);
+	background: var(--paper-hi);
 }
 .prose .md-task[data-checked] {
 	color: var(--ink-soft);
 }
 .prose .md-task[data-checked] > input,
 .prose .md-task[data-checked] > p:first-child > input {
-	border-color: var(--malachite);
-	background: var(--malachite);
-	box-shadow: inset 0 0 0 0.14em var(--chalk-hi);
+	background: var(--ink);
+	box-shadow: inset 0 0 0 0.16em var(--paper);
 }
 
-/* ── 引文 ──────────────────────────────────────────────
- * 楷体，左侧一道石绿的竖线，像笺上另题的一段。缩进两字，与生活向段首对齐。 */
+/* ── 引文：一句话的排成朱红大字，长引文保持正文字号 ──── */
 .prose blockquote {
-	padding-inline-start: 2em;
-	color: var(--ink);
-	font-family: var(--f-kai);
-	font-weight: var(--w-kai);
-	background: linear-gradient(var(--malachite), var(--malachite)) no-repeat 0.5em 0 / 2px 100%;
-}
-.prose blockquote p {
-	margin-block: 0;
-}
-.prose blockquote p + p {
-	margin-block-start: calc(var(--prose-line) / 2);
-}
-.prose .md-quote blockquote {
-	margin-block: 0;
-}
-/* 出处：靠右，前面一道短线。短线绝对定位，不占出处的行宽。 */
-.prose .md-quote figcaption {
-	position: relative;
-	margin-block-start: calc(var(--prose-line) / 4);
+	padding-inline-start: 1.4em;
+	border-inline-start: 2px solid var(--red);
 	color: var(--ink-soft);
-	font-family: var(--f-kai);
+	font-size: var(--prose-list);
+}
+.prose blockquote p:last-child {
+	margin-block-end: 0;
+}
+.prose blockquote.md-pull {
+	padding-inline-start: 0;
+	border-inline-start: 0;
+	color: var(--red);
+	font-family: var(--f-black);
+	font-size: var(--prose-pull);
+	font-weight: 900;
+	line-height: 1.5;
+	text-align: center;
+}
+.prose > blockquote.md-pull,
+.prose > .md-quote:has(> .md-pull) {
+	margin-block: 1.8em;
+	padding-block: 1.375rem;
+	border-block: 1px solid var(--red);
+}
+.prose > blockquote.md-pull {
+	margin-block: 1.8rem;
+}
+.prose .md-quote figcaption {
+	margin-block-start: 0.6em;
+	color: var(--ink-soft);
 	font-size: var(--prose-small);
-	font-weight: var(--w-kai);
-	line-height: calc(var(--prose-line) * 0.75);
+	line-height: 1.7;
 	text-align: end;
 }
+.prose .md-quote:has(> .md-pull) figcaption {
+	text-align: center;
+}
 .prose .md-quote figcaption::before {
-	content: "";
-	position: absolute;
-	inline-size: 2em;
-	block-size: 1px;
-	margin-block-start: calc(var(--prose-line) * 0.375);
-	background: currentColor;
-	translate: calc(-100% - 0.6em) 0;
+	content: "—— " / "";
 }
 
-/* 诗与歌词：楷体，整首居中、行内靠左，过长的行折下去时挂一字。 */
 .prose .md-poem {
 	inline-size: fit-content;
-	font-family: var(--f-kai);
-	font-weight: var(--w-kai);
+	margin-inline: auto;
 	text-align: start;
 }
-.prose .md-poem p {
-	margin-block: 0;
-	text-indent: 0;
-}
-.prose .md-poem p + p {
-	margin-block-start: calc(var(--prose-line) / 2);
+.prose .md-poem p:last-child {
+	margin-block-end: 0;
 }
 .prose .md-line {
 	display: block;
@@ -540,145 +411,93 @@
 	text-indent: -1em;
 }
 
-/* ── 提示块 ────────────────────────────────────────────
- * 五种类型各用一种颜料，标题前有一枚不同形状的小记号，不只靠颜色区分。
- * 日间矿物色直接当字色偏淡，向墨色压一点。 */
+/* ── 提示框：压下去的纸，顶上一道粗线；类型靠标题的字与颜色 ─ */
 .prose .md-callout {
-	--prose-kind: var(--ink-soft);
-	/* 说明是一道短横；危险的八角在小字号下和圆分不清，所以圆不给说明用。 */
-	--prose-shape: inset(34% 0);
-	padding: calc(var(--prose-line) / 2) 1em;
-	background: color-mix(in oklab, var(--prose-kind) 7%, var(--chalk));
-	box-shadow: inset 0 1px 0 color-mix(in oklab, var(--prose-kind) 70%, transparent);
-	text-align: start;
+	--prose-kind: var(--ink);
+	padding: 1.1em 1.4em;
+	border-block-start: 2px solid var(--prose-kind);
+	background: var(--paper-lo);
+	font-size: var(--prose-list);
+	line-height: 1.85;
 }
 .prose .md-callout[data-kind="tip"] {
-	--prose-kind: var(--malachite);
-	--prose-shape: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
-}
-.prose .md-callout[data-kind="important"] {
-	--prose-kind: var(--ultramarine);
-	--prose-shape: inset(0);
+	--prose-kind: var(--green);
 }
 .prose .md-callout[data-kind="warning"] {
-	--prose-kind: var(--gamboge);
-	--prose-shape: polygon(50% 4%, 100% 92%, 0 92%);
+	--prose-kind: var(--ochre);
+}
+.prose .md-callout:is([data-kind="important"], [data-kind="caution"]) {
+	--prose-kind: var(--red);
 }
 .prose .md-callout[data-kind="caution"] {
-	--prose-kind: var(--cinnabar);
-	--prose-shape: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%);
+	border-block-start-width: 6px;
 }
 .prose .md-callout-title {
-	position: relative;
-	margin-block: 0;
-	padding-inline-start: 1em;
-	color: light-dark(color-mix(in oklab, var(--prose-kind) 72%, var(--ink)), var(--prose-kind));
-	font-family: var(--f-display);
-	font-weight: var(--w-display);
+	margin-block: 0 0.3em;
+	color: var(--prose-kind);
+	font-family: var(--f-bold);
+	font-weight: 700;
 	text-align: start;
 }
-.prose .md-callout-title::before {
-	content: "";
-	position: absolute;
-	inset-block-start: calc((var(--prose-line) - 0.5em) / 2);
-	inset-inline-start: 0.1em;
-	inline-size: 0.5em;
-	block-size: 0.5em;
-	background: var(--prose-kind);
-	clip-path: var(--prose-shape);
-}
-.prose .md-callout-body {
-	padding-inline-start: 1em;
-}
-.prose .md-callout-body > :first-child {
-	margin-block-start: 0;
-}
-.prose .md-callout-body > :last-child {
+.prose :is(.md-callout-body, .md-details-body) > :last-child {
 	margin-block-end: 0;
 }
-.prose .md-callout-body p {
-	margin-block: calc(var(--prose-line) / 4);
-}
 
-/* ── 折叠 ──────────────────────────────────────────────
- * 上下两道细线夹着，金色的小三角转向表示开合。 */
+/* ── 折叠 ────────────────────────────────────────────── */
 .prose .md-details {
-	border-block: 1px solid var(--line);
+	border-block: var(--rule);
 }
-.prose .md-details .md-details {
-	margin-block: calc(var(--prose-line) / 4);
-	border-block-end: 0;
+.prose .md-details + .md-details {
+	margin-block-start: calc(var(--prose-block) * -1 - 1px);
 }
 .prose .md-details > summary {
-	display: block;
-	position: relative;
-	padding-block: calc(var(--prose-line) / 4);
-	padding-inline-start: 1em;
-	color: var(--ink);
+	display: flex;
+	justify-content: space-between;
+	gap: 1em;
+	padding-block: 0.5em;
+	font-family: var(--f-bold);
+	font-weight: 700;
 	text-align: start;
 	cursor: pointer;
-	transition: color var(--t-1);
 }
 .prose .md-details > summary::-webkit-details-marker {
 	display: none;
 }
-.prose .md-details > summary::before {
-	content: "";
-	position: absolute;
-	inset-block-start: calc(var(--prose-line) * 0.75 - 0.25em);
-	inset-inline-start: 0.1em;
-	inline-size: 0.45em;
-	block-size: 0.5em;
-	background: var(--prose-gold);
-	clip-path: polygon(0 0, 100% 50%, 0 100%);
-	transition: rotate var(--t-2) var(--ease-out);
+.prose .md-details > summary::after {
+	content: "+" / "";
+	color: var(--red);
+	font-family: var(--f-latin);
+	font-size: 1.4em;
+	font-weight: 300;
+	line-height: 1.4;
+	transition: rotate var(--t-2) var(--ease-rise);
 }
-.prose .md-details[open] > summary::before {
-	rotate: 90deg;
+.prose .md-details[open] > summary::after {
+	rotate: 45deg;
 }
 .prose .md-details > summary:hover {
-	color: var(--link);
+	color: var(--red);
 }
 .prose .md-details-body {
-	padding-inline-start: 1em;
-	padding-block-end: calc(var(--prose-line) / 2);
-}
-.prose .md-details-body > :first-child {
-	margin-block-start: 0;
-}
-.prose .md-details-body > :last-child {
-	margin-block-end: 0;
+	padding-block: 0.3em 1.1em;
 }
 
-/* ── 表格 ──────────────────────────────────────────────
- * 三线表：表头上下各一道金线，表尾一道金线，行间只有极淡的细线。
- * 窄屏可以横滑：能滑的一侧有一道淡影，滑到头时被纸色盖住。 */
-.prose :is(.md-table, .md-plain[data-reason="table"], .md-mermaid) {
-	--prose-shade: color-mix(in oklab, var(--ink) 22%, transparent);
-	overflow-x: auto;
-	background:
-		linear-gradient(to right, var(--prose-cover) 40%, transparent) left / 1.5em 100% no-repeat local,
-		linear-gradient(to left, var(--prose-cover) 40%, transparent) right / 1.5em 100% no-repeat local,
-		radial-gradient(farthest-side at 0 50%, var(--prose-shade), transparent) left / 0.6em 100%
-		no-repeat scroll,
-		radial-gradient(farthest-side at 100% 50%, var(--prose-shade), transparent) right / 0.6em 100%
-		no-repeat scroll,
-		var(--prose-cover);
-	scrollbar-color: var(--line-strong) transparent;
-	scrollbar-width: thin;
-}
+/* ── 表格：三线表，窄屏可以横滑 ──────────────────────── */
 .prose .md-table {
-	--prose-cover: var(--chalk);
-	font-size: var(--prose-small);
-	line-height: calc(var(--prose-line) * 0.75);
+	overflow-x: auto;
+	font-size: 0.9375rem;
+	line-height: 1.7;
+	scrollbar-color: var(--ink-faint) transparent;
+	scrollbar-width: thin;
 }
 .prose .md-table table {
 	min-inline-size: 100%;
 	border-collapse: collapse;
+	border-block: 2px solid var(--ink);
 	font-variant-numeric: tabular-nums;
 }
 .prose .md-table :is(th, td) {
-	padding: calc(var(--prose-line) / 8) 0.75em;
+	padding: 0.6em 1em;
 	text-align: start;
 	vertical-align: top;
 }
@@ -689,25 +508,21 @@
 	padding-inline-end: 0;
 }
 .prose .md-table th {
-	color: var(--ink-soft);
-	font-family: var(--f-kai);
-	font-weight: var(--w-kai);
+	border-block-end: var(--rule);
+	font-family: var(--f-bold);
+	font-weight: 700;
 	white-space: nowrap;
-	border-block: 1px solid var(--prose-gold);
 }
-.prose .md-table tbody td {
-	border-block-end: 1px solid var(--line);
+.prose .md-table tbody tr + tr td {
+	border-block-start: var(--rule-soft);
 }
-/* 列多时表格宁可横滑，也不把文字列挤成一字一行：中文只在标点处折行，短语不从中间断开。 */
+/* 列多时表格宁可横滑，也不把文字列挤成一字一行。 */
 .prose .md-table td {
 	word-break: keep-all;
 }
 .prose .md-table td:not([data-align]),
 .prose .md-table td[data-align="left"] {
 	min-inline-size: 5em;
-}
-.prose .md-table tbody tr:last-child td {
-	border-block-end-color: var(--prose-gold);
 }
 .prose .md-table [data-align="right"] {
 	text-align: end;
@@ -717,31 +532,20 @@
 	text-align: center;
 }
 
-/* ── 分隔线：中间一片小箔，两侧金线向外渐隐 ─────────── */
 .prose hr {
-	position: relative;
-	block-size: var(--prose-line);
+	block-size: auto;
 	border: 0;
-	background:
-		linear-gradient(to left, var(--prose-gold), transparent) calc(50% - 3.5em) 50% / 5em 1px
-		no-repeat,
-		linear-gradient(to right, var(--prose-gold), transparent) calc(50% + 3.5em) 50% / 5em 1px
-		no-repeat;
+	color: var(--red);
+	font-size: 0.75rem;
+	line-height: 2;
+	text-align: center;
 }
-.prose hr::after {
-	content: "";
-	position: absolute;
-	inset: 0;
-	inline-size: 0.32em;
-	block-size: 0.32em;
-	margin: auto;
-	background: var(--prose-gold);
-	rotate: 45deg;
+.prose hr::before {
+	content: "■　■　■" / "";
 }
 
 /* ── 图 ────────────────────────────────────────────────
- * 普通图不放大，宽图向两侧伸出，通栏图铺满纸面；图注用楷体居中，单行时连同上距正好一行。 */
-/* 竖图不超过一屏的四分之三高：按 width、height 两个属性算出宽度上限，载入前占位也不变。 */
+ * 普通图不放大，宽图向两侧伸出，通栏图铺满纸面；竖图不超过一屏的四分之三高。 */
 .prose .md-figure img {
 	display: block;
 	max-inline-size: 100%;
@@ -749,7 +553,7 @@
 	max-inline-size: min(100%, 75svh * attr(width type(<number>)) / attr(height type(<number>)));
 	block-size: auto;
 	margin-inline: auto;
-	background: var(--placeholder, var(--chalk-lo));
+	background: var(--placeholder, var(--paper-lo));
 	background-position: center;
 	background-size: cover;
 }
@@ -760,16 +564,11 @@
 	cursor: zoom-in;
 }
 .prose :is(.md-figure, .md-gallery) figcaption {
-	margin-block-start: calc(var(--prose-line) / 4);
+	margin-block-start: 0.7em;
 	color: var(--ink-soft);
-	font-family: var(--f-kai);
 	font-size: var(--prose-small);
-	font-weight: var(--w-kai);
-	line-height: calc(var(--prose-line) * 0.75);
+	line-height: 1.7;
 	text-align: center;
-}
-.prose > .md-figure:is([data-size="wide"], [data-size="full"]) {
-	max-inline-size: none;
 }
 .prose > .md-figure[data-size="wide"] {
 	margin-inline: calc(var(--prose-wide) * -1);
@@ -780,17 +579,12 @@
 .prose > .md-figure:is([data-size="wide"], [data-size="full"]) img {
 	inline-size: 100%;
 }
-.prose > .md-figure[data-size="full"] figcaption {
-	padding-inline: var(--prose-bleed, 0px);
-}
-/* 成组的图：按宽高比分配宽度，一行等高；比正文略宽。 */
 .prose .md-gallery {
 	display: flex;
 	align-items: flex-start;
 	gap: 0.5em;
 }
 .prose > .md-gallery {
-	max-inline-size: none;
 	margin-inline: calc(var(--prose-wide) * -1);
 }
 .prose .md-gallery > .md-figure {
@@ -801,10 +595,6 @@
 .prose .md-gallery img {
 	inline-size: 100%;
 }
-.prose .md-gallery figcaption {
-	font-size: var(--fs--1);
-	line-height: calc(var(--prose-line) * 0.625);
-}
 :root[data-theme="dark"] .prose :is(.md-figure, .md-gallery) img {
 	filter: brightness(0.9);
 }
@@ -814,43 +604,30 @@
 	}
 }
 
-/* ── 视频：读者点按后才加载，之前是一块绀纸，中间一枚播放记号 ── */
+/* ── 视频：读者点按后才加载 ──────────────────────────── */
 .prose .md-video {
 	position: relative;
 	display: grid;
 	place-items: center;
 	aspect-ratio: 16 / 9;
-	background: var(--indigo-paper);
-	box-shadow:
-		inset 0 0 0 6px var(--indigo-paper),
-		inset 0 0 0 7px color-mix(in oklab, var(--gilt) 28%, transparent);
+	border: var(--rule);
+	background: var(--paper-lo);
 }
 .prose .md-video > a {
 	display: grid;
 	justify-items: center;
-	gap: calc(var(--prose-line) / 4);
-	color: var(--gilt);
-	font-family: var(--f-kai);
+	gap: 0.8em;
+	font-family: var(--f-bold);
 	font-size: var(--prose-small);
-	font-weight: var(--w-kai);
+	font-weight: 700;
 	text-decoration: none;
 }
 .prose .md-video > a::before {
 	content: "";
-	inline-size: 3.25em;
-	block-size: 3.25em;
-	border-radius: 50%;
-	box-shadow: inset 0 0 0 1px var(--gilt-soft);
-	/* 向右的三角由上下两半拼成，整体略向右挪，看上去才在圆心。 */
-	background:
-		linear-gradient(to top right, var(--gilt) 50%, transparent calc(50% + 0.5px)) calc(50% + 0.12em)
-		calc(50% - 0.3em) / 0.95em 0.6em no-repeat,
-		linear-gradient(to bottom right, var(--gilt) 50%, transparent calc(50% + 0.5px))
-		calc(50% + 0.12em) calc(50% + 0.3em) / 0.95em 0.6em no-repeat;
-	transition: box-shadow var(--t-1);
-}
-.prose .md-video > a:hover::before {
-	box-shadow: inset 0 0 0 1px var(--gilt);
+	inline-size: 3.6em;
+	block-size: 3.6em;
+	background: var(--red);
+	clip-path: polygon(22% 8%, 92% 50%, 22% 92%);
 }
 .prose .md-video iframe {
 	position: absolute;
@@ -860,96 +637,45 @@
 	border: 0;
 }
 
-/* ── 文章卡片：生活向是抬起的胡粉笺，技术向是绀纸金泥 ── */
+/* ── 文章卡片 ────────────────────────────────────────── */
 .prose .md-postcard {
-	position: relative;
 	display: grid;
-	gap: calc(var(--prose-line) / 8);
-	padding: calc(var(--prose-line) / 2) 1.25em;
-	color: var(--ink);
+	gap: 0.35em;
+	padding: 1.1em 0;
+	border-block: var(--rule);
 	text-align: start;
 	text-decoration: none;
-	background: var(--chalk-hi);
-	box-shadow:
-		0 0 0 1px var(--line),
-		var(--shadow-sheet);
-	transition:
-		box-shadow var(--t-2) var(--ease-out),
-		translate var(--t-2) var(--ease-out);
-}
-.prose .md-postcard::before {
-	content: "";
-	position: absolute;
-	inset: 4px;
-	border: 1px solid var(--prose-gold-faint);
-	pointer-events: none;
 }
 .prose .md-postcard-title {
-	font-family: var(--f-display);
-	font-size: var(--fs-2);
-	font-weight: var(--w-display);
-	line-height: calc(var(--prose-line) * 1.25);
+	font-family: var(--f-bold);
+	font-size: 1.3125rem;
+	font-weight: 700;
+	line-height: 1.45;
 }
 .prose .md-postcard-summary {
 	display: -webkit-box;
 	overflow: hidden;
 	color: var(--ink-soft);
-	font-family: var(--f-kai);
-	font-size: var(--prose-small);
-	font-weight: var(--w-kai);
-	line-height: calc(var(--prose-line) * 0.75);
+	font-size: 0.9375rem;
+	line-height: 1.75;
 	-webkit-box-orient: vertical;
 	-webkit-line-clamp: 2;
 }
-.prose .md-postcard-date {
+.prose .md-postcard-meta {
 	color: var(--ink-soft);
-	font-size: var(--fs--1);
-}
-.prose .md-postcard[data-channel="tech"] {
-	color: var(--gilt);
-	background: var(--indigo-paper);
-}
-.prose .md-postcard[data-channel="tech"]::before {
-	border-color: color-mix(in oklab, var(--gilt) 30%, transparent);
-}
-.prose .md-postcard[data-channel="tech"] :is(.md-postcard-summary, .md-postcard-date) {
-	color: var(--gilt-soft);
-}
-.prose .md-postcard[data-channel="tech"] .md-postcard-date {
-	font-family: var(--f-mono);
-}
-.prose .md-postcard:hover {
-	box-shadow:
-		0 0 0 1px var(--line-strong),
-		var(--shadow-float);
-}
-@media (prefers-reduced-motion: no-preference) {
-	.prose .md-postcard:hover {
-		translate: 0 -2px;
-	}
+	font-size: 0.8125rem;
+	line-height: 1.7;
 }
 
 /* ── 代码块 ────────────────────────────────────────────
- * 日夜都落在绀纸上，配色见 code-theme.ts。块头是文件名与语言；强调行压一道泥金，
- * 增删行各刷一层石绿、朱砂，行首的加减号本身也是区分。窄屏横滑，能滑的一侧泛一道金光。 */
+ * 顶栏是朱红底的语言标签、文件名与复制按钮；行号由计数器画出，选不中也复制不到。 */
 .prose .md-code {
-	--prose-code-glow: color-mix(in oklab, var(--gilt) 22%, transparent);
-	--prose-code-add: light-dark(
-		color-mix(in oklab, var(--malachite) 55%, var(--chalk-hi)),
-		var(--malachite)
-	);
-	--prose-code-remove: light-dark(
-		color-mix(in oklab, var(--cinnabar) 60%, var(--chalk-hi)),
-		var(--cinnabar)
-	);
-	color: var(--prose-code-fg);
+	border: var(--rule);
+	color: var(--ink);
 	font-family: var(--f-mono);
 	font-size: var(--prose-code);
 	text-align: start;
-	border-radius: var(--r-sheet);
-	background: var(--indigo-paper);
-	/* 夜里绀纸与墨地太近，描一道泥银的细边。 */
-	box-shadow: 0 0 0 1px color-mix(in oklab, var(--gilt) calc(var(--night) * 16%), transparent);
+	background: var(--paper-code);
 }
 .prose .md-code:has(pre:focus-visible) {
 	outline: 2px solid var(--focus);
@@ -957,84 +683,126 @@
 }
 .prose .md-code-head {
 	display: flex;
-	align-items: baseline;
-	gap: 1em;
-	padding: 0.7em 1.4em 0.6em;
-	color: var(--gilt-soft);
+	align-items: center;
+	gap: 0.75rem;
+	min-block-size: 3rem;
+	box-sizing: border-box;
+	padding: 0.375rem 0.375rem 0.375rem 0.875rem;
+	border-block-end: var(--rule);
+	font-size: 0.8125rem;
 	line-height: 1.5;
-	border-block-end: 1px solid color-mix(in oklab, var(--gilt) 16%, transparent);
-}
-/* 没有文件名时块头只剩语言，收成右上角的一行小字，不另起一栏。 */
-.prose .md-code-head:not(:has(.md-code-title)) {
-	padding-block-end: 0;
-	border-block-end: 0;
-}
-.prose .md-code-head:not(:has(.md-code-title)) + pre {
-	padding-block-start: 0.2em;
-}
-.prose .md-code-title {
-	min-inline-size: 0;
-	color: var(--gilt);
-	overflow-wrap: anywhere;
+	text-wrap: nowrap;
+	background: var(--paper-lo);
 }
 .prose .md-code-lang {
+	flex: none;
+	padding: 0.125rem 0.5rem;
+	color: var(--on-red);
+	font-weight: 700;
+	background: var(--red-fill);
+}
+.prose .md-code-title {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	color: var(--ink-soft);
+	text-overflow: ellipsis;
+}
+.prose .md-copy {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: 0.375rem;
+	min-block-size: 2.25rem;
 	margin-inline-start: auto;
-	font-family: var(--f-kai);
-	font-size: var(--fs--1);
+	padding: 0 0.75rem;
+	border: var(--rule);
+	color: var(--ink);
+	font-family: var(--f-bold);
+	font-size: 0.8125rem;
+	font-weight: 700;
+	background: var(--paper);
+	cursor: pointer;
+	transition:
+		color var(--t-1),
+		background-color var(--t-1);
+}
+.prose .md-copy:hover {
+	color: var(--paper);
+	background: var(--ink);
+}
+.prose .md-copy svg {
+	inline-size: 1rem;
+	block-size: 1rem;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.8;
 }
 .prose .md-code pre {
 	margin: 0;
-	padding-block: 0.9em;
 	overflow-x: auto;
-	color: light-dark(
-		var(--shiki-light, var(--prose-code-fg)),
-		var(--shiki-dark, var(--prose-code-fg))
-	);
 	font: inherit;
 	line-height: 1.75;
 	tab-size: 2;
-	background:
-		linear-gradient(to right, var(--indigo-paper) 35%, transparent) left / 2em 100% no-repeat local,
-		linear-gradient(to left, var(--indigo-paper) 35%, transparent) right / 2em 100% no-repeat local,
-		linear-gradient(to right, var(--prose-code-glow), transparent) left / 0.8em 100% no-repeat
-		scroll,
-		linear-gradient(to left, var(--prose-code-glow), transparent) right / 0.8em 100% no-repeat
-		scroll;
-	scrollbar-color: color-mix(in oklab, var(--gilt-soft) 55%, transparent) transparent;
+	scrollbar-color: var(--ink-faint) transparent;
 	scrollbar-width: thin;
 }
 .prose .md-code pre:focus-visible {
 	outline: none;
 }
 .prose .md-code code {
+	--gutter-size: 2ch;
 	display: block;
 	inline-size: max-content;
 	min-inline-size: 100%;
+	padding-block: 1.125rem;
+	box-sizing: border-box;
+	counter-reset: line;
 	font: inherit;
+	/* 行号右侧的细线贯穿上下留白。 */
+	background:
+		linear-gradient(var(--line), var(--line)) no-repeat calc(var(--gutter-size) + 1.75rem) 0 / 1px
+		100%;
+}
+.prose .md-code:has(.line:nth-of-type(100)) code {
+	--gutter-size: 3ch;
 }
 .prose .md-code .line {
 	display: inline-block;
 	box-sizing: border-box;
 	min-inline-size: 100%;
-	padding-inline: 1.4em;
+	padding-inline-end: 1.25rem;
+	counter-increment: line;
+}
+.prose .md-code .line::before {
+	content: counter(line) / "";
+	display: inline-block;
+	box-sizing: border-box;
+	inline-size: calc(var(--gutter-size) + 1.75rem);
+	margin-inline-end: 1.25rem;
+	padding-inline-end: 0.75rem;
+	color: var(--ink-faint);
+	text-align: end;
+	user-select: none;
 }
 .prose .md-code .line span {
 	color: light-dark(var(--shiki-light), var(--shiki-dark));
+	font-style: var(--shiki-light-font-style, inherit);
 }
 .prose .md-code .line[data-highlight] {
-	background: color-mix(in oklab, var(--gilt) 9%, transparent);
-	box-shadow: inset 2px 0 0 var(--gilt);
+	background: color-mix(in oklab, var(--red-wash) 60%, transparent);
+	box-shadow: inset 3px 0 0 var(--red);
 }
 .prose .md-code .line[data-diff="add"] {
-	background: color-mix(in oklab, var(--prose-code-add) 15%, transparent);
-	box-shadow: inset 2px 0 0 var(--prose-code-add);
+	background: color-mix(in oklab, var(--green) 14%, transparent);
+	box-shadow: inset 3px 0 0 var(--green);
 }
 .prose .md-code .line[data-diff="remove"] {
-	background: color-mix(in oklab, var(--prose-code-remove) 15%, transparent);
-	box-shadow: inset 2px 0 0 var(--prose-code-remove);
+	background: color-mix(in oklab, var(--red) 13%, transparent);
+	box-shadow: inset 3px 0 0 var(--red);
 }
 .prose .md-code .line[data-diff="hunk"] {
-	background: color-mix(in oklab, var(--gilt-soft) 10%, transparent);
+	background: var(--paper-lo);
 }
 
 /* ── 公式、流程图、降级的纯文本 ──────────────────────── */
@@ -1051,33 +819,29 @@
 	margin: 0;
 }
 .prose :is(.md-math, .md-math-inline)[data-error] {
-	color: var(--cinnabar);
+	color: var(--red);
 	font-family: var(--f-mono);
 	font-size: 0.875em;
-	text-decoration: underline wavy color-mix(in oklab, var(--cinnabar) 60%, transparent);
+	text-decoration: underline wavy;
 	text-underline-offset: 0.3em;
 }
-/* 图表是构建时画好的 SVG，只带几何与类名，颜料和字体都在这里给。画不出来的图退回源码。 */
+/* 图表是构建时画好的 SVG，只带几何与类名，颜色和字体都在这里给。画不出来的图退回源码。 */
 .prose .md-mermaid {
-	padding: calc(var(--prose-line) / 2) 1em;
-	/* 宽图和表格一样横向滚动，不缩小：缩到版心里字就看不清了。 */
-	--prose-cover: var(--chalk-lo);
-	box-shadow: inset 0 0 0 1px var(--line);
+	padding: 1.4em;
+	border: var(--rule);
+	overflow-x: auto;
 	text-align: start;
+	background: var(--paper-code);
+	scrollbar-width: thin;
 }
 .prose .md-mermaid:has(> .md-mermaid-source)::before {
 	content: "图表源码";
 	display: block;
 	color: var(--ink-soft);
-	font-family: var(--f-kai);
-	font-size: var(--fs--1);
-	font-weight: var(--w-kai);
-	line-height: calc(var(--prose-line) * 0.75);
+	font-size: var(--prose-small);
 }
 .prose .md-mermaid-source {
-	margin: 0;
 	overflow-x: auto;
-	color: var(--ink-soft);
 	font-family: var(--f-mono);
 	font-size: var(--prose-code);
 	line-height: 1.75;
@@ -1095,48 +859,41 @@
 	fill: var(--ink);
 	font-family: var(--f-serif);
 	font-size: 16px;
-	font-weight: var(--w-serif);
 	letter-spacing: 0;
 	word-spacing: 0;
-}
-.prose .md-mermaid :is(.md-mermaid-label, .md-mermaid-note) .md-mermaid-text,
-.prose .md-mermaid .md-mermaid-label.md-mermaid-text {
-	font-family: var(--f-kai);
-	font-weight: var(--w-kai);
 }
 .prose .md-mermaid .md-mermaid-label .md-mermaid-text,
 .prose .md-mermaid .md-mermaid-label.md-mermaid-text {
 	fill: var(--ink-soft);
 }
 .prose .md-mermaid-node :is(rect, path, polygon, circle, ellipse, line) {
-	fill: var(--chalk-hi);
-	stroke: var(--ultramarine-hi);
+	fill: var(--paper-hi);
+	stroke: var(--ink);
 	stroke-width: 1.25;
 }
 .prose .md-mermaid-group > :is(rect, path, polygon) {
-	fill: color-mix(in oklab, var(--leaf) 16%, transparent);
-	stroke: var(--gamboge);
+	fill: var(--paper-lo);
+	stroke: var(--ink-soft);
 	stroke-width: 1;
 	stroke-dasharray: 5 4;
 }
-/* 参与者是时序图的题头，用绀纸泥金，和代码块同族。 */
 .prose .md-mermaid-participant :is(rect, path, polygon, circle) {
-	fill: var(--indigo-paper);
-	stroke: var(--gilt-soft);
+	fill: var(--ink);
+	stroke: var(--ink);
 	stroke-width: 1;
 }
 .prose .md-mermaid-participant .md-mermaid-text {
-	fill: var(--gilt);
+	fill: var(--paper);
 }
 .prose .md-mermaid-lifeline {
-	stroke: var(--gamboge);
+	stroke: var(--ink-faint);
 	stroke-width: 1;
 	stroke-dasharray: 2 5;
 	stroke-linecap: round;
 }
 .prose .md-mermaid-activation {
-	fill: color-mix(in oklab, var(--malachite) 28%, var(--chalk-hi));
-	stroke: var(--malachite);
+	fill: var(--red-wash);
+	stroke: var(--red);
 }
 .prose .md-mermaid-edge {
 	stroke: var(--ink-soft);
@@ -1148,21 +905,20 @@
 	stroke: var(--ink-soft);
 }
 .prose .md-mermaid-label rect {
-	fill: var(--chalk-lo);
+	fill: var(--paper-code);
 	stroke: none;
 }
 .prose .md-mermaid-note :is(rect, path, polygon) {
-	fill: color-mix(in oklab, var(--gamboge) 18%, var(--chalk-hi));
-	stroke: var(--gamboge);
+	fill: var(--red-wash);
+	stroke: var(--red);
 	stroke-width: 1;
 }
 .prose .md-mermaid .md-mermaid-divider {
-	stroke: var(--line-strong);
+	stroke: var(--line);
 	stroke-width: 1;
 }
-/* 小人直接站在笺上，没有绀纸衬底，线条和名字都用墨。 */
 .prose .md-mermaid-actor :is(line, circle) {
-	fill: var(--chalk-hi);
+	fill: var(--paper-hi);
 	stroke: var(--ink);
 	stroke-width: 1.5;
 	stroke-linecap: round;
@@ -1175,15 +931,14 @@
 	stroke: none;
 }
 .prose .md-mermaid-er .md-mermaid-node .md-mermaid-divider {
-	stroke: var(--ultramarine-hi);
+	stroke: var(--ink);
 }
-/* 实体关系里“零”的圆圈是空心的，填笺色盖住底下的连线。 */
+/* 实体关系里“零”的圆圈是空心的，填底色盖住底下的连线。 */
 .prose .md-mermaid-er .md-mermaid-arrow circle {
-	fill: var(--chalk-lo);
+	fill: var(--paper-code);
 }
-/* 状态图的起点与终点是一粒朱砂。 */
 .prose .md-mermaid .md-mermaid-dot {
-	fill: var(--cinnabar);
+	fill: var(--red);
 	stroke: none;
 }
 .prose .md-mermaid .md-mermaid-open {
@@ -1191,182 +946,121 @@
 }
 .prose .md-plain {
 	margin-block: var(--prose-block);
-	padding: calc(var(--prose-line) / 2) 1em;
+	padding: 1em 1.25em;
+	border: var(--rule);
 	overflow-wrap: anywhere;
-	color: var(--ink);
 	font-family: var(--f-mono);
 	font-size: var(--prose-code);
 	line-height: 1.75;
 	text-align: start;
 	white-space: pre-wrap;
-	background: var(--chalk-lo);
+	background: var(--paper-code);
 }
 .prose .md-plain[data-reason="table"] {
-	--prose-cover: var(--chalk-lo);
+	overflow-x: auto;
 	white-space: pre;
 }
 
-/* ── 文末注释 ──────────────────────────────────────────
- * 上方一道短金线，像书页下的注线；编号与正文里的脚注号同样是小圆。 */
+/* ── 文末注释 ────────────────────────────────────────── */
 .prose .md-footnotes {
-	margin-block-start: calc(var(--prose-line) * 2);
-	padding-block-start: calc(var(--prose-line) / 2);
-	font-size: var(--prose-small);
-	line-height: calc(var(--prose-line) * 0.8);
-	text-align: start;
-	background: linear-gradient(var(--prose-gold), var(--prose-gold)) no-repeat left top / 6em 1px;
-}
-.prose .md-footnotes > h2 {
-	margin: 0 0 calc(var(--prose-line) / 4);
-	padding: 0;
+	margin-block-start: 2em;
+	padding-block-start: 0.75rem;
+	border-block-start: var(--rule-soft);
 	color: var(--ink-soft);
-	font-family: var(--f-kai);
 	font-size: var(--prose-small);
-	font-weight: var(--w-kai);
-	line-height: inherit;
-	background: none;
+	line-height: 1.8;
 }
-.prose .md-footnotes > h2::after {
-	content: none;
+/* 只给读屏用的小标题，看得见的是那道细线。 */
+.prose .md-footnotes > h2 {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	margin: 0;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+	counter-increment: none;
 }
 .prose .md-footnotes ol {
 	margin: 0;
-	padding-inline-start: 2em;
+	padding-inline-start: 0;
+	font-size: inherit;
 	list-style: none;
 }
 .prose .md-footnotes li {
 	position: relative;
-	scroll-margin-block-start: calc(var(--prose-line) * 2);
-}
-.prose .md-footnotes li + li {
-	margin-block-start: calc(var(--prose-line) / 4);
+	padding-inline-start: 1.5em;
+	scroll-margin-block-start: 2rem;
 }
 .prose .md-footnotes li::before {
 	content: counter(list-item);
 	position: absolute;
-	inset-block-start: calc((var(--prose-line) * 0.8 - 1.6em) / 2);
-	inset-inline-end: calc(100% + 0.6em);
-	inline-size: 1.6em;
-	color: var(--chalk-hi);
-	font-size: 0.75em;
-	font-variant-numeric: tabular-nums;
-	line-height: 1.6em;
-	text-align: center;
-	background: radial-gradient(circle 0.8em, var(--cinnabar) calc(100% - 0.5px), transparent 100%);
+	inset-inline-start: 0;
+	color: var(--red);
+	font-family: var(--f-latin);
 }
 .prose .md-footnotes li:target {
-	background: color-mix(in oklab, var(--leaf) 18%, transparent);
-	box-shadow: 0 0 0 0.3em color-mix(in oklab, var(--leaf) 18%, transparent);
+	background: var(--red-wash);
 }
 .prose .md-footnotes p {
 	margin: 0;
-	text-indent: 0;
 }
-/* 返回链接原文是「↩」，正文字体里没有这个字，会落到系统的表情字体上；藏起原文，画一个箭头。 */
+/* 返回链接原文是「↩」，正文字体里没有这个字；藏起原文，画一个箭头。 */
 .prose [data-footnote-backref] {
 	font-size: 0;
-	line-height: 0;
 	text-decoration: none;
 }
 .prose [data-footnote-backref]::after {
 	content: "↑";
-	font-family: var(--f-serif);
-	font-weight: var(--w-serif);
+	color: var(--red);
 	font-size: var(--prose-small);
 }
-.prose [data-footnote-ref]:target,
-.prose sup:has(> [data-footnote-ref]:target) {
-	scroll-margin-block-start: calc(var(--prose-line) * 3);
-}
 
-/* ── 正文换成楷体时 ────────────────────────────────────
- * 强调本来是换楷体；正文已经是楷体（低密度屏的默认、或读者自己选的），强调就换回宋体。
- * 条件与 tokens.css 里切换 --f-body 的那几条保持一致。 */
-@media (resolution < 1.5dppx) {
-	:root:not([data-face]) .prose {
-		--prose-em-face: var(--f-serif);
-		--prose-em-weight: var(--w-serif);
-	}
-}
-:root[data-face="kai"] .prose {
-	--prose-em-face: var(--f-serif);
-	--prose-em-weight: var(--w-serif);
-}
-
-/* ── 窄屏 ──────────────────────────────────────────────
- * 正文字号与行高由令牌换小；标题跟着收一档，代码再小一点，宽图与成组的图铺满纸面。 */
+/* ── 窄屏 ────────────────────────────────────────────── */
 @media (width < 40rem) {
 	.prose {
-		--prose-h2: var(--fs-2);
-		--prose-h3: var(--fs-1);
-		--prose-h4: var(--fs-1);
+		--prose-h2: 1.4375rem;
+		--prose-h3: 1.25rem;
+		--prose-pull: 1.375rem;
+		--prose-list: 1rem;
+		--prose-code: 0.875rem;
 		--prose-wide: var(--prose-bleed, 0px);
 	}
-	.prose h3::before {
-		inset-inline-end: calc(100% + 0.35em);
-	}
-	/* 代码在窄屏上铺满纸面，把两侧留白也让给代码；块内左右各空出一道与留白等宽的边。 */
+	/* 代码在窄屏上铺满纸面，把两侧留白也让给代码。 */
 	.prose > .md-code {
-		max-inline-size: none;
-		margin-inline: calc(var(--prose-wide) * -1);
-		border-radius: 0;
-	}
-	.prose > .md-code :is(.md-code-head, .line) {
-		padding-inline: max(var(--prose-wide), 1em);
+		margin-inline: calc(var(--prose-bleed, 0px) * -1);
+		border-inline: 0;
 	}
 }
 
 /* ── 打印 ──────────────────────────────────────────────
- * 白纸黑字：按日间取色，去掉金线、金笺与底纹，代码换浅底单色，链接后面印出地址，遮住的都显出来。 */
+ * 按日间取色，代码折行，遮住的都显出来，链接后面印出地址。 */
 @media print {
 	.prose {
-		--prose-line: calc(10.5pt * 1.75);
-		/* 屏幕上的字号按 rem 定，纸上按五号字重新配一套，标题与正文的比例不变。 */
+		--fs-body: 10.5pt;
+		--lh-body: 1.8;
 		--prose-h2: 15pt;
 		--prose-h3: 12.5pt;
-		--prose-h4: 10.5pt;
+		--prose-pull: 14pt;
+		--prose-list: 10.5pt;
 		--prose-small: 9pt;
 		--prose-code: 9pt;
-		--prose-gold: var(--line-strong);
+		--prose-bleed: 0px;
 		max-inline-size: none;
 		color-scheme: light;
-		font-size: 10.5pt;
-		line-height: 1.75;
-	}
-	.prose > * {
-		max-inline-size: none;
-	}
-	/* 纸上没有可以伸出去的留白，宽图、通栏图与成组的图都收回版心。 */
-	.prose > :is(.md-figure[data-size], .md-gallery) {
-		margin-inline: 0;
-	}
-	.prose > .md-figure[data-size="full"] figcaption {
-		padding-inline: 0;
 	}
 	.prose :is(h2, h3, h4) {
 		break-after: avoid;
-	}
-	.prose h2 {
-		background: none;
-	}
-	.prose h2::after,
-	.prose h3::before,
-	.prose .md-anchor {
-		display: none;
 	}
 	.prose p {
 		orphans: 3;
 		widows: 3;
 	}
-	.prose :is(figure, .md-callout, .md-postcard, .md-math, tr, .md-line) {
+	.prose :is(figure:not(.md-code), .md-callout, .md-postcard, tr, .md-line) {
 		break-inside: avoid;
 	}
-	.prose[data-channel="life"] .md-dropcap {
-		background: none;
-		box-shadow: none;
-	}
-	.prose a {
-		color: inherit;
+	.prose :is(.md-anchor, .md-copy, [data-footnote-backref]) {
+		display: none;
 	}
 	.prose a[data-external]::after {
 		content: "（" attr(href) "）";
@@ -1381,58 +1075,15 @@
 	.prose .md-details::details-content {
 		content-visibility: visible;
 	}
-	.prose .md-code {
-		color: var(--ink);
-		background: var(--chalk-lo);
-		box-shadow: inset 0 0 0 1px var(--line);
-	}
-	.prose .md-code-head,
-	.prose .md-code-title {
-		color: var(--ink-soft);
-		border-color: var(--line);
-	}
 	.prose .md-code pre {
-		overflow: visible;
-		color: var(--ink);
 		white-space: pre-wrap;
-		background: none;
 	}
-	.prose .md-code .line,
-	.prose .md-code .line span {
-		color: inherit;
-		background: none;
-		box-shadow: none;
-	}
-	.prose .md-code .line[data-highlight] {
-		box-shadow: inset 2px 0 0 var(--line-strong);
-	}
-	.prose :is(.md-video, .md-postcard[data-channel="tech"]) {
-		color: var(--ink);
-		background: none;
-		box-shadow: inset 0 0 0 1px var(--line);
+	.prose .md-code code {
+		inline-size: auto;
 	}
 	.prose .md-video {
 		aspect-ratio: auto;
-		padding: calc(var(--prose-line) / 2);
-	}
-	.prose .md-video > a {
-		color: var(--ink);
-	}
-	.prose .md-video > a::before {
-		content: none;
-	}
-	.prose .md-postcard[data-channel="tech"] :is(.md-postcard-summary, .md-postcard-date) {
-		color: var(--ink-soft);
-	}
-	.prose [data-footnote-ref] {
-		color: var(--ink);
-	}
-	.prose [data-footnote-ref]::before {
-		content: none;
-	}
-	.prose .md-footnotes li::before {
-		color: var(--ink);
-		background: none;
+		padding: 1em;
 	}
 	.prose :is(.md-figure, .md-gallery) img {
 		filter: none !important;
