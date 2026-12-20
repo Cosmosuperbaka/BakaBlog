@@ -19,28 +19,8 @@ const entitiesWithoutDom: Plugin = {
 	},
 };
 
-/**
- * 纹样的生成器只在构建时跑（DESIGN.md「纹样」）：登录页的流水与主题按钮的月相
- * 在这里生成成字符串，页面从 virtual:patterns 取用，客户端不带生成器。
- */
-const patterns: Plugin = {
-	name: 'bakablog-patterns',
-	resolveId: (id) => (id === 'virtual:patterns' ? '\0virtual:patterns' : null),
-	async load(id) {
-		if (id !== '\0virtual:patterns') return null;
-		const { moon, stream } = await import('@bakablog/design/patterns');
-		const art = {
-			moonIcon: moon({ key: 'theme' }).svg,
-			streamFall: stream({ kind: 'fall', seed: 'admin:login' }).svg,
-		};
-		return Object.entries(art)
-			.map(([name, svg]) => `export const ${name} = ${JSON.stringify(svg)};`)
-			.join('\n');
-	},
-};
-
 export default defineConfig({
-	plugins: [svelte(), entitiesWithoutDom, patterns],
+	plugins: [svelte(), entitiesWithoutDom],
 	server: {
 		port: 4388,
 		strictPort: true,
