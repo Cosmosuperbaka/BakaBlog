@@ -2,6 +2,7 @@ import type { Element } from 'hast';
 import { h } from 'hastscript';
 import type { Code } from 'mdast';
 import type { HighlighterCore } from 'shiki/core';
+import { aliases, type Language, languageNames } from '../languages.ts';
 import { limits } from './budget.ts';
 import { drawDiagram } from './diagram.ts';
 import { parseFragment } from './html.ts';
@@ -29,44 +30,7 @@ const grammars = {
 	go: () => import('shiki/langs/go.mjs'),
 	java: () => import('shiki/langs/java.mjs'),
 	diff: () => import('shiki/langs/diff.mjs'),
-};
-type Language = keyof typeof grammars;
-const aliases = new Map<string, Language>([
-	['js', 'javascript'],
-	['mjs', 'javascript'],
-	['ts', 'typescript'],
-	['sh', 'shellscript'],
-	['bash', 'shellscript'],
-	['zsh', 'shellscript'],
-	['py', 'python'],
-	['yml', 'yaml'],
-	['c++', 'cpp'],
-	['c#', 'csharp'],
-	['cs', 'csharp'],
-	['md', 'markdown'],
-	['rs', 'rust'],
-]);
-const languageNames: Record<Language, string> = {
-	javascript: 'JavaScript',
-	typescript: 'TypeScript',
-	jsx: 'JSX',
-	tsx: 'TSX',
-	shellscript: 'Shell',
-	python: 'Python',
-	yaml: 'YAML',
-	cpp: 'C++',
-	c: 'C',
-	csharp: 'C#',
-	html: 'HTML',
-	css: 'CSS',
-	json: 'JSON',
-	markdown: 'Markdown',
-	sql: 'SQL',
-	rust: 'Rust',
-	go: 'Go',
-	java: 'Java',
-	diff: 'Diff',
-};
+} satisfies Record<Language, () => Promise<unknown>>;
 function language(label: string) {
 	return aliases.get(label) ?? (Object.hasOwn(grammars, label) ? (label as Language) : undefined);
 }
