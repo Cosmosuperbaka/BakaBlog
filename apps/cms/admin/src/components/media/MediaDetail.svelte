@@ -25,18 +25,12 @@ let {
 
 const kinds: Record<MediaUsage['kind'], string> = {
 	post: '文章',
-	note: '短记',
-	album: '相册',
-	project: '作品',
-	page: '页面',
+	about: '关于页',
 	settings: '站点设置',
 };
 const hrefs: Record<MediaUsage['kind'], (id: string | null) => string> = {
 	post: (id) => (id ? editPath(id) : paths.posts),
-	note: () => paths.notes,
-	album: () => paths.albums,
-	project: () => paths.projects,
-	page: () => paths.pages,
+	about: () => paths.about,
 	settings: () => paths.site,
 };
 const loaded = $derived(model.selected === item.id && !model.usage.busy && !model.usage.error);

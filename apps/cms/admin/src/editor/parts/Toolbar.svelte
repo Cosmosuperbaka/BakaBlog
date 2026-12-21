@@ -1,396 +1,219 @@
-<script module lang="ts">
-import type { IconComponent } from './icons.ts';
+<script lang="ts">
+import { keyLabel, keys } from '../shortcuts.ts';
+import type { Active, BlockStyle, Command } from '../types.ts';
+import {
+	Bold,
+	Code,
+	type IconComponent,
+	Image,
+	Info,
+	Italic,
+	Link,
+	List,
+	ListOrdered,
+	Minus,
+	Redo2,
+	Sigma,
+	SquareCode,
+	Strikethrough,
+	Table,
+	TextQuote,
+	Undo2,
+} from './icons.ts';
 
-export interface ToolItem {
-	id: string;
+/** 编辑器顶上的工具条，两种模式共用。左右方向键在按钮之间移动，Tab 一步跨过整条。 */
+let {
+	active,
+	onrun,
+	onimage,
+}: {
+	active: Active;
+	onrun: (command: Command) => void;
+	onimage: () => void;
+} = $props();
+
+interface Tool {
+	command: Command | 'image';
 	label: string;
 	icon: IconComponent;
-	/** CodeMirror 写法的快捷键，显示在悬停提示里。 */
 	key?: string;
-	run: () => void;
-	/** 切换类按钮的当前状态；不给就是普通按钮。 */
-	pressed?: boolean;
-	disabled?: boolean;
-	/** 窄的地方也一直显示的文字（只给少数几个按钮）。 */
-	text?: string;
-	/** 次要按钮：工具条放不下时收进「更多格式」菜单，而不是出现横向滚动。 */
-	secondary?: boolean;
-	/** 按下去打开的浮层 id（原生 popover），这样点外面关闭与再点开关都不会打架。 */
-	popover?: string;
 }
-export type ToolEntry = ToolItem | 'sep' | 'spring';
-</script>
+const groups: Tool[][] = [
+	[
+		{ command: 'bold', label: '加粗', icon: Bold, key: keys.bold },
+		{ command: 'italic', label: '强调', icon: Italic, key: keys.italic },
+		{ command: 'strike', label: '删除线', icon: Strikethrough, key: keys.strike },
+		{ command: 'code', label: '行内代码', icon: Code, key: keys.code },
+		{ command: 'link', label: '链接', icon: Link, key: keys.link },
+	],
+	[
+		{ command: 'ul', label: '无序列表', icon: List, key: keys.ul },
+		{ command: 'ol', label: '有序列表', icon: ListOrdered, key: keys.ol },
+		{ command: 'quote', label: '引用', icon: TextQuote, key: keys.quote },
+	],
+	[
+		{ command: 'codeBlock', label: '代码块', icon: SquareCode, key: keys.codeBlock },
+		{ command: 'image', label: '图片', icon: Image },
+		{ command: 'table', label: '表格', icon: Table },
+		{ command: 'callout', label: '提示框', icon: Info },
+		{ command: 'math', label: '公式', icon: Sigma },
+		{ command: 'rule', label: '分割线', icon: Minus },
+	],
+	[
+		{ command: 'undo', label: '撤销', icon: Undo2, key: keys.undo },
+		{ command: 'redo', label: '重做', icon: Redo2, key: keys.redo },
+	],
+];
+const toggles = new Set<Tool['command']>([
+	'bold',
+	'italic',
+	'strike',
+	'code',
+	'link',
+	'ul',
+	'ol',
+	'quote',
+	'codeBlock',
+	'callout',
+]);
+const styles: { value: BlockStyle; label: string }[] = [
+	{ value: 'paragraph', label: '正文' },
+	{ value: 'h2', label: '标题 2' },
+	{ value: 'h3', label: '标题 3' },
+	{ value: 'h4', label: '标题 4' },
+];
 
-<script lang="ts">
-	import Ellipsis from '@lucide/svelte/icons/ellipsis';
-	import { tick } from 'svelte';
-	import { keyLabel } from '../shortcuts.ts';
+let bar: HTMLDivElement;
+/** Tab 进来时落在哪一个上。 */
+let current = $state('style');
 
-	let { entries: all, label }: { entries: readonly ToolEntry[]; label: string } = $props();
-
-	const uid = $props.id();
-	const menuId = `formats-${uid}`;
-	// 放不下时次要按钮收进菜单。natural 记的是全部展开时的宽度，只在展开状态下量。
-	let collapsed = $state(false);
-	let natural = 0;
-	let menu: HTMLDivElement | undefined = $state();
-	const isTool = (e: ToolEntry): e is ToolItem => typeof e === 'object';
-	const hidden = $derived(collapsed ? all.filter(isTool).filter((e) => e.secondary) : []);
-	const entries = $derived.by((): readonly ToolEntry[] => {
-		if (!hidden.length) return all;
-		const kept = all.filter((e) => !isTool(e) || !e.secondary);
-		// 菜单按钮排在左半区的末尾，紧挨着弹簧。
-		const at = kept.indexOf('spring');
-		const trigger: ToolItem = {
-			id: 'formats',
-			label: '更多格式',
-			icon: Ellipsis,
-			popover: menuId,
-			run: () => {},
-		};
-		const merged = at < 0 ? [...kept, trigger] : [...kept.slice(0, at), trigger, ...kept.slice(at)];
-		// 收走按钮后，连续的或贴边的分隔线也一并去掉。
-		return merged.filter(
-			(e, i) => e !== 'sep' || (i > 0 && merged[i - 1] !== 'sep' && merged[i + 1] !== 'spring' && i < merged.length - 1),
-		);
-	});
-	const ids = $derived(all.map((e) => (isTool(e) ? e.id : e)).join());
-	const items = $derived(entries.filter(isTool));
-	let focused = $state(0);
-	// 次要按钮收进菜单后 items 变短，记下的位置要收回有效范围，否则没有按钮是 tabindex=0，Tab 会整条跳过工具条。
-	const current = $derived(Math.min(focused, Math.max(0, items.length - 1)));
-	let bar: HTMLDivElement | undefined = $state();
-	let tip = $state<{ text: string; key: string; x: number; y: number; above: boolean } | null>(null);
-	let tipTimer: ReturnType<typeof setTimeout> | undefined;
-	// 窄屏上工具条横向滚动：哪一头还有没露出来的按钮，就把那一头淡出，让截断看起来是有意的。
-	let more = $state({ start: false, end: false });
-
-	function measure() {
-		if (!bar) return;
-		const start = bar.scrollLeft > 1;
-		const end = bar.scrollLeft + bar.clientWidth < bar.scrollWidth - 1;
-		if (start !== more.start || end !== more.end) more = { start, end };
-	}
-
-	function fit() {
-		if (!bar) return;
-		if (!collapsed) natural = bar.scrollWidth;
-		collapsed = natural > bar.clientWidth + 1;
-	}
-
-	$effect(() => {
-		if (!bar) return;
-		const observer = new ResizeObserver(() => {
-			fit();
-			measure();
-		});
-		observer.observe(bar);
-		return () => observer.disconnect();
-	});
-
-	// 按钮的组成变了（例如窄屏换了预览按钮）：先展开重新量一遍。
-	$effect(() => {
-		void ids;
-		collapsed = false;
-		void tick().then(() => {
-			fit();
-			measure();
-		});
-	});
-
-	function placeMenu(event: ToggleEvent) {
-		if (event.newState !== 'open' || !menu || !bar) return;
-		const anchor = bar.querySelector<HTMLElement>('[data-tool="formats"]');
-		if (!anchor) return;
-		const box = anchor.getBoundingClientRect();
-		menu.style.left = `${Math.max(8, Math.min(box.left, window.innerWidth - menu.offsetWidth - 8))}px`;
-		menu.style.top = `${box.bottom + 4}px`;
-		menu.querySelector<HTMLElement>('button')?.focus();
-	}
-	function menuKey(event: KeyboardEvent) {
-		if (!menu) return;
-		const list = [...menu.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
-		const at = list.indexOf(document.activeElement as HTMLButtonElement);
-		const go = (i: number) => list[(i + list.length) % list.length]?.focus();
-		if (event.key === 'ArrowDown') go(at + 1);
-		else if (event.key === 'ArrowUp') go(at - 1);
-		else if (event.key === 'Home') go(0);
-		else if (event.key === 'End') go(list.length - 1);
-		else return;
-		event.preventDefault();
-	}
-	function choose(item: ToolItem) {
-		menu?.hidePopover();
-		item.run();
-	}
-
-	function onscroll() {
-		hide();
-		measure();
-	}
-
-	const indexOf = (item: ToolItem) => items.indexOf(item);
-
-	function buttons() {
-		return bar ? [...bar.querySelectorAll<HTMLButtonElement>('button[data-tool]')] : [];
-	}
-
-	// 方向键在按钮之间移动，跳过禁用的；Home、End 到两头。
-	function onkeydown(event: KeyboardEvent) {
-		const list = buttons();
-		const at = list.indexOf(document.activeElement as HTMLButtonElement);
-		if (at < 0) return;
-		const enabled = (i: number) => !list[i]?.disabled;
-		let next = at;
-		const step = (dir: number) => {
-			let i = at;
-			for (let n = 0; n < list.length; n++) {
-				i = (i + dir + list.length) % list.length;
-				if (enabled(i)) return i;
-			}
-			return at;
-		};
-		if (event.key === 'ArrowRight') next = step(1);
-		else if (event.key === 'ArrowLeft') next = step(-1);
-		else if (event.key === 'Home') next = list.findIndex((_, i) => enabled(i));
-		else if (event.key === 'End') next = list.findLastIndex((_, i) => enabled(i));
-		else return;
-		event.preventDefault();
-		focused = next;
-		list[next]?.focus();
-		list[next]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-	}
-
-	function show(item: ToolItem, el: HTMLElement, delay: number) {
-		clearTimeout(tipTimer);
-		tipTimer = setTimeout(() => {
-			const r = el.getBoundingClientRect();
-			const above = r.bottom + 48 > window.innerHeight;
-			tip = {
-				text: item.label,
-				key: item.key ? keyLabel(item.key) : '',
-				x: Math.min(Math.max(r.left + r.width / 2, 72), window.innerWidth - 72),
-				y: above ? r.top - 6 : r.bottom + 6,
-				above,
-			};
-		}, delay);
-	}
-	function hide() {
-		clearTimeout(tipTimer);
-		tip = null;
-	}
+function onkeydown(event: KeyboardEvent) {
+	const list = [...bar.querySelectorAll<HTMLElement>('[data-tool]')];
+	const at = list.indexOf(event.target as HTMLElement);
+	if (at < 0) return;
+	let next: number;
+	if (event.key === 'ArrowRight') next = (at + 1) % list.length;
+	else if (event.key === 'ArrowLeft') next = (at - 1 + list.length) % list.length;
+	else if (event.key === 'Home') next = 0;
+	else if (event.key === 'End') next = list.length - 1;
+	else return;
+	event.preventDefault();
+	list[next]?.focus();
+}
+const named = (tool: Tool) => (tool.key ? `${tool.label}（${keyLabel(tool.key)}）` : tool.label);
 </script>
 
 <div
-	class="toolbar"
-	class:more-start={more.start}
-	class:more-end={more.end}
+	class="tools"
 	role="toolbar"
 	tabindex="-1"
-	aria-label={label}
+	aria-label="格式"
 	bind:this={bar}
 	{onkeydown}
-	{onscroll}
+	onfocusin={(event) => (current = (event.target as HTMLElement).dataset.tool ?? current)}
 >
-	{#each entries as entry, i (typeof entry === 'object' ? entry.id : `${entry}-${i}`)}
-		{#if entry === 'sep'}
-			<span class="sep" aria-hidden="true"></span>
-		{:else if entry === 'spring'}
-			<span class="spring" aria-hidden="true"></span>
-		{:else}
-			{@const Icon = entry.icon}
+	<select
+		data-tool="style"
+		aria-label="段落样式"
+		tabindex={current === 'style' ? 0 : -1}
+		value={active.block}
+		onchange={(event) => onrun(event.currentTarget.value as Command)}
+	>
+		{#each styles as style (style.value)}<option value={style.value}>{style.label}</option>{/each}
+		<option value="other" hidden>其他</option>
+	</select>
+	{#each groups as group, index (index)}
+		<span class="sep" aria-hidden="true"></span>
+		{#each group as tool (tool.command)}
+			{@const Icon = tool.icon}
+			<!-- 按下时不抢走正文的焦点与选区。 -->
 			<button
 				type="button"
-				data-tool={entry.id}
-				class:has-text={!!entry.text}
-				tabindex={indexOf(entry) === current ? 0 : -1}
-				aria-label={entry.label}
-				popovertarget={entry.popover}
-				aria-haspopup={entry.popover ? 'menu' : undefined}
-				aria-keyshortcuts={entry.key ? keyLabel(entry.key, false).replaceAll('Ctrl', 'Control') : undefined}
-				aria-pressed={entry.pressed === undefined ? undefined : entry.pressed}
-				disabled={entry.disabled}
-				onmousedown={(e) => e.preventDefault()}
-				onclick={() => {
-					focused = indexOf(entry);
-					hide();
-					entry.run();
-				}}
-				onpointerenter={(e) => e.pointerType === 'mouse' && show(entry, e.currentTarget, 380)}
-				onpointerleave={hide}
-				onfocus={(e) => {
-					focused = indexOf(entry);
-					if (e.currentTarget.matches(':focus-visible')) show(entry, e.currentTarget, 0);
-				}}
-				onblur={hide}
+				data-tool={tool.command}
+				tabindex={current === tool.command ? 0 : -1}
+				aria-label={tool.label}
+				title={named(tool)}
+				aria-pressed={toggles.has(tool.command) ? active.on.has(tool.command as Command) : undefined}
+				onmousedown={(event) => event.preventDefault()}
+				onclick={() => (tool.command === 'image' ? onimage() : onrun(tool.command))}
 			>
-				<Icon size={17} strokeWidth={1.6} aria-hidden="true" />
-				{#if entry.text}<span class="text">{entry.text}</span>{/if}
+				<Icon size={18} strokeWidth={1.7} aria-hidden="true" />
 			</button>
-		{/if}
+		{/each}
 	{/each}
 </div>
-
-<div class="formats" id={menuId} popover="auto" role="menu" tabindex="-1" bind:this={menu} ontoggle={placeMenu} onkeydown={menuKey}>
-	{#each hidden as item (item.id)}
-		{@const Icon = item.icon}
-		<button type="button" role="menuitem" disabled={item.disabled} onmousedown={(e) => e.preventDefault()} onclick={() => choose(item)}>
-			<Icon size={16} strokeWidth={1.6} aria-hidden="true" />
-			<span>{item.label}</span>
-			{#if item.key}<kbd>{keyLabel(item.key)}</kbd>{/if}
-		</button>
-	{/each}
-</div>
-
-{#if tip}
-	<div class="tip" class:above={tip.above} style:left="{tip.x}px" style:top="{tip.y}px" aria-hidden="true">
-		<span>{tip.text}</span>
-		{#if tip.key}<kbd>{tip.key}</kbd>{/if}
-	</div>
-{/if}
 
 <style>
-	.toolbar {
+	.tools {
+		position: sticky;
+		inset-block-start: var(--tools-top, 0px);
+		z-index: 3;
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 2px;
-		min-inline-size: 0;
-		overflow-x: auto;
-		overscroll-behavior-x: contain;
-		scrollbar-width: none;
-		padding: var(--s-1) var(--s-2);
-		scroll-padding-inline: var(--s-2);
+		padding: 0.5rem var(--editor-pad, 1rem);
+		border-block-end: 1px solid var(--line);
+		background: var(--paper-hi);
 	}
-	.toolbar::-webkit-scrollbar {
-		display: none;
+	select,
+	button {
+		block-size: 2.375rem;
+		border: 0;
+		color: var(--ink);
+		background: transparent;
+		cursor: pointer;
+		transition:
+			color var(--t-1),
+			background-color var(--t-1);
 	}
-	.toolbar.more-start {
-		mask-image: linear-gradient(to right, transparent, #000 3rem);
+	select {
+		padding-inline: 0.5rem;
+		font-family: var(--f-bold);
+		font-size: var(--fs--1);
+		font-weight: 700;
 	}
-	.toolbar.more-end {
-		mask-image: linear-gradient(to left, transparent, #000 3rem);
+	select option {
+		color: var(--ink);
+		background: var(--paper-hi);
 	}
-	.toolbar.more-start.more-end {
-		mask-image: linear-gradient(
-			to right,
-			transparent,
-			#000 3rem,
-			#000 calc(100% - 3rem),
-			transparent
-		);
+	button {
+		display: grid;
+		flex: none;
+		place-items: center;
+		inline-size: 2.375rem;
+		padding: 0;
+	}
+	select:hover,
+	button:hover {
+		background: var(--paper-lo);
+	}
+	button[aria-pressed='true'] {
+		color: var(--paper);
+		background: var(--ink);
+	}
+	select:focus-visible,
+	button:focus-visible {
+		outline: 2px solid var(--focus);
+		outline-offset: -2px;
 	}
 	.sep {
 		flex: none;
 		inline-size: 1px;
 		block-size: 1.25rem;
-		margin-inline: var(--s-1);
+		margin-inline: 0.375rem;
 		background: var(--line);
 	}
-	.spring {
-		flex: 1 0 var(--s-2);
-	}
-	button {
-		flex: none;
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		gap: var(--s-1);
-		min-inline-size: 2.125rem;
-		block-size: 2.125rem;
-		padding: 0 var(--s-2);
-		border: 1px solid transparent;
-		background: transparent;
-		color: var(--ink-soft);
-		font: inherit;
-		font-size: var(--fs--1);
-		cursor: pointer;
-		transition:
-			background-color var(--t-1) var(--ease-rise),
-			color var(--t-1) var(--ease-rise),
-			border-color var(--t-1) var(--ease-rise),
-			transform var(--t-1) var(--ease-rise);
-	}
-	button:hover:not(:disabled) {
-		background: var(--paper-lo);
-		color: var(--ink);
-	}
-	button:active:not(:disabled) {
-		transform: translateY(1px);
-		background: color-mix(in oklab, var(--paper-lo), var(--ink) 6%);
-	}
-	button:focus-visible {
-		outline: 2px solid var(--focus);
-		outline-offset: -2px;
-	}
-	button[aria-pressed='true'] {
-		color: var(--ink);
-		background: var(--paper-hi);
-		border-color: var(--ink);
-	}
-	button:disabled {
-		color: var(--ink-faint);
-		opacity: 0.55;
-		cursor: not-allowed;
-	}
-	.text {
-		white-space: nowrap;
-	}
-	.formats {
-		position: fixed;
-		inset: auto;
-		margin: 0;
-		min-inline-size: 11rem;
-		padding: 0.3rem;
-		border: 1px solid var(--ink);
-		background: var(--paper-hi);
-		color: var(--ink);
-	}
-	.formats:not(:popover-open) {
-		display: none;
-	}
-	.formats button {
-		display: flex;
-		inline-size: 100%;
-		justify-content: flex-start;
-		gap: var(--s-2);
-		padding: 0 var(--s-2);
-		color: var(--ink);
-		text-align: start;
-	}
-	.formats button span {
-		flex: 1;
-	}
-	.formats button:focus-visible,
-	.formats button:hover:not(:disabled) {
-		background: var(--paper-lo);
-	}
-	.tip {
-		position: fixed;
-		z-index: var(--z-toast);
-		translate: -50% 0;
-		display: flex;
-		align-items: center;
-		gap: var(--s-2);
-		padding: 0.2rem 0.55rem;
-		border: 1px solid var(--line);
-		background: var(--paper-hi);
-		color: var(--ink);
-		font-size: var(--fs--1);
-		white-space: nowrap;
-		pointer-events: none;
-		animation: tip-in var(--t-1) var(--ease-rise);
-	}
-	.tip.above {
-		translate: -50% -100%;
-	}
-	kbd {
-		font-family: var(--f-mono);
-		font-size: var(--fs--2);
-		color: var(--ink-soft);
-	}
-	@keyframes tip-in {
-		from {
-			opacity: 0;
+	/* 窄屏上不折成好几行占掉正文，改成横向滑动。 */
+	@media (width < 48rem) {
+		.tools {
+			flex-wrap: nowrap;
+			overflow-x: auto;
+			scrollbar-width: none;
+		}
+		button {
+			inline-size: 2.75rem;
+			block-size: 2.75rem;
 		}
 	}
 </style>

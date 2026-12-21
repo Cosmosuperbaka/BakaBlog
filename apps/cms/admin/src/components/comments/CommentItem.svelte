@@ -237,7 +237,7 @@ function send(event: KeyboardEvent) {
 		block-size: 1.6rem;
 		padding-inline: 0.3rem;
 		border: 1px solid var(--line);
-		border-radius: var(--r-round);
+		border-radius: 999px;
 		color: var(--ink);
 		font-size: var(--fs--2);
 		font-variant-numeric: tabular-nums;

@@ -8,6 +8,7 @@ import { onMount, tick } from 'svelte';
 import CommentItem from '../components/comments/CommentItem.svelte';
 import Feedback from '../components/Feedback.svelte';
 import Pager from '../components/Pager.svelte';
+import PageHead from '../components/shell/PageHead.svelte';
 import Button from '../components/ui/Button.svelte';
 import Checkbox from '../components/ui/Checkbox.svelte';
 import EmptyState from '../components/ui/EmptyState.svelte';
@@ -21,7 +22,7 @@ import Skeleton from '../components/ui/Skeleton.svelte';
 import { admin, api } from '../lib/app.ts';
 import { canReply, comments } from '../lib/comments.svelte.ts';
 
-const model = comments(api, admin.badge);
+const model = comments(api, admin.summary);
 const { list, action } = model;
 
 let loaded = $state(false);
@@ -32,12 +33,12 @@ onMount(() => {
 	// 打开就是待审：这一页最常做的事是把新留言过一遍。
 	list.filters.status = 'pending';
 	void model.apply().then(() => (loaded = true));
-	if (!admin.badge.task.busy) void admin.badge.load();
+	if (!admin.summary.task.busy) void admin.summary.load();
 });
 
 const statusOptions = $derived([
 	{ value: undefined, label: '全部' },
-	{ value: 'pending' as const, label: '待审', count: admin.badge.count },
+	{ value: 'pending' as const, label: '待审', count: admin.summary.stats?.pendingComments },
 	{ value: 'approved' as const, label: '已通过' },
 	{ value: 'spam' as const, label: '已拒绝' },
 ]);
@@ -145,6 +146,10 @@ function key(event: KeyboardEvent) {
 }
 </script>
 
+<PageHead title="留言">
+	{#snippet actions()}<Button variant="ghost" icon={RefreshCw} busy={list.busy && loaded} onclick={model.apply}>刷新</Button>{/snippet}
+</PageHead>
+
 <div class="page">
 	<div class="filters">
 		<Segmented
@@ -159,7 +164,6 @@ function key(event: KeyboardEvent) {
 				<div class="post"><Select size="sm" aria-label="选择文章" name="postId" placeholder="全部文章" options={model.posts} bind:value={() => model.postId || undefined, (next) => (model.postId = next ?? '')} onchange={model.apply} /></div>
 			{/if}
 		</div>
-		<Button variant="ghost" size="sm" icon={RefreshCw} busy={list.busy && loaded} onclick={model.apply}>刷新</Button>
 	</div>
 
 	{#if resultText}<Notice tone="ok">{resultText}</Notice>{/if}
@@ -200,11 +204,11 @@ function key(event: KeyboardEvent) {
 			<div class="pad"><Skeleton rows={4} /></div>
 		{:else if list.items.length === 0 && !list.error}
 			{#if list.filters.status === 'pending'}
-				<EmptyState glyph="静" title="没有待审的留言" description="读者留言之后会先出现在这里，通过了才会显示在前台。">
+				<EmptyState title="没有待审的留言" description="读者留言之后会先出现在这里，通过了才会显示在前台。">
 					{#snippet actions()}<Button size="sm" onclick={() => { list.filters.status = undefined; void model.apply(); }}>看看全部留言</Button>{/snippet}
 				</EmptyState>
 			{:else}
-				<EmptyState glyph="空" title="这里还没有留言" description="换一个状态或来源试试，或者等读者来坐坐。" />
+				<EmptyState title="这里还没有留言" description="换一个状态或来源试试，等有人留言就会出现在这里。" />
 			{/if}
 		{:else}
 			<!-- 快捷键作用在留言行上，行本身用 roving tabindex 进出；这里只是事件的汇集点。 -->

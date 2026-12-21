@@ -2,8 +2,8 @@
 import { type Component, onMount } from 'svelte';
 import { MediaQuery } from 'svelte/reactivity';
 import Feedback from './components/Feedback.svelte';
-import PageHead from './components/shell/PageHead.svelte';
 import { type Screen, sectionOf, settingsTabs, titles } from './components/shell/nav.ts';
+import PageHead from './components/shell/PageHead.svelte';
 import Sidebar from './components/shell/Sidebar.svelte';
 import Button from './components/ui/Button.svelte';
 import Confirmer from './components/ui/Confirmer.svelte';
@@ -37,9 +37,12 @@ type PageKey = keyof typeof pages;
 
 const route = $derived(admin.route);
 const editing = $derived(route.page === 'edit' || route.page === 'revisions');
-const current = $derived<Screen | null>(
-	editing || route.page === 'missing' || route.page === 'login' ? null : route.page,
-);
+const current = $derived.by((): Screen | null => {
+	const { page } = route;
+	return page === 'edit' || page === 'revisions' || page === 'missing' || page === 'login'
+		? null
+		: page;
+});
 const inSettings = $derived(current !== null && settingsTabs.includes(current));
 const heading = $derived(
 	editing

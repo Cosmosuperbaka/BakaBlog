@@ -71,7 +71,7 @@ function clear() {
 								{#snippet actions()}<Button onclick={clear}>看全部</Button>{/snippet}
 							</EmptyState>
 						{:else}
-							<EmptyState title="媒体库还是空的" description="上传的图片会排在这里，文章、短记、相册都从这里取用。" />
+							<EmptyState title="媒体库还是空的" description="上传的图片会排在这里，文章、关于页与头像都从这里取用。" />
 						{/if}
 					{:else}
 						<MediaGrid

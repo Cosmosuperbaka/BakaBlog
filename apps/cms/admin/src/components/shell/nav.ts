@@ -28,7 +28,15 @@ export const sections: { key: Section; label: string; href: Screen }[] = [
 	{ key: 'settings', label: '设置', href: 'site' },
 ];
 
-export const settingsTabs: Screen[] = ['site', 'library', 'tokens', 'guide', 'deploy', 'activity', 'backup'];
+export const settingsTabs: Screen[] = [
+	'site',
+	'library',
+	'tokens',
+	'guide',
+	'deploy',
+	'activity',
+	'backup',
+];
 
 export function sectionOf(screen: Screen): Section {
 	if (screen === 'trash') return 'posts';

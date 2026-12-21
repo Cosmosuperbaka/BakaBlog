@@ -81,8 +81,8 @@ onMount(() => {
 	bind:open={picking}
 	title={`选${label}`}
 	initial={value?.mediaId ?? null}
-	onpick={([picked]) => {
-		if (picked) value = { mediaId: picked.id, alt: value?.alt || picked.filename.replace(/\.[^.]+$/, '') };
+	onpick={(picked) => {
+		value = { mediaId: picked.id, alt: value?.alt || picked.filename.replace(/\.[^.]+$/, '') };
 	}}
 />
 

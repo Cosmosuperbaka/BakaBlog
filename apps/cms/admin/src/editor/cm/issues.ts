@@ -3,7 +3,7 @@
  * 结果是页面按某一版正文算的，之后继续编辑时标记跟着文字移动，直到页面送来新的结果。
  */
 import type { LintIssue } from '@bakablog/contract';
-import { type EditorState, RangeSet, StateEffect, StateField, type Text } from '@codemirror/state';
+import { RangeSet, StateEffect, StateField, type Text } from '@codemirror/state';
 import { Decoration, type DecorationSet, EditorView, GutterMarker, gutter } from '@codemirror/view';
 
 export type IssueLevel = LintIssue['level'];
@@ -45,8 +45,6 @@ export const setIssues = StateEffect.define<readonly LintIssue[]>();
 interface IssueState {
 	markers: RangeSet<IssueMarker>;
 	lines: DecorationSet;
-	/** 每条问题现在所在行的行首位置，与页面传来的顺序一一对应；与行无关的为 -1。 */
-	positions: readonly number[];
 }
 
 function fromIssues(doc: Text, issues: readonly LintIssue[]): IssueState {
@@ -74,14 +72,11 @@ function fromIssues(doc: Text, issues: readonly LintIssue[]): IssueState {
 			),
 		);
 	}
-	const positions = issues.map((i) =>
-		i.line === null || i.line > doc.lines ? -1 : doc.line(i.line).from,
-	);
-	return { markers: RangeSet.of(markers), lines: Decoration.set(lines), positions };
+	return { markers: RangeSet.of(markers), lines: Decoration.set(lines) };
 }
 
 export const issueField = StateField.define<IssueState>({
-	create: () => ({ markers: RangeSet.empty, lines: Decoration.none, positions: [] }),
+	create: () => ({ markers: RangeSet.empty, lines: Decoration.none }),
 	update(value, tr) {
 		for (const effect of tr.effects)
 			if (effect.is(setIssues)) return fromIssues(tr.state.doc, effect.value);
@@ -89,36 +84,15 @@ export const issueField = StateField.define<IssueState>({
 		return {
 			markers: value.markers.map(tr.changes),
 			lines: value.lines.map(tr.changes),
-			positions: value.positions.map((p) => (p < 0 ? p : tr.changes.mapPos(p, -1))),
 		};
 	},
 	provide: (field) => EditorView.decorations.from(field, (v) => v.lines),
 });
 
-/** 第 index 条问题现在落在第几行（编辑之后会和页面给的行号不同）；与行无关时为 null。 */
-export function issueLine(state: EditorState, index: number): number | null {
-	const pos = state.field(issueField).positions[index];
-	return pos === undefined || pos < 0 ? null : state.doc.lineAt(pos).number;
-}
-
-export function issueGutter(onClick: (line: number) => void) {
-	return [
-		issueField,
-		gutter({
-			class: 'cm-issue-gutter',
-			markers: (view) => view.state.field(issueField).markers,
-			domEventHandlers: {
-				mousedown(view, block) {
-					const markers = view.state.field(issueField).markers;
-					let hit = false;
-					markers.between(block.from, block.from, () => {
-						hit = true;
-					});
-					if (!hit) return false;
-					onClick(view.state.doc.lineAt(block.from).number);
-					return true;
-				},
-			},
-		}),
-	];
-}
+export const issueGutter = [
+	issueField,
+	gutter({
+		class: 'cm-issue-gutter',
+		markers: (view) => view.state.field(issueField).markers,
+	}),
+];

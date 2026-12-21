@@ -156,7 +156,7 @@ function footnoteDef(cx: BlockContext, line: Line) {
 	return true;
 }
 
-export const gardenSyntax: MarkdownConfig = {
+export const paperSyntax: MarkdownConfig = {
 	// 列表的标记单独上色；内置的样式把它和别的标记归成一类。
 	props: [styleTags({ ListMark: mdTags.listMark, TaskMarker: mdTags.listMark })],
 	defineNodes: [

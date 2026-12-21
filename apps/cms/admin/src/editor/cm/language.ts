@@ -2,7 +2,7 @@ import { commonmarkLanguage } from '@codemirror/lang-markdown';
 import { Language, LanguageSupport } from '@codemirror/language';
 import type { MarkdownParser } from '@lezer/markdown';
 import { GFM } from '@lezer/markdown';
-import { gardenSyntax } from './syntax.ts';
+import { paperSyntax } from './syntax.ts';
 
 /**
  * 编辑器用的 Markdown 语言：CommonMark + GFM + 本站写法。
@@ -12,13 +12,13 @@ import { gardenSyntax } from './syntax.ts';
  * 也不用 markdownLanguage，它还认上下标与表情，渲染器并不支持。
  * 沿用 commonmarkLanguage 的语言数据，lang-markdown 里续写列表这类命令才认得这是 Markdown。
  */
-const gardenLanguage = new Language(
+const paperLanguage = new Language(
 	commonmarkLanguage.data,
-	(commonmarkLanguage.parser as MarkdownParser).configure([GFM, gardenSyntax]),
+	(commonmarkLanguage.parser as MarkdownParser).configure([GFM, paperSyntax]),
 	[],
 	'markdown',
 );
 
-export function gardenMarkdown() {
-	return new LanguageSupport(gardenLanguage);
+export function paperMarkdown() {
+	return new LanguageSupport(paperLanguage);
 }

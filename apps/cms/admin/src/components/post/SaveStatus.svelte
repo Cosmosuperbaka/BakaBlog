@@ -80,7 +80,7 @@ const view = $derived.by(() => {
 		gap: 0.4rem;
 		min-block-size: 1.75rem;
 		padding: 0 0.7rem;
-		border-radius: var(--r-round);
+		border-radius: 999px;
 		color: var(--ink-soft);
 		font-size: var(--fs--1);
 		letter-spacing: 0.04em;
@@ -97,7 +97,7 @@ const view = $derived.by(() => {
 		opacity: 0.7;
 	}
 	[data-tone='ok'] {
-		color: var(--green);
+		color: var(--ink-soft);
 	}
 	[data-tone='warn'] {
 		background: var(--tint-warn);

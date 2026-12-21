@@ -3,6 +3,7 @@ import { siteSettingsSchema } from '@bakablog/contract';
 import Plus from '@lucide/svelte/icons/plus';
 import X from '@lucide/svelte/icons/x';
 import { onMount } from 'svelte';
+import CategoryList from '../components/CategoryList.svelte';
 import Feedback from '../components/Feedback.svelte';
 import MediaRef from '../components/MediaRef.svelte';
 import { trackDirty } from '../components/system/dirty.svelte.ts';
@@ -16,7 +17,7 @@ import Input from '../components/ui/Input.svelte';
 import Select from '../components/ui/Select.svelte';
 import Skeleton from '../components/ui/Skeleton.svelte';
 import Textarea from '../components/ui/Textarea.svelte';
-import { api } from '../lib/app.ts';
+import { admin, api } from '../lib/app.ts';
 import { siteSettings } from '../lib/settings.svelte.ts';
 
 const model = siteSettings(api);
@@ -29,6 +30,9 @@ const verificationKeys = siteSettingsSchema.shape.verification.keyof().options;
 onMount(() => {
 	void site.load();
 });
+async function save() {
+	if (await site.save()) void admin.summary.load();
+}
 </script>
 
 <div class="page">
@@ -51,9 +55,14 @@ onMount(() => {
 			</Field>
 		</FormSection>
 
-		<FormSection title="互动" description="读者能不能在前台留言。" columns={2} disabled={site.task.busy}>
+		<FormSection title="分类" description="每篇文章归在一个分类下。" disabled={site.task.busy}>
+			<CategoryList bind:value={form.categories} {errors} />
+		</FormSection>
+
+		<FormSection title="互动" description="读者能在前台做什么。" columns={2} disabled={site.task.busy}>
 			<Checkbox name="commentsEnabled" bind:checked={form.commentsEnabled} hint="关闭后，各篇文章下都不再接收新留言。">允许文章留言</Checkbox>
-			<Checkbox name="guestbookEnabled" bind:checked={form.guestbookEnabled} hint="留言板页面是否接收新留言。">开放留言板</Checkbox>
+			<Checkbox name="guestbookEnabled" bind:checked={form.guestbookEnabled} hint="关于页底部的留言板是否接收新留言。">开放留言板</Checkbox>
+			<Checkbox name="friendApplyEnabled" bind:checked={form.friendApplyEnabled} hint="友链页底部的申请表单；关闭后只能由你手动添加。">接受友链申请</Checkbox>
 		</FormSection>
 
 		<FormSection title="作者" description="署名与简介，出现在文章末尾与关于页。" columns={2} disabled={site.task.busy}>
@@ -116,7 +125,7 @@ onMount(() => {
 			{/each}
 		</FormSection>
 
-		<SaveBar dirty={tracker.dirty} saved={site.saved} busy={site.task.busy} onsave={site.save} onreset={site.load} />
+		<SaveBar dirty={tracker.dirty} saved={site.saved} busy={site.task.busy} onsave={save} onreset={site.load} />
 	{:else if site.task.busy || !site.task.error}
 		<FormSection title="站点"><Skeleton rows={4} /></FormSection>
 	{/if}

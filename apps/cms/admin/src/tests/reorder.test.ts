@@ -1,8 +1,8 @@
 import { expect, it, vi } from 'vitest';
-import { ApiError, createClient } from '../lib/api.ts';
+import { createClient } from '../lib/api.ts';
 import { friends } from '../lib/friends.svelte.ts';
+import { overview } from '../lib/operations.svelte.ts';
 import { nextSort, reorderPlan } from '../lib/reorder.svelte.ts';
-import { time } from './post.ts';
 
 const row = (id: string, sort: number) => ({ id, sort });
 
@@ -38,11 +38,12 @@ it('友链排序重复时保护重排涉及的编辑项，退出编辑后按新�
 	const api = createClient();
 	api.friendList = vi.fn().mockResolvedValue({ items: [] });
 	api.friendUpdate = vi.fn();
-	const { list, edit, order } = friends(api);
+	api.stats = vi.fn();
+	const { list, edit, order } = friends(api, overview(api));
 	const fields = { ...edit.form, name: '友链', url: 'https://example.com/' };
 	const first = { ...fields, id: 'a', version: 5 };
 	list.items = [first, { ...fields, id: 'b', version: 3 }, { ...fields, id: 'c', version: 8 }];
-	await edit.edit(first);
+	edit.edit(first);
 	expect(order.blocked(1, 1)).toBe('正在编辑这一项，先保存或放弃再调整顺序');
 	expect(await order.move(1, 1)).toBe(false);
 	expect(api.friendUpdate).not.toHaveBeenCalled();
@@ -54,4 +55,3 @@ it('友链排序重复时保护重排涉及的编辑项，退出编辑后按新�
 		['b', { ...fields, sort: 3, expectedVersion: 3 }],
 	]);
 });
-

@@ -10,18 +10,6 @@ import Badge from '../Badge.svelte';
 import Button from '../Button.svelte';
 import Menu from '../Menu.svelte';
 import Panel from '../Panel.svelte';
-import SealButton from '../SealButton.svelte';
-
-let stamped = $state(false);
-let publishing = $state(false);
-function publish() {
-	publishing = true;
-	stamped = false;
-	setTimeout(() => {
-		publishing = false;
-		stamped = true;
-	}, 900);
-}
 </script>
 
 <div class="grid">
@@ -55,13 +43,7 @@ function publish() {
 		</div>
 	</Panel>
 
-	<Panel title="朱印与菜单" description="朱印只给发布这类有仪式感的动作，一屏最多一枚。">
-		<div class="demo">
-			<span class="demo-label">朱印（按下试试）</span>
-			<SealButton busy={publishing} {stamped} onclick={publish}>发布</SealButton>
-			<SealButton variant="yang">撤回</SealButton>
-			<SealButton disabled>发布</SealButton>
-		</div>
+	<Panel title="菜单与徽标" description="行内放不下的操作收进菜单；徽标只写状态与数量。">
 		<div class="demo">
 			<span class="demo-label">下拉菜单</span>
 			<Menu

@@ -1,5 +1,6 @@
 <script lang="ts">
 import type { SlashItem } from '../slash.ts';
+import type { Coords } from '../types.ts';
 
 let {
 	items,
@@ -12,7 +13,7 @@ let {
 	items: readonly SlashItem[];
 	index: number;
 	query: string;
-	coords: { left: number; top: number; bottom: number };
+	coords: Coords;
 	onpick: (item: SlashItem) => void;
 	onhover: (index: number) => void;
 } = $props();
@@ -20,7 +21,7 @@ let {
 let list: HTMLDivElement | undefined = $state();
 const MAX_H = 340;
 const above = $derived(coords.bottom + MAX_H + 16 > window.innerHeight && coords.top > MAX_H);
-const left = $derived(Math.max(8, Math.min(coords.left - 8, window.innerWidth - 296)));
+const left = $derived(Math.max(8, Math.min(coords.left - 8, window.innerWidth - 256)));
 
 $effect(() => {
 	const el = list?.querySelector<HTMLElement>(`[data-index="${index}"]`);
@@ -64,84 +65,66 @@ $effect(() => {
 			</div>
 		{/each}
 	{/if}
-	<div class="foot" aria-hidden="true">↑↓ 选择 · 回车插入 · Esc 关闭</div>
 </div>
 
 <style>
 	.menu {
 		position: fixed;
 		z-index: var(--z-float);
-		inline-size: 18rem;
+		box-sizing: border-box;
+		inline-size: 15rem;
 		overflow-y: auto;
 		overscroll-behavior: contain;
-		padding: var(--s-1);
-		border: 1px solid var(--line);
-		background: var(--paper-hi);
+		padding-block: 0.375rem;
+		border: 1px solid var(--ink);
 		color: var(--ink);
-		font-family: var(--f-serif);
-		font-size: var(--fs--1);
-		transform-origin: top left;
-		animation: menu-in var(--t-1) var(--ease-rise);
+		font-size: var(--fs-0);
+		background: var(--paper);
+		box-shadow: 6px 6px 0 var(--paper-lo);
+		scrollbar-width: thin;
 	}
 	.menu.above {
 		translate: 0 -100%;
-		transform-origin: bottom left;
 	}
 	.group {
-		padding: var(--s-2) var(--s-2) var(--s-1);
-		color: var(--ink-faint);
+		padding: 0.5rem 0.875rem 0.25rem;
+		color: var(--ink-soft);
 		font-size: var(--fs--2);
-		letter-spacing: 0.12em;
 	}
 	.group:not(:first-child) {
-		margin-block-start: var(--s-1);
+		margin-block-start: 0.375rem;
 		border-block-start: 1px solid var(--line);
 	}
 	.item {
 		display: flex;
-		align-items: baseline;
+		align-items: center;
 		justify-content: space-between;
-		gap: var(--s-3);
-		padding: 0.3rem var(--s-2);
-		border-radius: calc(var(--r-ctl) - 1px);
+		gap: 0.75rem;
+		min-block-size: 2.375rem;
+		padding-inline: 0.875rem;
 		cursor: pointer;
-		transition: background-color var(--t-1) var(--ease-rise);
 	}
 	.item[aria-selected='true'] {
+		font-family: var(--f-bold);
+		font-weight: 700;
 		background: var(--paper-lo);
-		box-shadow: inset 2px 0 0 var(--red);
 	}
 	.label {
 		white-space: nowrap;
 	}
 	.hint {
 		overflow: hidden;
-		color: var(--ink-faint);
-		font-family: var(--f-serif);
+		color: var(--ink-soft);
+		font-family: var(--f-mono);
 		font-size: var(--fs--2);
+		font-weight: 400;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
 	.empty {
 		margin: 0;
-		padding: var(--s-3) var(--s-2);
+		padding: 0.5rem 0.875rem;
 		color: var(--ink-soft);
-		font-family: var(--f-serif);
-	}
-	.foot {
-		position: sticky;
-		bottom: calc(-1 * var(--s-1));
-		margin: var(--s-1) calc(-1 * var(--s-1)) calc(-1 * var(--s-1));
-		padding: var(--s-1) var(--s-3);
-		border-block-start: 1px solid var(--line);
-		background: var(--paper-hi);
-		color: var(--ink-faint);
-		font-size: var(--fs--2);
-	}
-	@keyframes menu-in {
-		from {
-			opacity: 0;
-			scale: 0.98;
-		}
+		font-size: var(--fs--1);
 	}
 </style>

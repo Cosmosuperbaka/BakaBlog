@@ -23,7 +23,7 @@ const tools = Object.entries(mcpTools).map(([name, tool]) => ({
 }));
 </script>
 
-<Panel title="接入 MCP" description="让 Agent 直接用令牌读写这座庭院：先读写作约定，再建草稿、配图、发布。">
+<Panel title="接入 MCP" description="让 Agent 用令牌读写博客：先读写作约定，再建草稿、配图、发布。">
 	<div class="guide">
 		<div class="block">
 			<div class="label"><span>服务地址</span><CopyButton text={endpoint} /></div>

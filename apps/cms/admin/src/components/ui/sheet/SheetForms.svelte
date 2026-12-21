@@ -11,11 +11,11 @@ import Switch from '../Switch.svelte';
 import TagInput from '../TagInput.svelte';
 import Textarea from '../Textarea.svelte';
 
-let title = $state('春分前后的庭院');
+let title = $state('春分前后的散步');
 let slug = $state('spring/garden');
 let summary = $state('雨后的苔，比平时绿一些。');
 let channel = $state<string | undefined>('life');
-let tags = $state(['庭院', '随笔', '春']);
+let tags = $state(['散步', '随笔', '春']);
 let status = $state<string | undefined>(undefined);
 let comments = $state(true);
 let auto = $state(false);
@@ -54,7 +54,7 @@ let query = $state('');
 		</div>
 		<div class="wide">
 			<Field label="标签">
-				<TagInput bind:value={tags} suggestions={['技术', '读书', '旅行', '庭院']} />
+				<TagInput bind:value={tags} suggestions={['技术', '读书', '旅行', '散步']} />
 			</Field>
 		</div>
 		{#snippet footer()}
@@ -88,8 +88,8 @@ let query = $state('');
 			</div>
 		</FormSection>
 		<FormSection title="整组禁用" description="提交中把整组字段禁用，防止改到一半。" disabled>
-			<Field label="名称"><Input value="忘却之庭" /></Field>
-			<Field label="说明"><Textarea value="一座庭院" rows={2} /></Field>
+			<Field label="名称"><Input value="BakaBlog" /></Field>
+			<Field label="说明"><Textarea value="生活与技术" rows={2} /></Field>
 		</FormSection>
 	</div>
 </div>

@@ -6,12 +6,12 @@ import {
 } from '@bakablog/contract';
 import { expect, it, vi } from 'vitest';
 import { ApiError, createClient } from '../lib/api.ts';
-import { albums, friends, notes, pages, projects, tags } from '../lib/catalog.svelte.ts';
-import { canReply, comments, pendingCount } from '../lib/comments.svelte.ts';
+import { canReply, comments } from '../lib/comments.svelte.ts';
+import { friends } from '../lib/friends.svelte.ts';
 import { mediaLibrary, uploadQueue } from '../lib/media.svelte.ts';
-import { activityLog, backup, dashboard, deployments } from '../lib/operations.svelte.ts';
+import { activityLog, backup, deployments, overview } from '../lib/operations.svelte.ts';
 import { posts } from '../lib/posts.svelte.ts';
-import { deploySettings, tokens, writingGuide } from '../lib/settings.svelte.ts';
+import { aboutPage, deploySettings, tokens, writingGuide } from '../lib/settings.svelte.ts';
 import { PagedList, type Schedule } from '../lib/state.svelte.ts';
 
 const time = '2026-01-01T00:00:00Z';
@@ -27,11 +27,11 @@ const image: Media = {
 	createdAt: time,
 };
 
-it('文章搜索、栏目、标签和状态组合筛选，翻页固定已提交条件，重新筛选归零', async () => {
+it('文章搜索、分类、标签和状态组合筛选，翻页固定已提交条件，重新筛选归零', async () => {
 	const api = createClient();
 	api.postList = vi.fn(async () => ({ items: [], total: 48 }));
-	const { list } = posts(api);
-	const filters = { tag: '博客', status: 'draft', channel: 'tech', q: '图片' };
+	const { list } = posts(api, false, overview(api));
+	const filters = { tag: '博客', status: 'draft', category: '技术', q: '图片' };
 	Object.assign(list.filters, filters);
 	await list.apply();
 	expect(list.pages).toBe(3);
@@ -43,7 +43,7 @@ it('文章搜索、栏目、标签和状态组合筛选，翻页固定已提交�
 	expect(api.postList).toHaveBeenLastCalledWith({
 		tag: '博客',
 		status: 'draft',
-		channel: 'tech',
+		category: '技术',
 		limit: 20,
 		offset: 0,
 	});
@@ -95,8 +95,8 @@ it('翻页在途全选不能把第一页的 20 条带到第二页批量删除', 
 	const gate = Promise.withResolvers<ReturnType<typeof page>>();
 	api.commentList = vi.fn().mockResolvedValueOnce(page(1)).mockReturnValue(gate.promise);
 	api.commentBatchDelete = vi.fn().mockResolvedValue({ count: 20 });
-	api.commentPendingCount = vi.fn().mockResolvedValue({ count: 20 });
-	const model = comments(api, pendingCount(api));
+	api.stats = vi.fn().mockResolvedValue({ pendingComments: 20 });
+	const model = comments(api, overview(api));
 	await model.apply();
 	const loading = model.go(2);
 	model.selectAll(true);
@@ -121,7 +121,7 @@ it('逐条与键盘选择共用加载锁，刷新成功清空，混入外页 ID 
 	api.commentList = vi.fn().mockResolvedValue(page);
 	api.commentBatchStatus = vi.fn();
 	api.commentBatchDelete = vi.fn();
-	const model = comments(api, pendingCount(api));
+	const model = comments(api, overview(api));
 	await model.apply();
 	model.select('one', true);
 	const loading = model.list.load();
@@ -193,7 +193,7 @@ it('操作记录重新筛选失败时保留原页、总数及错误原因，并�
 it('某篇文章未选定或清空时保留选项，按全部来源查询', async () => {
 	const api = createClient();
 	api.commentList = vi.fn(async () => ({ items: [], total: 0 }));
-	const model = comments(api, pendingCount(api));
+	const model = comments(api, overview(api));
 	model.list.filters.status = 'pending';
 	model.owner = 'guestbook';
 	await model.apply();
@@ -217,13 +217,13 @@ it('某篇文章未选定或清空时保留选项，按全部来源查询', asyn
 it('批量审核保留失败选择，成功刷新角标，以服务端级联删除数量为准', async () => {
 	const api = createClient();
 	api.commentList = vi.fn(async () => ({ items: [comment, { ...comment, id: 'two' }], total: 2 }));
-	api.commentPendingCount = vi.fn(async () => ({ count: 8 }));
+	api.stats = vi.fn().mockResolvedValue({ pendingComments: 8 });
 	api.commentBatchDelete = vi
 		.fn<typeof api.commentBatchDelete>()
 		.mockRejectedValueOnce(new ApiError(404, 'not_found', '已删除'))
 		.mockResolvedValueOnce({ count: 5 });
-	const badge = pendingCount(api);
-	const model = comments(api, badge);
+	const summary = overview(api);
+	const model = comments(api, summary);
 	model.owner = 'post';
 	model.postId = 'post';
 	model.list.filters.status = 'pending';
@@ -250,7 +250,7 @@ it('批量审核保留失败选择，成功刷新角标，以服务端级联删�
 	expect(api.commentBatchDelete).toHaveBeenLastCalledWith({ ids: ['one', 'two'] });
 	expect(model.result).toEqual({ kind: 'deleted', count: 5 });
 	expect(model.selected).toEqual([]);
-	expect(badge.count).toBe(8);
+	expect(summary.stats?.pendingComments).toBe(8);
 	model.selectAll(true);
 	await model.go(1);
 	expect(model.selected).toEqual([]);
@@ -306,42 +306,76 @@ it('媒体冲突保留服务端提供的历史引用原因，不假定当前引�
 	expect(library.references).toEqual([]);
 });
 
-it('图片和照片的增删排序，表单错误使用契约原路径，不提交无效内容', async () => {
+it('友链表单错误使用契约原路径，不提交无效内容', async () => {
 	const send = vi.fn();
 	const api = createClient({ fetch: send });
-	const album = albums(api);
-	album.addPhoto();
-	const first = album.edit.form.photos[0];
-	if (!first) throw new Error('未添加照片');
-	first.mediaId = 'first';
-	album.addPhoto();
-	album.movePhoto(0, 1);
-	expect(album.edit.form.photos[1]?.mediaId).toBe('first');
-	await album.edit.save();
-	expect(album.edit.action.fields['photos.0.mediaId']).toBeTruthy();
-	album.removePhoto(0);
-	expect(album.edit.form.photos[0]?.mediaId).toBe('first');
-	const note = notes(api);
-	note.addImage();
-	note.addImage();
-	note.moveImage(1, 0);
-	note.removeImage(1);
-	await note.edit.save();
-	expect(note.edit.action.fields['images.0.mediaId']).toBeTruthy();
-	const page = pages(api);
-	page.edit.form.slug = 'admin';
-	await page.edit.save();
-	expect(page.edit.action.fields.slug).toBeTruthy();
-	for (const model of [friends(api), projects(api)]) {
-		await model.edit.save();
-		expect(model.edit.action.fields.name).toBeTruthy();
-		model.edit.reset();
-		expect(model.edit.action.error).toBeNull();
-	}
-	const labels = tags(api);
-	await labels.rename();
-	expect(labels.action.fields.from).toBeTruthy();
+	const { edit } = friends(api, overview(api));
+	await edit.save();
+	expect(edit.action.fields.name).toBeTruthy();
+	edit.reset();
+	expect(edit.action.error).toBeNull();
 	expect(send).not.toHaveBeenCalled();
+});
+
+it('处理友链申请时只锁这一条，成功后刷新申请、友链与概况，失败保留申请', async () => {
+	const api = createClient();
+	const application = {
+		id: 'a',
+		name: '来访博客',
+		url: 'https://example.com/',
+		avatarUrl: null,
+		description: '',
+		email: null,
+		createdAt: time,
+	};
+	const gate = Promise.withResolvers<never>();
+	api.friendApplicationList = vi.fn().mockResolvedValue({ items: [application] });
+	api.friendList = vi.fn().mockResolvedValue({ items: [] });
+	api.stats = vi.fn();
+	api.friendApplicationApprove = vi.fn(() => gate.promise);
+	api.friendApplicationReject = vi.fn().mockResolvedValue(undefined);
+	const model = friends(api, overview(api));
+	await model.applications.load();
+	const failed = model.approve(application);
+	expect(model.busy).toBe('a');
+	gate.reject(new ApiError(404, 'not_found', '这条申请已处理'));
+	expect(await failed).toBe(false);
+	expect(model.busy).toBeNull();
+	expect(model.review.error?.message).toBe('这条申请已处理');
+	expect(model.applications.items).toHaveLength(1);
+	expect(api.stats).not.toHaveBeenCalled();
+	vi.mocked(api.friendApplicationList).mockResolvedValue({ items: [] });
+	expect(await model.reject(application)).toBe(true);
+	expect(model.applications.items).toEqual([]);
+	expect(api.friendList).toHaveBeenCalledOnce();
+	expect(api.stats).toHaveBeenCalledOnce();
+});
+
+it('关于页冲突时保留输入，可以覆盖；保存途中接着写的字仍算未保存', async () => {
+	const api = createClient();
+	const about = (version: number, body: string) => ({ version, body, updatedAt: time });
+	api.aboutGet = vi.fn().mockResolvedValue(about(1, '原文'));
+	const gate = Promise.withResolvers<ReturnType<typeof about>>();
+	api.aboutUpdate = vi
+		.fn<typeof api.aboutUpdate>()
+		.mockRejectedValueOnce(new ApiError(409, 'conflict', '冲突', {}, 4))
+		.mockReturnValueOnce(gate.promise);
+	const model = aboutPage(api);
+	await model.load();
+	if (!model.form) throw new Error('缺少正文');
+	model.form.body = '我的';
+	expect(await model.save()).toBe(false);
+	expect(model.conflict).toBe(true);
+	expect(model.form.body).toBe('我的');
+	const saving = model.overwrite();
+	model.form.body = '我的，接着写';
+	gate.resolve(about(5, '我的'));
+	expect(await saving).toBe(true);
+	expect(api.aboutUpdate).toHaveBeenLastCalledWith({ body: '我的', expectedVersion: 4 });
+	expect(model.conflict).toBe(false);
+	expect(model.form?.body).toBe('我的，接着写');
+	expect(model.dirty).toBe(true);
+	expect(model.saved).toBe(false);
 });
 
 it('令牌必须选权限，部署表单保留服务端字段错误，约定只发送可写部分', async () => {
@@ -359,7 +393,7 @@ it('令牌必须选权限，部署表单保留服务端字段错误，约定只�
 	await settings.load();
 	await settings.save();
 	expect(settings.task.fields.hookUrl).toBe('来源无效');
-	const guide = { conventions: '约定', syntax: '只读', tags: [], series: [], channels: [] };
+	const guide = { conventions: '约定', syntax: '只读', tags: [], categories: [] };
 	api.writingGuideGet = async () => guide;
 	api.writingGuideUpdate = vi.fn(async () => guide);
 	const writing = writingGuide(api);
@@ -371,34 +405,29 @@ it('令牌必须选权限，部署表单保留服务端字段错误，约定只�
 	expect(api.writingGuideUpdate).toHaveBeenCalledExactlyOnceWith({ conventions: '约定' });
 });
 
-it('部署状态只采用最新查询，钩子和统计任一失败都不影响部署记录', async () => {
+it('部署钩子的状态只采用最新查询，读不到时回到未知，不影响部署记录', async () => {
 	const api = createClient();
-	const slow = Promise.withResolvers<Awaited<ReturnType<typeof api.stats>>>();
-	const stats = { pendingDeploy: true, lastDeploy: null };
-	api.stats = vi.fn().mockReturnValueOnce(slow.promise).mockResolvedValue(stats);
-	api.deploySettingsGet = vi.fn().mockResolvedValue({ autoDeploy: false, hookUrl: null });
+	const slow = Promise.withResolvers<never>();
+	api.deploySettingsGet = vi
+		.fn()
+		.mockReturnValueOnce(slow.promise)
+		.mockResolvedValue({ autoDeploy: false, hookUrl: null });
 	api.deployList = vi.fn(async () => ({ items: [] }));
-	const model = deployments(api);
+	const model = deployments(api, overview(api));
 	const previous = model.loadStatus();
 	await model.loadStatus();
 	slow.reject(new Error());
 	await previous;
-	expect(model.stats).toEqual(stats);
 	expect(model.hooked).toBe(false);
-
-	api.deploySettingsGet = vi
-		.fn()
-		.mockResolvedValue({ autoDeploy: true, hookUrl: 'https://example.com/' });
+	vi.mocked(api.deploySettingsGet).mockResolvedValue({
+		autoDeploy: true,
+		hookUrl: 'https://example.com/',
+	});
 	await model.loadStatus();
 	expect(model.hooked).toBe(true);
-	for (const read of [api.deploySettingsGet, api.stats]) {
-		vi.mocked(read).mockRejectedValueOnce(new Error());
-		await model.loadStatus();
-		expect(model.stats).toBeNull();
-		expect(model.hooked).toBeNull();
-		await model.loadStatus();
-		expect(model.hooked).toBe(true);
-	}
+	vi.mocked(api.deploySettingsGet).mockRejectedValueOnce(new Error());
+	await model.loadStatus();
+	expect(model.hooked).toBeNull();
 	expect(api.deployList).not.toHaveBeenCalled();
 	expect(model.list.error).toBeNull();
 });
@@ -408,6 +437,7 @@ it('部署进行时刷新，禁止重复触发，请求结束后停止，区分�
 	const gate = Promise.withResolvers<DeployRecord>();
 	api.deployTrigger = vi.fn(() => gate.promise);
 	api.deployList = vi.fn(async () => ({ items: [] }));
+	api.stats = vi.fn();
 	let tick = () => {};
 	const cancel = vi.fn();
 	const clock: Schedule = (action, delay) => {
@@ -415,7 +445,7 @@ it('部署进行时刷新，禁止重复触发，请求结束后停止，区分�
 		tick = action;
 		return cancel;
 	};
-	const deploy = deployments(api, clock);
+	const deploy = deployments(api, overview(api), clock);
 	const pending = deploy.trigger();
 	await tick();
 	expect(deploy.action.busy).toBe(true);
@@ -443,10 +473,10 @@ it('概览与备份失败不伪造结果', async () => {
 			throw new Error();
 		},
 	});
-	const overview = dashboard(api);
-	await overview.load();
-	expect(overview.task.error?.code).toBe('network');
-	expect(overview.stats).toBeNull();
+	const summary = overview(api);
+	await summary.load();
+	expect(summary.task.error?.code).toBe('network');
+	expect(summary.stats).toBeNull();
 	const download = vi.fn();
 	const model = backup(api, download);
 	await model.download();

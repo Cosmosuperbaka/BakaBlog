@@ -12,7 +12,7 @@ import {
 	toggleLines,
 	wrapSelectionFilter,
 } from './commands.ts';
-import { gardenMarkdown } from './language.ts';
+import { paperMarkdown } from './language.ts';
 import { enterMarkup, indentListItem, outdentListItem, renumberFilter } from './lists.ts';
 
 /** 用 `‸` 标光标、`«` `»` 标选区，避开 Markdown 自己会用到的符号。 */
@@ -33,7 +33,7 @@ function make(source: string) {
 		doc,
 		selection,
 		extensions: [
-			gardenMarkdown(),
+			paperMarkdown(),
 			EditorState.transactionFilter.of(renumberFilter),
 			EditorState.transactionFilter.of(wrapSelectionFilter),
 		],

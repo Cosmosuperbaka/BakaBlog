@@ -1,38 +1,95 @@
-import type { Channel, LintIssue } from '@bakablog/contract';
+import type { LintIssue } from '@bakablog/contract';
 import type { MediaInfo, PostCard } from '@bakablog/markdown/render';
+import type { SlashItem } from './slash.ts';
 
-export type { Channel, LintIssue, MediaInfo, PostCard };
+export type { LintIssue, MediaInfo, PostCard };
 
-export type SaveState = 'saved' | 'saving' | 'dirty' | 'error';
-export type EditorVariant = 'full' | 'compact';
-
-/** 上传或从媒体库挑出来的图片：写进正文的路径与替代文字。 */
+/** 从媒体库挑出来或刚传上去的图片：写进正文的路径与替代文字。 */
 export interface PickedImage {
 	path: string;
 	alt?: string;
 }
 
-export interface MarkdownEditorProps {
-	/** 正文，可双向绑定。 */
-	value: string;
-	/** 预览按哪个栏目的版式显示，默认 life。 */
-	channel?: Channel;
-	/** full：写文章用的完整编辑器；compact：写短记用的精简版（没有分栏预览与大纲）。默认 full。 */
-	variant?: EditorVariant;
-	placeholder?: string;
-	/** 发布前检查的结果，由页面算好传进来；编辑器在行号旁和检查面板里显示，并能点击跳到对应的行。 */
-	issues?: readonly LintIssue[];
-	/** 保存状态，显示在状态栏。 */
-	saveState?: SaveState;
-	/** 预览要用的站内数据：媒体的尺寸，与可以被引用的文章。 */
-	media?: ReadonlyMap<string, MediaInfo>;
-	posts?: ReadonlyMap<string, PostCard>;
-	/** 上传一个文件，返回可以写进正文的路径。不给就不能粘贴或拖入图片。 */
-	upload?: (file: File) => Promise<PickedImage>;
-	/** 打开媒体库挑一张图，取消时返回 null。不给就不显示这个入口。 */
-	pickMedia?: () => Promise<PickedImage | null>;
-	/** 按下保存快捷键时调用。 */
-	onsave?: () => void;
-	/** 预览每次更新完成后调用，页面可以在这里对预览内容做增强。 */
-	onpreview?: (root: ShadowRoot) => void;
+export type EditorMode = 'visual' | 'source';
+
+/** 工具栏与快捷键共用的动作名，两种模式各自实现。 */
+export type Command =
+	| 'paragraph'
+	| 'h2'
+	| 'h3'
+	| 'h4'
+	| 'bold'
+	| 'italic'
+	| 'strike'
+	| 'code'
+	| 'link'
+	| 'ul'
+	| 'ol'
+	| 'task'
+	| 'quote'
+	| 'codeBlock'
+	| 'table'
+	| 'callout'
+	| 'math'
+	| 'rule'
+	| 'undo'
+	| 'redo';
+
+export type BlockStyle = 'paragraph' | 'h2' | 'h3' | 'h4' | 'other';
+
+/** 光标所在处的格式，工具栏据此亮起。 */
+export interface Active {
+	block: BlockStyle;
+	on: ReadonlySet<Command>;
+}
+
+export interface Coords {
+	left: number;
+	top: number;
+	bottom: number;
+}
+
+export interface LinkRequest {
+	href: string;
+	/** 没有选中文字时要连文字一起填。 */
+	needsText: boolean;
+	coords: Coords;
+	/** href 为空串表示去掉链接。 */
+	apply(href: string, text: string): void;
+}
+
+/** 编辑面交给外层的事。外层取的是调用时的最新值，属性变化后不必重建编辑面。 */
+export interface SurfaceHost {
+	/** 写在可编辑元素上：字段名供表单报错定位，标签给读屏。 */
+	attributes: Record<string, string>;
+	placeholder: string;
+	change(text: string): void;
+	cursor(line: number, active: Active): void;
+	slash(state: { query: string; coords: Coords } | null): void;
+	slashMove(delta: number): void;
+	slashAccept(): void;
+	link(request: LinkRequest): void;
+	save(): void;
+	preview(): void;
+	upload(file: File): Promise<PickedImage>;
+	notify(message: string): void;
+	context(): { media?: ReadonlyMap<string, MediaInfo>; posts?: ReadonlyMap<string, PostCard> };
+}
+
+/** 两种模式的编辑面实现同一套接口，工具栏、插入菜单与目录都只认它。 */
+export interface Surface {
+	run(command: Command): void;
+	insertImage(image: PickedImage): void;
+	/** 从电脑里选的图：在光标处放占位，传完换成图片。 */
+	uploadImages(files: readonly File[]): void;
+	/** 用菜单里选中的写法换掉已经打出的斜杠与筛选词；item 为 null 时只删掉它们。 */
+	pickSlash(item: SlashItem | null): void;
+	closeSlash(): void;
+	/** 光标移到正文第 line 行，并带到眼前。 */
+	reveal(line: number): void;
+	/** 外面换了正文（恢复历史版本、处理冲突）：整篇替换。 */
+	set(text: string): void;
+	setIssues(issues: readonly LintIssue[]): void;
+	focus(): void;
+	destroy(): void;
 }

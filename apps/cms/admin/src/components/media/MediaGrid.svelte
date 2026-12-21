@@ -5,13 +5,10 @@ import Check from '@lucide/svelte/icons/check';
 /**
  * 缩略图网格：每张一个按钮，按下即选中。方向键在格子之间移动，回车或空格选中。
  * 媒体库页与选择器共用；选择器里双击等于「使用这张」。
- * 多选时传 order（按选中先后排的 ID），选中的格子上显示序号；locked 时没选中的格子不能再选。
  */
 let {
 	items,
 	selected = null,
-	order,
-	locked = false,
 	busy = false,
 	label,
 	onselect,
@@ -19,8 +16,6 @@ let {
 }: {
 	items: readonly Media[];
 	selected?: string | null | undefined;
-	order?: readonly string[] | undefined;
-	locked?: boolean | undefined;
 	busy?: boolean | undefined;
 	label: string;
 	onselect: (item: Media) => void;
@@ -46,24 +41,23 @@ function onkeydown(event: KeyboardEvent) {
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <ul class="grid" class:busy bind:this={grid} aria-label={label} aria-busy={busy || undefined} {onkeydown}>
 	{#each items as item (item.id)}
-		{@const rank = order ? order.indexOf(item.id) : selected === item.id ? 0 : -1}
+		{@const on = selected === item.id}
 		<li>
 			<button
 				type="button"
 				class="cell"
-				aria-pressed={rank >= 0}
-				aria-disabled={locked && rank < 0 ? true : undefined}
+				aria-pressed={on}
 				title={item.filename}
-				onclick={() => (locked && rank < 0 ? undefined : onselect(item))}
+				onclick={() => onselect(item)}
 				ondblclick={() => onpick?.(item)}
 			>
 				<span class="frame">
 					<img src={item.path} alt="" width={item.width} height={item.height} loading="lazy" decoding="async" />
 				</span>
 				<span class="name">{item.filename}</span>
-				{#if rank >= 0}
+				{#if on}
 					<span class="tick" aria-hidden="true">
-						{#if order}<span class="rank">{rank + 1}</span>{:else}<Check size={13} strokeWidth={2.4} />{/if}
+						<Check size={13} strokeWidth={2.4} />
 					</span>
 				{/if}
 			</button>
@@ -103,13 +97,6 @@ function onkeydown(event: KeyboardEvent) {
 	.cell:hover {
 		background: var(--hover);
 	}
-	.cell[aria-disabled='true'] {
-		opacity: 0.45;
-		cursor: not-allowed;
-	}
-	.cell[aria-disabled='true']:hover {
-		background: none;
-	}
 	.cell[aria-pressed='true'] {
 		border-color: var(--ink-soft);
 		background: var(--paper-lo);
@@ -119,7 +106,6 @@ function onkeydown(event: KeyboardEvent) {
 		display: block;
 		aspect-ratio: 1;
 		overflow: hidden;
-		border-radius: calc(var(--r-ctl) - 1px);
 		/* 透明图底下垫一层浅格，看得出哪里是透明的。 */
 		background:
 			repeating-conic-gradient(var(--paper-lo) 0 25%, var(--paper-hi) 0 50%) 0 0 / 14px 14px;
@@ -154,11 +140,6 @@ function onkeydown(event: KeyboardEvent) {
 		color: var(--paper-hi);
 		box-shadow: 0 0 0 2px var(--paper-hi);
 		animation: pop var(--t-2) var(--ease-rise);
-	}
-	.rank {
-		font-size: var(--fs--2);
-		font-variant-numeric: tabular-nums;
-		line-height: 1;
 	}
 	@keyframes pop {
 		from {

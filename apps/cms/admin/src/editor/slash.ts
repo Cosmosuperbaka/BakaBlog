@@ -5,7 +5,7 @@
  * `block` 表示这一段要独占几行，插入时前后会补足空行。
  */
 
-export type SlashGroup = '基本' | '提示块' | '插入' | '行内';
+export type SlashGroup = '基本' | '提示框' | '插入' | '行内';
 
 export interface SlashItem {
 	id: string;
@@ -16,7 +16,7 @@ export interface SlashItem {
 	keys: readonly string[];
 	template: string;
 	block?: boolean;
-	/** 不是插入文字，而是交给页面处理的动作。 */
+	/** 不是插入文字，而是交给编辑器外层处理的动作。 */
 	action?: 'upload' | 'pick-media';
 }
 
@@ -27,9 +27,9 @@ const callout = (
 	keys: readonly string[],
 ): SlashItem => ({
 	id: `callout-${kind.toLowerCase()}`,
-	label: `提示块：${label}`,
+	label: `提示框：${label}`,
 	hint,
-	group: '提示块',
+	group: '提示框',
 	keys: [kind.toLowerCase(), 'callout', 'tsk', 'tishikuai', ...keys],
 	template: `> [!${kind}]\n> ⟨内容⟩`,
 	block: true,
@@ -39,7 +39,7 @@ export const slashItems: readonly SlashItem[] = [
 	{
 		id: 'h2',
 		label: '二级标题',
-		hint: '章节',
+		hint: '##',
 		group: '基本',
 		keys: ['h2', 'heading', 'title', 'bt', 'biaoti', 'ejbt'],
 		template: '## ⟨标题⟩',
@@ -47,7 +47,7 @@ export const slashItems: readonly SlashItem[] = [
 	{
 		id: 'h3',
 		label: '三级标题',
-		hint: '小节',
+		hint: '###',
 		group: '基本',
 		keys: ['h3', 'heading', 'bt', 'biaoti', 'sjbt'],
 		template: '### ⟨标题⟩',
@@ -55,7 +55,7 @@ export const slashItems: readonly SlashItem[] = [
 	{
 		id: 'h4',
 		label: '四级标题',
-		hint: '更小的一节',
+		hint: '####',
 		group: '基本',
 		keys: ['h4', 'heading', 'bt', 'biaoti', 'sijbt'],
 		template: '#### ⟨标题⟩',
@@ -63,7 +63,7 @@ export const slashItems: readonly SlashItem[] = [
 	{
 		id: 'quote',
 		label: '引用',
-		hint: '引一段别人的话',
+		hint: '>',
 		group: '基本',
 		keys: ['quote', 'blockquote', 'yy', 'yinyong'],
 		template: '> ⟨引文⟩',
@@ -80,7 +80,7 @@ export const slashItems: readonly SlashItem[] = [
 	{
 		id: 'ul',
 		label: '无序列表',
-		hint: '圆点开头',
+		hint: '-',
 		group: '基本',
 		keys: ['ul', 'list', 'bullet', 'lb', 'liebiao', 'wxlb'],
 		template: '- ⟨⟩',
@@ -88,7 +88,7 @@ export const slashItems: readonly SlashItem[] = [
 	{
 		id: 'ol',
 		label: '有序列表',
-		hint: '数字开头',
+		hint: '1.',
 		group: '基本',
 		keys: ['ol', 'list', 'number', 'lb', 'liebiao', 'yxlb'],
 		template: '1. ⟨⟩',
@@ -96,7 +96,7 @@ export const slashItems: readonly SlashItem[] = [
 	{
 		id: 'task',
 		label: '任务列表',
-		hint: '可以打勾的待办',
+		hint: '[ ]',
 		group: '基本',
 		keys: ['task', 'todo', 'checkbox', 'rw', 'renwu', 'rwlb', 'db', 'daiban'],
 		template: '- [ ] ⟨⟩',
@@ -104,7 +104,7 @@ export const slashItems: readonly SlashItem[] = [
 	{
 		id: 'code',
 		label: '代码块',
-		hint: '围栏后写语言',
+		hint: '```',
 		group: '基本',
 		keys: ['code', 'pre', 'fence', 'dm', 'daima', 'dmk'],
 		template: '```⟨ts⟩\n\n```',
@@ -113,7 +113,7 @@ export const slashItems: readonly SlashItem[] = [
 	{
 		id: 'table',
 		label: '表格',
-		hint: '两列两行，Tab 跳格',
+		hint: '| |',
 		group: '基本',
 		keys: ['table', 'grid', 'bg', 'biaoge'],
 		template: '| ⟨表头⟩ | 表头 |\n| --- | --- |\n|  |  |',
@@ -121,8 +121,8 @@ export const slashItems: readonly SlashItem[] = [
 	},
 	{
 		id: 'hr',
-		label: '分隔线',
-		hint: '换一个段落',
+		label: '分割线',
+		hint: '---',
 		group: '基本',
 		keys: ['hr', 'divider', 'rule', 'line', 'fgx', 'fengexian'],
 		template: '---\n',
@@ -144,7 +144,7 @@ export const slashItems: readonly SlashItem[] = [
 	{
 		id: 'upload',
 		label: '上传图片',
-		hint: '从电脑里选',
+		hint: '也可拖入或粘贴',
 		group: '插入',
 		keys: ['upload', 'image', 'sc', 'shangchuan', 'sctp', 'tupian'],
 		template: '',

@@ -1,4 +1,4 @@
-import type { Activity, DeployRecord, StatsResponse } from '@bakablog/contract';
+import type { DeployRecord, StatsResponse } from '@bakablog/contract';
 import { ApiError, type Client } from './api.ts';
 import { Collection, PagedList, type Schedule, schedule, Task } from './state.svelte.ts';
 

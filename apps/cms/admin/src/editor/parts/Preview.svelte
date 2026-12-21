@@ -5,37 +5,21 @@ import { RenderClient } from '../preview/client.ts';
 import { applyPatch } from '../preview/patch.ts';
 import type { RenderRequest } from '../preview/protocol.ts';
 import { proseRoot } from '../preview/shadow.ts';
-import type { Channel } from '../types.ts';
 import { CircleAlert } from './icons.ts';
 
+/** 排好版的正文，与前台用同一套渲染与样式。挂载期间跟着 value 更新。 */
 let {
 	value,
-	channel,
 	media,
 	posts,
-	visible,
-	onpreview,
-	onupdated,
-	onlayout,
-	scroller = $bindable(),
-	article = $bindable(),
 }: {
 	value: string;
-	channel: Channel;
 	media: ReadonlyMap<string, MediaInfo> | undefined;
 	posts: ReadonlyMap<string, PostCard> | undefined;
-	visible: boolean;
-	onpreview: ((root: ShadowRoot) => void) | undefined;
-	/** 内容换过一次之后调用，用来重新对齐滚动。 */
-	onupdated: () => void;
-	/** 内容尺寸变了（图片、字体加载完）之后调用。 */
-	onlayout: () => void;
-	scroller?: HTMLDivElement | undefined;
-	article?: HTMLElement | null;
 } = $props();
 
 let host: HTMLDivElement | undefined = $state();
-let root: ShadowRoot | null = null;
+let article: HTMLElement | undefined = $state();
 let ready = $state(false);
 let busy = $state(false);
 let error = $state<string | null>(null);
@@ -45,17 +29,7 @@ let lastCost = 0;
 let sentAt = 0;
 
 $effect(() => {
-	if (!host) return;
-	const made = proseRoot(host, channel);
-	root = made.root;
-	article = made.article;
-});
-
-$effect(() => {
-	if (!article) return;
-	const observer = new ResizeObserver(() => onlayout());
-	observer.observe(article);
-	return () => observer.disconnect();
+	if (host) article = proseRoot(host, 'page').article;
 });
 
 function context(): RenderRequest['context'] {
@@ -70,12 +44,10 @@ function send(text: string) {
 	client ??= new RenderClient({
 		result: ({ html }) => {
 			lastCost = performance.now() - sentAt;
-			if (!article || !root) return;
+			if (!article) return;
 			applyPatch(article, html);
 			error = null;
 			ready = true;
-			onpreview?.(root);
-			onupdated();
 		},
 		error: (message) => {
 			error = message;
@@ -89,7 +61,7 @@ function send(text: string) {
 }
 
 $effect(() => {
-	if (!visible) return;
+	if (!article) return;
 	const text = value;
 	void media;
 	void posts;
@@ -103,7 +75,7 @@ onDestroy(() => client?.dispose());
 const empty = $derived(value.trim() === '');
 </script>
 
-<div class="preview" bind:this={scroller} tabindex="-1" aria-label="预览" role="region">
+<div class="preview">
 	<div class="host" bind:this={host} class:hidden={empty && ready}></div>
 	{#if empty}
 		<p class="state empty">正文还是空的。写下第一段，这里就会出现排好版的样子。</p>
@@ -129,10 +101,6 @@ const empty = $derived(value.trim() === '');
 <style>
 	.preview {
 		position: relative;
-		block-size: 100%;
-		overflow-y: auto;
-		overscroll-behavior: contain;
-		outline: none;
 	}
 	.hidden {
 		display: none;
@@ -156,7 +124,7 @@ const empty = $derived(value.trim() === '');
 	.busy {
 		padding: 0.1rem 0.6rem;
 		border: 1px solid var(--line);
-		border-radius: var(--r-round);
+		border-radius: 999px;
 		background: var(--paper-hi);
 		color: var(--ink-faint);
 		font-size: var(--fs--2);

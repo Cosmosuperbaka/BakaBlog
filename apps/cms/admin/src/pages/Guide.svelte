@@ -30,20 +30,18 @@ onMount(() => {
 		<div class="layout">
 			<div class="main">
 				<Panel title="我的约定" description="语气、标签怎么用、哪些事要先问你。用 Markdown 写，最多 20000 字。">
-					<fieldset class="editor" disabled={model.task.busy}>
-						<Body name="conventions" bind:value={model.form.conventions} />
-					</fieldset>
+					<div class="editor" inert={model.task.busy}>
+						<Body name="conventions" label="我的约定" bind:value={model.form.conventions} />
+					</div>
 					{#if model.task.fields.conventions}<p class="error" role="alert">{model.task.fields.conventions}</p>{/if}
 				</Panel>
 				<SaveBar dirty={tracker.dirty} saved={model.saved} busy={model.task.busy} label="保存约定" onsave={model.save} onreset={model.load} />
 			</div>
 
 			<aside class="facts" aria-label="系统给出的事实">
-				<Panel title="栏目" description="Agent 建草稿时要选一个栏目。" level={3} flush>
-					<ul class="plain">
-						{#each model.form.channels as channel (channel.key)}
-							<li><strong>{channel.name}</strong><span>{channel.note}</span></li>
-						{/each}
+				<Panel title="分类" description="Agent 建草稿时要从里面选一个。" level={3}>
+					<ul class="chips">
+						{#each model.form.categories as name (name)}<li class="chip">{name}</li>{/each}
 					</ul>
 				</Panel>
 				<Panel title="已有标签" description="写新文章时尽量复用。" level={3}>
@@ -53,15 +51,6 @@ onMount(() => {
 						</ul>
 					{:else}
 						<EmptyState compact title="还没有标签" description="发布带标签的文章后会出现在这里。" />
-					{/if}
-				</Panel>
-				<Panel title="已有系列" description="系列名要和这里写的一致。" level={3}>
-					{#if model.form.series.length}
-						<ul class="chips">
-							{#each model.form.series as item (item.name)}<li class="chip">{item.name}<span class="n">{item.count}</span></li>{/each}
-						</ul>
-					{:else}
-						<EmptyState compact title="还没有系列" />
 					{/if}
 				</Panel>
 			</aside>
@@ -105,31 +94,10 @@ onMount(() => {
 	}
 	.editor {
 		min-inline-size: 0;
-		margin: 0;
-		padding: 0;
-		border: 0;
 	}
 	.error {
 		margin: var(--s-2) 0 0;
 		color: var(--red);
-		font-size: var(--fs--1);
-	}
-	.plain {
-		display: grid;
-		margin: 0;
-		padding: 0;
-		list-style: none;
-	}
-	.plain li {
-		display: grid;
-		gap: 0.1rem;
-		padding: var(--s-3) var(--s-5);
-	}
-	.plain li + li {
-		border-block-start: 1px solid var(--line);
-	}
-	.plain span {
-		color: var(--ink-soft);
 		font-size: var(--fs--1);
 	}
 	.chips {
@@ -146,7 +114,6 @@ onMount(() => {
 		gap: 0.4em;
 		padding: 0.1rem 0.6rem;
 		border: 1px solid var(--line);
-		border-radius: var(--r-round);
 		background-color: var(--paper-hi);
 		font-size: var(--fs--1);
 	}

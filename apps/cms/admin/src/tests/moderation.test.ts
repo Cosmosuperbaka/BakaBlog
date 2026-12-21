@@ -4,14 +4,15 @@ import { expect, it, vi } from 'vitest';
 import CommentItem from '../components/comments/CommentItem.svelte';
 import { editPath } from '../lib/admin.svelte.ts';
 import { createClient } from '../lib/api.ts';
-import { comments, pendingCount } from '../lib/comments.svelte.ts';
+import { comments } from '../lib/comments.svelte.ts';
+import { overview } from '../lib/operations.svelte.ts';
 import Activity from '../pages/Activity.svelte';
 
 vi.mock('../lib/app.ts', async () => ({ api: (await import('../lib/api.ts')).createClient() }));
 
 function row(fields: Partial<CommentListItem>, busy = false) {
 	const api = createClient();
-	const model = comments(api, pendingCount(api));
+	const model = comments(api, overview(api));
 	model.list.busy = busy;
 	const item: CommentListItem = {
 		id: 'one',

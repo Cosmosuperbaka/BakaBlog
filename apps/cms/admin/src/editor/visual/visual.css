@@ -1,0 +1,219 @@
+/*
+ * 可视编辑区里比正文多出来的部分：控件、占位与编辑状态。
+ * 正文本身的样子全部来自 @bakablog/design/prose.css。
+ */
+
+.prose.visual {
+	min-block-size: 100%;
+	margin-inline: auto;
+	inline-size: 100%;
+	outline: none;
+	white-space: pre-wrap;
+	word-wrap: break-word;
+	font-variant-ligatures: none;
+	caret-color: var(--red);
+	/* 边写边重排会让前面的字跳动，编辑时不做两端对齐与整段优化。 */
+	text-align: start;
+	text-wrap: wrap;
+}
+.visual .is-empty::before {
+	content: attr(data-placeholder);
+	float: inline-start;
+	block-size: 0;
+	color: var(--ink-faint);
+	pointer-events: none;
+}
+.visual .ProseMirror-hideselection *::selection {
+	background: transparent;
+}
+.visual .ProseMirror-selectednode {
+	outline: 2px solid var(--focus);
+	outline-offset: 3px;
+}
+.ProseMirror-separator {
+	display: inline !important;
+	margin: 0 !important;
+	border: 0 !important;
+}
+.ProseMirror-gapcursor {
+	position: absolute;
+	display: none;
+	pointer-events: none;
+}
+.ProseMirror-gapcursor::after {
+	content: "";
+	position: absolute;
+	inset-block-start: -2px;
+	inline-size: 20px;
+	border-block-start: 1px solid var(--ink);
+}
+.ProseMirror-focused .ProseMirror-gapcursor {
+	display: block;
+}
+
+/* 控件：平时看着就是正文，指到或聚焦时才露出边线。 */
+.visual :is(input[type="text"], select) {
+	box-sizing: border-box;
+	min-inline-size: 0;
+	border: 0;
+	border-block-end: 1px solid transparent;
+	border-radius: 0;
+	color: inherit;
+	font: inherit;
+	background: transparent;
+}
+.visual select {
+	cursor: pointer;
+}
+.visual select option {
+	color: var(--ink);
+	background: var(--paper-hi);
+}
+.visual input[type="text"]:is(:hover, :focus) {
+	border-block-end-color: currentColor;
+}
+.visual input::placeholder {
+	color: var(--ink-faint);
+	font-weight: 400;
+}
+.visual :is(input, select):focus-visible {
+	outline: 2px solid var(--focus);
+	outline-offset: 2px;
+}
+
+.prose.visual .md-code-lang {
+	block-size: 2rem;
+	color: var(--on-red);
+}
+.prose.visual .md-code-title {
+	block-size: 2rem;
+	margin-inline-end: 0.5rem;
+}
+/* 行号由前台渲染时画出，编辑时没有逐行的元素，去掉那道竖线。 */
+.prose.visual .md-code code {
+	padding-inline: 1.25rem;
+	background: none;
+	white-space: pre;
+	outline: none;
+}
+
+.prose.visual .md-callout-title {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.75rem;
+}
+.prose.visual .md-callout-title .title {
+	flex: 1 1 12em;
+}
+
+.prose.visual .md-figure figcaption {
+	display: grid;
+	gap: 0.25rem;
+}
+.prose.visual .md-figure :is(.caption, .alt) {
+	inline-size: 100%;
+	text-align: center;
+}
+.prose.visual .md-figure .alt {
+	color: var(--ink-faint);
+	font-size: 0.8125rem;
+}
+.prose.visual .md-figure .missing {
+	margin: 0;
+	padding: 2.5rem 1rem;
+	border: 1px dashed var(--ink-soft);
+	color: var(--ink-soft);
+	font-size: 0.875rem;
+	overflow-wrap: anywhere;
+	text-align: center;
+}
+.prose.visual .md-figure [hidden] {
+	display: none;
+}
+
+.prose.visual ul:has(> .md-task) {
+	list-style: none;
+}
+.prose.visual .md-task > input {
+	cursor: pointer;
+}
+.prose.visual li > div > p {
+	margin-block: 0 0.4em;
+}
+
+.prose.visual .md-raw-inline {
+	color: var(--red);
+	font-family: var(--f-mono);
+	font-size: 0.85em;
+}
+
+/* 原文块：平时显示排好的样子，编辑时上面是原文、下面是预览。 */
+.prose.visual > .md-raw {
+	margin-block: var(--prose-block);
+}
+.visual .md-raw {
+	position: relative;
+	min-block-size: 1.5rem;
+}
+.visual .md-raw > .view {
+	cursor: text;
+}
+.visual .md-raw > :is(pre, .mark) {
+	display: none;
+}
+.visual .md-raw:is(.is-editing, .is-bare) > pre {
+	display: block;
+	margin: 0;
+	padding: 0.875rem 1.125rem;
+	border: var(--rule);
+	overflow-x: auto;
+	font-family: var(--f-mono);
+	font-size: var(--prose-code);
+	line-height: 1.75;
+	text-align: start;
+	white-space: pre-wrap;
+	background: var(--paper-code);
+}
+.visual .md-raw.is-editing > .mark {
+	display: block;
+	inline-size: fit-content;
+	padding: 0.125rem 0.625rem;
+	color: var(--paper);
+	font-size: 0.8125rem;
+	line-height: 1.6;
+	background: var(--ink);
+}
+.visual .md-raw.is-editing > .view {
+	margin-block-start: 1rem;
+}
+.visual .md-raw.is-bare > .view {
+	display: none;
+}
+.visual .md-raw:not(.is-editing):hover {
+	outline: 1px solid var(--line);
+	outline-offset: 6px;
+}
+
+.prose.visual .uploading {
+	inline-size: fit-content;
+	margin-block: 0.5rem;
+	padding: 0.25rem 0.75rem;
+	border: 1px dashed var(--ink-soft);
+	color: var(--ink-soft);
+	font-size: 0.875rem;
+	text-indent: 0;
+}
+
+/* 检查出问题的块，左边画一道线，悬停显示原因。 */
+.visual .has-issue {
+	box-shadow: -1rem 0 0 -0.8125rem var(--issue);
+}
+.visual .has-issue[data-level="error"] {
+	--issue: var(--red);
+}
+.visual .has-issue[data-level="warning"] {
+	--issue: var(--ochre);
+}
+.visual .has-issue[data-level="hint"] {
+	--issue: var(--ink-faint);
+}

@@ -1,49 +1,62 @@
 <script lang="ts">
-import { type Channel, channelNotes, channelSchema, type PostStatus } from '@bakablog/contract';
-import PenLine from '@lucide/svelte/icons/pen-line';
+import { type PostStatus, postStatusSchema } from '@bakablog/contract';
 import Search from '@lucide/svelte/icons/search';
 import { onMount } from 'svelte';
 import Feedback from '../components/Feedback.svelte';
 import Pager from '../components/Pager.svelte';
 import PostRow from '../components/post/PostRow.svelte';
 import TrashRow from '../components/post/TrashRow.svelte';
+import PageHead from '../components/shell/PageHead.svelte';
 import Button from '../components/ui/Button.svelte';
 import EmptyState from '../components/ui/EmptyState.svelte';
 import Input from '../components/ui/Input.svelte';
-import Panel from '../components/ui/Panel.svelte';
-import Segmented from '../components/ui/Segmented.svelte';
-import Select from '../components/ui/Select.svelte';
 import Skeleton from '../components/ui/Skeleton.svelte';
 import Table from '../components/ui/Table.svelte';
-import { editPath } from '../lib/admin.svelte.ts';
+import Tabs from '../components/ui/Tabs.svelte';
+import { editPath, paths } from '../lib/admin.svelte.ts';
 import { admin, api } from '../lib/app.ts';
 import { posts } from '../lib/posts.svelte.ts';
-import { siteIndex } from '../lib/site-index.svelte.ts';
+
+type Filter = 'all' | PostStatus | 'trash';
 
 const trash = admin.route.page === 'trash';
-const model = posts(api, trash);
+const model = posts(api, trash, admin.summary);
 const { list, action } = model;
 let loaded = $state(false);
 onMount(() => {
-	void list.load().then(() => (loaded = true));
-	void siteIndex.load();
+	// 从回收站点回某个状态时，状态写在地址里。
+	const status = postStatusSchema.safeParse(new URLSearchParams(location.search).get('status'));
+	if (!trash && status.success) list.filters.status = status.data;
+	void list.apply().then(() => (loaded = true));
+	return () => clearTimeout(typing);
 });
 
-const statuses: { value: PostStatus | undefined; label: string }[] = [
-	{ value: undefined, label: '全部' },
-	{ value: 'draft', label: '草稿' },
-	{ value: 'scheduled', label: '定时' },
-	{ value: 'published', label: '已发布' },
-];
-const channels = [
-	...channelSchema.options.map((value) => ({ value, label: channelNotes[value].name })),
-];
-const tags = $derived(siteIndex.tags.map((tag) => ({ value: tag, label: tag })));
-const filtered = $derived(
-	!!(list.filters.status || list.filters.channel || list.filters.tag || list.filters.q),
-);
+const counts = $derived(admin.summary.stats?.posts);
+const current = $derived<Filter>(trash ? 'trash' : (list.filters.status ?? 'all'));
+const tabs = $derived.by(() => {
+	const items: { key: Filter; label: string; count?: number | undefined; href?: string }[] = [
+		{
+			key: 'all',
+			label: '全部',
+			count: counts && counts.draft + counts.scheduled + counts.published,
+		},
+		{ key: 'published', label: '已发布', count: counts?.published },
+		{ key: 'draft', label: '草稿', count: counts?.draft },
+	];
+	if (counts?.scheduled || current === 'scheduled')
+		items.push({ key: 'scheduled', label: '定时', count: counts?.scheduled });
+	if (trash)
+		for (const item of items)
+			item.href = item.key === 'all' ? paths.posts : `${paths.posts}?status=${item.key}`;
+	items.push({ key: 'trash', label: '回收站', count: counts?.trashed, href: paths.trash });
+	return items;
+});
 
-// 搜索框停笔半秒再查，下拉与分段选中即查。
+function pick(key: Filter) {
+	list.filters.status = key === 'all' || key === 'trash' ? undefined : key;
+	void list.apply();
+}
+// 搜索框停笔半秒再查，页签选中即查。
 let typing: ReturnType<typeof setTimeout> | undefined;
 function search() {
 	clearTimeout(typing);
@@ -51,116 +64,95 @@ function search() {
 }
 function clear() {
 	list.filters.status = undefined;
-	list.filters.channel = undefined as Channel | undefined;
-	list.filters.tag = undefined;
 	list.filters.q = undefined;
 	void list.apply();
 }
 </script>
 
-<div class="posts">
+<PageHead title="文章">
+	{#snippet actions()}<Button variant="primary" href={editPath(null)}>新建文章</Button>{/snippet}
+</PageHead>
+
+<div class="filters">
+	<Tabs label="按状态筛选" items={tabs} {current} onselect={pick} />
 	{#if !trash}
-		<form class="filters" role="search" onsubmit={(event) => { event.preventDefault(); void list.apply(); }}>
-			<Segmented label="按状态筛选" name="status" options={statuses} bind:value={list.filters.status} onchange={() => list.apply()} />
-			<Select name="channel" size="sm" placeholder="全部栏目" options={channels} bind:value={list.filters.channel} onchange={() => list.apply()} aria-label="按栏目筛选" />
-			<Select name="tag" size="sm" placeholder="全部标签" options={tags} bind:value={list.filters.tag} onchange={() => list.apply()} aria-label="按标签筛选" />
-			<div class="q">
-				<Input name="q" size="sm" icon={Search} placeholder="搜标题、摘要与正文" bind:value={list.filters.q} oninput={search} aria-label="搜索文章" />
-			</div>
-			<Button variant="primary" icon={PenLine} href={editPath(null)}>写文章</Button>
+		<form class="search" role="search" onsubmit={(event) => { event.preventDefault(); clearTimeout(typing); void list.apply(); }}>
+			<Input name="q" size="sm" icon={Search} placeholder="标题、摘要或正文" bind:value={list.filters.q} oninput={search} aria-label="搜索文章" />
 		</form>
-	{:else}
-		<p class="lead">移进回收站的文章保留三十天，期间可以恢复为草稿；到期连同历史版本一起清除。</p>
 	{/if}
-
-	<Feedback task={action} quiet />
-
-	<Panel flush>
-		{#if !loaded && list.busy}
-			<div class="skeleton"><Skeleton rows={6} label="正在读取文章" /></div>
-		{:else if !loaded && list.error}
-			<div class="skeleton"><Feedback task={list} retry={() => list.load()} /></div>
-		{:else if list.items.length === 0}
-			{#if trash}
-				<EmptyState title="回收站是空的" description="删掉的文章会先放在这里，三十天内都能拿回来。" />
-			{:else if filtered}
-				<EmptyState compact title="没有符合条件的文章" description="换个筛选条件，或者清掉筛选看全部。">
-					{#snippet actions()}<Button onclick={clear}>清除筛选</Button>{/snippet}
-				</EmptyState>
-			{:else}
-				<EmptyState title="还没有文章" description="写下第一篇，它的那枝花会按发表的月份开出来。">
-					{#snippet actions()}<Button variant="primary" icon={PenLine} href={editPath(null)}>写文章</Button>{/snippet}
-				</EmptyState>
-			{/if}
-		{:else}
-			<Table caption={trash ? '回收站里的文章' : '文章'} busy={list.busy || action.busy} compact>
-				{#snippet head()}
-					<tr>
-						<th scope="col">标题</th>
-						<th scope="col">栏目</th>
-						{#if trash}
-							<th scope="col">移入时间</th>
-						{:else}
-							<th scope="col">状态</th>
-							<th scope="col">标签</th>
-							<th scope="col">更新</th>
-						{/if}
-						<th scope="col"><span class="sr-only">操作</span></th>
-					</tr>
-				{/snippet}
-				{#each list.items as item (item.id)}
-					{#if trash}
-						<TrashRow {item} {model} />
-					{:else}
-						<PostRow {item} {model} />
-					{/if}
-				{/each}
-			</Table>
-		{/if}
-		{#snippet footer()}
-			{#if list.total > list.limit}<Pager {list} />{:else if list.items.length}<p class="total">共 {list.total} 篇</p>{/if}
-		{/snippet}
-	</Panel>
 </div>
 
+{#if trash}<p class="lead">文章在回收站里保留三十天，期间可以恢复为草稿；到期连同历史版本一起清除。</p>{/if}
+<Feedback task={action} quiet />
+
+{#if !loaded && !list.error}
+	<Skeleton rows={6} label="正在读取文章" />
+{:else if list.error && list.items.length === 0}
+	<Feedback task={list} quiet retry={() => list.load()} />
+{:else if list.items.length === 0}
+	{#if trash}
+		<EmptyState title="回收站是空的" description="删掉的文章会先放在这里，三十天内都能拿回来。" />
+	{:else if list.filters.status || list.filters.q}
+		<EmptyState title="没有符合条件的文章" description="换个状态或关键词，或者看看全部文章。">
+			{#snippet actions()}<Button onclick={clear}>看全部文章</Button>{/snippet}
+		</EmptyState>
+	{:else}
+		<EmptyState title="还没有文章" description="从第一篇开始写吧，没写完会自动存成草稿。">
+			{#snippet actions()}<Button variant="primary" href={editPath(null)}>新建文章</Button>{/snippet}
+		</EmptyState>
+	{/if}
+{:else}
+	<Table caption={trash ? '回收站里的文章' : '文章'} busy={list.busy || action.busy}>
+		{#snippet head()}
+			<tr>
+				<th scope="col" class="wide">标题</th>
+				<th scope="col">分类</th>
+				{#if trash}
+					<th scope="col">移入时间</th>
+				{:else}
+					<th scope="col">状态</th>
+					<th scope="col">来源</th>
+					<th scope="col">更新于</th>
+				{/if}
+				<th scope="col"><span class="sr-only">操作</span></th>
+			</tr>
+		{/snippet}
+		{#each list.items as item (item.id)}
+			{#if trash}
+				<TrashRow {item} {model} />
+			{:else}
+				<PostRow {item} {model} />
+			{/if}
+		{/each}
+	</Table>
+	{#if list.total > list.limit || list.error}<div class="pager"><Pager {list} /></div>{/if}
+{/if}
+
 <style>
-	.posts {
-		display: grid;
-		gap: var(--s-4);
-	}
 	.filters {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: var(--s-2) var(--s-3);
+		justify-content: space-between;
+		gap: var(--s-3) var(--s-5);
+		margin-block-end: var(--s-4);
 	}
-	.filters :global(select) {
-		min-inline-size: 7.5rem;
+	.search {
+		inline-size: 15rem;
 	}
-	.q {
-		flex: 1 1 14rem;
-		max-inline-size: 22rem;
-		margin-inline-end: auto;
+	.wide {
+		inline-size: 48%;
 	}
 	.lead {
+		margin-block-end: var(--s-4);
 		color: var(--ink-soft);
-		font-family: var(--f-serif);
-		font-weight: 400;
 	}
-	.skeleton {
-		padding: var(--s-4) var(--s-5);
+	.pager {
+		margin-block-start: var(--s-4);
 	}
-	.total {
-		color: var(--ink-soft);
-		font-size: var(--fs--1);
-		text-align: end;
-	}
-	.sr-only {
-		position: absolute;
-		inline-size: 1px;
-		block-size: 1px;
-		overflow: hidden;
-		clip-path: inset(50%);
-		white-space: nowrap;
+	@media (width < 40rem) {
+		.search {
+			inline-size: 100%;
+		}
 	}
 </style>

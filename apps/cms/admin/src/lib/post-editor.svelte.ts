@@ -76,6 +76,8 @@ export function postEditor(
 	let restoredId = $state<string | null>(null);
 	let check = $state.raw<PostCheck | null>(null);
 	let at = $state('');
+	/** 站点设置里的分类，供下拉选择。 */
+	let categories = $state.raw<string[]>([]);
 	let timer: (() => void) | undefined;
 	let pending: Promise<boolean> | null = null;
 	let disposed = false;
@@ -143,12 +145,17 @@ export function postEditor(
 	}
 	function load() {
 		return loading.run(async () => {
-			if (initialId) {
-				open(await api.postGet(initialId));
+			const [site, existing] = await Promise.all([
+				api.siteSettingsGet(),
+				initialId ? api.postGet(initialId) : null,
+			]);
+			categories = site.categories;
+			if (existing) {
+				open(existing);
 				return;
 			}
 			// 新文章默认归到第一个分类；基线一起改，才不算作改动。
-			const [first] = (await api.siteSettingsGet()).categories;
+			const [first] = categories;
 			if (first) {
 				baseline = { ...baseline, category: first };
 				form.category = first;
@@ -345,6 +352,9 @@ export function postEditor(
 		},
 		get post() {
 			return post;
+		},
+		get categories() {
+			return categories;
 		},
 		get remote() {
 			return remote;

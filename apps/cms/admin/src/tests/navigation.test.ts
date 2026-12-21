@@ -6,7 +6,7 @@ import { expect, it, vi } from 'vitest';
 import { createAdmin, editPath, match, paths, revisionPath } from '../lib/admin.svelte.ts';
 import type { Transport } from '../lib/api.ts';
 import { leaveMessage } from '../lib/leave-guard.svelte.ts';
-import { published } from './post.ts';
+import { published, site } from './post.ts';
 import { localBackups } from './storage.ts';
 import { watchEditor, watchGuard } from './watch.svelte.ts';
 
@@ -41,8 +41,10 @@ function environment(path: string, readerOrigin: string | null = null) {
 			return Response.json({ authenticated, readerOrigin: authenticated ? readerOrigin : null });
 		if (url === buildPath('login') || url === buildPath('logout'))
 			return Response.json({ authenticated });
-		if (url === buildPath('commentPendingCount') && authenticated)
-			return Response.json({ count: 2 });
+		if (authenticated && [buildPath('stats'), buildPath('deploySettingsGet')].includes(url))
+			return Response.json({});
+		if (url === buildPath('siteSettingsGet')) return Response.json(site);
+		if (url === buildPath('postGet', { id: published.id })) return Response.json(published);
 		return Response.json(
 			{ error: { code: 'unauthenticated', message: '请登录' } },
 			{ status: 401 },
@@ -107,7 +109,7 @@ it('未保存时阻止跳转与关闭，可取消后退，确认后支持前进'
 	const event = { preventDefault: vi.fn() };
 	admin.beforeUnload(event as unknown as BeforeUnloadEvent);
 	expect(event.preventDefault).toHaveBeenCalledOnce();
-	admin.go(paths.notes);
+	admin.go(paths.friends);
 	expect(admin.route.page).toBe('edit');
 	history.go(-1);
 	admin.pop();
@@ -128,7 +130,7 @@ it('任一受保护请求失效后只跳一次，重新登录恢复本页未保�
 	await login();
 	const first = admin.openEditor();
 	first.model.form.body = '保留我';
-	await Promise.allSettled([admin.api.stats(), admin.api.postList()]);
+	await Promise.allSettled([admin.api.tagList(), admin.api.postList()]);
 	expect(location.searchParams.get('next')).toBe(editPath(null));
 	expect(admin.authenticated).toBe(false);
 	first.close();
@@ -154,7 +156,6 @@ it('己：已发布文章输入不足一秒就离页，补写当前正文、基�
 	vi.useFakeTimers();
 	const { data, onlyBackup } = localBackups();
 	const { admin, transport, confirm } = environment(editPath(published.id));
-	transport.mockResolvedValueOnce(Response.json(published));
 	const { model, load, close } = admin.openEditor();
 	const stop = watchEditor(model);
 	onTestFinished(() => {
@@ -192,8 +193,7 @@ it('戊：其他页更改或丢弃备份及时通知，打开中的候选会刷�
 		vi.unstubAllGlobals();
 	});
 	function tab() {
-		const { admin, browser, transport } = environment(editPath(published.id));
-		transport.mockResolvedValueOnce(Response.json(published));
+		const { admin, browser } = environment(editPath(published.id));
 		const editor = admin.openEditor();
 		function notify(key: string | null, newValue: string | null) {
 			browser.dispatchEvent(
@@ -242,14 +242,14 @@ it('页面登记了未保存的改动时，关闭、跳转与注销都先确认�
 	const event = { preventDefault: vi.fn(), returnValue: false };
 	admin.beforeUnload(event as unknown as BeforeUnloadEvent);
 	expect(event.preventDefault).toHaveBeenCalledOnce();
-	admin.go(paths.notes);
+	admin.go(paths.friends);
 	expect(confirm).toHaveBeenCalledWith(leaveMessage);
 	expect(admin.route.page).toBe('site');
 	unsaved = false;
-	admin.go(paths.notes);
-	expect(admin.route.page).toBe('notes');
+	admin.go(paths.friends);
+	expect(admin.route.page).toBe('friends');
 	unsaved = true;
 	stop();
-	admin.go(paths.tags);
-	expect(admin.route.page).toBe('tags');
+	admin.go(paths.comments);
+	expect(admin.route.page).toBe('comments');
 });

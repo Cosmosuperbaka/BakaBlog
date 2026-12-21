@@ -14,6 +14,10 @@ export const calloutNames: Record<CalloutKind, string> = {
 	caution: '危险',
 };
 
+// 同一编辑器里复制粘贴要经过一遍 HTML，各节点的属性都写在标签上带过去。
+const loose = (tight: boolean) => (tight ? {} : { 'data-loose': '' });
+const tightness = (dom: HTMLElement) => ({ tight: !dom.hasAttribute('data-loose') });
+
 const nodes = {
 	doc: { content: 'block+' },
 	paragraph: {
@@ -48,13 +52,19 @@ const nodes = {
 		parseDOM: [
 			{
 				tag: 'aside.md-callout',
-				getAttrs: (dom) => ({ kind: dom.getAttribute('data-kind') ?? 'note', title: '' }),
+				getAttrs: (dom) => {
+					const kind = dom.getAttribute('data-kind') as CalloutKind;
+					return {
+						kind: calloutKinds.includes(kind) ? kind : 'note',
+						title: dom.getAttribute('data-title') ?? '',
+					};
+				},
 				contentElement: '.md-callout-body',
 			},
 		],
 		toDOM: (node) => [
 			'aside',
-			{ class: 'md-callout', 'data-kind': node.attrs.kind },
+			{ class: 'md-callout', 'data-kind': node.attrs.kind, 'data-title': node.attrs.title },
 			['div', { class: 'md-callout-body' }, 0],
 		],
 	},
@@ -62,8 +72,8 @@ const nodes = {
 		group: 'block',
 		content: 'list_item+',
 		attrs: { tight: { default: true, validate: 'boolean' } },
-		parseDOM: [{ tag: 'ul' }],
-		toDOM: () => ['ul', 0],
+		parseDOM: [{ tag: 'ul', getAttrs: tightness }],
+		toDOM: (node) => ['ul', loose(node.attrs.tight), 0],
 	},
 	ordered_list: {
 		group: 'block',
@@ -73,19 +83,39 @@ const nodes = {
 			tight: { default: true, validate: 'boolean' },
 		},
 		parseDOM: [
-			{ tag: 'ol', getAttrs: (dom) => ({ start: Number(dom.getAttribute('start') ?? 1) || 1 }) },
+			{
+				tag: 'ol',
+				getAttrs: (dom) => ({
+					start: Number(dom.getAttribute('start') ?? 1) || 1,
+					...tightness(dom),
+				}),
+			},
 		],
-		toDOM: (node) => ['ol', node.attrs.start === 1 ? {} : { start: node.attrs.start }, 0],
+		toDOM: (node) => [
+			'ol',
+			{
+				...(node.attrs.start === 1 ? {} : { start: node.attrs.start }),
+				...loose(node.attrs.tight),
+			},
+			0,
+		],
 	},
 	list_item: {
 		content: 'paragraph block*',
 		defining: true,
 		attrs: { checked: { default: null } },
-		parseDOM: [{ tag: 'li' }],
+		parseDOM: [
+			{
+				tag: 'li',
+				getAttrs: (dom) => ({
+					checked: dom.classList.contains('md-task') ? dom.hasAttribute('data-checked') : null,
+				}),
+			},
+		],
 		toDOM: (node) =>
 			node.attrs.checked === null
 				? ['li', 0]
-				: ['li', { class: 'md-task', 'data-checked': String(node.attrs.checked) }, 0],
+				: ['li', { class: 'md-task', ...(node.attrs.checked && { 'data-checked': '' }) }, 0],
 	},
 	code_block: {
 		group: 'block',
@@ -97,8 +127,21 @@ const nodes = {
 			lang: { default: '', validate: 'string' },
 			title: { default: '', validate: 'string' },
 		},
-		parseDOM: [{ tag: 'pre', preserveWhitespace: 'full' }],
-		toDOM: () => ['pre', ['code', 0]],
+		parseDOM: [
+			{
+				tag: 'pre',
+				preserveWhitespace: 'full',
+				getAttrs: (dom) => ({
+					lang: dom.getAttribute('data-lang') ?? '',
+					title: dom.getAttribute('data-title') ?? '',
+				}),
+			},
+		],
+		toDOM: (node) => [
+			'pre',
+			{ 'data-lang': node.attrs.lang || null, 'data-title': node.attrs.title || null },
+			['code', 0],
+		],
 	},
 	figure: {
 		group: 'block',
@@ -119,7 +162,10 @@ const nodes = {
 				}),
 			},
 		],
-		toDOM: (node) => ['img', { src: node.attrs.src, alt: node.attrs.alt }],
+		toDOM: (node) => [
+			'img',
+			{ src: node.attrs.src, alt: node.attrs.alt, title: node.attrs.title || null },
+		],
 	},
 	rule: {
 		group: 'block',
@@ -133,7 +179,8 @@ const nodes = {
 		marks: '',
 		code: true,
 		defining: true,
-		toDOM: () => ['pre', { class: 'raw' }, ['code', 0]],
+		parseDOM: [{ tag: 'pre.md-raw', priority: 60, preserveWhitespace: 'full' }],
+		toDOM: () => ['pre', { class: 'md-raw' }, ['code', 0]],
 	},
 	text: { group: 'inline' },
 	hard_break: {
@@ -149,7 +196,14 @@ const nodes = {
 		group: 'inline',
 		atom: true,
 		attrs: { text: { validate: 'string' } },
-		toDOM: (node) => ['code', { class: 'raw-inline' }, node.attrs.text],
+		parseDOM: [
+			{
+				tag: 'code.md-raw-inline',
+				priority: 60,
+				getAttrs: (dom) => ({ text: dom.textContent ?? '' }),
+			},
+		],
+		toDOM: (node) => ['code', { class: 'md-raw-inline' }, node.attrs.text],
 	},
 } satisfies Record<string, NodeSpec>;
 

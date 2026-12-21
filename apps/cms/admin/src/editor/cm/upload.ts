@@ -2,16 +2,15 @@
  * 粘贴或拖入图片：上传期间在正文里放一个占位（只是装饰，不写进正文，也不进撤销历史），
  * 传完换成图片写法，失败就撤掉占位并告诉页面原因。可以同时传多张，落下的顺序与放入时一致。
  */
-import { type ChangeDesc, StateEffect, StateField } from '@codemirror/state';
+import { StateEffect, StateField } from '@codemirror/state';
 import { Decoration, EditorView, WidgetType } from '@codemirror/view';
+import type { PickedImage, SurfaceHost } from '../types.ts';
 
 export interface Pending {
 	id: number;
 	pos: number;
 	name: string;
 }
-
-export type UploadResult = { path: string; alt?: string };
 
 const addPending = StateEffect.define<readonly Pending[]>();
 const finishPending = StateEffect.define<number>();
@@ -22,7 +21,7 @@ const finishPending = StateEffect.define<number>();
  */
 export function mapPending(
 	list: readonly Pending[],
-	changes: ChangeDesc,
+	changes: { mapPos(pos: number, side: -1 | 1): number },
 	finishing: number | null,
 ): Pending[] {
 	return list
@@ -84,7 +83,7 @@ export const pendingField = StateField.define<readonly Pending[]>({
 });
 
 /** 图片写法；替代文字里的方括号要转义，不然会提前结束。 */
-export function imageMarkdown(result: UploadResult, fileName: string): string {
+export function imageMarkdown(result: PickedImage, fileName: string): string {
 	const alt = (result.alt ?? fileName.replace(/\.[^.]+$/, '')).replace(/[[\]\\]/g, (c) => `\\${c}`);
 	// encodeURIComponent 不编码圆括号，这里手动转成百分号形式。
 	const path = result.path.replace(
@@ -122,8 +121,7 @@ export function startUploads(
 	view: EditorView,
 	files: readonly File[],
 	pos: number,
-	upload: (file: File) => Promise<UploadResult>,
-	onError: (name: string, reason: string) => void,
+	host: Pick<SurfaceHost, 'upload' | 'notify'>,
 ) {
 	// 光标在一行中间时落到行尾，不把一句话拆开；占位也画在这一行下面。
 	const line = view.state.doc.lineAt(pos);
@@ -131,7 +129,7 @@ export function startUploads(
 	const items = files.map((file) => ({ id: ++seq, pos: at, name: file.name || '图片', file }));
 	view.dispatch({ effects: addPending.of(items.map(({ file: _, ...p }) => p)) });
 	for (const item of items) {
-		upload(item.file).then(
+		host.upload(item.file).then(
 			(result) => {
 				const current = view.state.field(pendingField, false)?.find((p) => p.id === item.id);
 				if (!current) return;
@@ -149,13 +147,9 @@ export function startUploads(
 			(error: unknown) => {
 				if (!view.state.field(pendingField, false)?.some((p) => p.id === item.id)) return;
 				view.dispatch({ effects: finishPending.of(item.id) });
-				onError(item.name, error instanceof Error ? error.message : String(error));
+				const reason = error instanceof Error ? error.message : String(error);
+				host.notify(`${item.name} 没有传上去：${reason}`);
 			},
 		);
 	}
-}
-
-/** 正文里还有没传完的图片。 */
-export function hasPending(view: EditorView) {
-	return (view.state.field(pendingField, false)?.length ?? 0) > 0;
 }

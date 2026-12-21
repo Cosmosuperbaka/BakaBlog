@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { actionTone } from './activity.ts';
-import { bytes, when } from './time.ts';
+import { bytes, stamp, when } from './time.ts';
 
 describe('when', () => {
 	const now = new Date(2026, 11, 13, 15, 30);
@@ -21,6 +21,14 @@ describe('when', () => {
 	});
 });
 
+describe('stamp', () => {
+	it('今年的写到分钟，往年的只写日期，位数固定', () => {
+		const now = new Date(2026, 2, 21, 12, 0);
+		expect(stamp(new Date(2026, 0, 5, 8, 3).toISOString(), now)).toBe('01-05 08:03');
+		expect(stamp(new Date(2025, 11, 18, 21, 40).toISOString(), now)).toBe('2025-12-18');
+	});
+});
+
 describe('bytes', () => {
 	it('按 1024 进位，小于 10 留一位小数', () => {
 		expect(bytes(512)).toBe('512 B');
@@ -33,7 +41,7 @@ describe('actionTone', () => {
 	it('删除与失败是朱砂，发布是石绿，撤回不算发布', () => {
 		expect(actionTone('post.purge')).toBe('danger');
 		expect(actionTone('auth.login_failed')).toBe('danger');
-		expect(actionTone('note.publish')).toBe('ok');
-		expect(actionTone('note.unpublish')).toBe('neutral');
+		expect(actionTone('post.publish')).toBe('ok');
+		expect(actionTone('post.unpublish')).toBe('neutral');
 	});
 });

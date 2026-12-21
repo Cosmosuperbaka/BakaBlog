@@ -1,6 +1,6 @@
 /**
  * 预览的影子树：正文样式与管理界面的样式互不干扰。
- * 字体的 @font-face 在影子树里不生效，必须声明在文档上：本站三族字体由页面引入，
+ * 字体的 @font-face 在影子树里不生效，必须声明在文档上：本站字体由页面引入，
  * KaTeX 的字体在这里从它的样式表里挑出来挂到文档上，只挂一次。
  */
 import prose from '@bakablog/design/prose.css?inline';
@@ -27,22 +27,18 @@ function shadowSheets() {
 	return sheets;
 }
 
-/** 在宿主上建影子树，返回正文容器（`.prose`，带 data-channel）。 */
-export function proseRoot(
-	host: HTMLElement,
-	channel: string,
-): { root: ShadowRoot; article: HTMLElement } {
+/** 在宿主上建影子树，返回正文容器。`fragment` 是可视编辑里的一小块，外面不留版心。 */
+export function proseRoot(host: HTMLElement, layout: 'page' | 'fragment') {
 	const root = host.shadowRoot ?? host.attachShadow({ mode: 'open' });
 	root.adoptedStyleSheets = shadowSheets();
 	let article = root.querySelector<HTMLElement>('article.prose');
 	if (!article) {
-		const page = document.createElement('div');
-		page.className = 'page';
+		const frame = document.createElement('div');
+		frame.className = layout;
 		article = document.createElement('article');
 		article.className = 'prose';
-		page.append(article);
-		root.append(page);
+		frame.append(article);
+		root.append(frame);
 	}
-	article.dataset.channel = channel;
 	return { root, article };
 }

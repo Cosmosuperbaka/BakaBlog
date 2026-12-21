@@ -16,7 +16,14 @@ async function start(status: 'draft' | 'published' | 'scheduled' = 'published') 
 	const backups = localBackups();
 	const { id } = await success(postSchema, f.request('postCreate', { data: draft }), 201);
 	const params = { id };
-	const names = ['postGet', 'postUpdate', 'postPublish', 'postSchedule', 'postUnpublish'] as const;
+	const names = [
+		'siteSettingsGet',
+		'postGet',
+		'postUpdate',
+		'postPublish',
+		'postSchedule',
+		'postUnpublish',
+	] as const;
 	const fetch: Transport = async (url, init) => {
 		const name = names.find(
 			(key) => routes[key].method === init.method && buildPath(key, params) === url,

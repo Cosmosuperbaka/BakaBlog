@@ -1,13 +1,12 @@
 /**
- * 把编辑区的各项能力拼成 CodeMirror 的扩展。页面相关的动作（保存、切换预览、上传）通过 hooks 传进来，
- * 取的是调用时的最新值，所以属性变化后不必重建编辑器。
+ * 把编辑区的各项能力拼成 CodeMirror 的扩展。页面相关的动作（保存、预览、上传）经 host 交出去。
  */
 
 import { defaultKeymap, history, historyKeymap, redo, undo } from '@codemirror/commands';
 import { deleteMarkupBackward } from '@codemirror/lang-markdown';
 import { indentUnit } from '@codemirror/language';
 import { openSearchPanel, search, searchKeymap } from '@codemirror/search';
-import { Compartment, EditorState, type Extension, Prec } from '@codemirror/state';
+import { EditorState, type Extension, Prec } from '@codemirror/state';
 import {
 	drawSelection,
 	dropCursor,
@@ -16,8 +15,10 @@ import {
 	keymap,
 	lineNumbers,
 	placeholder,
+	type ViewUpdate,
 } from '@codemirror/view';
 import { keys } from '../shortcuts.ts';
+import type { Command, SurfaceHost } from '../types.ts';
 import { blockDecorations } from './blocks.ts';
 import {
 	insertFootnote,
@@ -31,26 +32,11 @@ import {
 	wrapSelectionFilter,
 } from './commands.ts';
 import { issueGutter } from './issues.ts';
-import { gardenMarkdown } from './language.ts';
+import { paperMarkdown } from './language.ts';
 import { enterMarkup, indentListItem, outdentListItem, renumberFilter } from './lists.ts';
-import { type SlashHost, slashMenu } from './slash-trigger.ts';
-import { gardenHighlight, gardenTheme, phrasesZh } from './theme.ts';
-import { pendingField, startUploads, type UploadResult } from './upload.ts';
-
-export interface EditorHooks {
-	compact: boolean;
-	change(view: EditorView, docChanged: boolean): void;
-	save(): void;
-	togglePreview(): void;
-	toggleFocus(): void;
-	openHelp(): void;
-	issueClick(line: number): void;
-	upload(): ((file: File) => Promise<UploadResult>) | undefined;
-	notify(message: string, tone?: 'error' | 'info'): void;
-	slash: SlashHost;
-}
-
-export const placeholderSlot = new Compartment();
+import { slashMenu } from './slash-trigger.ts';
+import { paperHighlight, paperTheme, phrasesZh } from './theme.ts';
+import { pendingField, startUploads } from './upload.ts';
 
 const isImage = (file: File) => file.type.startsWith('image/');
 
@@ -58,31 +44,36 @@ function imageFiles(list: FileList | null | undefined): File[] {
 	return list ? [...list].filter(isImage) : [];
 }
 
-export const formatCommands = {
-	bold: toggleInline('**'),
-	italic: toggleInline('*'),
-	strike: toggleInline('~~'),
-	code: toggleInline('`'),
-	mark: toggleInline('=='),
-	link: insertLink,
-	h2: setHeading(2),
-	h3: setHeading(3),
-	h4: setHeading(4),
-	paragraph: setHeading(0),
-	ul: toggleLines('ul'),
-	ol: toggleLines('ol'),
-	task: toggleLines('task'),
-	quote: toggleLines('quote'),
-	codeBlock: templateCommand('```⟨ts⟩\n\n```', true),
-	table: templateCommand('| ⟨表头⟩ | 表头 |\n| --- | --- |\n|  |  |', true),
-	math: templateCommand('$$\n⟨E = mc^2⟩\n$$', true),
-	hr: templateCommand('---\n', true),
-	footnote: insertFootnote,
-	undo: (view: EditorView) => undo(view),
-	redo: (view: EditorView) => redo(view),
-};
+export const formatCommands: Record<Command | 'mark' | 'footnote', (view: EditorView) => boolean> =
+	{
+		paragraph: setHeading(0),
+		h2: setHeading(2),
+		h3: setHeading(3),
+		h4: setHeading(4),
+		bold: toggleInline('**'),
+		italic: toggleInline('*'),
+		strike: toggleInline('~~'),
+		code: toggleInline('`'),
+		mark: toggleInline('=='),
+		link: insertLink,
+		ul: toggleLines('ul'),
+		ol: toggleLines('ol'),
+		task: toggleLines('task'),
+		quote: toggleLines('quote'),
+		codeBlock: templateCommand('```⟨ts⟩\n\n```', true),
+		table: templateCommand('| ⟨表头⟩ | 表头 |\n| --- | --- |\n|  |  |', true),
+		callout: templateCommand('> [!NOTE]\n> ⟨内容⟩', true),
+		math: templateCommand('$$\n⟨E = mc^2⟩\n$$', true),
+		rule: templateCommand('---\n', true),
+		footnote: insertFootnote,
+		undo,
+		redo,
+	};
 
-export function createExtensions(hooks: EditorHooks, hint: string): Extension[] {
+export function createExtensions(
+	host: SurfaceHost,
+	changed: (update: ViewUpdate) => void,
+): Extension[] {
 	const run = (fn: () => void) => () => {
 		fn();
 		return true;
@@ -112,10 +103,8 @@ export function createExtensions(hooks: EditorHooks, hint: string): Extension[] 
 			{ key: keys.quote, run: formatCommands.quote },
 			{ key: keys.codeBlock, run: formatCommands.codeBlock },
 			{ key: keys.footnote, run: formatCommands.footnote },
-			{ key: keys.save, run: run(hooks.save), preventDefault: true },
-			{ key: keys.preview, run: run(hooks.togglePreview), preventDefault: true },
-			{ key: keys.focus, run: run(hooks.toggleFocus), preventDefault: true },
-			{ key: keys.help, run: run(hooks.openHelp), preventDefault: true },
+			{ key: keys.save, run: run(host.save), preventDefault: true },
+			{ key: keys.preview, run: run(host.preview), preventDefault: true },
 			{ key: keys.replace, run: openSearchPanel, preventDefault: true },
 		]),
 	);
@@ -125,16 +114,9 @@ export function createExtensions(hooks: EditorHooks, hint: string): Extension[] 
 			const files = imageFiles(event.clipboardData?.files);
 			if (files.length) {
 				event.preventDefault();
-				const upload = hooks.upload();
-				if (!upload) {
-					hooks.notify('这里不能直接粘贴图片，请用媒体库插入。');
-					return true;
-				}
 				const { from, to } = view.state.selection.main;
 				if (to > from) view.dispatch({ changes: { from, to }, userEvent: 'delete' });
-				startUploads(view, files, from, upload, (name, reason) =>
-					hooks.notify(`${name} 没有传上去：${reason}`, 'error'),
-				);
+				startUploads(view, files, from, host);
 				return true;
 			}
 			const text = event.clipboardData?.getData('text/plain') ?? '';
@@ -154,16 +136,9 @@ export function createExtensions(hooks: EditorHooks, hint: string): Extension[] 
 			const files = imageFiles(event.dataTransfer?.files);
 			if (!files.length) return false;
 			event.preventDefault();
-			const upload = hooks.upload();
-			if (!upload) {
-				hooks.notify('这里不能直接放入图片，请用媒体库插入。');
-				return true;
-			}
 			const pos =
 				view.posAtCoords({ x: event.clientX, y: event.clientY }) ?? view.state.selection.main.head;
-			startUploads(view, files, pos, upload, (name, reason) =>
-				hooks.notify(`${name} 没有传上去：${reason}`, 'error'),
-			);
+			startUploads(view, files, pos, host);
 			return true;
 		},
 	});
@@ -176,26 +151,24 @@ export function createExtensions(hooks: EditorHooks, hint: string): Extension[] 
 		EditorState.allowMultipleSelections.of(true),
 		EditorState.phrases.of(phrasesZh),
 		indentUnit.of('  '),
-		...(hooks.compact
-			? []
-			: [lineNumbers(), highlightActiveLineGutter(), issueGutter(hooks.issueClick)]),
-		gardenMarkdown(),
-		gardenHighlight,
-		gardenTheme,
+		lineNumbers(),
+		highlightActiveLineGutter(),
+		issueGutter,
+		paperMarkdown(),
+		paperHighlight,
+		paperTheme,
 		blockDecorations,
 		pendingField,
-		slashMenu(hooks.slash),
+		slashMenu(host),
 		search({ top: true }),
-		placeholderSlot.of(placeholder(hint)),
+		placeholder(host.placeholder),
 		EditorState.transactionFilter.of(renumberFilter),
 		EditorState.transactionFilter.of(wrapSelectionFilter),
 		markdownKeys,
 		keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap]),
 		dom,
-		EditorView.contentAttributes.of({ 'aria-label': '正文', lang: 'zh-CN', spellcheck: 'false' }),
-		EditorView.updateListener.of((update) => {
-			if (update.docChanged || update.selectionSet) hooks.change(update.view, update.docChanged);
-		}),
+		EditorView.contentAttributes.of({ lang: 'zh-CN', spellcheck: 'false', ...host.attributes }),
+		EditorView.updateListener.of(changed),
 	];
 }
 

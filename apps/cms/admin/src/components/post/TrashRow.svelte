@@ -1,5 +1,5 @@
 <script lang="ts">
-import { channelNotes, type PostSummary } from '@bakablog/contract';
+import type { PostSummary } from '@bakablog/contract';
 import ArchiveRestore from '@lucide/svelte/icons/archive-restore';
 import Trash2 from '@lucide/svelte/icons/trash-2';
 import type { posts } from '../../lib/posts.svelte.ts';
@@ -37,10 +37,10 @@ async function purge() {
 
 <tr>
 	<td class="title">
-		<span class="name">{item.title}</span>
-		<code>/{item.slug}</code>
+		<span class="name">{item.title || '（无标题）'}</span>
+		<code>/posts/{item.slug}</code>
 	</td>
-	<td class="nowrap">{channelNotes[item.channel].name}</td>
+	<td class="nowrap">{item.category}</td>
 	<td class="nowrap">
 		{#if item.deletedAt}
 			<time datetime={item.deletedAt} title={fullTime(item.deletedAt)}>{when(item.deletedAt)}</time>
@@ -59,11 +59,15 @@ async function purge() {
 	}
 	.name {
 		display: block;
+		font-family: var(--f-bold);
+		font-weight: 700;
+		font-size: var(--fs-1);
+		line-height: 1.5;
 	}
 	code {
 		color: var(--ink-soft);
-		font-family: var(--f-mono);
-		font-size: 0.75rem;
+		font-size: var(--fs--2);
+		overflow-wrap: anywhere;
 	}
 	.left {
 		display: block;

@@ -14,7 +14,7 @@ import Skeleton from '../Skeleton.svelte';
 import Table from '../Table.svelte';
 
 const rows = [
-	{ id: 'a1', title: '春分前后的庭院', status: 'published', words: 2380, date: '3月21日' },
+	{ id: 'a1', title: '春分前后的散步', status: 'published', words: 2380, date: '3月21日' },
 	{
 		id: 'b2',
 		title: '用 Svelte 5 重写管理界面',
@@ -68,7 +68,7 @@ let busy = $state(false);
 
 	<Panel title="列表" description="比表格松，每行可以有两行字；给 href 时整行可点。" flush>
 		<List label="最近的留言">
-			<ListRow title="春分前后的庭院" href="#a">
+			<ListRow title="春分前后的散步" href="#a">
 				{#snippet meta()}<span>小林</span><span>3 分钟前</span>{/snippet}
 				{#snippet trailing()}<Badge tone="warn">待审</Badge>{/snippet}
 			</ListRow>

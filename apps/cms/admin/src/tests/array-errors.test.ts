@@ -45,27 +45,23 @@ it('提示条只在有字段没有显示位置时才收起不了，并且只列�
 	unmount(app);
 });
 
-it('选图对话框多选到上限后，其余图不能再选', async () => {
-	api.mediaList = vi.fn().mockResolvedValue({ items: [media(1), media(2), media(3)], total: 3 });
+it('选图对话框点一张再确认，双击直接用', async () => {
+	api.mediaList = vi.fn().mockResolvedValue({ items: [media(1), media(2)], total: 2 });
 	const onpick = vi.fn();
-	const app = mount(MediaPicker, {
-		target: document.body,
-		props: { open: true, multiple: true, max: 2, onpick },
-	});
+	const app = mount(MediaPicker, { target: document.body, props: { open: true, onpick } });
 	await settle();
 	const cells = () => [...document.querySelectorAll<HTMLButtonElement>('button.cell')];
-	expect(cells()).toHaveLength(3);
+	const use = () =>
+		[...document.querySelectorAll('button')].find((button) =>
+			button.textContent?.includes('使用这张'),
+		);
+	expect(use()?.disabled).toBe(true);
 	for (const cell of cells()) cell.click();
 	await settle();
-	expect(cells().map((cell) => cell.getAttribute('aria-pressed'))).toEqual([
-		'true',
-		'true',
-		'false',
-	]);
-	expect(cells()[2]?.getAttribute('aria-disabled')).toBe('true');
-	expect(document.body.textContent).toContain('已经选满');
-	cells()[0]?.click();
-	await settle();
-	expect(cells()[2]?.getAttribute('aria-disabled')).toBeNull();
+	expect(cells().map((cell) => cell.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
+	use()?.click();
+	expect(onpick).toHaveBeenLastCalledWith(media(2));
+	cells()[0]?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+	expect(onpick).toHaveBeenLastCalledWith(media(1));
 	unmount(app);
 });

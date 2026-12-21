@@ -2,7 +2,8 @@
 
 .page {
 	box-sizing: border-box;
-	padding: var(--s-6) var(--s-6) 40vh;
+	--prose-bleed: var(--s-4);
+	padding: var(--s-5) var(--s-5) var(--s-8);
 }
 
 .prose {
@@ -13,6 +14,15 @@
 .prose :is(img, video, iframe, svg) {
 	max-inline-size: 100%;
 	block-size: auto;
+}
+
+/* 可视编辑里的一小块：前后距离由外面的块给。 */
+.fragment .prose {
+	max-inline-size: none;
+	pointer-events: none;
+}
+.fragment .prose > * {
+	margin-block: 0;
 }
 
 @media (width < 40rem) {

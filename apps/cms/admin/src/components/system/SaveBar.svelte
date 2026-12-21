@@ -71,7 +71,7 @@ let {
 	.dot {
 		inline-size: 0.5rem;
 		block-size: 0.5rem;
-		border-radius: var(--r-round);
+		border-radius: 999px;
 		background-color: var(--ochre);
 	}
 	.buttons {

@@ -5,6 +5,7 @@
  */
 import { Prec, StateEffect, StateField, type Transaction } from '@codemirror/state';
 import { type EditorView, keymap, ViewPlugin, type ViewUpdate } from '@codemirror/view';
+import type { SurfaceHost } from '../types.ts';
 
 export interface SlashState {
 	/** 斜杠所在的位置。 */
@@ -48,17 +49,7 @@ export const slashField = StateField.define<SlashState | null>({
 	update: nextSlash,
 });
 
-export interface SlashHost {
-	/** 状态变化时调用；coords 是斜杠左下角相对视口的位置。 */
-	change(
-		state: SlashState | null,
-		coords: { left: number; top: number; bottom: number } | null,
-	): void;
-	move(delta: number): void;
-	accept(): void;
-}
-
-export function slashMenu(host: SlashHost) {
+export function slashMenu(host: SurfaceHost) {
 	const plugin = ViewPlugin.fromClass(
 		class {
 			update(update: ViewUpdate) {
@@ -66,12 +57,12 @@ export function slashMenu(host: SlashHost) {
 				const after = update.state.field(slashField);
 				if (before === after && !update.geometryChanged) return;
 				if (!after) {
-					host.change(null, null);
+					host.slash(null);
 					return;
 				}
 				update.view.requestMeasure({
 					read: (view) => view.coordsAtPos(after.from, 1),
-					write: (coords) => host.change(after, coords),
+					write: (coords) => host.slash(coords && { query: after.query, coords }),
 				});
 			}
 		},
@@ -87,19 +78,19 @@ export function slashMenu(host: SlashHost) {
 		keymap.of([
 			{
 				key: 'ArrowDown',
-				run: when(() => host.move(1)),
+				run: when(() => host.slashMove(1)),
 			},
 			{
 				key: 'ArrowUp',
-				run: when(() => host.move(-1)),
+				run: when(() => host.slashMove(-1)),
 			},
 			{
 				key: 'Enter',
-				run: when(() => host.accept()),
+				run: when(() => host.slashAccept()),
 			},
 			{
 				key: 'Tab',
-				run: when(() => host.accept()),
+				run: when(() => host.slashAccept()),
 			},
 			{
 				key: 'Escape',

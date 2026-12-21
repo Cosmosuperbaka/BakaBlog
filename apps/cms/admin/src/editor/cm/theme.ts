@@ -9,7 +9,7 @@ import { mdTags } from './syntax.ts';
 
 const mark = { color: 'var(--ink-faint)' };
 
-export const gardenHighlight = syntaxHighlighting(
+export const paperHighlight = syntaxHighlighting(
 	HighlightStyle.define([
 		{ tag: t.heading1, fontSize: 'var(--fs-3)', lineHeight: '1.5', color: 'var(--ink)' },
 		{ tag: t.heading2, fontSize: 'var(--fs-2)', lineHeight: '1.6', color: 'var(--ink)' },
@@ -58,12 +58,10 @@ export const gardenHighlight = syntaxHighlighting(
 		{
 			tag: mdTags.highlight,
 			backgroundColor: 'color-mix(in oklab, var(--ochre) 22%, transparent)',
-			borderRadius: '2px',
 		},
 		{
 			tag: mdTags.spoiler,
 			backgroundColor: 'color-mix(in oklab, var(--ink) 12%, transparent)',
-			borderRadius: '2px',
 		},
 		{
 			tag: mdTags.footnote,
@@ -78,7 +76,6 @@ export const gardenHighlight = syntaxHighlighting(
 			fontFamily: 'var(--f-mono)',
 			fontSize: '0.8em',
 			padding: '0.1em 0.35em',
-			borderRadius: 'var(--r-seal)',
 		},
 		{
 			tag: mdTags.directive,
@@ -88,30 +85,31 @@ export const gardenHighlight = syntaxHighlighting(
 		},
 		{ tag: t.keyword, color: 'var(--red)' },
 		{ tag: mdTags.ruby, color: 'var(--ink)' },
-		{ tag: t.annotation, color: 'var(--ink-soft)', fontFamily: 'var(--f-serif)', fontSize: '0.88em' },
+		{
+			tag: t.annotation,
+			color: 'var(--ink-soft)',
+			fontFamily: 'var(--f-serif)',
+			fontSize: '0.88em',
+		},
 	]),
 );
 
-export const gardenTheme = EditorView.theme({
+export const paperTheme = EditorView.theme({
 	'&': {
-		height: '100%',
 		color: 'var(--ink)',
 		backgroundColor: 'transparent',
 		fontFamily: 'var(--f-serif)',
-		fontWeight: 'var(--w-serif)',
 		fontSize: 'var(--fs-1)',
 	},
 	'&.cm-focused': { outline: 'none' },
 	'.cm-scroller': {
 		fontFamily: 'inherit',
 		lineHeight: '1.9',
-		// 版心居中：行号跟着正文一起靠中，标记才贴得住对应的行。
-		paddingInline: 'max(var(--s-3), calc((100% - var(--editor-measure, 38em) - 3.5em) / 2))',
-		paddingBlock: 'var(--s-6) 40vh',
-		scrollPaddingBlock: 'var(--s-7)',
+		// 不自己滚动，跟着页面走；左右留白由外面的纸面给。
+		overflow: 'visible',
 	},
 	'.cm-content': {
-		maxWidth: 'var(--editor-measure, 38em)',
+		minWidth: '0',
 		padding: '0',
 		caretColor: 'var(--ink)',
 		lineBreak: 'strict',
@@ -140,10 +138,10 @@ export const gardenTheme = EditorView.theme({
 	'.cm-activeLineGutter': { backgroundColor: 'transparent', color: 'var(--ink-soft)' },
 	'.cm-activeLineGutter.cm-gutterElement': { opacity: '1' },
 	'.cm-placeholder': { color: 'var(--ink-faint)', fontFamily: 'var(--f-serif)' },
-	// 代码块：绀纸金泥，与正文里的代码块同一种纸。
+	// 代码块与正文里的同一种纸。
 	'.cm-md-code': {
-		backgroundColor: 'var(--paper-lo)',
-		color: 'var(--ochre)',
+		backgroundColor: 'var(--paper-code)',
+		color: 'var(--ink)',
 		fontFamily: 'var(--f-mono)',
 		fontSize: '0.88em',
 		lineHeight: '1.75',
@@ -151,27 +149,15 @@ export const gardenTheme = EditorView.theme({
 	},
 	'.cm-md-code .ͼ1, .cm-md-code *': { color: 'inherit' },
 	'.cm-md-code-first': {
-		borderTopLeftRadius: 'var(--r-ctl)',
-		borderTopRightRadius: 'var(--r-ctl)',
 		paddingTop: 'var(--s-1) !important',
 	},
 	'.cm-md-code-last': {
-		borderBottomLeftRadius: 'var(--r-ctl)',
-		borderBottomRightRadius: 'var(--r-ctl)',
 		paddingBottom: 'var(--s-1) !important',
 	},
-	'.cm-md-code-first, .cm-md-code-last': { color: 'var(--line)' },
+	'.cm-md-code-first, .cm-md-code-last': { color: 'var(--ink-faint)' },
 	'.cm-md-math': { backgroundColor: 'var(--paper-lo)' },
-	'.cm-md-math-first': {
-		borderTopLeftRadius: 'var(--r-ctl)',
-		borderTopRightRadius: 'var(--r-ctl)',
-	},
-	'.cm-md-math-last': {
-		borderBottomLeftRadius: 'var(--r-ctl)',
-		borderBottomRightRadius: 'var(--r-ctl)',
-	},
 	'.cm-md-quote': {
-		boxShadow: 'inset 2px 0 0 var(--green)',
+		boxShadow: 'inset 2px 0 0 var(--red)',
 		paddingLeft: 'var(--s-4) !important',
 	},
 	'.cm-md-table': { fontFamily: 'var(--f-mono)', fontSize: '0.88em' },
@@ -214,7 +200,6 @@ export const gardenTheme = EditorView.theme({
 		margin: 'var(--s-1) 0 var(--s-1) var(--s-3)',
 		padding: '0 var(--s-2)',
 		border: '1px dashed var(--ink)',
-		borderRadius: 'var(--r-ctl)',
 		color: 'var(--ink-soft)',
 		fontFamily: 'var(--f-serif)',
 		fontSize: 'var(--fs--1)',
@@ -239,7 +224,10 @@ export const gardenTheme = EditorView.theme({
 		color: 'var(--ink)',
 		fontFamily: 'var(--f-serif)',
 	},
-	'.cm-panels.cm-panels-top': { borderBottom: '1px solid var(--line)' },
+	'.cm-panels.cm-panels-top': {
+		top: 'calc(var(--tools-top, 0px) + var(--tools-h, 0px)) !important',
+		borderBottom: '1px solid var(--line)',
+	},
 	'.cm-panels.cm-panels-bottom': { borderTop: '1px solid var(--line)' },
 	'.cm-search': {
 		display: 'flex',
@@ -282,7 +270,6 @@ export const gardenTheme = EditorView.theme({
 		color: 'var(--ink)',
 		backgroundColor: 'var(--paper)',
 		border: '1px solid var(--ink)',
-		borderRadius: 'var(--r-ctl)',
 		padding: '0.2em 0.5em',
 		minWidth: '8em',
 		margin: '0',
@@ -295,7 +282,6 @@ export const gardenTheme = EditorView.theme({
 		backgroundImage: 'none',
 		backgroundColor: 'var(--paper)',
 		border: '1px solid var(--line)',
-		borderRadius: 'var(--r-ctl)',
 		padding: '0.15em 0.7em',
 		margin: '0',
 		cursor: 'pointer',
@@ -312,7 +298,6 @@ export const gardenTheme = EditorView.theme({
 		inlineSize: '1.8em',
 		blockSize: '1.8em',
 		border: 'none',
-		borderRadius: 'var(--r-ctl)',
 		background: 'transparent',
 		color: 'var(--ink-soft)',
 		fontSize: 'var(--fs-1)',
@@ -321,7 +306,6 @@ export const gardenTheme = EditorView.theme({
 	'.cm-search [name=close]:hover': { backgroundColor: 'var(--paper-lo)', color: 'var(--ink)' },
 	'.cm-searchMatch': {
 		backgroundColor: 'color-mix(in oklab, var(--ochre) 26%, transparent)',
-		borderRadius: '2px',
 	},
 	'.cm-searchMatch.cm-searchMatch-selected': {
 		backgroundColor: 'color-mix(in oklab, var(--ochre) 55%, transparent)',
@@ -333,8 +317,7 @@ export const gardenTheme = EditorView.theme({
 		backgroundColor: 'var(--paper-hi)',
 		color: 'var(--ink)',
 		border: '1px solid var(--line)',
-		borderRadius: 'var(--r-ctl)',
-		boxShadow: 'var(--shadow-float)',
+		boxShadow: '6px 6px 0 var(--paper-lo)',
 		fontSize: 'var(--fs--1)',
 	},
 });

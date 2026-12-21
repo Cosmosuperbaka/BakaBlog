@@ -4,20 +4,23 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { buildPath, routes } from '@bakablog/contract';
-import { createRawSnippet } from 'svelte';
-import { render } from 'svelte/server';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { createApp } from '../../../server/src/app.ts';
 import { hashPassword } from '../../../server/src/password.ts';
-import Catalog from '../components/Catalog.svelte';
 import { ApiError, createClient } from '../lib/api.ts';
-import { albums, friends, notes, pages, projects, tags } from '../lib/catalog.svelte.ts';
-import { comments, pendingCount } from '../lib/comments.svelte.ts';
+import { comments } from '../lib/comments.svelte.ts';
+import { friends } from '../lib/friends.svelte.ts';
 import { mediaLibrary } from '../lib/media.svelte.ts';
-import { activityLog, backup, dashboard, deployments } from '../lib/operations.svelte.ts';
+import { activityLog, backup, deployments, overview } from '../lib/operations.svelte.ts';
 import { postEditor } from '../lib/post-editor.svelte.ts';
 import { posts } from '../lib/posts.svelte.ts';
-import { deploySettings, siteSettings, tokens, writingGuide } from '../lib/settings.svelte.ts';
+import {
+	aboutPage,
+	deploySettings,
+	siteSettings,
+	tokens,
+	writingGuide,
+} from '../lib/settings.svelte.ts';
 import { localBackups } from './storage.ts';
 
 async function adminFixture() {
@@ -64,7 +67,7 @@ async function adminFixture() {
 	const api = createClient({
 		fetch: async (path, init) => {
 			const headers = new Headers(init.headers);
-			const reader = path === buildPath('commentSubmit');
+			const reader = [buildPath('commentSubmit'), buildPath('friendApply')].includes(path);
 			if (init.method !== 'GET') headers.set('Origin', reader ? readerOrigin : origin);
 			if (!reader && cookie) headers.set('Cookie', cookie);
 			const response = await app.request(
@@ -95,73 +98,48 @@ async function adminFixture() {
 	return { api, seen, backups, readerOrigin, hook, upstream };
 }
 
-it('删除标签后旧作品表单不能写回标签，冲突保留输入，主动重新载入才替换表单与版本', async () => {
+it('友链在别处改过时保留输入，主动重新载入才替换表单与版本', async () => {
 	const { api } = await adminFixture();
-	const labels = tags(api);
-	const project = projects(api);
-	project.edit.form.name = '作品';
-	project.edit.form.tags = ['海', '出门', '海'];
-	expect(await project.edit.save()).toBe(true);
-	const old = project.list.items[0];
-	if (!old) throw new Error('缺少作品');
-	await project.edit.edit(old);
-	await labels.remove('海');
-	await project.list.load();
-	project.edit.form.summary = '另一端删除标签后才写的简介';
-	expect(await project.edit.save()).toBe(false);
-	expect(project.edit.action.error).toMatchObject({
-		status: 409,
-		code: 'conflict',
-		version: 2,
-	});
-	expect(project.edit.versionConflict?.version).toBe(2);
-	expect(project.edit.form.summary).toBe('另一端删除标签后才写的简介');
-	const empty = createRawSnippet(() => ({ render: () => '<span></span>' }));
-	const html = render(Catalog, {
-		props: {
-			...project,
-			title: () => '作品',
-			noun: '作品',
-			hint: '',
-			meta: empty,
-			children: empty,
-		},
-	}).body.replace(/<!--[\s\S]*?-->/g, '');
-	expect(html).toContain('这个作品在别处被改过');
-	expect(html).toContain(
-		'你的输入还留在表单里，没有丢。想继续，先重新载入最新的内容，再把要改的地方改一遍。',
-	);
-	expect(html).toContain('>重新载入<');
-	expect((await api.projectList()).items[0]?.tags).toEqual(['出门']);
-	expect(await project.edit.versionConflict?.reload()).toBe(true);
-	expect(project.edit.versionConflict).toBeNull();
-	expect(project.edit.form).toMatchObject({ tags: ['出门'], summary: '' });
-	expect(await project.edit.save()).toBe(true);
-	expect(project.list.items[0]?.version).toBe(3);
-	expect(project.edit.versionConflict).toBeNull();
+	const model = friends(api, overview(api));
+	Object.assign(model.edit.form, { name: '友链', url: 'https://example.com/' });
+	expect(await model.edit.save()).toBe(true);
+	const old = model.list.items[0];
+	if (!old) throw new Error('缺少友链');
+	model.edit.edit(old);
+	const { id, version, ...fields } = old;
+	await api.friendUpdate(id, { ...fields, name: '新名字', expectedVersion: version });
+	model.edit.form.description = '另一端改名后才写的简介';
+	expect(await model.edit.save()).toBe(false);
+	expect(model.edit.versionConflict).toMatchObject({ version: 2, replacesForm: true });
+	expect(model.edit.form.description).toBe('另一端改名后才写的简介');
+	expect(await model.edit.versionConflict?.reload()).toBe(true);
+	expect(model.edit.versionConflict).toBeNull();
+	expect(model.edit.form).toMatchObject({ name: '新名字', description: '' });
+	expect(await model.edit.save()).toBe(true);
+	expect(model.list.items[0]?.version).toBe(3);
 });
 
-it('页面地址冲突保留原始原因，不显示覆盖本地输入的重新载入动作', async () => {
+it('仍有文章在用的分类改名时被拦下，错误落在分类字段上', async () => {
 	const { api } = await adminFixture();
-	const page = pages(api);
-	Object.assign(page.edit.form, { title: '测试页', slug: 'about' });
-	expect(await page.edit.save()).toBe(false);
-	expect(page.edit.action.error).toMatchObject({
-		status: 409,
-		code: 'conflict',
-		message: '页面地址已被使用',
-	});
-	expect(page.edit.versionConflict).toBeNull();
+	const { site } = siteSettings(api);
+	await site.load();
+	if (!site.form) throw new Error('缺少站点设置');
+	const [first = ''] = site.form.categories;
+	await api.postCreate({ title: '占用', body: '', category: first });
+	site.form.categories[0] = '改了名字';
+	expect(await site.save()).toBe(false);
+	expect(Object.keys(site.task.fields).every((key) => key.startsWith('categories'))).toBe(true);
+	expect(Object.keys(site.task.fields)).not.toHaveLength(0);
 });
 
 it('同样的冲突文案只在带版本时提供重新载入，重置后清除提示', async () => {
-	const { edit } = friends(createClient());
+	const { edit } = friends(createClient(), overview(createClient()));
 	const fail = (version?: number) =>
 		edit.mutate(async () => {
 			throw new ApiError(409, 'conflict', '写入失败', {}, version);
 		});
 	await fail(3);
-	expect(edit.versionConflict?.title('友链')).toBe('这个友链在别处被改过');
+	expect(edit.versionConflict).toMatchObject({ version: 3, replacesForm: false });
 	expect(edit.action.error?.message).toBe('写入失败');
 	await fail();
 	expect(edit.versionConflict).toBeNull();
@@ -169,24 +147,6 @@ it('同样的冲突文案只在带版本时提供重新载入，重置后清除�
 	expect(edit.versionConflict?.version).toBe(4);
 	edit.reset();
 	expect(edit.versionConflict).toBeNull();
-});
-
-it('短记在其他窗口发布后离开草稿页，仍能按原 ID 重新载入', async () => {
-	const { api } = await adminFixture();
-	const note = notes(api);
-	note.list.filters.status = 'draft';
-	await note.list.apply();
-	note.edit.form.body = '短记';
-	expect(await note.edit.save()).toBe(true);
-	const original = note.list.items[0];
-	if (!original) throw new Error('缺少短记');
-	await note.edit.edit(original);
-	await api.notePublish(original.id, { expectedVersion: original.version });
-	note.edit.form.body = '本地修改';
-	expect(await note.edit.save()).toBe(false);
-	expect(await note.edit.versionConflict?.reload()).toBe(true);
-	expect(note.list.items).toEqual([]);
-	expect(note.edit.form).toMatchObject({ status: 'published', body: '短记' });
 });
 
 it('内存 CMS：同源会话、全部管理操作、读者投稿、媒体和备份逐路由联调', async () => {
@@ -200,7 +160,7 @@ it('内存 CMS：同源会话、全部管理操作、读者投稿、媒体和备
 	const editor = postEditor(api, null, vi.fn());
 	Object.assign(editor.form, {
 		title: '初稿',
-		channel: 'tech',
+		category: '技术',
 		tags: ['日志'],
 		body: '第一版',
 		slug: 'first',
@@ -245,17 +205,17 @@ it('内存 CMS：同源会话、全部管理操作、读者投稿、媒体和备
 	expect(editor.post?.status).toBe('scheduled');
 	await editor.publish();
 	await api.commentPreflight();
-	const badge = pendingCount(api);
-	const review = comments(api, badge);
+	const summary = overview(api);
+	const review = comments(api, summary);
 	await api.commentSubmit({ postId: id, body: '你好', nickname: '读者' });
-	await badge.load();
-	expect(badge.count).toBe(1);
+	await summary.load();
+	expect(summary.stats?.pendingComments).toBe(1);
 	review.owner = 'post';
 	review.postId = id;
 	await review.apply();
 	const root = review.list.items[0]?.id ?? '';
 	await review.moderate(root, 'approved');
-	expect(badge.count).toBe(0);
+	expect(summary.stats?.pendingComments).toBe(0);
 	review.startReply(root);
 	review.body = '欢迎';
 	await review.reply();
@@ -286,16 +246,8 @@ it('内存 CMS：同源会话、全部管理操作、读者投稿、媒体和备
 	review.selectAll(true);
 	await review.remove();
 	expect(review.result).toEqual({ kind: 'deleted', count: 2 });
-	const labels = tags(api);
-	Object.assign(labels.form, { from: '日志', to: '日记' });
-	await labels.rename();
-	expect(labels.updated).toBe(1);
-	expect(labels.list.items[0]).toEqual({ tag: '日记', count: 1 });
-	await labels.remove('日记');
-	expect(labels.updated).toBe(1);
-	expect(labels.list.items).toEqual([]);
-	const active = posts(api);
-	const trash = posts(api, true);
+	const active = posts(api, false, summary);
+	const trash = posts(api, true, summary);
 	await active.remove(id);
 	await trash.list.load();
 	expect(trash.list.items[0]?.id).toBe(id);
@@ -304,47 +256,34 @@ it('内存 CMS：同源会话、全部管理操作、读者投稿、媒体和备
 	await active.remove(id);
 	await trash.purge(id);
 	expect(trash.list.total).toBe(0);
-	const note = notes(api);
-	note.edit.form.body = '短记';
-	const album = albums(api);
-	album.edit.form.title = '相册';
-	album.addPhoto();
-	Object.assign(album.edit.form.photos[0] ?? {}, { mediaId: picture.id });
-	const project = projects(api);
-	project.edit.form.name = '作品';
-	const friend = friends(api);
-	Object.assign(friend.edit.form, { name: '友链', url: readerOrigin });
-	const page = pages(api);
-	Object.assign(page.edit.form, { title: '清单', slug: 'list', sort: -1 });
-	async function exercise<Item extends { id: string; status?: string }>(catalog: {
-		list: { items: Item[] };
-		edit: {
-			id: string | null;
-			save(): Promise<boolean>;
-			edit(item: Item): Promise<boolean>;
-			remove(id: string): Promise<boolean>;
-		};
-		publish?: (id: string, visible: boolean) => Promise<boolean>;
-	}) {
-		expect(await catalog.edit.save()).toBe(true);
-		const item = catalog.list.items[0];
-		if (!item) throw new Error('未查到新建内容');
-		if ('publish' in catalog) {
-			await catalog.publish(item.id, true);
-			expect(catalog.list.items[0]?.status).toBe('published');
-			await catalog.publish(item.id, false);
-		}
-		await catalog.edit.edit(catalog.list.items[0] ?? item);
-		expect(catalog.edit.id).toBe(item.id);
-		expect(await catalog.edit.save()).toBe(true);
-		await catalog.edit.remove(item.id);
-		expect(catalog.list.items.some((entry) => entry.id === item.id)).toBe(false);
-	}
-	await exercise(note);
-	await exercise(album);
-	await exercise(project);
-	await exercise(friend);
-	await exercise(page);
+	await api.tagList();
+	const links = friends(api, summary);
+	Object.assign(links.edit.form, { name: '友链', url: readerOrigin });
+	expect(await links.edit.save()).toBe(true);
+	const friend = links.list.items[0];
+	if (!friend) throw new Error('未查到新建的友链');
+	links.edit.edit(friend);
+	expect(await links.edit.save()).toBe(true);
+	await links.edit.remove(friend.id);
+	expect(links.list.items).toEqual([]);
+	await api.friendApplyPreflight();
+	for (const name of ['甲', '乙'])
+		await api.friendApply({ name, url: `https://example.com/${name}`, description: '写作' });
+	await Promise.all([links.applications.load(), summary.load()]);
+	expect(summary.stats?.pendingFriendApplications).toBe(2);
+	const [one, two] = links.applications.items;
+	if (!one || !two) throw new Error('未查到申请');
+	expect(await links.approve(one)).toBe(true);
+	expect(await links.reject(two)).toBe(true);
+	expect(links.list.items.map(({ name }) => name)).toEqual([one.name]);
+	expect(links.applications.items).toEqual([]);
+	expect(summary.stats?.pendingFriendApplications).toBe(0);
+	const about = aboutPage(api);
+	await about.load();
+	if (!about.form) throw new Error('缺少关于页');
+	about.form.body = '关于我';
+	expect(await about.save()).toBe(true);
+	expect(about.saved).toBe(true);
 	await media.remove(picture.id);
 	expect(media.list.total).toBe(0);
 	const { site } = siteSettings(api);
@@ -378,15 +317,13 @@ it('内存 CMS：同源会话、全部管理操作、读者投稿、媒体和备
 	if (!settings.form) throw new Error('缺少部署设置');
 	settings.form.hookUrl = `${hook}/test`;
 	await settings.save();
-	const deploy = deployments(api);
+	const deploy = deployments(api, summary);
 	await deploy.trigger();
 	expect(upstream).toHaveBeenCalledTimes(1);
 	expect(deploy.list.items[0]).toMatchObject({ ok: true, httpStatus: 202 });
-	const overview = dashboard(api);
-	await overview.load();
-	expect(overview.badge.count).toBe(0);
-	expect(overview.stats?.posts.trashed).toBe(0);
-	expect(overview.deploys[0]?.id).toBe(deploy.last?.id);
+	expect(summary.stats?.posts.trashed).toBe(0);
+	expect(summary.stats?.lastDeploy?.id).toBe(deploy.last?.id);
+	expect(summary.stats?.pendingChanges).toBe(0);
 	const download = vi.fn();
 	await backup(api, download).download();
 	expect(download).toHaveBeenCalledWith(expect.objectContaining({ type: 'application/zip' }));
@@ -394,10 +331,10 @@ it('内存 CMS：同源会话、全部管理操作、读者投稿、媒体和备
 	await log.load();
 	expect(log.items[0]?.action).toBe('backup.download');
 	log.filters.group = 'content';
-	log.filters.q = '删除了标签';
+	log.filters.q = '关于';
 	await log.apply();
 	expect(log.total).toBe(1);
-	expect(log.items[0]?.action).toBe('tag.delete');
+	expect(log.items[0]?.action).toBe('about.update');
 	expect((await api.logout()).authenticated).toBe(false);
 	expect((await api.session()).authenticated).toBe(false);
 	expect(seen).toEqual(new Set(Object.keys(routes)));

@@ -3,116 +3,118 @@ import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 import { onMount } from 'svelte';
 import { deployTrigger } from '../components/activity.ts';
 import Feedback from '../components/Feedback.svelte';
+import OptionalText from '../components/OptionalText.svelte';
+import { trackDirty } from '../components/system/dirty.svelte.ts';
+import SaveBar from '../components/system/SaveBar.svelte';
 import { fullTime, when } from '../components/time.ts';
 import Badge from '../components/ui/Badge.svelte';
 import Button from '../components/ui/Button.svelte';
+import Checkbox from '../components/ui/Checkbox.svelte';
 import EmptyState from '../components/ui/EmptyState.svelte';
+import FormSection from '../components/ui/FormSection.svelte';
 import Notice from '../components/ui/Notice.svelte';
 import { toast } from '../components/ui/overlays.svelte.ts';
 import Panel from '../components/ui/Panel.svelte';
-import SealButton from '../components/ui/SealButton.svelte';
 import Skeleton from '../components/ui/Skeleton.svelte';
 import Table from '../components/ui/Table.svelte';
-import { paths } from '../lib/admin.svelte.ts';
-import { api } from '../lib/app.ts';
-import { deployments } from '../lib/operations.svelte.ts';
+import { admin, api } from '../lib/app.ts';
+import { deploySettings } from '../lib/settings.svelte.ts';
 
-const model = deployments(api);
-const stats = $derived(model.stats);
-const hooked = $derived(model.hooked);
-let stamped = $state(false);
+/** 部署：前台同步到哪儿了、钩子怎么配、每次触发的结果。侧栏的「重新构建前台」用的是同一个模型。 */
+const deploy = admin.deploy;
+const settings = deploySettings(api);
+const tracker = trackDirty(() => settings.form);
+const stats = $derived(admin.summary.stats);
+const failed = $derived(stats?.lastDeploy?.ok === false ? stats.lastDeploy : null);
 
 onMount(() => {
-	void model.list.load();
-	void model.loadStatus();
-	return model.dispose;
+	void deploy.list.load();
+	void settings.load();
+	void admin.summary.load();
 });
 
 async function trigger() {
-	stamped = false;
-	await model.trigger();
-	await model.loadStatus();
-	const result = model.last;
-	if (!result) return;
-	stamped = result.ok;
-	toast(
-		result.ok ? '平台已接受部署请求' : `钩子请求失败：${result.message}`,
-		result.ok ? 'ok' : 'danger',
-	);
+	if (!(await deploy.trigger())) return;
+	const result = deploy.last;
+	if (result)
+		toast(
+			result.ok ? '平台已接受，正在构建' : `钩子请求失败：${result.message}`,
+			result.ok ? 'ok' : 'danger',
+		);
 }
-
-const sync = $derived.by(() => {
-	if (!stats) return null;
-	if (stats.lastDeploy && !stats.lastDeploy.ok)
-		return { tone: 'danger' as const, title: '上一次部署没有成功', note: stats.lastDeploy.message };
-	if (stats.pendingDeploy)
-		return {
-			tone: 'warn' as const,
-			title: '前台还没有同步最近的改动',
-			note: '部署之后读者才看得到。',
-		};
-	return {
-		tone: 'ok' as const,
-		title: '前台是最新的',
-		note: stats.lastDeploy ? '最近一次部署平台已接受。' : '还没有部署过。',
-	};
-});
+async function save() {
+	if (await settings.save()) await deploy.loadStatus();
+}
 </script>
 
 <div class="page">
-	<Panel>
-		<div class="status">
-			<div class="words">
-				{#if sync}
-					<Badge tone={sync.tone} dot>{sync.tone === 'ok' ? '同步' : sync.tone === 'warn' ? '待部署' : '失败'}</Badge>
-					<h2 class="headline">{sync.title}</h2>
-					<p class="note">{sync.note}</p>
-				{:else}
-					<Skeleton lines={2} />
-				{/if}
-			</div>
-			<SealButton busy={model.action.busy} {stamped} disabled={hooked === false} onclick={trigger}>部署</SealButton>
+	<section class="status" aria-label="同步状态">
+		<div class="words" role="status">
+			{#if !stats}
+				<Skeleton lines={2} />
+			{:else if failed}
+				<h2>上一次构建请求没有成功</h2>
+				<p>{failed.message}</p>
+			{:else if stats.pendingChanges}
+				<h2>有 <span class="latin red">{stats.pendingChanges}</span> 处改动未同步到前台</h2>
+				<p>重新构建之后读者才看得到。</p>
+			{:else}
+				<h2>前台已是最新</h2>
+				<p>{stats.lastDeploy ? `上次构建请求在${when(stats.lastDeploy.createdAt)}。` : '还没有构建过。'}</p>
+			{/if}
 		</div>
-		{#if model.action.busy}
-			<p class="progress" role="status">正在通知部署平台，记录每两秒刷新一次。</p>
-		{/if}
-		<Feedback task={model.action} quiet retry={trigger} />
-		{#if hooked === false}
-			<div class="gap">
-				<Notice tone="warn" title="还没有配置部署钩子">
-					<p>没有钩子，发布内容不会触发重建，也无法手动部署。<a href={paths.deploySettings}>去部署设置</a></p>
-				</Notice>
-			</div>
-		{/if}
-	</Panel>
+		<Button variant="primary" busy={deploy.action.busy} disabled={deploy.hooked === false || tracker.dirty} onclick={trigger}>重新构建前台</Button>
+	</section>
+	<Feedback task={deploy.action} quiet retry={trigger} />
+	{#if deploy.hooked === false}
+		<Notice tone="warn" title="还没有配置部署钩子">没有钩子就没法通知平台构建，先在下面填好并保存。</Notice>
+	{/if}
 
-	<Panel title="部署记录" description="记录的是钩子的调用结果；平台构建完成与上线的时间以平台为准。" flush>
+	<Feedback task={settings.task} quiet inline retry={settings.load} />
+	{#if settings.form}
+		<FormSection title="部署钩子" description="内容发布后，由它通知托管平台重新构建前台。" disabled={settings.task.busy}>
+			<OptionalText
+				name="hookUrl"
+				label="钩子地址"
+				placeholder="https://"
+				hint="托管平台给的构建钩子。它等同于密码，谁拿到都能触发构建；换到新的平台要先让服务端放行那个来源。"
+				error={settings.task.fields.hookUrl}
+				bind:value={settings.form.hookUrl}
+			/>
+			<Checkbox name="autoDeploy" bind:checked={settings.form.autoDeploy} hint="公开内容变化后自动通知平台，定时发布到点后也会触发。">自动构建</Checkbox>
+		</FormSection>
+		<SaveBar dirty={tracker.dirty} saved={settings.saved} busy={settings.task.busy} onsave={save} onreset={settings.load} />
+	{:else if !settings.task.error}
+		<Panel title="部署钩子"><Skeleton rows={3} /></Panel>
+	{/if}
+
+	<Panel title="构建记录" description="记的是钩子的调用结果；构建完成与上线的时间以平台为准。" flush>
 		{#snippet actions()}
-			<Button variant="ghost" size="sm" icon={RefreshCw} busy={model.list.busy} onclick={() => model.list.load()}>刷新</Button>
+			<Button variant="ghost" size="sm" icon={RefreshCw} busy={deploy.list.busy} onclick={() => deploy.list.load()}>刷新</Button>
 		{/snippet}
-		<div class="feedback"><Feedback task={model.list} quiet retry={() => model.list.load()} /></div>
-		{#if model.list.items.length}
-			<Table caption="部署记录" busy={model.list.busy}>
+		<div class="feedback"><Feedback task={deploy.list} quiet retry={() => deploy.list.load()} /></div>
+		{#if deploy.list.items.length}
+			<Table caption="构建记录" busy={deploy.list.busy} compact>
 				{#snippet head()}
-					<tr><th>结果</th><th>触发方式</th><th>触发者</th><th>说明</th><th class="num">时间</th></tr>
+					<tr><th scope="col">结果</th><th scope="col">触发方式</th><th scope="col">触发者</th><th scope="col">说明</th><th scope="col">时间</th></tr>
 				{/snippet}
-				{#each model.list.items as item (item.id)}
+				{#each deploy.list.items as item (item.id)}
 					<tr>
 						<td class="nowrap">
-							<Badge tone={item.ok ? 'ok' : 'danger'} dot>{item.ok ? '已接受' : '失败'}</Badge>
-							{#if item.httpStatus}<span class="http">HTTP {item.httpStatus}</span>{/if}
+							<Badge tone={item.ok ? 'ok' : 'danger'}>{item.ok ? '已接受' : '失败'}</Badge>
+							{#if item.httpStatus}<span class="latin muted">{item.httpStatus}</span>{/if}
 						</td>
 						<td class="nowrap">{deployTrigger[item.trigger]}</td>
 						<td class="muted">{item.actor}</td>
-						<td class={item.ok ? undefined : 'fail'}>{item.message}</td>
-						<td class="num nowrap muted"><time datetime={item.createdAt} title={fullTime(item.createdAt)}>{when(item.createdAt)}</time></td>
+						<td class={item.ok ? undefined : 'red'}>{item.message}</td>
+						<td class="nowrap muted"><time datetime={item.createdAt} title={fullTime(item.createdAt)}>{when(item.createdAt)}</time></td>
 					</tr>
 				{/each}
 			</Table>
-		{:else if model.list.busy || !model.list.error}
-			{#if model.list.busy}<div class="loading"><Skeleton rows={4} /></div>{:else}
-				<EmptyState title="还没有部署过" description="配好部署钩子后，发布内容或手动部署都会记在这里。" />
-			{/if}
+		{:else if deploy.list.busy}
+			<div class="pad"><Skeleton rows={4} /></div>
+		{:else if !deploy.list.error}
+			<EmptyState compact title="还没有构建过" description="发布内容或手动构建都会记在这里。" />
 		{/if}
 	</Panel>
 </div>
@@ -121,53 +123,37 @@ const sync = $derived.by(() => {
 	.page {
 		display: grid;
 		gap: var(--s-5);
-		max-inline-size: 64rem;
 	}
 	.status {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
-		gap: var(--s-5);
+		gap: var(--s-4);
+		padding: var(--s-5);
+		border: var(--rule);
+		background-color: var(--paper-hi);
 	}
 	.words {
 		display: grid;
-		gap: var(--s-2);
-		justify-items: start;
+		flex: 1 1 18rem;
+		gap: var(--s-1);
 		min-inline-size: 0;
-		flex: 1;
 	}
-	.headline {
+	h2 {
 		font-size: var(--fs-2);
 	}
-	.note,
-	.progress {
-		margin: 0;
+	.words p {
 		color: var(--ink-soft);
 		overflow-wrap: anywhere;
 	}
-	.progress {
-		margin-block-start: var(--s-3);
-		font-size: var(--fs--1);
-	}
-	.gap {
-		margin-block-start: var(--s-4);
+	.red {
+		color: var(--red);
 	}
 	.feedback:not(:empty) {
 		padding: var(--s-3) var(--s-5) 0;
 	}
-	.loading {
+	.pad {
 		padding: var(--s-4) var(--s-5);
-	}
-	.http {
-		margin-inline-start: 0.5rem;
-		color: var(--ink-soft);
-		font-size: var(--fs--1);
-		font-variant-numeric: tabular-nums;
-	}
-	.fail {
-		color: var(--red);
-	}
-	p {
-		margin: 0;
 	}
 </style>

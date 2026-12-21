@@ -1,5 +1,4 @@
 <script lang="ts">
-import { streamFall } from 'virtual:patterns';
 import Eye from '@lucide/svelte/icons/eye';
 import EyeOff from '@lucide/svelte/icons/eye-off';
 import Feedback from '../components/Feedback.svelte';
@@ -11,7 +10,7 @@ import ThemeToggle from '../components/ui/ThemeToggle.svelte';
 import { admin } from '../lib/app.ts';
 
 /**
- * 登录：整面金屏风，一条流水从屏上穿过，站名竖排、钤一方印；表单是屏前的一张笺。
+ * 登录：纸面中央一方刊头，上下双线，中间是密码。
  * 密码错误落在字段上，限流单独说明要等一等，其余错误（连不上服务器等）交给 Feedback。
  */
 const error = $derived(admin.auth.error);
@@ -26,32 +25,20 @@ $effect(() => {
 });
 </script>
 
-<div class="screen pt-leaf pt-enter">
-	<span class="pt-dust" aria-hidden="true"></span>
-	<span class="pt-dust pt-dust--br" aria-hidden="true"></span>
-	<span class="pt-moon moon" aria-hidden="true"></span>
-	<div class="stream" aria-hidden="true">{@html streamFall}</div>
-
-	<div class="title" aria-hidden="true">
-		<span class="name">忘却之庭</span>
-		<span class="pt-seal pt-seal--tall seal">庭主</span>
-	</div>
-
+<div class="screen">
 	<div class="theme"><ThemeToggle /></div>
-
 	<main class="card">
-		<h1><span class="sr-only">忘却之庭</span>后台</h1>
-		<p class="lead">输入管理员密码，进入庭院。</p>
+		<h1><span class="brand">BakaBlog</span><span class="tag">后台</span></h1>
 		<form
 			novalidate
 			onsubmit={(event) => {
 				event.preventDefault();
-				// 空着按登录：不发请求，焦点回到输入框。
+				// 空着按进入：不发请求，焦点回到输入框。
 				if (admin.password) void admin.login();
 				else input?.focus();
 			}}
 		>
-			<Field label="密码" error={wrong ? '密码不对，再试一次' : undefined}>
+			<Field label="管理密码" error={wrong ? '密码不对，再试一次' : undefined}>
 				<Input
 					name="password"
 					type={shown ? 'text' : 'password'}
@@ -74,12 +61,12 @@ $effect(() => {
 				</Input>
 			</Field>
 			{#if limited}
-				<Notice tone="warn" title="尝试太频繁">为了安全，登录暂时锁住了。过几分钟再试。</Notice>
+				<Notice tone="warn" title="尝试太频繁">登录暂时锁住了，过几分钟再试。</Notice>
 			{:else if error && !wrong}
 				<Feedback task={admin.auth} quiet />
 			{/if}
 			<Button type="submit" variant="primary" busy={admin.auth.busy}>
-				{admin.auth.busy ? '正在登录' : '登录'}
+				{admin.auth.busy ? '正在进入' : '进入'}
 			</Button>
 		</form>
 	</main>
@@ -88,92 +75,59 @@ $effect(() => {
 <style>
 	.screen {
 		display: grid;
-		align-items: center;
-		justify-items: end;
+		place-items: center;
 		min-block-size: 100dvh;
-		overflow: hidden;
-		--pt-dust-size: clamp(14rem, 30vw, 28rem);
-	}
-	.moon {
-		position: absolute;
-		inset-block-start: 8%;
-		inset-inline-start: 5%;
-		z-index: -1;
-	}
-	/* 流水从屏风顶上流下来，穿过左半面。 */
-	.stream {
-		position: absolute;
-		inset-block: -4dvh;
-		inset-inline-start: clamp(-6rem, 8vw - 4rem, 14rem);
-		z-index: -1;
-		block-size: 108dvh;
-	}
-	.stream :global(svg) {
-		block-size: 100%;
-		inline-size: auto;
-	}
-	.title {
-		position: absolute;
-		inset-block-start: 11%;
-		inset-inline-start: clamp(14rem, 44vw, 40rem);
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: var(--s-4);
-		/* 印钤在金地上，留白处透出金来。 */
-		--pt-seal-ground: var(--green);
-	}
-	.name {
-		font-family: var(--f-black);
-		font-weight: 900;
-		font-size: clamp(2.75rem, 5vw, 4.25rem);
-		line-height: 1;
-		letter-spacing: 0.22em;
-		writing-mode: vertical-rl;
-		text-orientation: upright;
-		color: var(--ink);
-	}
-	.seal {
-		font-family: var(--f-black);
-		font-size: clamp(1rem, 1.6vw, 1.35rem);
-		writing-mode: vertical-rl;
-		--pt-delay: var(--t-2);
+		padding: var(--s-6) 1.25rem;
 	}
 	.theme {
 		position: absolute;
 		inset-block-start: var(--s-4);
 		inset-inline-end: var(--s-4);
-		background-color: color-mix(in oklab, var(--paper) 55%, transparent);
 	}
 	.card {
-		position: relative;
-		inline-size: min(23rem, calc(100vw - 2rem));
-		margin-inline-end: clamp(1rem, 9vw, 10rem);
-		padding: var(--s-6) var(--s-6) var(--s-6);
-		border: 1px solid var(--ink);
-		border-block-start: 3px solid var(--green);
-		background-color: var(--paper);
+		inline-size: min(26.25rem, 100%);
+		padding-block: 2.75rem;
+		border-block: var(--rule-double);
 	}
 	h1 {
-		font-size: var(--fs-3);
-		font-weight: 900;
-		letter-spacing: 0.3em;
+		display: grid;
+		justify-items: center;
+		gap: 0.625rem;
+		margin-block-end: 2.25rem;
+		line-height: 1;
 	}
-	.lead {
-		margin-block: var(--s-2) var(--s-5);
-		color: var(--ink-soft);
-		font-family: var(--f-serif);
-		font-weight: 400;
+	.brand {
+		font-family: var(--f-latin);
+		font-weight: 900;
+		font-style: italic;
+		font-size: clamp(3.25rem, 17vw, 4.5rem);
+	}
+	.tag {
+		/* 末字后多出的一截字距在左边补齐，字才居中。 */
+		padding-inline-start: 0.4em;
+		color: var(--red);
+		font-family: var(--f-bold);
+		font-weight: 700;
+		font-size: var(--fs--1);
+		letter-spacing: 0.4em;
 	}
 	form {
 		display: grid;
 		gap: var(--s-4);
 	}
+	form :global(.ui-box),
+	form :global(.btn) {
+		block-size: 3rem;
+	}
+	form :global(.btn .text) {
+		margin-inline-end: -0.3em;
+		letter-spacing: 0.3em;
+	}
 	.peek {
 		display: inline-grid;
 		place-items: center;
-		inline-size: 1.75rem;
-		block-size: 1.75rem;
+		inline-size: 2rem;
+		block-size: 2rem;
 		margin-inline-end: -0.35rem;
 		padding: 0;
 		border: 0;
@@ -182,34 +136,6 @@ $effect(() => {
 		cursor: pointer;
 	}
 	.peek:hover {
-		background-color: var(--hover);
 		color: var(--ink);
-	}
-	@media (width < 56rem) {
-		.screen {
-			justify-items: center;
-			align-items: end;
-			padding-block-end: 12dvh;
-		}
-		.card {
-			margin-inline: 0;
-		}
-		/* 窄屏上河往左让，站名竖在右上角的金地上，不压在水上。 */
-		.stream {
-			inset-inline-start: -16rem;
-		}
-		.moon {
-			--pt-moon-size: 6rem;
-			inset-inline-start: auto;
-			inset-inline-end: 30%;
-		}
-		.title {
-			inset-block-start: 7%;
-			inset-inline-start: auto;
-			inset-inline-end: 9%;
-		}
-		.name {
-			font-size: 2.5rem;
-		}
 	}
 </style>

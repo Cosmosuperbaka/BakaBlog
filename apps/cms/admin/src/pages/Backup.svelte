@@ -24,7 +24,7 @@ async function download() {
 		<ul class="parts">
 			<li>
 				<FileJson size={20} strokeWidth={1.5} aria-hidden="true" />
-				<div><strong>结构化数据</strong><span>文章、短记、相册、作品、友链、页面与留言，文章含全部历史版本。</span></div>
+				<div><strong>结构化数据</strong><span>文章、关于页、友链、设置与留言，文章含全部历史版本。</span></div>
 			</li>
 			<li>
 				<FileText size={20} strokeWidth={1.5} aria-hidden="true" />

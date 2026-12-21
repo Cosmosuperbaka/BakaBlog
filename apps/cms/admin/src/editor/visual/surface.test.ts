@@ -1,0 +1,286 @@
+// @vitest-environment happy-dom
+
+import { TextSelection } from 'prosemirror-state';
+import type { EditorView } from 'prosemirror-view';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { sourceSurface } from '../cm/surface.ts';
+import { slashItems } from '../slash.ts';
+import type { Active, Command, LinkRequest, Surface, SurfaceHost } from '../types.ts';
+import { layoutMarkdown, readMarkdown } from './markdown.ts';
+import { visualSurface } from './surface.ts';
+
+// 原文块的小预览在 Worker 里渲染，测试环境没有 Worker。
+vi.mock('../preview/fragments.ts', () => ({
+	FragmentRenderer: class {
+		render() {}
+		dispose() {}
+	},
+}));
+
+let surface: Surface;
+let parent: HTMLElement;
+let text = '';
+let line = 0;
+let now: Active;
+let slash: string | null = null;
+let link: LinkRequest | null = null;
+const notify = vi.fn();
+const upload = vi.fn<SurfaceHost['upload']>();
+const host: SurfaceHost = {
+	attributes: { name: 'body' },
+	placeholder: '写点什么',
+	change: (value) => (text = value),
+	cursor(at, active) {
+		line = at;
+		now = active;
+	},
+	slash: (state) => (slash = state ? state.query : null),
+	slashMove() {},
+	slashAccept() {},
+	link: (request) => (link = request),
+	save() {},
+	preview() {},
+	upload,
+	notify,
+	context: () => ({}),
+};
+
+beforeEach(() => {
+	parent = document.body.appendChild(document.createElement('div'));
+	// happy-dom 不排版，坐标一律给零。
+	Range.prototype.getClientRects = () => [new DOMRect()] as unknown as DOMRectList;
+	notify.mockClear();
+	upload.mockReset();
+	slash = link = null;
+});
+afterEach(() => {
+	surface.destroy();
+	parent.remove();
+});
+
+function open(source: string) {
+	text = source;
+	surface = visualSurface(parent, source, host);
+}
+/** 编辑面不把视图交出来，建立时记下，用来模拟键入。 */
+function view() {
+	const found = views.at(-1);
+	if (!found) throw new Error('没有编辑面');
+	return found;
+}
+const views = vi.hoisted((): EditorView[] => []);
+vi.mock('prosemirror-view', async (original) => {
+	const actual = await original<typeof import('prosemirror-view')>();
+	return {
+		...actual,
+		EditorView: class extends actual.EditorView {
+			constructor(...args: ConstructorParameters<typeof actual.EditorView>) {
+				super(...args);
+				views.push(this);
+			}
+		},
+	};
+});
+
+function type(value: string) {
+	for (const char of value) {
+		const target = view();
+		const { from, to } = target.state.selection;
+		const handled = target.someProp('handleTextInput', (handle) =>
+			handle(target, from, to, char, () => target.state.tr.insertText(char, from, to)),
+		);
+		if (!handled) target.dispatch(target.state.tr.insertText(char, from, to));
+	}
+}
+function press(key: string) {
+	const target = view();
+	target.someProp('handleKeyDown', (handle) =>
+		handle(target, new KeyboardEvent('keydown', { key })),
+	);
+}
+
+describe('边打边转换', () => {
+	it.each([
+		['## 标题', '## 标题'],
+		['- 甲', '- 甲'],
+		['3. 甲', '3. 甲'],
+		['> 引用', '> 引用'],
+		['- [x] 做完', '- [x] 做完'],
+		['**重**的', '**重**的'],
+		['有 `码` 和 *强*', '有 `码` 和 *强*'],
+		['删~~掉~~', '删~~掉~~'],
+		['==亮==', '==亮=='],
+		['```ts 1', '```ts\n1\n```'],
+		['> [!TIP]说明', '> [!TIP]\n> 说明'],
+	])('打出 %s', (typed, expected) => {
+		open('');
+		type(typed);
+		expect(text).toBe(expected);
+	});
+
+	it('刚转换完按退格，还原成打的字', () => {
+		open('');
+		type('## ');
+		expect(now.block).toBe('h2');
+		press('Backspace');
+		expect(now.block).toBe('paragraph');
+		expect(view().state.doc.textContent).toBe('## ');
+	});
+
+	it('回车分出下一个列表项，空项再回车退出列表', () => {
+		open('');
+		type('- 甲');
+		press('Enter');
+		type('乙');
+		press('Enter');
+		press('Enter');
+		type('段落');
+		expect(text).toBe('- 甲\n- 乙\n\n段落');
+	});
+});
+
+describe('工具栏动作', () => {
+	it.each<[Command, string]>([
+		['h3', '### 字\n'],
+		['ul', '- 字\n'],
+		['ol', '1. 字\n'],
+		['task', '- [ ] 字\n'],
+		['quote', '> 字\n'],
+		['codeBlock', '```\n字\n```\n'],
+	])('%s 应用后亮起，再按一次还原', (command, expected) => {
+		open('字\n');
+		surface.run(command);
+		expect(text).toBe(expected);
+		if (command === 'h3') expect(now.block).toBe('h3');
+		else expect(now.on.has(command)).toBe(true);
+		surface.run('undo');
+		expect(text).toBe('字\n');
+		surface.run('redo');
+		surface.run(command);
+		expect(text).toBe('字\n');
+	});
+
+	it('链接改的是整条，清空地址就去掉', () => {
+		open('看 [这里](https://example.com/a) 吧\n');
+		surface.reveal(1);
+		const target = view();
+		const at = target.state.doc.textContent.indexOf('里') + 1;
+		target.dispatch(target.state.tr.setSelection(TextSelection.create(target.state.doc, at)));
+		surface.run('link');
+		expect(link).toMatchObject({ href: 'https://example.com/a', needsText: false });
+		link?.apply('https://example.com/b', '');
+		expect(text).toBe('看 [这里](https://example.com/b) 吧\n');
+	});
+});
+
+describe('斜杠菜单', () => {
+	it('段首的斜杠打开菜单并筛选，选中后换成对应的块', () => {
+		open('');
+		type('/bg');
+		expect(slash).toBe('bg');
+		const table = slashItems.find((item) => item.id === 'table');
+		surface.pickSlash(table ?? null);
+		expect(slash).toBeNull();
+		expect(text).toMatch(/^\| .+\|\n\| -/);
+		expect(text).not.toContain('/bg');
+	});
+
+	it('句子中间的斜杠只是一个字', () => {
+		open('');
+		type('甲/乙');
+		expect(slash).toBeNull();
+		expect(text).toBe('甲/乙');
+	});
+});
+
+describe('图片', () => {
+	const file = new File(['x'], '窗.png', { type: 'image/png' });
+
+	it('传完落在光标所在段落之后，途中接着写不受影响', async () => {
+		const gate = Promise.withResolvers<{ path: string }>();
+		upload.mockReturnValue(gate.promise);
+		open('甲\n\n乙\n');
+		surface.uploadImages([file]);
+		expect(parent.textContent).toContain('正在上传 窗.png');
+		type('前');
+		gate.resolve({ path: '/media/a.png' });
+		await gate.promise;
+		await Promise.resolve();
+		expect(text).toBe('前甲\n\n![窗](/media/a.png)\n\n乙\n');
+		expect(parent.textContent).not.toContain('正在上传');
+	});
+
+	it('没传上去时撤掉占位并说明原因，正文不变', async () => {
+		upload.mockRejectedValue(new Error('太大'));
+		open('甲\n');
+		surface.uploadImages([file]);
+		await vi.waitFor(() => expect(notify).toHaveBeenCalledWith('窗.png 没有传上去：太大'));
+		expect(text).toBe('甲\n');
+		expect(parent.textContent).not.toContain('正在上传');
+	});
+});
+
+const source = `开头 *一段*。
+
+
+* 松散
+
+* 列表
+
+\`\`\`ts
+const a = 1;
+const b = 2;
+\`\`\`
+
+:::note
+指令块
+:::
+
+末段
+`;
+
+it('每个顶层块对得上它在正文里的行号，跳转与光标用同一套', () => {
+	const read = readMarkdown(source);
+	const { text: written, lines } = layoutMarkdown(read, read.doc);
+	expect(written).toBe(source);
+	const rows = source.split('\n');
+	expect(lines.map((at) => rows[at - 1])).toEqual([
+		'开头 *一段*。',
+		'* 松散',
+		'```ts',
+		':::note',
+		'末段',
+	]);
+	open(source);
+	for (const at of [1, 4, 8, 9, 10, 13, 17]) {
+		surface.reveal(at);
+		if (at === 9 || at === 10 || at === 13) expect(line).toBe(at);
+	}
+	expect(line).toBe(17);
+});
+
+it('两种编辑面来回切换、移动光标都不改动正文，改一处只动那一块', () => {
+	const change = vi.spyOn(host, 'change');
+	for (const make of [visualSurface, sourceSurface, visualSurface]) {
+		surface?.destroy();
+		parent.replaceChildren();
+		parent.remove();
+		parent = document.body.appendChild(document.createElement('div'));
+		surface = make(parent, source, host);
+		surface.reveal(17);
+	}
+	expect(change).not.toHaveBeenCalled();
+	type('改');
+	expect(text).toBe(source.replace('末段', '改末段'));
+	change.mockRestore();
+});
+
+it('外面整篇替换正文时不再报回来，撤销也回不到旧正文', () => {
+	open('旧\n');
+	const change = vi.spyOn(host, 'change');
+	surface.set('新\n');
+	surface.run('undo');
+	expect(change).not.toHaveBeenCalled();
+	expect(view().state.doc.textContent).toBe('新');
+	change.mockRestore();
+});

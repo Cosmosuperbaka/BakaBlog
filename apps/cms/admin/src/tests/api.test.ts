@@ -10,12 +10,12 @@ it('路由、编码、筛选、权限和请求体都使用契约', async () => {
 		.mockResolvedValueOnce(Response.json({ authenticated: true }));
 	const api = createClient({ fetch: send });
 	expect(Object.keys(api).sort()).toEqual(Object.keys(routes).sort());
-	await api.postList({ q: '  你好 & 1  ', channel: 'tech', tag: '日志', offset: 40 });
+	await api.postList({ q: '  你好 & 1  ', category: '技术', tag: '日志', offset: 40 });
 	const url = new URL(send.mock.calls[0]?.[0] ?? '', 'https://example.com');
 	expect(url.pathname).toBe(buildPath('postList'));
 	expect(Object.fromEntries(url.searchParams)).toEqual({
 		q: '你好 & 1',
-		channel: 'tech',
+		category: '技术',
 		tag: '日志',
 		offset: '40',
 		limit: '20',
@@ -45,16 +45,10 @@ it('表单提示指出缺少的内容、网址写法和当前字段的字数上�
 	).rejects.toMatchObject({
 		fields: { name: '最多 40 个字', url: '请填写网址' },
 	});
-	await expect(api.albumCreate({ title: '字'.repeat(81) })).rejects.toMatchObject({
-		fields: { title: '最多 80 个字' },
-	});
-	await expect(api.noteCreate({ body: '  ' })).rejects.toMatchObject({
-		fields: { body: '请填写正文' },
-	});
 	await expect(
-		api.pageCreate({ title: '', slug: 'posts', body: '', showInNav: false, sort: 0 }),
+		api.postCreate({ title: '字'.repeat(121), body: '', category: '生活' }),
 	).rejects.toMatchObject({
-		fields: { title: '请填写标题', slug: '这个地址已被站点的固定页面占用' },
+		fields: { title: '最多 120 个字' },
 	});
 	expect(send).not.toHaveBeenCalled();
 });
@@ -62,14 +56,17 @@ it('表单提示指出缺少的内容、网址写法和当前字段的字数上�
 it('本地拒绝嵌套错误、未知字段和互斥筛选，保留字段路径', async () => {
 	const send = vi.fn<Transport>();
 	const api = createClient({ fetch: send });
-	const input = { title: '相册', photos: [{ mediaId: '', alt: '', caption: '' }], extra: 1 };
-	await expect(api.albumCreate(input)).rejects.toMatchObject({
+	const input = {
+		title: '文章',
+		body: '',
+		category: '生活',
+		cover: { mediaId: '', alt: '' },
+		extra: 1,
+	};
+	await expect(api.postCreate(input)).rejects.toMatchObject({
 		status: 0,
 		code: 'invalid_input',
-		fields: {
-			'photos.0.mediaId': '请选择图片',
-			extra: '未知字段',
-		},
+		fields: { 'cover.mediaId': '请选择图片', extra: '未知字段' },
 	});
 	await expect(api.commentList({ guestbook: 'true', postId: 'id' })).rejects.toMatchObject({
 		fields: { $: expect.any(String) },

@@ -4,9 +4,16 @@ import { flushSync } from 'svelte';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ApiError, createClient } from '../lib/api.ts';
 import { postEditor } from '../lib/post-editor.svelte.ts';
-import { original, published, time } from './post.ts';
+import { original, published, site, time } from './post.ts';
 import { localBackups } from './storage.ts';
 import { watchEditor } from './watch.svelte.ts';
+
+/** 打开编辑页还会取一次分类。 */
+function client() {
+	const api = createClient();
+	api.siteSettingsGet = vi.fn(async () => site);
+	return api;
+}
 
 beforeEach(() => {
 	localBackups();
@@ -21,7 +28,7 @@ it('停顿后只新建一次；新建中继续输入不丢字，下一轮只补�
 	vi.useFakeTimers();
 	const created = vi.fn();
 	const gate = Promise.withResolvers<Post>();
-	const api = createClient();
+	const api = client();
 	api.postCreate = vi.fn(() => gate.promise);
 	api.postGet = vi.fn(async () => original);
 	api.postUpdate = vi.fn(async (id, data) => ({ ...original, id, body: data.body ?? '' }));
@@ -56,7 +63,7 @@ it('停顿后只新建一次；新建中继续输入不丢字，下一轮只补�
 
 it('保存失败保留草稿并阻止发布，重试成功；离页取消定时器', async () => {
 	vi.useFakeTimers();
-	const api = createClient();
+	const api = client();
 	api.postGet = vi.fn(async () => original);
 	api.postUpdate = vi
 		.fn<typeof api.postUpdate>()
@@ -83,7 +90,7 @@ it('保存失败保留草稿并阻止发布，重试成功；离页取消定时�
 it.each([true, false])('同时间戳也能发现冲突，暂停自动保存，保留本地=%s', async (local) => {
 	vi.useFakeTimers();
 	const other = { ...original, version: 2, body: '远端' };
-	const api = createClient();
+	const api = client();
 	api.postGet = vi
 		.fn<typeof api.postGet>()
 		.mockResolvedValueOnce(original)
@@ -114,7 +121,7 @@ it.each([true, false])('同时间戳也能发现冲突，暂停自动保存，�
 });
 
 it('发布前检查区分有行号与全局问题，编辑后不沿用旧结果', async () => {
-	const api = createClient();
+	const api = client();
 	api.postGet = async () => original;
 	api.postCheck = async () => ({
 		stats: { words: 2, images: 1, readingMinutes: 1 },
@@ -136,7 +143,7 @@ it('发布前检查区分有行号与全局问题，编辑后不沿用旧结果'
 const legacy = 'bakablog:published:post';
 function setup(current = published) {
 	vi.useFakeTimers();
-	const api = createClient();
+	const api = client();
 	api.postGet = vi.fn(async () => current);
 	api.postUpdate = vi.fn(async (id, input) => {
 		const { expectedVersion, ...patch } = input;
@@ -666,11 +673,20 @@ it('明确更新已发布文章后允许重试，重叠字段只提示实际回�
 	api.postUpdate = vi
 		.fn<typeof api.postUpdate>()
 		.mockRejectedValueOnce(new ApiError(409, 'conflict', '冲突', {}, 5))
-		.mockResolvedValueOnce({ ...latest, version: 6, body: '本地', pinned: true });
-	Object.assign(editor.form, { body: '本地', tags: ['同改'], pinned: true });
+		.mockResolvedValueOnce({
+			...latest,
+			version: 6,
+			body: '本地',
+			canonicalUrl: 'https://example.com/a',
+		});
+	Object.assign(editor.form, {
+		body: '本地',
+		tags: ['同改'],
+		canonicalUrl: 'https://example.com/a',
+	});
 	expect(await editor.updatePublished()).toBe(false);
 	expect(editor.conflictFields).toEqual({
-		local: ['tags', 'body', 'pinned'],
+		local: ['tags', 'body', 'canonicalUrl'],
 		remote: ['commentsEnabled', 'title', 'tags', 'body'],
 		both: ['tags', 'body'],
 		overwritten: ['body'],
@@ -679,7 +695,7 @@ it('明确更新已发布文章后允许重试，重叠字段只提示实际回�
 	expect(api.postUpdate).toHaveBeenLastCalledWith('post', {
 		expectedVersion: 5,
 		body: '本地',
-		pinned: true,
+		canonicalUrl: 'https://example.com/a',
 	});
 	expect(editor.status).toBe('idle');
 });
@@ -736,4 +752,14 @@ it('自动保存期间撤销标题并加标签，合并已发布版本只备份�
 	await vi.advanceTimersByTimeAsync(1000);
 	expect(onlyBackup().form.body).toBe('继续写');
 	expect(api.postUpdate).toHaveBeenCalledOnce();
+});
+
+it('新文章归到第一个分类，不算改动；分类选项来自站点设置', async () => {
+	const api = client();
+	const editor = postEditor(api, null, vi.fn());
+	await editor.load();
+	expect(editor.categories).toEqual(['生活', '技术']);
+	expect(editor.form.category).toBe('生活');
+	expect(editor.dirty).toBe(false);
+	expect(editor.needsConfirmation).toBe(false);
 });

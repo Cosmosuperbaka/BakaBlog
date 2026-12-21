@@ -211,22 +211,38 @@ class Reader {
 
 /** 写回 Markdown。没改动的顶层块照原文输出。 */
 export function writeMarkdown(source: Source | null, doc: Node) {
+	return layoutMarkdown(source, doc).text;
+}
+
+/** 写回 Markdown，并给出每个顶层块从第几行开始（从 1 数），供目录、检查结果与状态栏对行号。 */
+export function layoutMarkdown(source: Source | null, doc: Node) {
 	let out = source?.head ?? '';
+	let line = 1 + newlines(out);
+	const lines: number[] = [];
+	const push = (text: string) => {
+		out += text;
+		line += newlines(text);
+	};
 	let previous: number | null = null;
 	doc.forEach((block, _, index) => {
 		const kept = source?.origin.get(block);
 		const text = kept ? kept.text : serializeBlock(block);
 		if (!text) {
+			lines.push(line);
 			previous = null;
 			return;
 		}
 		if (index > 0 && out)
-			out += kept && (previous === null || kept.index === previous + 1) ? kept.before : '\n\n';
-		out += text;
+			push(kept && (previous === null || kept.index === previous + 1) ? kept.before : '\n\n');
+		lines.push(line);
+		push(text);
 		previous = kept ? kept.index : null;
 	});
-	return out + (source?.tail ?? (out ? '\n' : ''));
+	push(source?.tail ?? (out ? '\n' : ''));
+	return { text: out, lines };
 }
+
+const newlines = (text: string) => text.split('\n').length - 1;
 
 /* ── 生成 Markdown ───────────────────────────────────── */
 
@@ -242,7 +258,7 @@ function serializeBlock(node: Node): string {
 			return prefix(children(node, false), '> ');
 		case 'callout': {
 			const title = escapeText(node.attrs.title, false);
-			const head = `[!${node.attrs.kind}]${title ? ` ${title}` : ''}`;
+			const head = `[!${node.attrs.kind.toUpperCase()}]${title ? ` ${title}` : ''}`;
 			const body = children(node, false);
 			return prefix(body ? `${head}\n${body}` : head, '> ');
 		}

@@ -22,6 +22,17 @@ export function fullTime(iso: string) {
 	return new Date(iso).toLocaleString('zh-CN', { hour12: false });
 }
 
+const two = (value: number) => String(value).padStart(2, '0');
+
+/** 表格里要对齐的时刻：`12-18 21:40`，不是今年的写成 `2025-12-18`。 */
+export function stamp(iso: string, now = new Date()) {
+	const date = new Date(iso);
+	const day = `${two(date.getMonth() + 1)}-${two(date.getDate())}`;
+	return date.getFullYear() === now.getFullYear()
+		? `${day} ${two(date.getHours())}:${two(date.getMinutes())}`
+		: `${date.getFullYear()}-${day}`;
+}
+
 /** 字节数换成人读的大小。 */
 export function bytes(value: number) {
 	if (value < 1024) return `${value} B`;

@@ -2,8 +2,11 @@
 import type { Snippet } from 'svelte';
 
 /** 每页的题头：大字页题，右边是这一页的主要动作，下沿一道双线。 */
-let { title, actions, children }: { title: string; actions?: Snippet | undefined; children?: Snippet | undefined } =
-	$props();
+let {
+	title,
+	actions,
+	children,
+}: { title: string; actions?: Snippet | undefined; children?: Snippet | undefined } = $props();
 </script>
 
 <header class="head">

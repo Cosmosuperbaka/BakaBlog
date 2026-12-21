@@ -3,9 +3,7 @@ import CalendarClock from '@lucide/svelte/icons/calendar-clock';
 import CalendarX from '@lucide/svelte/icons/calendar-x';
 import Undo2 from '@lucide/svelte/icons/undo-2';
 import type { postEditor } from '../../lib/post-editor.svelte.ts';
-import { statusLabel, statusTone } from '../status.ts';
 import { fullTime, when } from '../time.ts';
-import Badge from '../ui/Badge.svelte';
 import Button from '../ui/Button.svelte';
 import Field from '../ui/Field.svelte';
 import Input from '../ui/Input.svelte';
@@ -13,8 +11,8 @@ import { ask } from '../ui/overlays.svelte.ts';
 import { localInput } from './fields.ts';
 
 /**
- * 侧栏的「发布」一组：现在是什么状态、什么时候发的，定时发布与取消定时，撤回。
- * 发布本身是页头的朱印，这里不再放第二枚。
+ * 右栏的「发布」一组：什么时候发的，定时发布与取消定时，撤回。
+ * 立即发布与更新在顶栏，这里不重复放。
  */
 let {
 	model,
@@ -64,7 +62,6 @@ async function unpublish() {
 <div class="box">
 	<div class="state">
 		{#if post}
-			<Badge tone={statusTone[post.status]} dot>{statusLabel[post.status]}</Badge>
 			{#if post.status === 'scheduled' && post.scheduledAt}
 				<p>将于 <time datetime={post.scheduledAt}>{fullTime(post.scheduledAt)}</time> 自动发布{#if post.scheduledBy}，由{post.scheduledBy}设定{/if}。</p>
 			{:else if post.status === 'published' && post.publishedAt}
@@ -73,7 +70,6 @@ async function unpublish() {
 				<p>只有你看得到。{#if post.publishedAt}之前发布过，原来的地址还留着。{/if}</p>
 			{/if}
 		{:else}
-			<Badge tone="neutral" dot>草稿</Badge>
 			<p>写下标题或正文后自动保存。</p>
 		{/if}
 	</div>

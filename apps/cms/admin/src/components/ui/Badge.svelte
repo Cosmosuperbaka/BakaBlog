@@ -69,12 +69,8 @@ let {
 	/* 实底：已发布这类确定的状态与数字角标，墨底纸字；朱红只在有待办时出现，面积小。 */
 	.solid {
 		justify-content: center;
-		min-inline-size: 1.25rem;
-		block-size: 1.25rem;
-		padding-inline: 0.35em;
-		border: 0;
+		min-inline-size: 1.5rem;
 		background-color: var(--tone);
 		color: var(--paper);
-		letter-spacing: 0;
 	}
 </style>

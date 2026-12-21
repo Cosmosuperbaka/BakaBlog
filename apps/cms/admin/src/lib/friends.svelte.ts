@@ -1,14 +1,14 @@
 import type { ContentPrecondition, FriendApplication, FriendInput } from '@bakablog/contract';
 import { ApiError, type Client } from './api.ts';
+import type { Overview } from './operations.svelte.ts';
 import { listReorder } from './reorder.svelte.ts';
 import { Collection, Task } from './state.svelte.ts';
 
 type Entry = { id: string; version: number };
-type CatalogList<Item> = { items: Item[]; load(): Promise<boolean>; error: ApiError | null };
+type EntryList<Item> = { items: Item[]; load(): Promise<boolean>; error: ApiError | null };
 
-export interface CatalogVersionConflict {
+export interface FriendConflict {
 	version: number;
-	title(noun: string): string;
 	message: string;
 	/** 重新载入是否会换掉表单里的输入；列表上的操作冲突只刷新列表，不碰表单。 */
 	replacesForm: boolean;
@@ -16,18 +16,18 @@ export interface CatalogVersionConflict {
 }
 
 function editor<Item extends Entry, Form extends object>(
-	list: CatalogList<Item>,
+	list: EntryList<Item>,
 	blank: () => Form,
 	create: (form: Form) => Promise<Item>,
 	update: (id: string, form: Form & ContentPrecondition) => Promise<Item>,
 	remove: (id: string) => Promise<void>,
-	get?: (id: string) => Promise<Item>,
+	changed: () => unknown,
 ) {
 	const action = new Task();
 	// 表单只使用打开时的序号。刷新列表不能替旧表单接受新版本。
 	let source = $state.raw<Item | null>(null);
 	let form = $state(blank());
-	let versionConflict = $state.raw<CatalogVersionConflict | null>(null);
+	let versionConflict = $state.raw<FriendConflict | null>(null);
 	function reset() {
 		source = null;
 		form = blank();
@@ -40,16 +40,15 @@ function editor<Item extends Entry, Form extends object>(
 		source = item;
 	}
 	function edit(item: Item) {
-		return action.run(async () => {
-			versionConflict = null;
-			fill(get ? await get(item.id) : item);
-		});
+		versionConflict = null;
+		action.error = null;
+		fill(item);
 	}
 	function refresh(target: Item | null) {
 		return action.run(async () => {
 			if (!(await list.load())) throw list.error ?? new ApiError(0, 'cancelled', '重新载入已取消');
 			if (target && target === source) {
-				const current = list.items.find(({ id }) => id === target.id) ?? (await get?.(target.id));
+				const current = list.items.find(({ id }) => id === target.id);
 				if (!current) throw new ApiError(404, 'not_found', '这条内容已删除');
 				fill(current);
 			}
@@ -68,7 +67,6 @@ function editor<Item extends Entry, Form extends object>(
 					const target = clear ? source : null;
 					versionConflict = {
 						version: error.version,
-						title: (noun) => `这个${noun}在别处被改过`,
 						message: target
 							? '你的输入还留在表单里，没有丢。想继续，先重新载入最新的内容，再把要改的地方改一遍。'
 							: '刚才的操作没有生效。重新载入列表，看到最新的情况再操作；表单里的输入不受影响。',
@@ -79,7 +77,7 @@ function editor<Item extends Entry, Form extends object>(
 				throw error;
 			}
 			if (clear) reset();
-			await list.load();
+			await Promise.all([list.load(), changed()]);
 		});
 	}
 	return {
@@ -106,7 +104,7 @@ function editor<Item extends Entry, Form extends object>(
 	};
 }
 
-export function friends(api: Client) {
+export function friends(api: Client, summary: Overview) {
 	const list = new Collection(api.friendList);
 	const edit = editor(
 		list,
@@ -114,6 +112,7 @@ export function friends(api: Client) {
 		api.friendCreate,
 		api.friendUpdate,
 		api.friendDelete,
+		summary.load,
 	);
 	const order = listReorder(list, edit, ({ id, version, ...fields }, sort) =>
 		api.friendUpdate(id, { ...fields, sort, expectedVersion: version }),
@@ -127,7 +126,7 @@ export function friends(api: Client) {
 		return review
 			.run(async () => {
 				await operation(application.id);
-				await Promise.all([applications.load(), list.load()]);
+				await Promise.all([applications.load(), list.load(), summary.load()]);
 			})
 			.finally(() => {
 				if (busy === application.id) busy = null;

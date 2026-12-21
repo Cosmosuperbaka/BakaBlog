@@ -1,11 +1,8 @@
 <script lang="ts">
 import type { LintIssue } from '@bakablog/contract';
 import { lintPost } from '@bakablog/markdown/lint';
-import History from '@lucide/svelte/icons/history';
-import ListChecks from '@lucide/svelte/icons/list-checks';
-import PanelRightClose from '@lucide/svelte/icons/panel-right-close';
-import PanelRightOpen from '@lucide/svelte/icons/panel-right-open';
-import Upload from '@lucide/svelte/icons/upload';
+import { measureText } from '@bakablog/markdown/stats';
+import X from '@lucide/svelte/icons/x';
 import { onMount } from 'svelte';
 import Body from '../components/Body.svelte';
 import Feedback from '../components/Feedback.svelte';
@@ -16,12 +13,16 @@ import Meta from '../components/post/Meta.svelte';
 import PublishBox from '../components/post/PublishBox.svelte';
 import Revisions from '../components/post/Revisions.svelte';
 import SaveStatus from '../components/post/SaveStatus.svelte';
+import { statusBadge, statusLabel } from '../components/status.ts';
+import Badge from '../components/ui/Badge.svelte';
 import Button from '../components/ui/Button.svelte';
 import EmptyState from '../components/ui/EmptyState.svelte';
 import Notice from '../components/ui/Notice.svelte';
 import { ask, toast } from '../components/ui/overlays.svelte.ts';
-import SealButton from '../components/ui/SealButton.svelte';
+import Segmented from '../components/ui/Segmented.svelte';
 import Skeleton from '../components/ui/Skeleton.svelte';
+import { currentSection, outline } from '../editor/outline.ts';
+import type { EditorMode } from '../editor/types.ts';
 import { paths, revisionPath } from '../lib/admin.svelte.ts';
 import { admin } from '../lib/app.ts';
 import { siteIndex } from '../lib/site-index.svelte.ts';
@@ -40,20 +41,40 @@ const revisions = admin.route.page === 'revisions';
 const locked = $derived(model.status === 'conflict' || model.backups.length > 0);
 const errors = $derived({ ...model.saving.fields, ...model.action.fields });
 const published = $derived(post?.status === 'published');
+const badge = $derived(statusBadge[post?.status ?? 'draft']);
 
 let offline = $state(typeof navigator !== 'undefined' && !navigator.onLine);
 let body = $state<Body>();
-let stamped = $state(false);
+let previewing = $state(false);
+let line = $state(1);
 
-/* ── 侧栏开合：记在本机，下次打开照旧 ── */
-const asideKey = 'bakablog:admin:post-aside';
-let aside = $state(localStorage.getItem(asideKey) !== 'closed');
+/* ── 编辑方式记在本机，下次打开照旧 ── */
+const modeKey = 'bakablog:admin:editor-mode';
+let mode = $state<EditorMode>(localStorage.getItem(modeKey) === 'source' ? 'source' : 'visual');
+$effect(() => localStorage.setItem(modeKey, mode));
+const modes: { value: EditorMode; label: string }[] = [
+	{ value: 'visual', label: '可视' },
+	{ value: 'source', label: 'Markdown' },
+];
+
+/* ── 窄屏上文章设置收成抽屉；里面的字段出错时自己打开，报错才定位得到 ── */
+let settings = $state(false);
 $effect(() => {
-	localStorage.setItem(asideKey, aside ? 'open' : 'closed');
+	if (Object.keys(errors).some((key) => key !== 'title' && key !== 'body')) settings = true;
 });
 
-/* ── 边写边查：停笔一会儿在本地跑一遍发布前检查；服务器复核过就以复核结果为准 ── */
+/* ── 目录、字数与发布前检查：停笔一会儿再算；服务器复核过就以复核结果为准 ── */
 let live = $state.raw<LintIssue[]>([]);
+let sections = $state.raw(outline(''));
+let stats = $state.raw({ words: 0, readingMinutes: 1 });
+$effect(() => {
+	const text = form.body;
+	const timer = setTimeout(() => {
+		sections = outline(text);
+		stats = measureText(text);
+	}, 160);
+	return () => clearTimeout(timer);
+});
 $effect(() => {
 	const input = { summary: form.summary, tags: [...form.tags], body: form.body };
 	const context = {
@@ -64,35 +85,32 @@ $effect(() => {
 	const timer = setTimeout(() => (live = lintPost(input, context)), 500);
 	return () => clearTimeout(timer);
 });
+const section = $derived(currentSection(sections, line));
 const issues = $derived(model.check ? model.check.issues : live);
 const blocking = $derived(issues.filter((issue) => issue.level === 'error').length);
 
-const saveState = $derived.by(() => {
-	if (!post) return undefined;
-	switch (model.status) {
-		case 'saving':
-			return 'saving';
-		case 'failed':
-		case 'conflict':
-			return 'error';
-		case 'idle':
-			return 'saved';
-		default:
-			return 'dirty';
-	}
+const synced = $derived.by(() => {
+	if (!post) return '';
+	if (model.status === 'idle') return published ? '与已发布的一致' : '已同步到草稿';
+	if (model.status === 'unpublished') return '修改只在本机';
+	return '';
 });
 
-/** 保存快捷键：草稿立即保存，已发布文章就是「更新已发布文章」。 */
+/** 草稿的自动保存不逐次刷新首页的数字；会改变状态与待更新数的动作才刷新。 */
+async function counted(work: Promise<boolean>) {
+	const done = await work;
+	if (done) void admin.summary.load();
+	return done;
+}
+/** 保存快捷键：草稿立即保存，已发布文章就是「更新」。 */
 function commit() {
 	if (locked) return;
 	if (published) void update();
 	else void model.save();
 }
-
 async function update() {
-	if (await model.updatePublished()) toast('已更新，部署后读者就能看到');
+	if (await counted(model.updatePublished())) toast('已更新，部署后读者就能看到');
 }
-
 async function publish() {
 	if (
 		blocking &&
@@ -104,24 +122,12 @@ async function publish() {
 		}))
 	)
 		return;
-	stamped = false;
-	if (await model.publish()) {
-		stamped = true;
-		toast('已发布，部署后读者就能看到');
-	}
-}
-
-let checking = $state(false);
-async function inspect() {
-	aside = true;
-	checking = true;
-	await model.inspect();
-	checking = false;
+	if (await counted(model.publish())) toast('已发布，部署后读者就能看到');
 }
 
 function onkeydown(event: KeyboardEvent) {
 	if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 's') {
-		// 编辑区里的保存键由编辑器自己接，这里管侧栏与标题。
+		// 正文里的保存键由编辑器自己接，这里管标题与右栏。
 		if (event.defaultPrevented) return;
 		event.preventDefault();
 		commit();
@@ -132,262 +138,387 @@ function onkeydown(event: KeyboardEvent) {
 <svelte:window {onkeydown} ononline={() => (offline = false)} onoffline={() => (offline = true)} />
 
 {#if revisions}
-	<Revisions {model} />
+	<div class="plain"><Revisions {model} /></div>
 {:else if admin.route.id && !post}
-	{#if model.loading.error}
-		<Feedback task={model.loading} retry={load} />
-		<EmptyState title="打不开这篇文章" description="它可能已经移进回收站，或者地址写错了。">
-			{#snippet actions()}<Button href={paths.posts}>回到文章列表</Button>{/snippet}
-		</EmptyState>
-	{:else}
-		<Skeleton block="24rem" label="正在打开文章" />
-	{/if}
+	<div class="plain">
+		{#if model.loading.error}
+			<Feedback task={model.loading} retry={load} />
+			<EmptyState title="打不开这篇文章" description="它可能已经移进回收站，或者地址写错了。">
+				{#snippet actions()}<Button href={paths.posts}>回到文章列表</Button>{/snippet}
+			</EmptyState>
+		{:else}
+			<Skeleton block="24rem" label="正在打开文章" />
+		{/if}
+	</div>
 {:else}
-	<div class="edit" class:aside-open={aside}>
+	<div class="edit">
 		<header class="bar">
+			<a class="back" href={paths.posts}>← 文章</a>
+			<span class="brand" aria-hidden="true">BakaBlog</span>
+			<Badge tone={badge.tone} solid={badge.solid}>{statusLabel[post?.status ?? 'draft']}</Badge>
 			<SaveStatus status={model.status} saved={post?.updatedAt} {offline} created={!!post} />
-			<div class="tools">
-				{#if post}
-					<Button variant="ghost" size="sm" icon={History} href={revisionPath(post.id)}>历史版本</Button>
-				{/if}
-				<Button
-					variant="ghost"
-					size="sm"
-					icon={ListChecks}
-					busy={checking}
-					disabled={locked || !post || (published && model.dirty) || model.action.busy}
-					onclick={inspect}
-				>发布前检查</Button>
-				<Button
-					variant="ghost"
-					size="sm"
-					icon={aside ? PanelRightClose : PanelRightOpen}
-					label={aside ? '收起资料栏' : '展开资料栏'}
-					onclick={() => (aside = !aside)}
-				/>
-				<span class="sep" aria-hidden="true"></span>
+			<div class="actions">
+				<Segmented size="sm" label="编辑方式" options={modes} bind:value={mode} />
+				<Button size="sm" onclick={() => (previewing = true)}>预览</Button>
+				<span class="narrow"><Button size="sm" aria-expanded={settings} onclick={() => (settings = !settings)}>设置</Button></span>
 				{#if published}
 					<Button
+						size="sm"
 						variant="primary"
-						icon={Upload}
 						busy={model.saving.busy}
 						disabled={locked || !model.dirty || offline}
 						title="Ctrl+S"
 						onclick={update}
-					>更新已发布文章</Button>
+					>更新</Button>
 				{:else}
-					<SealButton
+					<Button
+						size="sm"
+						variant="primary"
 						busy={model.action.busy}
 						disabled={locked || !form.title.trim() || offline}
-						{stamped}
 						onclick={publish}
-					>发布</SealButton>
+					>发布</Button>
 				{/if}
 			</div>
 		</header>
 
-		<div class="alerts">
-			{#if model.status === 'conflict'}<ConflictPanel {model} />{/if}
-			{#if model.backups.length}<BackupPanel {model} />{/if}
-			{#if model.backupWarning}<Notice tone="warn">{model.backupWarning}</Notice>{/if}
-			{#if published && model.dirty && !locked}
-				<Notice tone="info">这些修改只存在本机。按「更新已发布文章」（Ctrl+S）之后，读者才会在下次部署后看到。</Notice>
+		<nav class="outline" aria-label="目录">
+			<p class="caption">目录</p>
+			{#if sections.length}
+				<ul>
+					{#each sections as item, index (index)}
+						<li>
+							<button type="button" data-depth={item.depth} aria-current={index === section ? 'true' : undefined} onclick={() => body?.locate(item.line)}>{item.text}</button>
+						</li>
+					{/each}
+				</ul>
+			{:else}
+				<p class="none">加上标题后，这里会列出各节。</p>
 			{/if}
-			<!-- 冲突时由冲突面板说明，不再重复报一遍 409。 -->
-			{#if model.status !== 'conflict'}
-				<Feedback task={model.saving} quiet retry={published ? update : model.save} />
-				<Feedback task={model.action} quiet />
-			{/if}
-		</div>
+			<p class="count"><span class="latin">{stats.words.toLocaleString('zh-CN')}</span> 字<br />约 {stats.readingMinutes} 分钟读完</p>
+		</nav>
 
-		<div class="work">
-			<div class="writing" inert={locked}>
-				<label class="title">
-					<span class="sr-only">标题</span>
-					<input name="title" bind:value={form.title} placeholder="标题" maxlength={120} aria-invalid={!!errors.title} autocomplete="off" />
-				</label>
-				{#if errors.title}<p class="title-error">{errors.title}</p>{/if}
+		<main class="writing">
+			<div class="alerts">
+				{#if !post}<Feedback task={model.loading} quiet retry={load} />{/if}
+				{#if model.status === 'conflict'}<ConflictPanel {model} />{/if}
+				{#if model.backups.length}<BackupPanel {model} />{/if}
+				{#if model.backupWarning}<Notice tone="warn">{model.backupWarning}</Notice>{/if}
+				{#if published && model.dirty && !locked}
+					<Notice tone="info">这些修改只存在本机。按「更新」（Ctrl+S）之后，读者才会在下次部署后看到。</Notice>
+				{/if}
+				<!-- 冲突时由冲突面板说明，不再重复报一遍 409。 -->
+				{#if model.status !== 'conflict'}
+					<Feedback task={model.saving} quiet retry={published ? update : model.save} />
+					<Feedback task={model.action} quiet />
+				{/if}
+			</div>
+			<div class="sheet" inert={locked}>
 				<Body
 					bind:this={body}
 					bind:value={form.body}
-					hideLabel
-					channel={form.channel}
-					placeholder="从这里开始写。输入 / 插入图片、表格、公式……"
+					bind:mode
+					bind:previewing
+					bare
+					title={form.title}
+					placeholder="从这里开始写，输入 / 插入图片、表格、公式……"
 					{issues}
-					{saveState}
+					status={synced}
+					error={errors.body}
 					onsave={commit}
-				/>
+					online={(at) => (line = at)}
+				>
+					{#snippet header()}
+						<div class="title">
+							<textarea
+								name="title"
+								rows="1"
+								bind:value={form.title}
+								placeholder="标题"
+								aria-label="标题"
+								maxlength={120}
+								aria-invalid={!!errors.title}
+								onkeydown={(event) => {
+									if (event.key !== 'Enter' || event.isComposing) return;
+									event.preventDefault();
+									body?.focus();
+								}}
+							></textarea>
+							{#if errors.title}<p class="title-error">{errors.title}</p>{/if}
+						</div>
+					{/snippet}
+				</Body>
 			</div>
-			{#if aside}
-				<aside class="side" aria-label="文章资料" inert={locked}>
-					<section class="block">
-						<h2>发布</h2>
-						<PublishBox {model} {locked} />
-					</section>
-					<section class="block">
-						<h2>检查{#if model.check}<span class="tag">已复核</span>{/if}</h2>
-						<CheckPanel {issues} stats={model.check?.stats} onlocate={(line) => body?.locate(line)} />
-					</section>
-					<section class="block flush">
-						<h2>资料</h2>
-						<Meta {form} {post} {errors} />
-					</section>
-				</aside>
-			{/if}
-		</div>
+		</main>
+
+		<aside class="side" class:open={settings} aria-label="文章设置">
+			<div class="side-head">
+				<h2>文章设置</h2>
+				<span class="narrow"><Button size="sm" variant="ghost" icon={X} label="收起文章设置" onclick={() => (settings = false)} /></span>
+			</div>
+			<div class="fields" inert={locked}>
+				<Meta {form} {post} categories={model.categories} {errors} />
+			</div>
+			<section>
+				<h3>发布前检查</h3>
+				<CheckPanel
+					{issues}
+					ready={siteIndex.ready || !!model.check}
+					onlocate={(at) => {
+						settings = false;
+						body?.locate(at);
+					}}
+				/>
+			</section>
+			<section>
+				<h3>发布</h3>
+				<PublishBox {model} {locked} />
+				{#if post}<a class="history" href={revisionPath(post.id)}>历史版本</a>{/if}
+			</section>
+		</aside>
 	</div>
 {/if}
 
 <style>
+	.plain {
+		padding: 1.75rem var(--gutter) 4rem;
+	}
 	.edit {
+		--bar-h: 3.875rem;
+		--tools-top: var(--bar-h);
 		display: grid;
-		gap: var(--s-3);
+		grid-template: auto minmax(0, 1fr) / 12.5rem minmax(0, 1fr) 19rem;
+		min-block-size: 100dvh;
 	}
 	.bar {
+		position: sticky;
+		inset-block-start: 0;
+		z-index: 5;
 		display: flex;
-		flex-wrap: wrap;
+		grid-column: 1 / -1;
 		align-items: center;
-		justify-content: space-between;
-		gap: var(--s-2) var(--s-4);
-		margin-block-start: calc(-1 * var(--s-3));
+		gap: 1rem;
+		block-size: var(--bar-h);
+		padding-inline: 1.25rem;
+		border-block-end: var(--rule-double);
+		background: var(--paper);
 	}
-	.tools {
+	.back {
+		text-decoration: none;
+		white-space: nowrap;
+	}
+	.brand {
+		font-family: var(--f-latin);
+		font-size: 1.375rem;
+		font-style: italic;
+		font-weight: 900;
+	}
+	.actions {
 		display: flex;
-		flex-wrap: wrap;
 		align-items: center;
-		gap: var(--s-1);
+		gap: 0.625rem;
+		margin-inline-start: auto;
 	}
-	.sep {
-		inline-size: 1px;
-		block-size: 1.5rem;
-		margin-inline: var(--s-2);
-		background: var(--line);
-	}
-	.alerts:empty {
+	.narrow {
 		display: none;
+	}
+
+	.outline,
+	.side {
+		position: sticky;
+		inset-block-start: var(--bar-h);
+		align-self: start;
+		box-sizing: border-box;
+		block-size: calc(100dvh - var(--bar-h));
+		overflow-y: auto;
+		scrollbar-width: thin;
+	}
+	.outline {
+		padding: 1.5rem 1.25rem;
+		border-inline-end: 1px solid var(--line);
+		font-size: var(--fs--1);
+	}
+	.caption,
+	.none {
+		color: var(--ink-soft);
+	}
+	.outline ul {
+		margin: 0.625rem 0 0;
+		padding: 0;
+		list-style: none;
+	}
+	.outline button {
+		inline-size: 100%;
+		padding: 0.3125rem 0 0.3125rem 0.75rem;
+		border: 0;
+		border-inline-start: 2px solid transparent;
+		color: var(--ink-soft);
+		font: inherit;
+		line-height: 1.55;
+		text-align: start;
+		background: none;
+		cursor: pointer;
+	}
+	.outline [data-depth='3'] {
+		padding-inline-start: 1.75rem;
+	}
+	.outline [data-depth='4'] {
+		padding-inline-start: 2.75rem;
+	}
+	.outline button:hover {
+		color: var(--red);
+	}
+	.outline [aria-current] {
+		border-inline-start-color: var(--red);
+		color: var(--ink);
+		font-family: var(--f-bold);
+		font-weight: 700;
+	}
+	.none {
+		margin-block-start: 0.625rem;
+		font-size: var(--fs--2);
+	}
+	.count {
+		margin-block-start: 1.5rem;
+		padding-block-start: 1rem;
+		border-block-start: 1px solid var(--line);
+		color: var(--ink-soft);
+	}
+	.count .latin {
+		color: var(--ink);
+		font-family: var(--f-latin);
+		font-size: 1.375rem;
+	}
+
+	.writing {
+		display: flex;
+		flex-direction: column;
+		min-inline-size: 0;
+		background: var(--paper-hi);
 	}
 	.alerts {
 		display: grid;
-		gap: var(--s-3);
+		gap: 0.75rem;
 	}
-	.work {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr);
-		gap: var(--s-5);
-		align-items: start;
+	.alerts:has(> :global(*)) {
+		padding: 1rem;
 	}
-	.aside-open .work {
-		grid-template-columns: minmax(0, 1fr) 19.5rem;
+	.sheet {
+		--editor-min: calc(100dvh - var(--bar-h));
+		--measure: 42.5rem;
+		flex: 1;
 	}
-	.writing {
-		display: grid;
-		gap: var(--s-3);
-		min-inline-size: 0;
-		--body-h: max(32rem, calc(100dvh - 15rem));
-	}
-	.title input {
+	.title {
 		inline-size: 100%;
-		padding: 0.15em 0 0.3em;
-		border: 0;
-		border-block-end: 1px solid var(--line);
-		background: none;
-		color: var(--ink);
-		font-family: var(--f-black);
-		font-weight: 900;
-		font-size: var(--fs-4);
-		line-height: 1.35;
-		letter-spacing: 0.03em;
-		outline: none;
-		transition: border-color var(--t-2) var(--ease-rise);
+		max-inline-size: calc(42.5rem + 2.5rem);
+		margin-inline: auto;
+		padding: 2.25rem 1.25rem 0;
 	}
-	.title input::placeholder {
+	.title textarea {
+		display: block;
+		inline-size: 100%;
+		padding: 0;
+		border: 0;
+		field-sizing: content;
+		font-family: var(--f-black);
+		font-size: clamp(1.625rem, 1.2rem + 1.6vw, 2.375rem);
+		font-weight: 900;
+		line-height: 1.4;
+		resize: none;
+		outline: none;
+		background: none;
+	}
+	.title textarea::placeholder {
 		color: var(--ink-faint);
 	}
-	.title input:focus-visible {
-		border-block-end-color: var(--focus);
-		box-shadow: 0 1px 0 0 var(--focus);
-	}
-	.title input[aria-invalid='true'] {
-		border-block-end-color: var(--red);
-	}
 	.title-error {
-		margin-block-start: calc(-1 * var(--s-2));
 		color: var(--red);
 		font-size: var(--fs--1);
 	}
+
 	.side {
-		position: sticky;
-		inset-block-start: var(--s-4);
-		display: grid;
-		max-block-size: calc(100dvh - 2 * var(--s-4));
-		overflow-y: auto;
-		overscroll-behavior: contain;
-		border: 1px solid var(--line);
-		background: var(--paper);
-		scrollbar-width: thin;
-		animation: side-in var(--t-2) var(--ease-rise);
+		padding: 1.25rem 1.25rem 2rem;
+		border-inline-start: 1px solid var(--ink);
+		background: var(--paper-lo);
 	}
-	.block {
-		display: grid;
-		gap: var(--s-3);
-		padding: var(--s-4);
-	}
-	.block + .block {
-		border-block-start: 1px solid var(--line);
-	}
-	.block.flush {
-		gap: 0;
-		padding-inline: 0;
-		padding-block-end: 0;
-	}
-	.block.flush h2 {
-		padding-inline: var(--s-4);
-	}
-	h2 {
+	.side-head {
 		display: flex;
 		align-items: center;
-		gap: var(--s-2);
-		color: var(--ink-soft);
+		justify-content: space-between;
+		margin-block-end: 1rem;
+	}
+	h2 {
+		font-size: 1.125rem;
+	}
+	h3 {
+		font-family: var(--f-bold);
+		font-size: var(--fs-0);
+		font-weight: 700;
+	}
+	.fields {
+		display: grid;
+		gap: 1.125rem;
+	}
+	.side section {
+		display: grid;
+		gap: 0.625rem;
+		margin-block-start: 1.5rem;
+		padding-block-start: 0.875rem;
+		border-block-start: 2px solid var(--ink);
+	}
+	.history {
+		justify-self: start;
 		font-size: var(--fs--1);
-		font-weight: 400;
-		letter-spacing: 0.3em;
 	}
-	.tag {
-		color: var(--green);
-		font-size: var(--fs--2);
-		letter-spacing: 0.08em;
-	}
-	.sr-only {
-		position: absolute;
-		inline-size: 1px;
-		block-size: 1px;
-		overflow: hidden;
-		clip-path: inset(50%);
-		white-space: nowrap;
-	}
-	@keyframes side-in {
-		from {
-			opacity: 0;
-			transform: translateX(8px);
-		}
-	}
+
 	@media (width < 80rem) {
-		.aside-open .work {
-			grid-template-columns: minmax(0, 1fr) 17rem;
+		.edit {
+			grid-template-columns: minmax(0, 1fr) 19rem;
+		}
+		.outline {
+			display: none;
 		}
 	}
-	@media (width < 60rem) {
-		.aside-open .work {
+	@media (width < 62rem) {
+		.edit {
 			grid-template-columns: minmax(0, 1fr);
 		}
+		.narrow {
+			display: contents;
+		}
 		.side {
-			position: static;
-			max-block-size: none;
+			position: fixed;
+			inset: var(--bar-h) 0 0 auto;
+			z-index: 4;
+			display: none;
+			inline-size: min(22rem, 100vw);
+		}
+		.side.open {
+			display: block;
 		}
 	}
-	@media (prefers-reduced-motion: reduce) {
-		.side {
-			animation: none;
+	@media (width < 48rem) {
+		.edit {
+			--bar-h: 6.5rem;
+		}
+		.bar {
+			flex-wrap: wrap;
+			align-content: center;
+			gap: 0.375rem 0.75rem;
+			padding-inline: 1rem;
+		}
+		.brand {
+			display: none;
+		}
+		.actions {
+			inline-size: 100%;
+			gap: 0.375rem;
+		}
+		.actions > :global(:last-child) {
+			margin-inline-start: auto;
+		}
+		.title {
+			padding-block-start: 1.5rem;
 		}
 	}
 </style>
