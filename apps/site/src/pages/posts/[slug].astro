@@ -33,27 +33,27 @@ const cover = post?.cover && !post.body.html.includes(post.cover.src) ? post.cov
 </html>}
 {post && <Page url={post.url} math={post.body.features.math}>
 	<div class="sheet">
-		<article class="ui-rise" data-pagefind-body data-pagefind-meta={`kind:文章 · ${post.category}`}>
-			<nav class="crumbs" aria-label="所在位置" data-pagefind-ignore><a href={urls.posts}>文章</a><span aria-hidden="true">/</span><span class="crumbs__here" data-font="bold">{post.category}</span></nav>
-			<h1 class="title" data-font="black">{post.title}</h1>
-			<p class="facts" data-pagefind-ignore>
+		<article data-pagefind-body data-pagefind-meta={`kind:文章 · ${post.category}`}>
+			<nav class="crumbs ui-rise" aria-label="所在位置" data-pagefind-ignore><a class="ui-ink" href={urls.posts}>文章</a><span aria-hidden="true">/</span><span class="crumbs__here" data-font="bold">{post.category}</span></nav>
+			<h1 class="title ui-rise" data-font="black" data-post-title style="--i: 1">{post.title}</h1>
+			<p class="facts ui-rise ui-rule" style="--i: 2" data-pagefind-ignore>
 				<time datetime={post.publishedAt}>{post.dateText}</time>
 				<span>{post.words} 字</span>
 				<span>{post.readingMinutes} 分钟</span>
 			</p>
-			{cover && <figure class="cover"><Picture image={cover} sizes="(width < 48rem) 100vw, 45rem" /></figure>}
-			<div class="prose" data-post-body set:html={decoratePost(post.body.html)} />
-			{post.tags.length > 0 && <ul class="tags" role="list" aria-label="标签">
+			{cover && <figure class="cover ui-rise" style="--i: 3"><Picture image={cover} sizes="(width < 48rem) 100vw, 45rem" /></figure>}
+			<div class="prose ui-rise" style="--i: 4" data-post-body set:html={decoratePost(post.body.html)} />
+			{post.tags.length > 0 && <ul class="tags ui-rise" role="list" aria-label="标签" style="--i: 5">
 				{post.tags.map((tag) => <li>#{tag}</li>)}
 			</ul>}
 		</article>
-		<nav class="beside" aria-label="前后文章">
+		<nav class="beside ui-rise" aria-label="前后文章" style="--i: 6">
 			{post.previous
-				? <a href={post.previous.url}><small>← 上一篇</small><span data-font="bold">{post.previous.title}</span></a>
-				: <a href={urls.posts}><small>这是第一篇</small><span data-font="bold">← 回到全部文章</span></a>}
+				? <a href={post.previous.url} data-post><small><span class="ui-arrow ui-arrow--back">←</span> 上一篇</small><span data-font="bold" data-title><span class="ui-ink">{post.previous.title}</span></span></a>
+				: <a href={urls.posts}><small>这是第一篇</small><span data-font="bold"><span class="ui-arrow ui-arrow--back">←</span> <span class="ui-ink">回到全部文章</span></span></a>}
 			{post.next
-				? <a class="beside__next" href={post.next.url}><small>下一篇 →</small><span data-font="bold">{post.next.title}</span></a>
-				: <a class="beside__next" href={urls.posts}><small>这是最新一篇</small><span data-font="bold">回到全部文章 →</span></a>}
+				? <a class="beside__next" href={post.next.url} data-post><small>下一篇 <span class="ui-arrow">→</span></small><span data-font="bold" data-title><span class="ui-ink">{post.next.title}</span></span></a>
+				: <a class="beside__next" href={urls.posts}><small>这是最新一篇</small><span data-font="bold"><span class="ui-ink">回到全部文章</span> <span class="ui-arrow">→</span></span></a>}
 		</nav>
 		<Discussion discussion={post.discussion} postId={post.id} />
 	</div>
@@ -78,11 +78,21 @@ const cover = post?.cover && !post.body.html.includes(post.cover.src) ? post.cov
 		color: var(--red);
 	}
 	.title {
-		margin-block-start: 1rem;
+		/* 盒子贴着字，换页时才能与列表上的题目严丝合缝地对上。 */
+		inline-size: fit-content;
+		margin: 1rem auto 0;
 		font-size: clamp(2rem, 5vw, 3.25rem);
 		line-height: 1.25;
 		text-align: center;
 		text-wrap: balance;
+		view-transition-name: ui-post;
+	}
+	/* 从站内点进来时，题目由换页过渡送到这里，不再升起一次；其余的等它落稳了再跟上，免得半路压过去。 */
+	:global(.came) .sheet {
+		--late: 4;
+	}
+	:global(.came) .title {
+		animation: none;
 	}
 	.facts {
 		display: flex;
@@ -91,8 +101,23 @@ const cover = post?.cover && !post.body.html.includes(post.cover.src) ? post.cov
 		gap: 0.25rem 1.375rem;
 		margin-block: 1.625rem 2.5rem;
 		padding-block: 0.625rem;
-		border-block: var(--rule);
 		font-size: 0.875rem;
+	}
+	/* 上沿那道线从右往左画，与下沿相对。 */
+	.facts::after {
+		content: "";
+		position: absolute;
+		inset-inline: 0;
+		inset-block-start: 0;
+		block-size: 1px;
+		background: var(--ink);
+		transform-origin: 100% 50%;
+		animation: ui-draw var(--t-rise) var(--ease-rise) var(--at, 0ms) backwards;
+	}
+	/* 首字比正文晚一步，像最后盖上去的一枚字。 */
+	.prose :global(.md-dropcap) {
+		animation: ui-press var(--t-rise) var(--ease-rise) calc((var(--late, 0) + 9) * var(--t-step))
+			backwards;
 	}
 	.cover {
 		margin-block-end: 2.5rem;

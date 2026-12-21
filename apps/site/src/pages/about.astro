@@ -24,14 +24,14 @@ const showGuestbook = guestbook.enabled || guestbook.floors.length > 0;
 	<article data-pagefind-body data-pagefind-meta="kind:页面">
 		<PageTitle title="关于" aside="About" />
 		{lead && <blockquote class="quote ui-rise" data-font="black" style="--i: 1">{lead}</blockquote>}
-		<div class="ui-rise" style="--i: 2" data-about>
-			{sections.map((section) => (
-				<section class="part">
+		<div data-about>
+			{sections.map((section, index) => (
+				<section class="part ui-rise ui-line" style={`--i: ${Math.min(index, 6) + 2}`}>
 					{section.title && <h2 class="part__title" data-font="black" id={section.id}>{section.title}</h2>}
 					<div class="part__body prose" set:html={section.html} />
 				</section>
 			))}
-			<section class="part" data-pagefind-ignore>
+			<section class="part ui-rise ui-line" style="--i: 4" data-pagefind-ignore>
 				<h2 class="part__title" data-font="black">本站排印</h2>
 				<div class="part__body type">
 					<p class="type__row"><span class="type__big" data-font="latin" lang="en"><i>Fraunces</i></span><span>西文与数字</span></p>
@@ -42,7 +42,7 @@ const showGuestbook = guestbook.enabled || guestbook.floors.length > 0;
 					</ul>
 				</div>
 			</section>
-			{site.author.links.length > 0 && <section class="part" data-pagefind-ignore>
+			{site.author.links.length > 0 && <section class="part ui-rise ui-line" style="--i: 5" data-pagefind-ignore>
 				<h2 class="part__title" data-font="black">联系</h2>
 				<ul class="part__body contact" role="list">
 					{site.author.links.map((link) => <li><a class="ui-link" href={link.url} rel="me noopener">{link.label}</a></li>)}
@@ -78,7 +78,6 @@ const showGuestbook = guestbook.enabled || guestbook.floors.length > 0;
 		flex-wrap: wrap;
 		gap: 0.625rem 3rem;
 		padding-block: 2.125rem;
-		border-block-end: var(--rule-soft);
 	}
 	.part__title {
 		flex: 0 0 11.25rem;
@@ -121,6 +120,11 @@ const showGuestbook = guestbook.enabled || guestbook.floors.length > 0;
 		inline-size: 2rem;
 		block-size: 2rem;
 		border: var(--rule);
+		transition: rotate var(--t-3) var(--ease-rise);
+	}
+	/* 三块颜色像贴着的色样，悬停时揭起一角。 */
+	.type__colors li:hover i {
+		rotate: -8deg;
 	}
 	.contact {
 		display: flex;

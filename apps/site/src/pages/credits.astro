@@ -61,11 +61,11 @@ const software = [
 ---
 <Page url={urls.credits}>
 	<PageTitle title="致谢" aside="Credits" />
-	<section class="block ui-rise" style="--i: 1" aria-labelledby="fonts">
-		<h2 data-font="black" id="fonts">字体</h2>
-		<ul class="fonts" role="list">
-			{fonts.map((font) => (
-				<li>
+	<section class="block" aria-labelledby="fonts">
+		<h2 class="ui-rise" data-font="black" id="fonts" style="--i: 1">字体</h2>
+		<ul class="fonts ui-rule ui-rule--top" role="list">
+			{fonts.map((font, index) => (
+				<li class="ui-rise ui-line" style={`--i: ${index + 2}`}>
 					<p class="fonts__sample" data-font={font.font} aria-hidden="true">{font.sample}</p>
 					<h3 data-font="bold"><a class="ui-link" href={font.href}>{font.name}</a></h3>
 					<p>{font.role}</p>
@@ -75,17 +75,17 @@ const software = [
 		</ul>
 		<p>三套字体都以 SIL 开源字体许可 1.1 发布，可以自由使用、嵌入网页和再分发，也可以修改。网页上用的是转成 WOFF2 的版本，思源宋体另按每页的用字裁切，都没有改动字形。</p>
 		{fonts.map((font) => (
-			<details class="license" id={`license-${font.id}`}>
+			<details class="license ui-line" id={`license-${font.id}`}>
 				<summary data-font="bold">{font.name}的许可全文</summary>
 				<pre data-font="mono">{licenseText(font.file)}</pre>
 			</details>
 		))}
 	</section>
-	<section class="block ui-rise" style="--i: 2" aria-labelledby="software">
-		<h2 data-font="black" id="software">开源软件</h2>
-		<dl class="software">
+	<section class="block" aria-labelledby="software">
+		<h2 class="ui-rise" data-font="black" id="software">开源软件</h2>
+		<dl class="software ui-rule ui-rule--top">
 			{software.map(([name, use, href]) => (
-				<div>
+				<div class="ui-rise ui-line">
 					<dt data-font="bold"><a class="ui-link" href={href}>{name}</a></dt>
 					<dd>{use}</dd>
 				</div>
@@ -112,11 +112,12 @@ const software = [
 		grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
 		gap: 0 2.5rem;
 		margin-block-end: 1.5rem;
-		border-block-start: 2px solid var(--ink);
+		padding-block-start: 2px;
+		--rule-w: 2px;
 	}
 	.fonts li {
 		padding-block: 1.5rem;
-		border-block-end: var(--rule-soft);
+		--rule-w: 1px;
 	}
 	.fonts__sample {
 		font-size: 2.25rem;
@@ -127,11 +128,14 @@ const software = [
 	}
 	.license {
 		margin-block-start: 0.75rem;
-		border-block-end: var(--rule-soft);
 	}
 	.license summary {
 		padding-block: 0.625rem;
 		cursor: pointer;
+		transition: color var(--t-1);
+	}
+	.license summary:hover {
+		color: var(--red);
 	}
 	.license pre {
 		margin: 0 0 1rem;
@@ -141,14 +145,15 @@ const software = [
 		white-space: pre-wrap;
 	}
 	.software {
-		border-block-start: 2px solid var(--ink);
+		padding-block-start: 2px;
+		--rule-w: 2px;
 	}
 	.software div {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0 1.5rem;
 		padding-block: 0.875rem;
-		border-block-end: var(--rule-soft);
+		--rule-w: 1px;
 	}
 	.software dt {
 		flex: 0 0 17rem;

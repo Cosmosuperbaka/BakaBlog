@@ -11,34 +11,33 @@ const recent = rest.slice(0, recentCount);
 ---
 <Page url={urls.home}>
 	{lead ? (
-		<article class="lead ui-rise">
-			<p class="lead__meta"><span class="lead__new" data-font="bold">最新</span><time datetime={lead.publishedAt}>{monthDay(lead.date)}</time> · {lead.category}</p>
-			<h2 class="lead__title" data-font="black"><a href={lead.url}>{lead.title}</a></h2>
-			{lead.summary && <p class="lead__summary">{lead.summary}</p>}
-			<a class="lead__more" data-font="bold" href={lead.url} aria-label={`阅读全文：${lead.title}`}>阅读全文 →</a>
+		<article class="lead ui-rule">
+			<p class="lead__meta ui-rise"><span class="lead__new" data-font="bold">最新</span><time datetime={lead.publishedAt}>{monthDay(lead.date)}</time> · {lead.category}</p>
+			<h2 class="lead__title ui-rise" data-font="black" style="--i: 1"><a href={lead.url} data-post><span data-title><span class="ui-ink">{lead.title}</span></span></a></h2>
+			{lead.summary && <p class="lead__summary ui-rise" style="--i: 2">{lead.summary}</p>}
+			<p class="ui-rise" style="--i: 3"><a class="lead__more" data-font="bold" href={lead.url} aria-label={`阅读全文：${lead.title}`}><span class="ui-ink">阅读全文 <span class="ui-arrow">→</span></span></a></p>
 		</article>
 	) : <p class="ui-empty">还没有文章。{site.author.name}写下的第一篇会出现在这里。</p>}
-	{recent.length > 0 && <section class="recent ui-rise" style="--i: 1" aria-labelledby="recent">
-		<h2 class="recent__head" data-font="bold" id="recent">近期文章</h2>
+	{recent.length > 0 && <section class="recent" aria-labelledby="recent">
+		<h2 class="recent__head ui-rise" data-font="bold" id="recent" style="--i: 4">近期文章</h2>
 		<ol class="recent__list" role="list">
 			{recent.map((post, index) => (
-				<li class="recent__item">
+				<li class="recent__item ui-rise ui-line ui-line--live" style={`--i: ${index + 5}`}>
 					<span class="recent__no" data-font="latin" aria-hidden="true">{String(index + 2).padStart(2, '0')}</span>
 					<div>
-						<h3 class="recent__title" data-font="bold"><a href={post.url}>{post.title}</a></h3>
+						<h3 class="recent__title" data-font="bold"><a href={post.url} data-post><span data-title>{post.title}</span></a></h3>
 						<p class="recent__meta"><time datetime={post.publishedAt}>{monthDay(post.date)}</time> · {post.category}</p>
 					</div>
 				</li>
 			))}
 		</ol>
 	</section>}
-	{posts.length > 0 && <p class="all ui-rise" style="--i: 2"><a class="ui-button" data-font="bold" href={urls.posts}>全部文章 →</a></p>}
+	{posts.length > 0 && <p class="all ui-rise" style={`--i: ${recent.length + 5}`}><a class="ui-button" data-font="bold" href={urls.posts}>全部文章 <span class="ui-arrow">→</span></a></p>}
 </Page>
 
 <style>
 	.lead {
 		padding-block: 2.75rem;
-		border-block-end: var(--rule);
 	}
 	.lead__meta {
 		color: var(--ink-soft);
@@ -54,6 +53,7 @@ const recent = rest.slice(0, recentCount);
 		font-size: clamp(2.125rem, 5vw, 3.625rem);
 		line-height: 1.2;
 		text-wrap: balance;
+		--ink-w: 2px;
 	}
 	.lead__summary {
 		max-inline-size: 42em;
@@ -66,10 +66,6 @@ const recent = rest.slice(0, recentCount);
 		padding-block: 0.5rem;
 		color: var(--red);
 		font-size: 0.9375rem;
-	}
-	.lead__more:hover {
-		text-decoration: underline 1px;
-		text-underline-offset: 0.3em;
 	}
 	.recent {
 		padding-block-start: 2.25rem;
@@ -87,15 +83,19 @@ const recent = rest.slice(0, recentCount);
 		display: flex;
 		gap: 1.25rem;
 		padding-block: 1.5rem;
-		border-block-end: var(--rule-soft);
 	}
+	/* 悬停时序号往题目那边靠一点，与行线一起认出这一条。 */
 	.recent__no {
+		transition: translate var(--t-2) var(--ease-rise);
 		flex: none;
 		inline-size: 3.25rem;
 		color: var(--red);
 		font-size: 2.75rem;
 		font-weight: 300;
 		line-height: 1;
+	}
+	.recent__item:hover .recent__no {
+		translate: 0.3rem 0;
 	}
 	.recent__title {
 		font-size: 1.375rem;

@@ -3,12 +3,12 @@ import { urls } from '../data/index.ts';
 import Page from '../layouts/Page.astro';
 ---
 <Page url={urls.notFound}>
-	<section class="lost ui-rise">
-		<p class="lost__code" data-font="latin" aria-hidden="true">404</p>
-		<h1 data-font="black">这个地址没有内容</h1>
-		<p>可能换了地址，也可能从来没有过。</p>
-		<p class="lost__ways">
-			<a class="ui-button" data-font="bold" href={urls.posts}>全部文章 →</a>
+	<section class="lost">
+		<p class="lost__code" data-font="latin" aria-hidden="true">{[...'404'].map((digit, index) => <span style={`--i: ${index}`}>{digit}</span>)}</p>
+		<h1 class="ui-rise" data-font="black" style="--i: 4">这个地址没有内容</h1>
+		<p class="ui-rise" style="--i: 5">可能换了地址，也可能从来没有过。</p>
+		<p class="lost__ways ui-rise" style="--i: 6">
+			<a class="ui-button" data-font="bold" href={urls.posts}>全部文章 <span class="ui-arrow">→</span></a>
 			<a class="ui-button" data-font="bold" href={urls.search}>搜索</a>
 		</p>
 	</section>
@@ -24,6 +24,11 @@ import Page from '../layouts/Page.astro';
 		font-size: clamp(7rem, 24vw, 15rem);
 		font-weight: 300;
 		line-height: 1;
+	}
+	/* 三个数字一个接一个印上来。 */
+	.lost__code span {
+		display: inline-block;
+		animation: ui-press var(--t-rise) var(--ease-rise) calc(var(--i) * var(--t-step) * 2) backwards;
 	}
 	.lost h1 {
 		margin-block: 1.5rem 0.5rem;

@@ -44,7 +44,7 @@ for (const url of paths) {
 			properties.rel.includes('stylesheet')
 		)
 			styles.push(read(String(properties.href)));
-		// 内联脚本只允许结构化数据与首帧前定昼夜的那一段（data-early，只读本机偏好）。
+		// 内联脚本只允许结构化数据与首帧前必须跑完的那一段（data-early，见 layouts/Page.astro）。
 		if (tagName === 'script' && !properties.src && properties.dataEarly === undefined)
 			assert.equal(properties.type, 'application/ld+json', url);
 		if (typeof properties.src === 'string') {
@@ -64,6 +64,12 @@ for (const url of paths) {
 		}
 	});
 	for (const match of html.matchAll(/<style\b[^>]*>(.*?)<\/style>/gsu)) styles.push(match[1] ?? '');
+	// 换页过渡的开关排到样式表后面，过渡就会时有时无，肉眼很难发现。
+	const opened = html.indexOf('@view-transition');
+	assert.ok(
+		opened > 0 && opened < html.indexOf('rel="stylesheet"'),
+		`${url} 的换页过渡开关没有排在样式表之前`,
+	);
 	// 少了引擎自己的样式，自检会判定字宽不符，整页悄悄退回原生排版。
 	if (prose)
 		assert.ok(

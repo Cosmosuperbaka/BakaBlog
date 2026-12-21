@@ -15,10 +15,10 @@ const card = [
 <Page url={urls.friends}>
 	<PageTitle title="友链" aside="Links" />
 	{friends.length > 0 ? (
-		<ul class="friends ui-rise" style="--i: 1" role="list">
+		<ul class="friends" role="list">
 			{friends.map((friend, index) => (
-				<li>
-					<a class="friend" href={friend.url} rel="noopener">
+				<li class="ui-rise" style={`--i: ${Math.min(index, 8) + 1}`}>
+					<a class="friend ui-line ui-line--live" href={friend.url} rel="noopener">
 						{friend.avatar
 							? <img class="friend__face" src={friend.avatar} width="64" height="64" alt="" loading="lazy" decoding="async" />
 							: <span class="friend__face" data-font="latin" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>}
@@ -33,7 +33,7 @@ const card = [
 		</ul>
 	) : <p class="ui-empty">还没有友链。交换过的朋友会列在这里。</p>}
 
-	{friendApply.enabled && <section class="apply ui-rise" style="--i: 2" aria-labelledby="apply">
+	{friendApply.enabled && <section class="apply ui-rise ui-rule ui-rule--top" style="--i: 3" aria-labelledby="apply">
 		<div class="apply__about">
 			<h2 data-font="black" id="apply">申请友链</h2>
 			<p>提交后会直接进我的后台，看过就加上。</p>
@@ -98,13 +98,16 @@ const card = [
 		gap: 1.25rem;
 		block-size: 100%;
 		padding-block: 1.625rem;
-		border-block-end: var(--rule-soft);
 	}
 	.friend:hover {
 		color: inherit;
 	}
 	.friend:hover .friend__name {
 		color: var(--red);
+	}
+	/* 头像像一枚贴上去的印，悬停时歪一下。 */
+	.friend:is(:hover, :focus-visible) .friend__face {
+		rotate: -8deg;
 	}
 	.friend__face {
 		display: grid;
@@ -117,6 +120,7 @@ const card = [
 		color: var(--red);
 		font-size: 1.5rem;
 		font-style: italic;
+		transition: rotate var(--t-3) var(--ease-rise);
 	}
 	.friend__text {
 		display: grid;
@@ -146,7 +150,7 @@ const card = [
 		gap: 2.5rem;
 		margin-block-start: 4.5rem;
 		padding: clamp(1.25rem, 4vw, 2.5rem);
-		border-block-start: 2px solid var(--ink);
+		--rule-w: 2px;
 		background: var(--paper-lo);
 	}
 	.apply__about {
@@ -198,9 +202,24 @@ const card = [
 		border: var(--rule);
 		text-align: center;
 		background: var(--paper-hi);
+		animation: ui-appear var(--t-3) var(--ease-rise);
 	}
 	.thanks[hidden] {
 		display: none;
+	}
+	/* 回执：先印出 Thanks!，再依次显出下面两样。 */
+	.thanks > * {
+		animation: ui-rise var(--t-rise) var(--ease-rise) calc(var(--t-step) * 3) backwards;
+	}
+	.thanks > :last-child {
+		animation-delay: calc(var(--t-step) * 5);
+	}
+	.thanks > .thanks__word {
+		animation-name: ui-press;
+		animation-delay: 0ms;
+	}
+	.apply [data-apply] {
+		animation: ui-appear var(--t-3) var(--ease-rise);
 	}
 	.thanks__word {
 		color: var(--red);

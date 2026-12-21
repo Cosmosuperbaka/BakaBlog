@@ -1,3 +1,5 @@
+import { say as write } from './say.ts';
+
 /**
  * 搜索页：用构建时生成的 Pagefind 索引在浏览器里查。查询写进地址栏的 ?q=，刷新与分享都能复现。
  * 摘要只留下命中处的 <mark>，其余标签一律去掉再放进页面。
@@ -85,11 +87,13 @@ if (form && input && state && list) {
 	const card = (result: PagefindResult, whole: string | null) => {
 		const item = document.createElement('li');
 		const link = document.createElement('a');
-		link.className = 'hit';
+		link.className = 'hit ui-line ui-line--live';
 		link.href = result.url;
+		link.dataset.post = '';
 		const title = document.createElement('strong');
 		title.className = 'hit__title';
 		title.dataset.font = 'bold';
+		title.dataset.title = '';
 		title.textContent = result.meta.title || result.url;
 		link.append(title);
 		if (result.meta.kind) {
@@ -107,7 +111,22 @@ if (form && input && state && list) {
 		return item;
 	};
 
-	const say = (...parts: (string | Node)[]) => state.replaceChildren(...parts);
+	const say = (...parts: (string | Node)[]) => write(state, ...parts);
+	/** 边打字边换结果：上一轮就在的留在原处，只有新找到的才升起，不让整列跟着每个字闪一遍。 */
+	const show = (results: PagefindResult[], whole: string | null) => {
+		const before = new Set([...list.querySelectorAll('a')].map((link) => link.pathname));
+		let order = 0;
+		const items = results.map((result) => {
+			const item = card(result, whole);
+			const link = item.querySelector('a');
+			if (link && !before.has(link.pathname)) {
+				item.className = 'ui-rise';
+				item.style.setProperty('--i', String(Math.min(order++, 8)));
+			}
+			return item;
+		});
+		list.replaceChildren(...items);
+	};
 	const empty = (query: string) => {
 		const posts = document.createElement('a');
 		posts.href = state.dataset.posts ?? '/';
@@ -127,7 +146,8 @@ if (form && input && state && list) {
 			list.replaceChildren();
 			return;
 		}
-		say('正在找……');
+		// 已经有结果时不改口，免得每打一个字状态都跳一下。
+		if (!list.childElementCount) say('正在找……');
 		try {
 			const search = await (await load()).debouncedSearch(query);
 			// 打字过程中被新的查询取代时，Pagefind 返回 null；更早的结果晚到也直接丢掉。
@@ -156,7 +176,7 @@ if (form && input && state && list) {
 				results = await Promise.all(search.results.slice(0, shown).map((hit) => hit.data()));
 				if (ticket !== latest) return;
 			}
-			list.replaceChildren(...results.map((result) => card(result, whole)));
+			show(results, whole);
 			if (total === 0) empty(query);
 			else if (whole && more) say(`找到 ${shown} 处以上，先列出前 ${shown} 处。`);
 			else say(`找到 ${total} 处${more ? `，先列出前 ${shown} 处` : ''}。`);

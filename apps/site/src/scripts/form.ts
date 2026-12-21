@@ -3,6 +3,7 @@
  * 只有读者按下提交时才加载提交逻辑（含契约校验）并向 CMS 发请求。
  */
 import type { SubmitKind, SubmitResult } from '../data/submit.ts';
+import { say as write } from './say.ts';
 
 type Status = Exclude<SubmitResult['status'], 'invalid'>;
 
@@ -24,7 +25,7 @@ export function setupForm(options: Options) {
 
 	function say(text: string, tone?: 'ok' | 'error') {
 		if (!status) return;
-		status.textContent = text;
+		write(status, text);
 		if (tone) status.dataset.tone = tone;
 		else delete status.dataset.tone;
 	}

@@ -18,16 +18,16 @@ const licenses: Record<Exclude<License, 'reserved'>, [string, string]> = {
 };
 const license = site.license === 'reserved' ? null : licenses[site.license];
 ---
-<footer class="ui-foot">
+<footer class="ui-foot ui-rule ui-rule--top">
 	<p class="ui-foot__line">
 		<span data-font="latin"><i>© {since} {site.title}</i></span>
-		{license && <a href={`https://creativecommons.org/${license[1]}/`} rel="license">{license[0]}</a>}
-		{site.footer.icp && <a href="https://beian.miit.gov.cn/" rel="nofollow">{site.footer.icp}</a>}
+		{license && <a class="ui-ink" href={`https://creativecommons.org/${license[1]}/`} rel="license">{license[0]}</a>}
+		{site.footer.icp && <a class="ui-ink" href="https://beian.miit.gov.cn/" rel="nofollow">{site.footer.icp}</a>}
 		{site.footer.police && <span>{site.footer.police}</span>}
 		{site.footer.note && <span>{site.footer.note}</span>}
 	</p>
 	<p class="ui-foot__line">
-		<a href={urls.rss}>RSS</a>
-		<a href={urls.credits}>以 Fraunces 与思源宋体排印</a>
+		<a class="ui-ink" href={urls.rss}>RSS</a>
+		<a class="ui-ink" href={urls.credits}>以 Fraunces 与思源宋体排印</a>
 	</p>
 </footer>

@@ -76,6 +76,12 @@ a {
 a:hover {
 	color: var(--red);
 }
+@media (prefers-reduced-motion: no-preference) {
+	/* 页内跳转滑过去，看得出从哪里到了哪里。 */
+	html {
+		scroll-behavior: smooth;
+	}
+}
 :where(button, input, textarea) {
 	color: inherit;
 	font: inherit;
@@ -84,6 +90,7 @@ a:hover {
 :focus-visible {
 	outline: 2px solid var(--focus);
 	outline-offset: 3px;
+	animation: ui-focus var(--t-2) var(--ease-rise);
 }
 ::selection {
 	background: var(--red-wash);
@@ -114,6 +121,7 @@ a:hover {
 	color: var(--on-red);
 	background: var(--red-fill);
 	translate: 0 -6rem;
+	transition: translate var(--t-2) var(--ease-rise);
 }
 .ui-skip:focus-visible {
 	color: var(--on-red);
@@ -135,19 +143,108 @@ a:hover {
 .ui-main:focus {
 	outline: none;
 }
-/* 入场：主要区块依次升起，每页只有这一次。 */
+
+/* ── 入场 ──────────────────────────────────────────────
+ * 动作本身在 @bakablog/design/motion.css，这里决定谁用、按什么次序。--i 是出场的次序。
+ * 还没滚到的区块由 scripts/reveal.ts 标上 data-wait 先等着，读到了再动；没有脚本时打开就一起入场。 */
 .ui-rise {
-	animation: ui-rise var(--t-rise) var(--ease-rise) calc(var(--i, 0) * 80ms) backwards;
+	--at: calc((var(--i, 0) + var(--late, 0)) * var(--t-step));
+	animation: ui-rise var(--t-rise) var(--ease-rise) var(--at) backwards;
 }
-@keyframes ui-rise {
+.ui-rise[data-wait] {
+	opacity: 0;
+	animation: none;
+}
+/*
+ * 分隔线。ui-rule 是题头与栏目的墨线，ui-line 是条目之间的细线，都随入场从左画到右。
+ * --top 把线放在上沿；--live 用在整条可点的条目上，悬停时细线上再描一道墨线，离开时向右收走。
+ */
+:is(.ui-rule, .ui-line) {
+	position: relative;
+}
+:is(.ui-rule, .ui-line)::before,
+.ui-line--live::after {
+	content: "";
+	position: absolute;
+	inset-inline: 0;
+	inset-block-end: 0;
+	block-size: var(--rule-w, 1px);
+	background: var(--ink);
+	pointer-events: none;
+}
+:is(.ui-rule, .ui-line)::before {
+	transform-origin: 0 50%;
+	animation: ui-draw var(--t-rise) var(--ease-rise) var(--at, calc(var(--late, 0) * var(--t-step)))
+		backwards;
+}
+.ui-line::before {
+	background: var(--line);
+}
+.ui-rule--top::before {
+	inset-block: 0 auto;
+}
+:is(.ui-rule, .ui-line)[data-wait]::before {
+	scale: 0 1;
+	animation: none;
+}
+.ui-line--live::after {
+	scale: 0 1;
+	transform-origin: 100% 50%;
+	transition: scale var(--t-3) var(--ease-rise);
+}
+.ui-line--live:is(:hover, :focus-within)::after {
+	scale: 1;
+	transform-origin: 0 50%;
+}
+
+/* ── 链接与箭头 ──────────────────────────────────────── */
+/* 单独成句的链接：悬停时下划线从左画到右，折行的顺着画下去。加在包住文字的行内元素上。 */
+.ui-ink {
+	background:
+		linear-gradient(currentColor, currentColor) 0 var(--ink-y, 96%) / 0 var(--ink-w, 1px) no-repeat;
+	transition:
+		color var(--t-1),
+		background-size var(--t-3) var(--ease-rise);
+}
+:is(a, button):is(:hover, :focus-visible) .ui-ink,
+.ui-ink:is(a, button):is(:hover, :focus-visible) {
+	background-size: 100% var(--ink-w, 1px);
+}
+/* 箭头朝它指的方向挪一点。 */
+.ui-arrow {
+	display: inline-block;
+	transition: translate var(--t-2) var(--ease-rise);
+}
+a:is(:hover, :focus-visible) .ui-arrow {
+	translate: 0.3em 0;
+}
+a:is(:hover, :focus-visible) .ui-arrow--back {
+	translate: -0.3em 0;
+}
+
+/* 图片：没取回来之前是占位色，到了再从淡里显出来。标记由 scripts/reveal.ts 加。 */
+img[data-arrived] {
+	animation: ui-develop var(--t-rise) var(--ease-rise);
+}
+@keyframes ui-develop {
 	from {
-		opacity: 0;
-		transform: translateY(14px);
+		opacity: 0.2;
+		filter: grayscale(1);
 	}
 }
-@media (prefers-reduced-motion: reduce) {
-	.ui-rise {
-		animation: none;
+/* 大字引文：读到时从正中向两边展开，上下两道红线一起画出来。标记由 scripts/reveal.ts 加。 */
+[data-open="wait"] {
+	clip-path: inset(0 50%);
+}
+[data-open="now"] {
+	animation: ui-open var(--t-rise) var(--ease-rise);
+}
+@keyframes ui-open {
+	from {
+		clip-path: inset(0 50%);
+	}
+	to {
+		clip-path: inset(0);
 	}
 }
 
@@ -158,15 +255,30 @@ a:hover {
 	align-items: baseline;
 	justify-content: space-between;
 	gap: 0.25rem 2rem;
-	padding-block-end: 0.875rem;
+	position: relative;
+	padding-block-end: calc(0.875rem + 3px);
+}
+/* 页眉的双线、站名、导航和当前项的红线各自起名：换页时它们留在原处，或从一处挪到另一处。 */
+.ui-mast::after {
+	content: "";
+	position: absolute;
+	inset-inline: 0;
+	inset-block-end: 0;
 	border-block-end: var(--rule-double);
+	view-transition-name: ui-mast;
+	animation: ui-draw var(--t-rise) var(--ease-rise) backwards;
+	transform-origin: 0 50%;
 }
 .ui-mast__name {
+	view-transition-name: ui-brand;
+	animation: ui-press var(--t-rise) var(--ease-rise) backwards;
 	font-size: 2.375rem;
 	line-height: 1.2;
 	letter-spacing: -0.02em;
 }
 .ui-nav {
+	view-transition-name: ui-nav;
+	animation: ui-appear var(--t-rise) var(--ease-rise) calc(var(--t-step) * 4) backwards;
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
@@ -174,12 +286,29 @@ a:hover {
 	font-size: 1rem;
 }
 .ui-nav__link {
-	padding-block: 0.5rem 0.25rem;
-	border-block-end: 2px solid transparent;
+	position: relative;
+	padding-block: 0.5rem calc(0.25rem + 2px);
+}
+.ui-nav__link::after {
+	content: "";
+	position: absolute;
+	inset-inline: 0;
+	inset-block-end: 0;
+	block-size: 2px;
+	background: var(--red);
+	scale: 0 1;
+	transform-origin: 100% 50%;
+	transition: scale var(--t-2) var(--ease-rise);
+}
+.ui-nav__link:is(:hover, :focus-visible, [aria-current])::after {
+	scale: 1;
+	transform-origin: 0 50%;
 }
 .ui-nav__link[aria-current] {
-	border-color: var(--red);
 	color: var(--red);
+}
+.ui-nav__link[aria-current]::after {
+	view-transition-name: ui-here;
 }
 .ui-tools {
 	display: flex;
@@ -205,6 +334,13 @@ a:hover {
 	fill: none;
 	stroke: currentColor;
 	stroke-width: 1.8;
+	transition: rotate var(--t-2) var(--ease-rise);
+}
+.ui-tool:hover svg {
+	rotate: -14deg;
+}
+.ui-tool:active svg {
+	rotate: 0deg;
 }
 /* 昼夜图标：半黑半白的圆，夜间翻个面。 */
 .ui-tool .ui-half {
@@ -227,8 +363,16 @@ a:hover {
 	flex-direction: column;
 	align-items: center;
 	gap: 0;
-	padding-block-end: 1.125rem;
+	padding-block-end: calc(1.125rem + 3px);
 	text-align: center;
+}
+/* 刊头先登场：站名印出来，双线从正中向两边画开，然后才轮到正文。 */
+.ui-mast--home::after {
+	animation-delay: calc(var(--t-step) * 3);
+	transform-origin: 50% 50%;
+}
+.ui-mast--home ~ .ui-main {
+	--late: 5;
 }
 .ui-mast--home .ui-mast__name {
 	font-size: clamp(4rem, 12vw, 9.75rem);
@@ -247,6 +391,7 @@ a:hover {
 	padding-inline-start: 0.3em;
 	font-size: 1.0625rem;
 	letter-spacing: 0.3em;
+	animation: ui-appear var(--t-rise) var(--ease-rise) calc(var(--t-step) * 3) backwards;
 }
 .ui-mast--home .ui-nav {
 	justify-content: center;
@@ -274,6 +419,47 @@ a:hover {
 	}
 }
 
+/* 从站内别的页过来时，页眉已经在那里了，不再登场一次。 */
+.came .ui-mast::after,
+.came :is(.ui-mast__name, .ui-mast__motto, .ui-nav) {
+	animation: none;
+}
+.came .ui-main {
+	--late: 0;
+}
+/* 换页：旧页淡出、新页淡入，有名字的几件滑到新位置。 */
+::view-transition-group(*) {
+	animation-duration: var(--t-3);
+	animation-timing-function: var(--ease-slide);
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+	animation-duration: var(--t-2);
+}
+/* 过渡没走完也能接着点，不让它挡手。 */
+::view-transition {
+	pointer-events: none;
+}
+/* 列表上的题目：折行时也是一整块，才能整块滑到文章页的题头。 */
+[data-title] {
+	display: inline-block;
+}
+/* 从首页进来时导航还在路上，当前项的红线等它到了再亮；离开时先收。 */
+::view-transition-new(ui-here):only-child {
+	animation: ui-appear var(--t-1) calc(var(--t-3) - var(--t-1)) backwards;
+}
+::view-transition-old(ui-here):only-child {
+	animation-duration: var(--t-1);
+}
+/* 站名与文章题目在两页上行高不同，前后两张图按中线对齐，交叠时才不散。 */
+::view-transition-old(ui-brand),
+::view-transition-new(ui-brand),
+::view-transition-old(ui-post),
+::view-transition-new(ui-post) {
+	inset-block: 0;
+	margin-block: auto;
+}
+
 /* ── 页脚 ────────────────────────────────────────────── */
 .ui-foot {
 	display: flex;
@@ -282,7 +468,6 @@ a:hover {
 	gap: 0.25rem 2rem;
 	margin-block-start: 6rem;
 	padding-block-start: 1rem;
-	border-block-start: var(--rule);
 	color: var(--ink-soft);
 	font-size: 0.8125rem;
 }
@@ -306,9 +491,9 @@ a:hover {
 	justify-content: space-between;
 	gap: 0.5rem 1.5rem;
 	padding-block: 4rem 2.25rem;
-	border-block-end: var(--rule);
 }
 .ui-title h1 {
+	animation: ui-press var(--t-rise) var(--ease-rise) backwards;
 	font-size: clamp(3rem, 8vw, 5.5rem);
 	line-height: 1;
 }
@@ -318,6 +503,14 @@ a:hover {
 	font-style: italic;
 	font-weight: 300;
 	line-height: 1;
+	animation: ui-aside var(--t-rise) var(--ease-rise) calc(var(--t-step) * 2) backwards;
+}
+/* 副题从线的那一头滑过来，与题名相向。 */
+@keyframes ui-aside {
+	from {
+		opacity: 0;
+		translate: 1.5rem 0;
+	}
 }
 @media (width < 40rem) {
 	.ui-title {
@@ -336,21 +529,26 @@ a:hover {
 	border-radius: 0;
 	font-size: 1rem;
 	letter-spacing: 0.15em;
-	background: none;
+	/* 悬停时墨从下沿漫上来。 */
+	background: linear-gradient(var(--ink), var(--ink)) 0 100% / 100% 0 no-repeat;
 	cursor: pointer;
 	transition:
 		color var(--t-1),
-		background-color var(--t-1),
-		border-color var(--t-1);
+		background-size var(--t-2) var(--ease-rise),
+		border-color var(--t-1),
+		translate var(--t-1);
 }
 .ui-button:hover {
 	color: var(--paper);
-	background: var(--ink);
+	background-size: 100% 100%;
+}
+.ui-button:active {
+	translate: 0 1px;
 }
 .ui-button--red {
 	border-color: var(--red-fill);
 	color: var(--on-red);
-	background: var(--red-fill);
+	background-color: var(--red-fill);
 }
 .ui-button--red:hover {
 	border-color: var(--ink);
@@ -360,6 +558,21 @@ a:hover {
 	color: var(--paper);
 	background: var(--ink-faint);
 	cursor: progress;
+}
+/* 等结果时按钮下沿走一小段线。 */
+[aria-busy="true"] .ui-button[data-send] {
+	position: relative;
+	overflow: clip;
+}
+[aria-busy="true"] .ui-button[data-send]::after {
+	content: "";
+	position: absolute;
+	inset-block-end: 0;
+	inset-inline-start: 0;
+	inline-size: 30%;
+	block-size: 2px;
+	background: currentColor;
+	animation: ui-sweep calc(var(--t-rise) * 1.5) linear infinite;
 }
 
 .ui-form {
@@ -397,6 +610,7 @@ a:hover {
 	font-size: 1rem;
 	line-height: 1.6;
 	background: var(--paper-hi);
+	transition: border-color var(--t-1);
 }
 .ui-field textarea {
 	display: block;
@@ -412,10 +626,19 @@ a:hover {
 .ui-field [aria-invalid="true"] {
 	border-color: var(--red);
 	box-shadow: inset 0 0 0 1px var(--red);
+	animation: ui-nudge var(--t-3);
 }
+.ui-field [aria-invalid="true"]:focus-visible {
+	animation:
+		ui-nudge var(--t-3),
+		ui-focus var(--t-2) var(--ease-rise);
+}
+/* 从输入框底下滑出来；空着时不占位，有字的那一刻才开始动。 */
 .ui-field__error {
+	--rise: -0.5rem;
 	color: var(--red);
 	font-size: 0.8125rem;
+	animation: ui-rise var(--t-2) var(--ease-rise);
 }
 .ui-field__error:empty {
 	display: none;
@@ -432,6 +655,12 @@ a:hover {
 	color: var(--ink-soft);
 	font-size: 0.875rem;
 }
+/* 换了一句话就重新显现一次（scripts/say.ts 每次写入一个新的元素）。 */
+.ui-said {
+	--rise: 0.4rem;
+	display: inline-block;
+	animation: ui-rise var(--t-2) var(--ease-rise);
+}
 .ui-status[data-tone="ok"] {
 	color: var(--green);
 }
@@ -447,10 +676,23 @@ a:hover {
 	color: var(--red);
 	text-decoration: underline 1px;
 	text-underline-offset: 0.3em;
+	background: linear-gradient(var(--red-wash), var(--red-wash)) 0 0 / 0 100% no-repeat;
+	transition: background-size var(--t-3) var(--ease-rise);
+}
+.ui-link:hover {
+	background-size: 100% 100%;
 }
 
 @media print {
 	:is(.ui-nav, .ui-foot, .ui-skip) {
 		display: none;
+	}
+	/* 没读到的区块也要印出来。 */
+	:is(.ui-rise, [data-open]),
+	:is(.ui-rule, .ui-line)::before {
+		opacity: 1 !important;
+		scale: none !important;
+		clip-path: none !important;
+		animation: none !important;
 	}
 }

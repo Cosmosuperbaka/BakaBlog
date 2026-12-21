@@ -104,7 +104,7 @@ function endmark(tree: Root) {
 }
 
 const copyButton =
-	'<button type="button" class="md-copy" data-copy data-done="已复制" data-failed="没能复制" data-needs-js data-pagefind-ignore><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="1"/><path d="M5 15V4a1 1 0 0 1 1-1h11"/></svg><span aria-live="polite">复制</span></button>';
+	'<button type="button" class="md-copy" data-copy data-done="已复制" data-failed="没能复制" data-needs-js data-pagefind-ignore><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="1"/><path d="M5 15V4a1 1 0 0 1 1-1h11"/><path class="md-tick" pathLength="1" d="m5 12.5 4.5 4.5L19 7.5"/></svg><span aria-live="polite">复制</span></button>';
 
 function copyButtons(tree: Root) {
 	walk(tree, (node) => {

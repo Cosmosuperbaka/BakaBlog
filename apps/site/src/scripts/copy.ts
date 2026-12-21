@@ -10,12 +10,15 @@ export function setupCopy(root: ParentNode) {
 			try {
 				await navigator.clipboard.writeText(code.textContent.replace(/\n$/u, ''));
 				label.textContent = button.dataset.done ?? idle;
+				button.dataset.state = 'done';
 			} catch {
 				label.textContent = button.dataset.failed ?? idle;
+				delete button.dataset.state;
 			}
 			clearTimeout(timer);
 			timer = window.setTimeout(() => {
 				label.textContent = idle;
+				delete button.dataset.state;
 			}, 1600);
 		});
 	}

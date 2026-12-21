@@ -1,3 +1,5 @@
+import { turn } from '@bakablog/design/turn';
+
 /** 昼夜切换。没有脚本时开关不显示，昼夜跟随系统。 */
 const root = document.documentElement;
 const dark = matchMedia('(prefers-color-scheme: dark)');
@@ -22,9 +24,7 @@ function setTheme(night: boolean) {
 
 toggle?.addEventListener('click', () => {
 	const night = !isNight();
-	const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-	if (document.startViewTransition && !calm) document.startViewTransition(() => setTheme(night));
-	else setTheme(night);
+	turn(toggle, () => setTheme(night));
 });
 dark.addEventListener('change', label);
 label();

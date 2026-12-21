@@ -1,4 +1,5 @@
 ---
+import '@bakablog/design/motion.css';
 import '../styles/base.css';
 import mathStyle from 'katex/dist/katex.min.css?url';
 import Footer from '../components/Footer.astro';
@@ -15,13 +16,34 @@ const { url } = Astro.props;
 const info = data.pageInfo(url);
 const head = buildHead(data, info);
 /*
- * 全站唯一的早期脚本：首帧之前定好昼夜，免得闪一下。只读本机存的偏好，不发请求；
- * 存储不可用（隐私模式等）时跟随系统。昼夜开关（scripts/shell.ts）读写同一个键。
+ * 全站唯一的早期脚本，做首帧之前必须定下的三件事，不发请求：
+ * 1. 昼夜，免得闪一下。只读本机存的偏好，存储不可用（隐私模式等）时跟随系统；昼夜开关（scripts/shell.ts）读写同一个键。
+ * 2. 从站内别的页过来时加上 .came，页眉不再重新登场。
+ * 3. 换页过渡里让列表上的题目（a[data-post] 里的 data-title）与文章页的大题名（data-post-title）
+ *    是同一块，点开时从列表滑到题头，返回时滑回去。名字只在换页那一刻挂上，平时列表里不留。
  */
 const early = `(()=>{
 const d=document.documentElement;
 d.classList.add('js');
 try{const t=localStorage.getItem('bakablog.theme');if(t==='light'||t==='dark')d.dataset.theme=t}catch{}
+if(document.referrer.startsWith(location.origin+'/'))d.classList.add('came');
+const name=(node,value)=>{if(node)node.style.viewTransitionName=value};
+let tied=null;
+const tie=(to)=>{
+const path=to&&new URL(to).pathname;
+const link=path&&[...document.querySelectorAll('a[data-post]')].find((a)=>a.pathname===path);
+if(!link)return;
+name(document.querySelector('[data-post-title]'),'none');
+name(tied=link.querySelector('[data-title]'),'ui-post');
+};
+addEventListener('pageswap',(e)=>{if(e.viewTransition)tie(e.activation?.entry.url)});
+addEventListener('pagereveal',(e)=>{
+name(tied,'');
+name(document.querySelector('[data-post-title]'),'');
+if(!e.viewTransition||document.querySelector('[data-post-title]'))return;
+tie(navigation.activation?.from?.url);
+e.viewTransition.finished.finally(()=>name(tied,''));
+});
 })()`;
 ---
 <!doctype html>
@@ -30,6 +52,8 @@ try{const t=localStorage.getItem('bakablog.theme');if(t==='light'||t==='dark')d.
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<script is:inline data-early set:html={early} />
+		{/* 换页过渡的开关必须赶在所有样式表之前：写在外链样式里时，别的样式先到，浏览器就当作没开，过渡会随机丢掉。 */}
+		<style is:inline>@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }</style>
 		<title>{head.title}</title>
 		<meta name="description" content={head.description} />
 		<meta name="author" content={site.author.name} />
@@ -65,6 +89,7 @@ try{const t=localStorage.getItem('bakablog.theme');if(t==='light'||t==='dark')d.
 		</div>
 		<script>
 			import '../scripts/shell.ts';
+			import '../scripts/reveal.ts';
 		</script>
 	</body>
 </html>

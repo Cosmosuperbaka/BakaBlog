@@ -20,10 +20,10 @@ type Entry = Floor | Floor['replies'][number];
 const entries = (floor: Floor) => [floor as Entry, ...floor.replies];
 ---
 <section class="talk" id="talk" aria-labelledby="talk-head" data-pagefind-ignore>
-	<h2 class="talk__head" data-font="black" id="talk-head">{postId ? '评论' : '留言板'}<span class="talk__count" data-font="latin">{count > 0 ? count : ''}</span></h2>
+	<h2 class="talk__head ui-rise ui-rule" data-font="black" id="talk-head">{postId ? '评论' : '留言板'}<span class="talk__count" data-font="latin">{count > 0 ? count : ''}</span></h2>
 
 	{count > 0 && <ol class="floors" role="list">
-		{discussion.floors.map((floor) => <li class="floor">
+		{discussion.floors.map((floor) => <li class="floor ui-rise ui-line">
 			<span class="floor__no" data-font="latin" aria-label={`第 ${floor.floor} 楼`}>{String(floor.floor).padStart(2, '0')}</span>
 			<div class="floor__body">
 				{entries(floor).map((entry, index) => <article class:list={['note', { 'note--reply': index > 0 }]}>
@@ -36,7 +36,7 @@ const entries = (floor: Floor) => [floor as Entry, ...floor.replies];
 					</header>
 					<p class="note__body">{entry.body}</p>
 				</article>)}
-				{discussion.endpoint && <button type="button" class="floor__reply" data-reply={floor.id} data-floor={floor.floor} data-needs-js>回复</button>}
+				{discussion.endpoint && <button type="button" class="floor__reply" data-reply={floor.id} data-floor={floor.floor} data-needs-js><span class="ui-ink">回复</span></button>}
 			</div>
 		</li>)}
 	</ol>}
@@ -44,10 +44,10 @@ const entries = (floor: Floor) => [floor as Entry, ...floor.replies];
 	{!discussion.enabled && <p class="talk__state">这里已经关闭留言。</p>}
 	{discussion.enabled && !discussion.endpoint && <p class="talk__state">留言通道还没有接上，暂时不能在这里留言。</p>}
 	{discussion.endpoint && <noscript><p class="talk__state">留言要用到脚本，当前浏览器没有运行脚本。</p></noscript>}
-	{discussion.endpoint && <form class="ui-form talk__form" data-talk data-endpoint={discussion.endpoint} data-post={postId ?? ''} novalidate data-needs-js>
+	{discussion.endpoint && <form class="ui-form talk__form ui-rise" data-talk data-endpoint={discussion.endpoint} data-post={postId ?? ''} novalidate data-needs-js>
 		<p class="talk__replying ui-form__wide" data-replying hidden>
 			<span data-replying-text></span>
-			<button type="button" data-reply-cancel>不回复了</button>
+			<button type="button" data-reply-cancel><span class="ui-ink">不回复了</span></button>
 		</p>
 		<label class="ui-field">
 			<span class="ui-field__label" data-font="bold">昵称 <i aria-hidden="true">*</i></span>
@@ -81,8 +81,8 @@ const entries = (floor: Floor) => [floor as Entry, ...floor.replies];
 		display: flex;
 		align-items: baseline;
 		gap: 0.75rem;
-		padding-block-end: 0.75rem;
-		border-block-end: 2px solid var(--ink);
+		padding-block-end: calc(0.75rem + 2px);
+		--rule-w: 2px;
 		font-size: 1.625rem;
 		line-height: 1.4;
 	}
@@ -94,7 +94,6 @@ const entries = (floor: Floor) => [floor as Entry, ...floor.replies];
 		display: flex;
 		gap: 1.25rem;
 		padding-block: 1.5rem;
-		border-block-end: var(--rule-soft);
 	}
 	.floor__no {
 		flex: none;
@@ -155,11 +154,6 @@ const entries = (floor: Floor) => [floor as Entry, ...floor.replies];
 		background: none;
 		cursor: pointer;
 	}
-	.floor__reply:hover,
-	.talk__replying button:hover {
-		text-decoration: underline 1px;
-		text-underline-offset: 0.3em;
-	}
 	.talk__state {
 		padding-block: 1.5rem;
 		color: var(--ink-soft);
@@ -167,13 +161,32 @@ const entries = (floor: Floor) => [floor as Entry, ...floor.replies];
 	.talk__form {
 		margin-block-start: 2rem;
 	}
+	/* 按下「回复」时从表单顶上推开一行，取消时收回去；下面的留白是表单的格距，一起收。 */
 	.talk__replying {
+		--gap: 1.125rem;
 		display: flex;
 		align-items: baseline;
 		gap: 1rem;
+		overflow: clip;
+		interpolate-size: allow-keywords;
+		transition:
+			block-size var(--t-3) var(--ease-rise),
+			margin-block-end var(--t-3) var(--ease-rise),
+			opacity var(--t-2),
+			display var(--t-3) allow-discrete;
 	}
 	.talk__replying[hidden] {
 		display: none;
+		block-size: 0;
+		margin-block-end: calc(var(--gap) * -1);
+		opacity: 0;
+	}
+	@starting-style {
+		.talk__replying:not([hidden]) {
+			block-size: 0;
+			margin-block-end: calc(var(--gap) * -1);
+			opacity: 0;
+		}
 	}
 	.talk__actions {
 		display: flex;

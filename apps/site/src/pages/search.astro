@@ -7,7 +7,7 @@ import Page from '../layouts/Page.astro';
 ---
 <Page url={urls.search}>
 	<PageTitle title="搜索" aside="Search" />
-	<form class="seek" role="search" action={urls.search} data-seek data-needs-js>
+	<form class="seek ui-rise" style="--i: 1" role="search" action={urls.search} data-seek data-needs-js>
 		<label class="ui-sr" for="seek-q">关键词</label>
 		<input id="seek-q" type="search" name="q" placeholder="找一句话，或者一个词" autocomplete="off" spellcheck="false" enterkeyhint="search" />
 		<button class="ui-button" data-font="bold" type="submit">搜索</button>
@@ -67,7 +67,6 @@ import Page from '../layouts/Page.astro';
 		display: grid;
 		gap: 0.25rem;
 		padding-block: 1.375rem;
-		border-block-end: var(--rule-soft);
 	}
 	.hits :global(.hit:hover) {
 		color: inherit;
@@ -89,8 +88,10 @@ import Page from '../layouts/Page.astro';
 		line-height: 1.85;
 		overflow-wrap: anywhere;
 	}
+	/* 命中的字像用红笔涂出来的。 */
 	.hits :global(mark) {
 		color: var(--red);
-		background: var(--red-wash);
+		background: linear-gradient(var(--red-wash), var(--red-wash)) 0 0 / 100% 100% no-repeat;
+		animation: ui-mark var(--t-rise) var(--ease-rise) var(--at, 0ms) backwards;
 	}
 </style>

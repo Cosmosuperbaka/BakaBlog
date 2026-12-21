@@ -11,7 +11,8 @@ export function setupTalk() {
 	function replyTo(id: string | null, floor = '') {
 		parentId = id;
 		if (replying) replying.hidden = !id;
-		if (replyingText) replyingText.textContent = id ? `回复第 ${floor} 楼` : '';
+		// 取消时这一行还要收回去，字留到收完，不先清空。
+		if (id && replyingText) replyingText.textContent = `回复第 ${floor} 楼`;
 	}
 
 	for (const button of document.querySelectorAll<HTMLButtonElement>('[data-reply]')) {
