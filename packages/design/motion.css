@@ -68,6 +68,19 @@
 		translate: 0 60%;
 	}
 }
+/* 打勾：从短的一笔起画。勾的路径写 pathLength="1"。 */
+@keyframes ui-tick {
+	from {
+		stroke-dashoffset: 1;
+	}
+}
+/* 显影：图片从淡到清楚。 */
+@keyframes ui-develop {
+	from {
+		opacity: 0.2;
+		filter: grayscale(1);
+	}
+}
 /* 涂开：淡红的底从左涂到右，标出跳转落在哪里。 */
 @keyframes ui-mark {
 	from {

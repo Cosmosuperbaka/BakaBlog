@@ -226,12 +226,6 @@ a:is(:hover, :focus-visible) .ui-arrow--back {
 img[data-arrived] {
 	animation: ui-develop var(--t-rise) var(--ease-rise);
 }
-@keyframes ui-develop {
-	from {
-		opacity: 0.2;
-		filter: grayscale(1);
-	}
-}
 /* 大字引文：读到时从正中向两边展开，上下两道红线一起画出来。标记由 scripts/reveal.ts 加。 */
 [data-open="wait"] {
 	clip-path: inset(0 50%);
