@@ -44,7 +44,7 @@ const slugHint = $derived(
 </Field>
 <TagsInput bind:value={form.tags} error={errors.tags} suggestions={siteIndex.tags} />
 <Field label="链接" hint={slugHint} error={errors.slug}>
-	<Input name="slug" bind:value={form.slug} placeholder="spring-garden" class="slug" />
+	<Input name="slug" bind:value={form.slug} placeholder="hello-world" class="slug" />
 </Field>
 <Field label="摘要" error={errors.summary}>
 	{#snippet aside()}{form.summary.length} / 300{/snippet}

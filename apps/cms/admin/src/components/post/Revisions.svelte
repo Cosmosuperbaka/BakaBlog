@@ -4,6 +4,7 @@ import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 import { editPath, revisionPath } from '../../lib/admin.svelte.ts';
 import type { postEditor } from '../../lib/post-editor.svelte.ts';
 import Feedback from '../Feedback.svelte';
+import PageHead from '../shell/PageHead.svelte';
 import { fullTime, when } from '../time.ts';
 import Button from '../ui/Button.svelte';
 import EmptyState from '../ui/EmptyState.svelte';
@@ -45,10 +46,10 @@ async function restore() {
 	{/if}
 {:else}
 	<div class="history">
-		<header class="bar">
-			<Button variant="ghost" size="sm" icon={ArrowLeft} href={editPath(post.id)}>回到文章</Button>
-			<p class="name">{post.title}</p>
-		</header>
+		<PageHead title="历史版本">
+			{#snippet actions()}<Button icon={ArrowLeft} href={editPath(post.id)}>回到文章</Button>{/snippet}
+		</PageHead>
+		<p class="name">《{post.title}》</p>
 		{#if model.restoredId}<Notice tone="ok">已恢复到所选版本，恢复前的内容也留了一个版本。</Notice>{/if}
 		{#if blocked && !model.action.busy}
 			<Notice tone="warn">这篇文章还有没处理完的修改（本地备份、冲突或未更新的内容），先回到文章处理，再来恢复。</Notice>
@@ -104,16 +105,11 @@ async function restore() {
 	.history {
 		display: grid;
 		gap: var(--s-4);
-	}
-	.bar {
-		display: flex;
-		align-items: center;
-		gap: var(--s-3);
+		max-inline-size: 72rem;
+		margin-inline: auto;
 	}
 	.name {
 		color: var(--ink-soft);
-		font-family: var(--f-serif);
-		font-weight: 400;
 	}
 	.cols {
 		display: grid;

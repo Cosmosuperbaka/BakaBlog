@@ -135,7 +135,9 @@ onMount(() => {
 	.body {
 		min-inline-size: 0;
 	}
+	/* 单独用在表单里时，窗口下沿留给保存条，编辑器的底栏不再吸附。 */
 	.body:not(.bare) {
+		--foot-position: static;
 		border: 1px solid var(--ink);
 		background: var(--paper-hi);
 	}

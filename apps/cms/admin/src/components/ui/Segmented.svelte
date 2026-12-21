@@ -48,12 +48,16 @@ const uid = $props.id();
 	.seg {
 		display: inline-flex;
 		align-items: stretch;
+		max-inline-size: 100%;
+		overflow-x: auto;
+		scrollbar-width: none;
 		border: 1px solid var(--ink);
 		background-color: var(--paper-hi);
 	}
 	.opt {
 		position: relative;
 		display: inline-flex;
+		flex: none;
 		align-items: center;
 		gap: 0.4rem;
 		block-size: calc(var(--ctl-h) - 2px);

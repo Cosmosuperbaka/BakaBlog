@@ -43,19 +43,15 @@ let {
 <style>
 	.bar {
 		position: sticky;
-		inset-block-end: var(--s-4);
+		inset-block-end: 0;
 		z-index: 5;
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--s-4);
 		padding: var(--s-3) var(--s-4);
-		border: 1px solid var(--line);
+		border: var(--rule);
 		background-color: var(--paper-hi);
-		transition: border-color var(--t-2) var(--ease-rise);
-	}
-	.bar.dirty {
-		border-color: var(--line);
 	}
 	.state {
 		display: inline-flex;

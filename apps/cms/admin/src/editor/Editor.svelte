@@ -180,7 +180,7 @@ function pick(item: SlashItem) {
 	<div class="surface" data-mode={mode} bind:this={place} onfocusout={() => surface?.closeSlash()}></div>
 	<footer>
 		<p class="tip">支持 Markdown 快捷键：<kbd>#</kbd> 标题　<kbd>-</kbd> 列表　<kbd>```</kbd> 代码块　<kbd>/</kbd> 插入</p>
-		<p>第 <span class="num">{line}</span> 行{#if status} · {status}{/if}</p>
+		<p>第 <span class="num">{line}</span> 行{status ? ` · ${status}` : ''}</p>
 	</footer>
 </div>
 
@@ -225,11 +225,15 @@ function pick(item: SlashItem) {
 	.surface > :global(div) {
 		min-inline-size: 0;
 	}
+	/* 两边各让出行号那么宽，源码与标题、与可视模式的正文落在同一列。 */
 	[data-mode='source'] > :global(div) {
 		display: grid;
+		inline-size: 100%;
+		max-inline-size: calc(var(--measure, 42.5rem) + 6.75rem);
+		margin-inline: auto;
 	}
 	footer {
-		position: sticky;
+		position: var(--foot-position, sticky);
 		inset-block-end: 0;
 		z-index: 2;
 		display: flex;

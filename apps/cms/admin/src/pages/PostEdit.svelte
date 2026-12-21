@@ -204,9 +204,6 @@ function onkeydown(event: KeyboardEvent) {
 				{#if model.status === 'conflict'}<ConflictPanel {model} />{/if}
 				{#if model.backups.length}<BackupPanel {model} />{/if}
 				{#if model.backupWarning}<Notice tone="warn">{model.backupWarning}</Notice>{/if}
-				{#if published && model.dirty && !locked}
-					<Notice tone="info">这些修改只存在本机。按「更新」（Ctrl+S）之后，读者才会在下次部署后看到。</Notice>
-				{/if}
 				<!-- 冲突时由冲突面板说明，不再重复报一遍 409。 -->
 				{#if model.status !== 'conflict'}
 					<Feedback task={model.saving} quiet retry={published ? update : model.save} />

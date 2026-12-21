@@ -73,6 +73,7 @@ async function add() {
 	li {
 		display: grid;
 		grid-template-columns: 1.5rem minmax(0, 20rem) auto auto auto;
+		justify-content: start;
 		align-items: center;
 		gap: var(--s-1);
 	}

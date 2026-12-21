@@ -120,6 +120,47 @@ let {
 	table :global(.nowrap) {
 		white-space: nowrap;
 	}
+	/* 窄屏放不下并排的列：每行改成首格独占一行，其余几格顺着排。 */
+	@media (width < 40rem) {
+		table,
+		tbody {
+			display: block;
+		}
+		thead {
+			position: absolute;
+			inline-size: 1px;
+			block-size: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+		}
+		tbody :global(tr) {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: 0.25rem 0.875rem;
+			padding: 0.875rem;
+			border-block-end: 1px solid var(--line);
+		}
+		.compact tbody :global(tr) {
+			padding-block: 0.5rem;
+		}
+		tbody :global(tr:last-child) {
+			border-block-end: 0;
+		}
+		tbody :global(:is(td, th)),
+		.compact tbody :global(:is(td, th)) {
+			min-inline-size: 0;
+			padding: 0;
+			border: 0;
+		}
+		.wrap:not(.compact) tbody :global(tr > :first-child) {
+			flex: 1 0 100%;
+		}
+		table :global(.actions) {
+			inline-size: auto;
+			margin-inline-start: auto;
+		}
+	}
 	@media (prefers-reduced-motion: reduce) {
 		.busy::before {
 			animation: none;

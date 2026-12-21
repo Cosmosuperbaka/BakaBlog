@@ -46,7 +46,7 @@ const view = $derived.by(() => {
 		case 'unpublished':
 			return {
 				tone: 'warn',
-				text: '本地有未发布的修改',
+				text: '修改只在本机，按「更新」才会公开',
 				icon: HardDriveDownload,
 			} as const;
 		default:
@@ -80,7 +80,6 @@ const view = $derived.by(() => {
 		gap: 0.4rem;
 		min-block-size: 1.75rem;
 		padding: 0 0.7rem;
-		border-radius: 999px;
 		color: var(--ink-soft);
 		font-size: var(--fs--1);
 		letter-spacing: 0.04em;

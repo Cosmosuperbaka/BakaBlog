@@ -66,10 +66,8 @@ let dialog: HTMLDialogElement;
 		font-weight: 700;
 	}
 	h1 {
-		box-sizing: border-box;
-		max-inline-size: calc(var(--measure) * 1.125);
+		inline-size: min(42.5rem, 100% - 2 * var(--gutter));
 		margin: 3.5rem auto 0.5rem;
-		padding-inline: var(--gutter);
 		font-family: var(--f-black);
 		font-size: clamp(1.75rem, 1.2rem + 2.4vw, 2.75rem);
 		font-weight: 900;

@@ -45,13 +45,6 @@ const statusMeta = {
 	approved: { label: '已通过', tone: 'ok' },
 	spam: { label: '已拒绝', tone: 'danger' },
 } as const;
-const tones = ['info', 'ok', 'warn', 'danger'] as const;
-// 昵称首字落在哪一种颜料上：同一个人在列表里始终同色。
-const tone = $derived(
-	tones[
-		[...item.nickname].reduce((sum, char) => sum + (char.codePointAt(0) ?? 0), 0) % tones.length
-	],
-);
 const replying = $derived(model.replyTo === item.id);
 const busy = $derived(model.locked);
 const selected = $derived(model.selected.includes(item.id));
@@ -81,7 +74,7 @@ function send(event: KeyboardEvent) {
 	aria-label={`${item.nickname}的留言，${statusMeta[item.status].label}`}
 >
 	<div class="pick"><Checkbox aria-label={`选择${item.nickname}的留言`} checked={selected} disabled={busy} onchange={(event) => model.select(item.id, event.currentTarget.checked)} /></div>
-	<span class={['avatar', tone]} aria-hidden="true">{[...item.nickname][0]}</span>
+	<span class="avatar" aria-hidden="true">{[...item.nickname][0]}</span>
 	<div class="main">
 		<header class="who">
 			{#if item.floor !== null && !item.parentId}<span class="floor" aria-label={`第 ${item.floor} 楼`}>{item.floor}</span>{/if}
@@ -93,11 +86,10 @@ function send(event: KeyboardEvent) {
 		</header>
 		<p class="where">
 			{#if item.postId}
-				<span>在</span>
 				{#if item.postStatus === 'trashed'}
-					<span class="trashed" title="这篇文章在回收站里，恢复之后才能打开">{item.postTitle ? `《${item.postTitle}》` : '某篇文章'}（回收站）</span>
+					<span class="trashed" title="这篇文章在回收站里，恢复之后才能打开">在{item.postTitle ? `《${item.postTitle}》` : '某篇文章'}（回收站）</span>
 				{:else}
-					<a href={editPath(item.postId)}>{item.postTitle ? `《${item.postTitle}》` : '某篇文章'}</a>
+					<span>在<a href={editPath(item.postId)}>{item.postTitle ? `《${item.postTitle}》` : '某篇文章'}</a></span>
 				{/if}
 			{:else}
 				<span>留言板</span>
@@ -144,7 +136,6 @@ function send(event: KeyboardEvent) {
 
 <style>
 	.comment {
-		position: relative;
 		display: grid;
 		grid-template-columns: auto auto minmax(0, 1fr);
 		gap: var(--s-3);
@@ -154,19 +145,6 @@ function send(event: KeyboardEvent) {
 	}
 	.comment:last-child {
 		border-block-end: 0;
-	}
-	/* 左缘一条细线说明状态：待审是藤黄，朱砂留给被拒绝的。 */
-	.comment::before {
-		content: "";
-		position: absolute;
-		inset-block: 0;
-		inset-inline-start: 0;
-		inline-size: 3px;
-		background-color: transparent;
-		transition: background-color var(--t-2) var(--ease-rise);
-	}
-	.pending::before {
-		background-color: var(--ochre);
 	}
 	.comment:hover {
 		background-color: color-mix(in oklab, var(--paper-lo) 60%, transparent);
@@ -190,29 +168,16 @@ function send(event: KeyboardEvent) {
 		padding-block-start: 0.35rem;
 	}
 	.avatar {
-		--tone: var(--ink-soft);
 		display: grid;
 		place-items: center;
-		inline-size: 2.25rem;
-		block-size: 2.25rem;
-		border: 1px solid color-mix(in oklab, var(--tone) 45%, transparent);
-		background-color: color-mix(in oklab, var(--tone) 12%, var(--paper-hi));
-		color: var(--tone);
-		font-family: var(--f-serif);
-		font-size: var(--fs-1);
+		inline-size: 2.5rem;
+		block-size: 2.5rem;
+		border: 1px solid currentColor;
+		border-radius: 50%;
+		background-color: var(--paper-lo);
+		font-family: var(--f-black);
+		font-weight: 900;
 		line-height: 1;
-	}
-	.avatar.ok {
-		--tone: var(--green);
-	}
-	.avatar.warn {
-		--tone: var(--ochre);
-	}
-	.avatar.danger {
-		--tone: var(--red);
-	}
-	.spam .avatar {
-		--tone: var(--ink-faint);
 	}
 	.main {
 		display: grid;

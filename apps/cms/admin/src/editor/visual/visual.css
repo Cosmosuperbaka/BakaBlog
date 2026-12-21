@@ -16,6 +16,12 @@
 	text-align: start;
 	text-wrap: wrap;
 }
+/* 正文样式假定全局已把图片收进栏宽，后台没有那条全局规则。 */
+.prose.visual img {
+	display: block;
+	max-inline-size: 100%;
+	block-size: auto;
+}
 .visual .is-empty::before {
 	content: attr(data-placeholder);
 	float: inline-start;
@@ -84,6 +90,7 @@
 .prose.visual .md-code-lang {
 	block-size: 2rem;
 	color: var(--on-red);
+	background: var(--red-fill);
 }
 .prose.visual .md-code-title {
 	block-size: 2rem;

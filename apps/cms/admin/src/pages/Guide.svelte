@@ -31,7 +31,7 @@ onMount(() => {
 			<div class="main">
 				<Panel title="我的约定" description="语气、标签怎么用、哪些事要先问你。用 Markdown 写，最多 20000 字。">
 					<div class="editor" inert={model.task.busy}>
-						<Body name="conventions" label="我的约定" bind:value={model.form.conventions} />
+						<Body name="conventions" label="约定正文" bind:value={model.form.conventions} />
 					</div>
 					{#if model.task.fields.conventions}<p class="error" role="alert">{model.task.fields.conventions}</p>{/if}
 				</Panel>
