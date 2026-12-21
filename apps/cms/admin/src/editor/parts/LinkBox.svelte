@@ -45,8 +45,8 @@ function submit(event: SubmitEvent) {
 	{#if request.needsText}
 		<label>文字<input class="field" bind:value={text} placeholder="不填就显示地址" autocomplete="off" /></label>
 	{/if}
-	<!-- svelte-ignore a11y_autofocus -->
-	<label>地址<input class="field mono" bind:value={href} placeholder="https:// 或 /posts/…" autocomplete="off" spellcheck="false" required autofocus /></label>
+	<!-- 打开时焦点还在正文里，autofocus 不会去抢，要自己放进来；焦点在框里，Esc 与点到别处才收得起来。 -->
+	<label>地址<input class="field mono" bind:value={href} placeholder="https:// 或 /posts/…" autocomplete="off" spellcheck="false" required {@attach (input) => input.focus()} /></label>
 	<div class="row">
 		{#if request.href}
 			<Button size="sm" variant="ghost" danger onclick={() => { request.apply('', ''); onclose(); }}>去掉链接</Button>
