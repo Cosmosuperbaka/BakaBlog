@@ -105,6 +105,8 @@ export function postEditor(
 		});
 		post = next;
 		conflict = null;
+		// 已经和服务端对齐，别的标签页动过哪份备份不再要紧。
+		storageNotice = null;
 		baseline = draft(next);
 		form = Object.assign(draft(next), edits);
 		remote = null;
