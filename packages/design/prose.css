@@ -184,10 +184,17 @@
 	text-decoration-color: var(--red);
 	text-decoration-thickness: 1px;
 	text-underline-offset: 0.3em;
-	transition: color var(--t-1);
+	background: linear-gradient(var(--red-wash), var(--red-wash)) 0 0 / 0 100% no-repeat;
+	transition:
+		color var(--t-1),
+		background-size var(--t-3) var(--ease-rise);
 }
 .prose a:hover {
 	color: var(--red);
+}
+/* 悬停时淡红的底顺着字涂过去，折行的链接一行接一行。序号、锚点这类单个字符的链接不涂。 */
+.prose a:not(.md-anchor, [data-footnote-ref], [data-footnote-backref]):hover {
+	background-size: 100% 100%;
 }
 /* 网址没有自然的断点，不让它整体折到下一行、把上一行撑出大空隙。 */
 .prose a.md-url {
@@ -718,15 +725,15 @@
 	font-family: var(--f-bold);
 	font-size: 0.8125rem;
 	font-weight: 700;
-	background: var(--paper);
+	background: linear-gradient(var(--ink), var(--ink)) 0 100% / 100% 0 no-repeat var(--paper);
 	cursor: pointer;
 	transition:
 		color var(--t-1),
-		background-color var(--t-1);
+		background-size var(--t-2) var(--ease-rise);
 }
 .prose .md-copy:hover {
 	color: var(--paper);
-	background: var(--ink);
+	background-size: 100% 100%;
 }
 .prose .md-copy svg {
 	inline-size: 1rem;
@@ -734,6 +741,21 @@
 	fill: none;
 	stroke: currentColor;
 	stroke-width: 1.8;
+}
+/* 复制成功：两张纸退下去，画出一个勾。勾的路径长度按 1 计。 */
+.prose .md-copy svg > * {
+	transition: opacity var(--t-1);
+}
+.prose .md-copy .md-tick {
+	stroke-dasharray: 1;
+	stroke-dashoffset: 1;
+	transition: stroke-dashoffset var(--t-2) var(--ease-rise);
+}
+.prose .md-copy[data-state="done"] svg > :not(.md-tick) {
+	opacity: 0;
+}
+.prose .md-copy[data-state="done"] .md-tick {
+	stroke-dashoffset: 0;
 }
 .prose .md-code pre {
 	margin: 0;
@@ -998,8 +1020,10 @@
 	color: var(--red);
 	font-family: var(--f-latin);
 }
-.prose .md-footnotes li:target {
-	background: var(--red-wash);
+/* 跳到注释、再跳回正文时，落点都涂一道底。 */
+.prose :is(.md-footnotes li, [data-footnote-ref]):target {
+	background: linear-gradient(var(--red-wash), var(--red-wash)) 0 0 / 100% 100% no-repeat;
+	animation: ui-mark var(--t-3) var(--ease-rise) backwards;
 }
 .prose .md-footnotes p {
 	margin: 0;

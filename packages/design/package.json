@@ -7,8 +7,10 @@
 		"./build-fetch": "./build-fetch.ts",
 		"./code-theme": "./code-theme.ts",
 		"./fonts": "./fonts/index.ts",
+		"./motion.css": "./motion.css",
 		"./prose.css": "./prose.css",
-		"./tokens.css": "./tokens.css"
+		"./tokens.css": "./tokens.css",
+		"./turn": "./turn.ts"
 	},
 	"scripts": {
 		"typecheck": "tsc -p tsconfig.json",

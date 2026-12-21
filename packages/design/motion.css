@@ -1,0 +1,123 @@
+/*
+ * 动效词汇：前台与管理界面共用的几个动作。组件引用这里的名字，时长与缓动取令牌，不另写同义的关键帧。
+ * 关键帧尽量只写起点，终点就是元素本来的样子；减弱动效时时长归零，直接落在终态。
+ */
+
+/* 升起：区块、条目入场。--rise 是起步的距离。 */
+@keyframes ui-rise {
+	from {
+		opacity: 0;
+		transform: translateY(var(--rise, 14px));
+	}
+}
+/* 显现：原地淡入，用于换了内容的状态文字、预览与遮罩。 */
+@keyframes ui-appear {
+	from {
+		opacity: 0;
+	}
+}
+/* 画线：线从起点画到终点，起点由 transform-origin 定。 */
+@keyframes ui-draw {
+	from {
+		scale: 0 1;
+	}
+}
+/* 印出：大字从基线下方露出来。上下左右多留的余量是给斜体出头的笔画。 */
+@keyframes ui-press {
+	from {
+		clip-path: inset(-20% -10% 100%);
+		translate: 0 35%;
+	}
+	to {
+		clip-path: inset(-20% -10%);
+		translate: 0 0;
+	}
+}
+/* 顿一下：填错时左右轻晃一次。 */
+@keyframes ui-nudge {
+	25% {
+		translate: -5px 0;
+	}
+	55% {
+		translate: 4px 0;
+	}
+	80% {
+		translate: -2px 0;
+	}
+}
+/* 走线：等待时一小段线从左走到右。只用在确实在等的时候。 */
+@keyframes ui-sweep {
+	from {
+		translate: -100% 0;
+	}
+	to {
+		translate: 350% 0;
+	}
+}
+/* 对焦：焦点框从外面收到位，眼睛跟得上焦点跳到了哪里。 */
+@keyframes ui-focus {
+	from {
+		outline-color: transparent;
+		outline-offset: 10px;
+	}
+}
+/* 数字换值：新的数从下面顶上来。 */
+@keyframes ui-roll {
+	from {
+		opacity: 0;
+		translate: 0 60%;
+	}
+}
+/* 涂开：淡红的底从左涂到右，标出跳转落在哪里。 */
+@keyframes ui-mark {
+	from {
+		background-size: 0 100%;
+	}
+}
+
+/* 折叠块展开时把下面的内容推开，高度跟着走。不支持的浏览器照旧直接开合。 */
+@media screen {
+	@supports (interpolate-size: allow-keywords) {
+		details {
+			interpolate-size: allow-keywords;
+		}
+		details::details-content {
+			block-size: 0;
+			overflow: clip;
+			opacity: 0;
+			transition:
+				block-size var(--t-3) var(--ease-rise),
+				opacity var(--t-2) var(--ease-rise),
+				content-visibility var(--t-3) allow-discrete;
+		}
+		details[open]::details-content {
+			block-size: auto;
+			opacity: 1;
+		}
+	}
+}
+
+/*
+ * 昼夜翻面（turn.ts）：新的一面从开关处铺开。这时整页是一张图，
+ * 各处为跨页过渡起的名字都要收回，免得站名、导航浮在上面各自过渡。
+ */
+:root[data-turning] *,
+:root[data-turning] *::before,
+:root[data-turning] *::after {
+	view-transition-name: none !important;
+}
+:root[data-turning]::view-transition-old(root) {
+	animation: none;
+}
+:root[data-turning]::view-transition-new(root) {
+	mix-blend-mode: normal;
+	animation: ui-turn calc(var(--t-3) * 1.4) var(--ease-slide);
+}
+@keyframes ui-turn {
+	from {
+		clip-path: circle(0 at var(--turn-x) var(--turn-y));
+	}
+	to {
+		clip-path: circle(var(--turn-r) at var(--turn-x) var(--turn-y));
+	}
+}
