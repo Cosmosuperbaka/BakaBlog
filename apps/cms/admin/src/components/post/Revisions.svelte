@@ -45,7 +45,7 @@ async function restore() {
 		<Skeleton block="24rem" label="正在读取历史版本" />
 	{/if}
 {:else}
-	<div class="history">
+	<div class="history enter">
 		<PageHead title="历史版本">
 			{#snippet actions()}<Button icon={ArrowLeft} href={editPath(post.id)}>回到文章</Button>{/snippet}
 		</PageHead>
@@ -80,17 +80,21 @@ async function restore() {
 
 			<section class="view" aria-label="版本内容">
 				{#if revision}
-					<header class="head">
-						<div>
-							<h2><time datetime={revision.createdAt}>{fullTime(revision.createdAt)}</time></h2>
-							<p>由 {revision.author} 保存 · 删线的是这个版本有、现在没有的，加底色的是之后新写的</p>
+					{#key revision.id}
+						<div class="shown enter">
+							<header class="head">
+								<div>
+									<h2><time datetime={revision.createdAt}>{fullTime(revision.createdAt)}</time></h2>
+									<p>由 {revision.author} 保存 · 删线的是这个版本有、现在没有的，加底色的是之后新写的</p>
+								</div>
+								<Button variant="primary" icon={RotateCcw} busy={model.action.busy} disabled={blocked} onclick={restore}>恢复这个版本</Button>
+							</header>
+							{#if revision.title !== post.title}
+								<p class="retitle"><span class="del">{revision.title}</span><span aria-hidden="true">→</span><span class="add">{post.title}</span></p>
+							{/if}
+							<DiffView before={revision.body} after={post.body} />
 						</div>
-						<Button variant="primary" icon={RotateCcw} busy={model.action.busy} disabled={blocked} onclick={restore}>恢复这个版本</Button>
-					</header>
-					{#if revision.title !== post.title}
-						<p class="retitle"><span class="del">{revision.title}</span><span aria-hidden="true">→</span><span class="add">{post.title}</span></p>
-					{/if}
-					<DiffView before={revision.body} after={post.body} />
+					{/key}
 				{:else if model.history.busy}
 					<Skeleton lines={12} />
 				{:else}
@@ -103,7 +107,8 @@ async function restore() {
 
 <style>
 	.history {
-		display: grid;
+		display: flex;
+		flex-direction: column;
 		gap: var(--s-4);
 		max-inline-size: 72rem;
 		margin-inline: auto;
@@ -137,9 +142,11 @@ async function restore() {
 		font-size: var(--fs--1);
 	}
 	.view {
+		min-inline-size: 0;
+	}
+	.shown {
 		display: grid;
 		gap: var(--s-3);
-		min-inline-size: 0;
 	}
 	.head {
 		display: flex;

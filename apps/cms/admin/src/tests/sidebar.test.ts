@@ -37,10 +37,10 @@ it('侧栏显示篇数、待审数与未同步的改动，没配钩子时不能�
 	};
 	admin.deploy.hooked = false;
 	const html = sidebar();
-	expect(html).toMatch(/文章<\/span>\s*<span[^>]*>7</);
+	expect(html).toMatch(/文章<\/span>\s*(?:<span[^>]*>)+7</);
 	expect(html).toContain('3 待审');
 	expect(html).not.toContain('0 待审');
-	expect(html).toContain('有 5 处改动未同步到前台');
+	expect(html.replace(/<[^>]*>/g, '')).toContain('有 5 处改动未同步到前台');
 	expect(html).toMatch(/<button[^>]*class="rebuild[^>]*disabled/);
 	expect(html).toContain('还没有部署钩子');
 });

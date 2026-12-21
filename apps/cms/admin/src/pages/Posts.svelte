@@ -117,13 +117,12 @@ function clear() {
 				<th scope="col"><span class="sr-only">操作</span></th>
 			</tr>
 		{/snippet}
-		{#each list.items as item (item.id)}
-			{#if trash}
-				<TrashRow {item} {model} />
-			{:else}
-				<PostRow {item} {model} />
-			{/if}
-		{/each}
+		<!-- 循环写在分支里面：行的退场过渡只认紧挨着它的那一层。 -->
+		{#if trash}
+			{#each list.items as item (item.id)}<TrashRow {item} {model} />{/each}
+		{:else}
+			{#each list.items as item (item.id)}<PostRow {item} {model} />{/each}
+		{/if}
 	</Table>
 	{#if list.total > list.limit || list.error}<div class="pager"><Pager {list} /></div>{/if}
 {/if}

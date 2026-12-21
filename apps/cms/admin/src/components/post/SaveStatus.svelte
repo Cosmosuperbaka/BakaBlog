@@ -1,10 +1,10 @@
 <script lang="ts">
-import Check from '@lucide/svelte/icons/check';
 import CloudOff from '@lucide/svelte/icons/cloud-off';
 import HardDriveDownload from '@lucide/svelte/icons/hard-drive-download';
 import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 import { fullTime, when } from '../time.ts';
-import Spinner from '../ui/Spinner.svelte';
+import Tick from '../ui/Tick.svelte';
+import Waiting from '../ui/Waiting.svelte';
 
 type Status = 'idle' | 'pending' | 'saving' | 'failed' | 'conflict' | 'recoverable' | 'unpublished';
 
@@ -54,30 +54,35 @@ const view = $derived.by(() => {
 				? ({
 						tone: 'ok',
 						text: `已保存${saved ? ` · ${when(saved, now)}` : ''}`,
-						icon: Check,
+						icon: Tick,
 					} as const)
 				: ({ tone: 'muted', text: '还没有保存' } as const);
 	}
 });
+// 状态真的变了才重新显现；只是「几分钟前」往后走了一格时，原地换字，不去引人看。
+const phase = $derived(offline ? 'offline' : created ? status : `new-${status}`);
 </script>
 
 <p class="status" data-tone={view.tone} role="status" title={saved && status === 'idle' ? fullTime(saved) : undefined}>
-	{#if view.tone === 'busy'}
-		<Spinner size="0.8rem" />
-	{:else if 'icon' in view}
-		{@const Icon = view.icon}
-		<Icon size={14} strokeWidth={1.8} aria-hidden="true" />
-	{:else}
-		<span class="dot" aria-hidden="true"></span>
-	{/if}
-	<span>{view.text}</span>
+	{#key phase}
+		<span class="words appear">
+			{#if view.tone === 'busy'}
+				<Waiting />
+			{:else if 'icon' in view}
+				{@const Icon = view.icon}
+				<Icon size={14} strokeWidth={1.8} aria-hidden="true" />
+			{:else}
+				<span class="dot" aria-hidden="true"></span>
+			{/if}
+			<span>{view.text}</span>
+		</span>
+	{/key}
 </p>
 
 <style>
 	.status {
 		display: inline-flex;
 		align-items: center;
-		gap: 0.4rem;
 		min-block-size: 1.75rem;
 		padding: 0 0.7rem;
 		color: var(--ink-soft);
@@ -87,6 +92,11 @@ const view = $derived.by(() => {
 		transition:
 			color var(--t-2) var(--ease-rise),
 			background-color var(--t-2) var(--ease-rise);
+	}
+	.words {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
 	}
 	.dot {
 		inline-size: 0.45rem;
@@ -105,10 +115,5 @@ const view = $derived.by(() => {
 	[data-tone='danger'] {
 		background: var(--red-wash);
 		color: var(--red);
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.status {
-			transition: none;
-		}
 	}
 </style>

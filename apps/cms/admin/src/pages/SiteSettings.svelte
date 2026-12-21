@@ -14,10 +14,12 @@ import Checkbox from '../components/ui/Checkbox.svelte';
 import Field from '../components/ui/Field.svelte';
 import FormSection from '../components/ui/FormSection.svelte';
 import Input from '../components/ui/Input.svelte';
+import { flow, fold, leave } from '../components/ui/motion.ts';
 import Select from '../components/ui/Select.svelte';
 import Skeleton from '../components/ui/Skeleton.svelte';
 import Textarea from '../components/ui/Textarea.svelte';
 import { admin, api } from '../lib/app.ts';
+import { rowKeys } from '../lib/row-keys.ts';
 import { siteSettings } from '../lib/settings.svelte.ts';
 
 const model = siteSettings(api);
@@ -25,17 +27,22 @@ const { site } = model;
 const form = $derived(site.form);
 const errors = $derived(site.task.fields);
 const tracker = trackDirty(() => site.form);
+const linkKeys = rowKeys();
 const verificationKeys = siteSettingsSchema.shape.verification.keyof().options;
 
 onMount(() => {
 	void site.load();
 });
+function removeLink(index: number) {
+	linkKeys.remove(index);
+	model.removeLink(index);
+}
 async function save() {
 	if (await site.save()) void admin.summary.load();
 }
 </script>
 
-<div class="page">
+<div class="page enter">
 	<Feedback task={site.task} quiet inline retry={site.load} />
 
 	{#if form}
@@ -74,20 +81,22 @@ async function save() {
 					<span class="links-title">链接</span>
 					<Button size="sm" icon={Plus} name="author.links" disabled={form.author.links.length >= 8} onclick={model.addLink}>添加链接</Button>
 				</div>
-				{#if errors['author.links']}<p class="error" role="alert">{errors['author.links']}</p>{/if}
-				{#each form.author.links as link, index (index)}
-					<div class="link-row">
-						<Field label="名称" error={errors[`author.links.${index}.label`]}>
-							<Input name={`author.links.${index}.label`} placeholder="例如 GitHub" bind:value={link.label} />
-						</Field>
-						<Field label="网址" error={errors[`author.links.${index}.url`]}>
-							<Input name={`author.links.${index}.url`} placeholder="https://" bind:value={link.url} />
-						</Field>
-						<Button variant="ghost" size="sm" icon={X} label={`移除第 ${index + 1} 条链接`} onclick={() => model.removeLink(index)} />
-					</div>
-				{:else}
-					<p class="none">还没有链接。最多可以放 8 条。</p>
-				{/each}
+				{#if errors['author.links']}<p class="error" role="alert" transition:fold>{errors['author.links']}</p>{/if}
+				<div class="rows" {@attach flow}>
+					{#each form.author.links as link, index (linkKeys.at(index))}
+						<div class="link-row" out:leave>
+							<Field label="名称" error={errors[`author.links.${index}.label`]}>
+								<Input name={`author.links.${index}.label`} placeholder="例如 GitHub" bind:value={link.label} />
+							</Field>
+							<Field label="网址" error={errors[`author.links.${index}.url`]}>
+								<Input name={`author.links.${index}.url`} placeholder="https://" bind:value={link.url} />
+							</Field>
+							<Button variant="ghost" size="sm" icon={X} label={`移除第 ${index + 1} 条链接`} onclick={() => removeLink(index)} />
+						</div>
+					{:else}
+						<p class="none">还没有链接。最多可以放 8 条。</p>
+					{/each}
+				</div>
 			</div>
 		</FormSection>
 
@@ -103,18 +112,20 @@ async function save() {
 		<FormSection title="访问统计" description="只在前台页面上加载所填的脚本。" columns={2} disabled={site.task.busy}>
 			<div class="wide">
 				<Checkbox checked={!!form.analytics} onchange={(event) => model.analytics(event.currentTarget.checked)} hint="关闭时前台不加载任何统计脚本。">启用访问统计</Checkbox>
+				{#if form.analytics}
+					<div class="more" transition:fold>
+						<Field label="服务" error={errors['analytics.provider']}>
+							<Select name="analytics.provider" bind:value={form.analytics.provider} options={providerOptions} />
+						</Field>
+						<Field label="站点 ID" error={errors['analytics.siteId']}><Input name="analytics.siteId" bind:value={form.analytics.siteId} /></Field>
+						<div class="wide">
+							<Field label="脚本地址" hint="统计服务给的 script 地址，必须是完整的网址。" error={errors['analytics.scriptUrl']}>
+								<Input name="analytics.scriptUrl" placeholder="https://" bind:value={form.analytics.scriptUrl} />
+							</Field>
+						</div>
+					</div>
+				{/if}
 			</div>
-			{#if form.analytics}
-				<Field label="服务" error={errors['analytics.provider']}>
-					<Select name="analytics.provider" bind:value={form.analytics.provider} options={providerOptions} />
-				</Field>
-				<Field label="站点 ID" error={errors['analytics.siteId']}><Input name="analytics.siteId" bind:value={form.analytics.siteId} /></Field>
-				<div class="wide">
-					<Field label="脚本地址" hint="统计服务给的 script 地址，必须是完整的网址。" error={errors['analytics.scriptUrl']}>
-						<Input name="analytics.scriptUrl" placeholder="https://" bind:value={form.analytics.scriptUrl} />
-					</Field>
-				</div>
-			{/if}
 		</FormSection>
 
 		<FormSection title="搜索引擎验证" description="各站长平台给的验证码，留空即不输出对应标签。" columns={2} disabled={site.task.busy}>
@@ -138,8 +149,27 @@ async function save() {
 		max-inline-size: 60rem;
 	}
 	.links {
+		display: flex;
+		flex-direction: column;
+		gap: var(--s-3);
+	}
+	.rows {
 		display: grid;
 		gap: var(--s-3);
+	}
+	.more {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: var(--s-4) var(--s-5);
+		padding-block-start: var(--s-4);
+	}
+	.more .wide {
+		grid-column: 1 / -1;
+	}
+	@media (width < 48rem) {
+		.more {
+			grid-template-columns: minmax(0, 1fr);
+		}
 	}
 	.links-head {
 		display: flex;

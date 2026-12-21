@@ -1,8 +1,8 @@
 <script lang="ts">
-import Check from '@lucide/svelte/icons/check';
 import Copy from '@lucide/svelte/icons/copy';
 import Button from '../ui/Button.svelte';
 import { toast } from '../ui/overlays.svelte.ts';
+import Tick from '../ui/Tick.svelte';
 
 /**
  * 把一段文字复制到剪贴板。浏览器不允许时（例如非 HTTPS 页面）提示手动选中，
@@ -36,4 +36,4 @@ async function copy() {
 }
 </script>
 
-<Button {variant} {size} icon={done ? Check : Copy} onclick={copy}>{done ? '已复制' : label}</Button>
+<Button {variant} {size} icon={done ? Tick : Copy} onclick={copy}>{done ? '已复制' : label}</Button>

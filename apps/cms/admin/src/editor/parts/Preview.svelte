@@ -76,9 +76,9 @@ const empty = $derived(value.trim() === '');
 </script>
 
 <div class="preview">
-	<div class="host" bind:this={host} class:hidden={empty && ready}></div>
+	<div class="host" bind:this={host} class:hidden={empty && ready} class:shown={ready}></div>
 	{#if empty}
-		<p class="state empty">正文还是空的。写下第一段，这里就会出现排好版的样子。</p>
+		<p class="state empty appear">正文还是空的。写下第一段，这里就会出现排好版的样子。</p>
 	{:else if !ready && !error}
 		<p class="state">正在准备预览……</p>
 	{/if}
@@ -105,6 +105,9 @@ const empty = $derived(value.trim() === '');
 	.hidden {
 		display: none;
 	}
+	.shown {
+		animation: ui-rise var(--t-3) var(--ease-rise);
+	}
 	.state {
 		margin: 0;
 		padding: var(--s-7) var(--s-6);
@@ -128,7 +131,7 @@ const empty = $derived(value.trim() === '');
 		background: var(--paper-hi);
 		color: var(--ink-faint);
 		font-size: var(--fs--2);
-		animation: fade-in var(--t-2) var(--ease-rise) var(--t-2) both;
+		animation: ui-appear var(--t-2) var(--ease-rise) var(--t-2) backwards;
 	}
 	.error {
 		display: flex;
@@ -140,7 +143,7 @@ const empty = $derived(value.trim() === '');
 		background: var(--paper-hi);
 		color: var(--red);
 		pointer-events: auto;
-		animation: fade-in var(--t-2) var(--ease-rise);
+		animation: ui-appear var(--t-2) var(--ease-rise);
 	}
 	.error :global(svg) {
 		flex: none;
@@ -177,10 +180,5 @@ const empty = $derived(value.trim() === '');
 	.error button:focus-visible {
 		outline: 2px solid var(--focus);
 		outline-offset: 1px;
-	}
-	@keyframes fade-in {
-		from {
-			opacity: 0;
-		}
 	}
 </style>

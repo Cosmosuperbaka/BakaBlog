@@ -9,6 +9,7 @@ import { statusBadge, statusLabel } from '../status.ts';
 import { fullTime, stamp } from '../time.ts';
 import Badge from '../ui/Badge.svelte';
 import Menu from '../ui/Menu.svelte';
+import { leave } from '../ui/motion.ts';
 import { ask, toast } from '../ui/overlays.svelte.ts';
 
 /** 文章列表的一行：标题与地址、分类、状态（定时带上时刻）、来源、更新时间，行尾是更多操作。 */
@@ -28,7 +29,7 @@ async function remove() {
 }
 </script>
 
-<tr>
+<tr out:leave>
 	<td class="title">
 		<a href={editPath(item.id)}>{item.title || '（无标题）'}</a>
 		<code>/posts/{item.slug}</code>

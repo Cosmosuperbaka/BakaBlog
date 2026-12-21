@@ -2,12 +2,12 @@
 import type { Task } from '../lib/state.svelte.ts';
 import Button from './ui/Button.svelte';
 import Notice from './ui/Notice.svelte';
-import Spinner from './ui/Spinner.svelte';
+import Waiting from './ui/Waiting.svelte';
 
 /**
  * 一个任务的反馈：处理中的小字、出错的提示条。字段错误逐条列出，按下就聚焦同名控件
  * （控件的 name 写成接口的字段路径）。给 retry 时提示条上多一个「重试」。
- * quiet 时不显示处理中（按钮自己已经在转圈的场合）。
+ * quiet 时不显示处理中（按钮自己已经在走线的场合）。
  * inline 用于字段下方已经各自显示错误的表单：每个出错字段在页面上都有自己的显示位置时才收起提示条，
  * 免得同一条错误说两遍；有哪个字段没有位置，提示条就留着，并只列出这些漏网的字段。
  * 字段有显示位置的标志：以字段路径命名的控件，其 aria-describedby 指向一个错误提示元素。
@@ -53,7 +53,7 @@ function locate(field: string) {
 </script>
 
 {#if task.busy && !quiet}
-	<span class="busy" role="status"><Spinner size="0.875rem" />处理中…</span>
+	<span class="busy appear" role="status"><Waiting />处理中…</span>
 {/if}
 {#if task.error && !(inline && entries.length && !fields.length)}
 	<Notice

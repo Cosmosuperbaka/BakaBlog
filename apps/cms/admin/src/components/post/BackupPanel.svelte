@@ -5,6 +5,7 @@ import Undo2 from '@lucide/svelte/icons/undo-2';
 import type { postEditor } from '../../lib/post-editor.svelte.ts';
 import { fullTime, when } from '../time.ts';
 import Button from '../ui/Button.svelte';
+import { flow, fold, leave } from '../ui/motion.ts';
 import { ask } from '../ui/overlays.svelte.ts';
 import { fieldLabels } from './fields.ts';
 
@@ -27,7 +28,7 @@ async function discard(key: string, version: number) {
 }
 </script>
 
-<section class="backups" aria-labelledby="backup-title">
+<section class="backups" transition:fold aria-labelledby="backup-title">
 	<header>
 		<span class="mark" aria-hidden="true"><HardDriveDownload size={18} strokeWidth={1.7} /></span>
 		<div>
@@ -35,9 +36,9 @@ async function discard(key: string, version: number) {
 			<p>上次没来得及更新到服务器，或者在别的标签页里改过。可以恢复到当前版本上，也可以丢弃。</p>
 		</div>
 	</header>
-	<ol class="list">
+	<ol class="list" {@attach flow}>
 		{#each model.backups as backup, index (backup.key)}
-			<li class="item">
+			<li class="item" out:leave>
 				<span class="seq" aria-hidden="true">{index + 1}</span>
 				<div class="info">
 					<p class="title">
@@ -72,7 +73,6 @@ async function discard(key: string, version: number) {
 		border: 1px solid color-mix(in oklab, var(--ochre) 40%, var(--line));
 		border-inline-start: 3px solid var(--ochre);
 		background: linear-gradient(var(--tint-warn), var(--tint-warn)), var(--paper);
-		animation: rise var(--t-2) var(--ease-rise);
 	}
 	header {
 		display: grid;
@@ -167,23 +167,12 @@ async function discard(key: string, version: number) {
 		align-items: center;
 		gap: var(--s-2);
 	}
-	@keyframes rise {
-		from {
-			opacity: 0;
-			transform: translateY(-4px);
-		}
-	}
 	@media (width < 48rem) {
 		.item {
 			grid-template-columns: auto minmax(0, 1fr);
 		}
 		.ops {
 			grid-column: 2;
-		}
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.backups {
-			animation: none;
 		}
 	}
 </style>

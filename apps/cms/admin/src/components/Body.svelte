@@ -6,6 +6,7 @@ import { mediaIndex } from '../lib/media-index.svelte.ts';
 import { siteIndex } from '../lib/site-index.svelte.ts';
 import MediaPicker from './media/MediaPicker.svelte';
 import Button from './ui/Button.svelte';
+import { fold } from './ui/motion.ts';
 import Notice from './ui/Notice.svelte';
 import { toast } from './ui/overlays.svelte.ts';
 import Segmented from './ui/Segmented.svelte';
@@ -121,7 +122,7 @@ onMount(() => {
 			{#snippet actions()}<Button size="sm" onclick={() => (editor = load())}>重试</Button>{/snippet}
 		</Notice>
 	{/await}
-	{#if error}<p class="error" role="alert">{error}</p>{/if}
+	{#if error}<p class="error" role="alert" transition:fold>{error}</p>{/if}
 </div>
 
 <MediaPicker

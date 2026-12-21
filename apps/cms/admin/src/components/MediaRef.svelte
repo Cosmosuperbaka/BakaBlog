@@ -7,6 +7,7 @@ import MediaPicker from './media/MediaPicker.svelte';
 import Button from './ui/Button.svelte';
 import Field from './ui/Field.svelte';
 import Input from './ui/Input.svelte';
+import { develop, fold } from './ui/motion.ts';
 
 /**
  * 引用一张媒体（封面这类可有可无的图）：从媒体库挑或当场上传，再写一句替代文字。
@@ -48,7 +49,7 @@ onMount(() => {
 			onclick={() => (picking = true)}
 		>
 			{#if media}
-				<img src={media.path} alt="" width={media.width} height={media.height} />
+				{#key media.path}<img class="appear" src={media.path} alt="" width={media.width} height={media.height} {@attach develop} />{/key}
 			{:else if value}
 				<span class="missing">找不到这张图</span>
 			{:else}
@@ -69,11 +70,13 @@ onMount(() => {
 			{/if}
 		</div>
 	</div>
-	{#if idError}<p class="error" id={`${uid}-error`}>{idError}</p>{/if}
+	{#if idError}<p class="error" id={`${uid}-error`} transition:fold>{idError}</p>{/if}
 	{#if value}
-		<Field label="替代文字" hint="图片看不到时读出的一句话" error={errors[`${name}.alt`]}>
-			<Input name={`${name}.alt`} bind:value={value.alt} />
-		</Field>
+		<div transition:fold>
+			<Field label="替代文字" hint="图片看不到时读出的一句话" error={errors[`${name}.alt`]}>
+				<Input name={`${name}.alt`} bind:value={value.alt} />
+			</Field>
+		</div>
 	{/if}
 </div>
 
@@ -88,7 +91,8 @@ onMount(() => {
 
 <style>
 	.ref {
-		display: grid;
+		display: flex;
+		flex-direction: column;
 		gap: var(--s-2);
 	}
 	.label {

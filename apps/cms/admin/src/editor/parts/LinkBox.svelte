@@ -1,5 +1,7 @@
 <script lang="ts">
+import { fade } from 'svelte/transition';
 import Button from '../../components/ui/Button.svelte';
+import { ms } from '../../components/ui/motion.ts';
 import type { LinkRequest } from '../types.ts';
 
 /** 填链接地址的小框，贴着所选的文字出现。Esc 或点到别处就收起，不改动正文。 */
@@ -41,6 +43,7 @@ function submit(event: SubmitEvent) {
 	onfocusout={(event) => {
 		if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget as Node)) onclose();
 	}}
+	out:fade|global={{ duration: ms('--t-1') }}
 >
 	{#if request.needsText}
 		<label>文字<input class="field" bind:value={text} placeholder="不填就显示地址" autocomplete="off" /></label>
@@ -68,6 +71,7 @@ function submit(event: SubmitEvent) {
 		border: 1px solid var(--ink);
 		background: var(--paper);
 		box-shadow: 6px 6px 0 var(--paper-lo);
+		animation: ui-rise var(--t-2) var(--ease-rise);
 	}
 	.above {
 		translate: 0 -100%;

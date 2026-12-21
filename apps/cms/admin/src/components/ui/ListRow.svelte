@@ -1,5 +1,6 @@
 <script lang="ts">
 import type { Snippet } from 'svelte';
+import { leave } from './motion.ts';
 
 /**
  * 列表的一行：前置（复选框、图标、缩略图）、主标题与一行说明、行尾（徽标、时间、操作）。
@@ -26,7 +27,7 @@ let {
 } = $props();
 </script>
 
-<li class={['row', selected && 'selected', href && 'linked']}>
+<li class={['row', selected && 'on', href && 'linked']} out:leave>
 	{#if leading}<div class="leading">{@render leading()}</div>{/if}
 	<div class="main">
 		{#if title !== undefined}
@@ -41,6 +42,7 @@ let {
 <style>
 	.row {
 		position: relative;
+		isolation: isolate;
 		display: flex;
 		align-items: center;
 		gap: var(--s-3);
@@ -55,8 +57,12 @@ let {
 	.row:hover {
 		background-color: var(--hover);
 	}
-	.selected,
-	.selected:hover {
+	/* 选中的底色画在伪元素里，换一行时整块滑过去。 */
+	.on::before {
+		content: "";
+		position: absolute;
+		inset: 0;
+		z-index: -1;
 		background-color: var(--red-wash);
 	}
 	.leading,

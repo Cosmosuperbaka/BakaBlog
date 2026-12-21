@@ -215,6 +215,7 @@ function pick(item: SlashItem) {
 		min-inline-size: 0;
 		min-block-size: var(--editor-min, 28rem);
 		background: var(--paper-hi);
+		animation: ui-appear var(--t-3) var(--ease-rise);
 	}
 	.surface {
 		display: grid;
@@ -222,8 +223,10 @@ function pick(item: SlashItem) {
 		min-inline-size: 0;
 		padding: 1.25rem var(--editor-pad) 4rem;
 	}
+	/* 换一种编辑方式就是换一个编辑面，新的一面原地显出来。 */
 	.surface > :global(div) {
 		min-inline-size: 0;
+		animation: ui-appear var(--t-3) var(--ease-rise);
 	}
 	/* 两边各让出行号那么宽，源码与标题、与可视模式的正文落在同一列。 */
 	[data-mode='source'] > :global(div) {

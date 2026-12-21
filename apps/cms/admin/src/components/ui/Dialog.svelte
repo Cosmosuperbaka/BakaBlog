@@ -136,8 +136,17 @@ function outside(event: PointerEvent) {
 		display: flex;
 		flex-direction: column;
 		max-block-size: inherit;
-		/* 顶上一道双线，与页眉同一种线。 */
+		padding-block-start: 3px;
+	}
+	/* 顶上一道双线，与页眉同一种线，打开时画出来。 */
+	.sheet::before {
+		content: "";
+		position: absolute;
+		inset-inline: 0;
+		inset-block-start: 0;
 		border-block-start: var(--rule-double);
+		transform-origin: 0 50%;
+		animation: ui-draw var(--t-rise) var(--ease-slide);
 	}
 	.head {
 		padding: var(--s-4) calc(var(--ctl-h-sm) + var(--s-5)) var(--s-2) var(--s-5);

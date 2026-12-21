@@ -12,6 +12,7 @@ import { scopeInfo } from '../components/tokens/scopes.ts';
 import Badge from '../components/ui/Badge.svelte';
 import Button from '../components/ui/Button.svelte';
 import EmptyState from '../components/ui/EmptyState.svelte';
+import { fold, leave } from '../components/ui/motion.ts';
 import { ask, toast } from '../components/ui/overlays.svelte.ts';
 import Panel from '../components/ui/Panel.svelte';
 import Skeleton from '../components/ui/Skeleton.svelte';
@@ -53,9 +54,9 @@ async function revoke(item: ApiToken) {
 }
 </script>
 
-<div class="page">
+<div class="page enter">
 	{#if model.secret}
-		<section class="secret" aria-labelledby="secret-title">
+		<section class="secret" aria-labelledby="secret-title" data-own-motion transition:fold>
 			<header>
 				<KeyRound size={18} strokeWidth={1.6} aria-hidden="true" />
 				<h2 id="secret-title">令牌已创建</h2>
@@ -83,7 +84,7 @@ async function revoke(item: ApiToken) {
 				{/snippet}
 				{#each model.list.items as item (item.id)}
 					{@const until = expiry(item)}
-					<tr>
+					<tr out:leave>
 						<td>
 							<div class="name">{item.name}</div>
 							<code class="prefix">{item.prefix}…</code>
@@ -121,7 +122,8 @@ async function revoke(item: ApiToken) {
 
 <style>
 	.page {
-		display: grid;
+		display: flex;
+		flex-direction: column;
 		gap: var(--s-5);
 		max-inline-size: 64rem;
 	}

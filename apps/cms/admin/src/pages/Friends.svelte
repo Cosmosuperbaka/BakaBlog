@@ -8,10 +8,12 @@ import ApplicationCard from '../components/friends/ApplicationCard.svelte';
 import OptionalText from '../components/OptionalText.svelte';
 import PageHead from '../components/shell/PageHead.svelte';
 import Button from '../components/ui/Button.svelte';
+import Count from '../components/ui/Count.svelte';
 import Dialog from '../components/ui/Dialog.svelte';
 import EmptyState from '../components/ui/EmptyState.svelte';
 import Field from '../components/ui/Field.svelte';
 import Input from '../components/ui/Input.svelte';
+import { flow, fold, leave } from '../components/ui/motion.ts';
 import Notice from '../components/ui/Notice.svelte';
 import { ask, toast } from '../components/ui/overlays.svelte.ts';
 import Skeleton from '../components/ui/Skeleton.svelte';
@@ -108,9 +110,9 @@ const host = (url: string) => url.replace(/^https?:\/\//, '').replace(/\/$/, '')
 <Feedback task={review} quiet />
 
 {#if applications.items.length}
-	<section class="block" aria-labelledby="pending-title">
-		<h2 id="pending-title">待审核 <span class="latin red">{applications.items.length}</span></h2>
-		<div class="cards">
+	<section class="block" aria-labelledby="pending-title" out:fold>
+		<h2 id="pending-title">待审核 <span class="latin red"><Count value={applications.items.length} /></span></h2>
+		<div class="cards" {@attach flow}>
 			{#each applications.items as item (item.id)}
 				<ApplicationCard {item} busy={model.busy === item.id} locked={review.busy} approve={() => approve(item)} reject={() => reject(item)} />
 			{/each}
@@ -119,7 +121,7 @@ const host = (url: string) => url.replace(/^https?:\/\//, '').replace(/\/$/, '')
 {/if}
 
 <section class="block" aria-labelledby="friends-title">
-	<h2 id="friends-title">已添加 {#if loaded}<span class="latin soft">{list.items.length}</span>{/if}</h2>
+	<h2 id="friends-title">已添加 {#if loaded}<span class="latin soft"><Count value={list.items.length} /></span>{/if}</h2>
 	<Feedback task={list} quiet retry={() => list.load()} />
 	{#if !open}
 		{#if edit.versionConflict}{@render conflict()}{:else}<Feedback task={edit.action} quiet />{/if}
@@ -139,7 +141,7 @@ const host = (url: string) => url.replace(/^https?:\/\//, '').replace(/\/$/, '')
 			{#each list.items as item, index (item.id)}
 				{@const up = order.blocked(index, -1)}
 				{@const down = order.blocked(index, 1)}
-				<tr>
+				<tr out:leave>
 					<td><span class="who"><span class="avatar" aria-hidden="true">{[...item.name][0]}</span><strong>{item.name}</strong></span></td>
 					<td><a class="url" href={item.url} target="_blank" rel="noopener noreferrer">{host(item.url)}</a></td>
 					<td class="desc">{item.description}</td>
@@ -181,8 +183,8 @@ const host = (url: string) => url.replace(/^https?:\/\//, '').replace(/\/$/, '')
 </Dialog>
 
 <style>
-	.block + .block {
-		margin-block-start: var(--s-7);
+	.block:not(:last-of-type) {
+		margin-block-end: var(--s-7);
 	}
 	h2 {
 		margin-block-end: var(--s-4);

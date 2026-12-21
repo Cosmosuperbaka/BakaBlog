@@ -19,7 +19,7 @@ let {
 } = $props();
 </script>
 
-<div class={['empty', compact && 'compact']}>
+<div class={['empty enter', compact && 'compact']}>
 	<p class="title">{title}</p>
 	{#if description}<p class="desc">{description}</p>{/if}
 	{#if actions}<div class="actions">{@render actions()}</div>{/if}

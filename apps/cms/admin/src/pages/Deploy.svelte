@@ -10,6 +10,7 @@ import { fullTime, when } from '../components/time.ts';
 import Badge from '../components/ui/Badge.svelte';
 import Button from '../components/ui/Button.svelte';
 import Checkbox from '../components/ui/Checkbox.svelte';
+import Count from '../components/ui/Count.svelte';
 import EmptyState from '../components/ui/EmptyState.svelte';
 import FormSection from '../components/ui/FormSection.svelte';
 import Notice from '../components/ui/Notice.svelte';
@@ -47,20 +48,20 @@ async function save() {
 }
 </script>
 
-<div class="page">
+<div class="page enter">
 	<section class="status" aria-label="同步状态">
 		<div class="words" role="status">
 			{#if !stats}
 				<Skeleton lines={2} />
 			{:else if failed}
-				<h2>上一次构建请求没有成功</h2>
-				<p>{failed.message}</p>
+				<h2 class="appear">上一次构建请求没有成功</h2>
+				<p class="appear">{failed.message}</p>
 			{:else if stats.pendingChanges}
-				<h2>有 <span class="latin red">{stats.pendingChanges}</span> 处改动未同步到前台</h2>
-				<p>重新构建之后读者才看得到。</p>
+				<h2 class="appear">有 <span class="latin red"><Count value={stats.pendingChanges} /></span> 处改动未同步到前台</h2>
+				<p class="appear">重新构建之后读者才看得到。</p>
 			{:else}
-				<h2>前台已是最新</h2>
-				<p>{stats.lastDeploy ? `上次构建请求在${when(stats.lastDeploy.createdAt)}。` : '还没有构建过。'}</p>
+				<h2 class="appear">前台已是最新</h2>
+				<p class="appear">{stats.lastDeploy ? `上次构建请求在${when(stats.lastDeploy.createdAt)}。` : '还没有构建过。'}</p>
 			{/if}
 		</div>
 		<Button variant="primary" busy={deploy.action.busy} disabled={deploy.hooked === false || tracker.dirty} onclick={trigger}>重新构建前台</Button>
@@ -121,7 +122,8 @@ async function save() {
 
 <style>
 	.page {
-		display: grid;
+		display: flex;
+		flex-direction: column;
 		gap: var(--s-5);
 	}
 	.status {

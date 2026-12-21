@@ -33,6 +33,8 @@
 	--hover: color-mix(in oklab, var(--ink) 6%, transparent);
 	--press: color-mix(in oklab, var(--ink) 11%, transparent);
 	--sidebar-w: 14.5rem;
+	/* 升起的距离比前台小：天天用的工具，动作要短。 */
+	--rise: 8px;
 }
 
 *,
@@ -111,6 +113,7 @@ textarea {
 :focus-visible {
 	outline: 2px solid var(--focus);
 	outline-offset: 2px;
+	animation: ui-focus var(--t-2) var(--ease-rise);
 }
 
 ::selection {
@@ -149,13 +152,47 @@ samp {
 	font-variant-numeric: tabular-nums;
 }
 
-@media (prefers-reduced-motion: reduce) {
-	*,
-	*::before,
-	*::after {
-		animation-iteration-count: 1 !important;
-		scroll-behavior: auto !important;
-	}
+/*
+ * 入场：一页或一组的直接子元素按次序升起，之后才插进来的也照样升起。
+ * 套着用时动作落在最里面那一层；自己管开合与入场的（对话框、提示条、表格）标 data-own-motion。
+ */
+.enter > :not(.enter, dialog, [data-own-motion]) {
+	animation: ui-rise var(--t-3) var(--ease-rise) calc(var(--nth, 0) * var(--t-step)) backwards;
+}
+/* 自定义属性会往里继承，套着用时第一个要自己归零。 */
+.enter > * {
+	--nth: 0;
+}
+.enter > :nth-child(2) {
+	--nth: 1;
+}
+.enter > :nth-child(3) {
+	--nth: 2;
+}
+.enter > :nth-child(4) {
+	--nth: 3;
+}
+.enter > :nth-child(n + 5) {
+	--nth: 4;
+}
+/* 换了一句话、换了一块内容：原地显出来。 */
+.appear {
+	animation: ui-appear var(--t-2) var(--ease-rise);
+}
+/* 处理中的按钮：下沿走一小段线，字还在原位。 */
+[aria-busy="true"]:is(button) {
+	position: relative;
+	overflow: clip;
+}
+[aria-busy="true"]:is(button)::after {
+	content: "";
+	position: absolute;
+	inset-block-end: 0;
+	inset-inline-start: 0;
+	inline-size: 30%;
+	block-size: 2px;
+	background-color: currentColor;
+	animation: ui-sweep calc(var(--t-rise) * 1.5) linear infinite;
 }
 
 /*

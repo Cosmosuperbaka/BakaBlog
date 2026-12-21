@@ -2,6 +2,7 @@
 import CircleAlert from '@lucide/svelte/icons/circle-alert';
 import type { Snippet } from 'svelte';
 import { provideField } from './field.ts';
+import { fold } from './motion.ts';
 
 /**
  * 一个字段：标签、控件、说明与错误。错误优先于说明显示，二者都由控件的 aria-describedby 读出。
@@ -57,7 +58,8 @@ provideField({
 	<div class="body">
 		{@render children()}
 		{#if error}
-			<p class="note error" id={`${control}-error`}>
+			<!-- 原来有说明时错误顶替它的位置，高度不动；没有说明才推开一行。 -->
+			<p class="note error" id={`${control}-error`} transition:fold={{ still: !!hint }}>
 				<CircleAlert size={14} strokeWidth={1.8} aria-hidden="true" />{error}
 			</p>
 		{:else if hint}
@@ -125,6 +127,7 @@ provideField({
 		align-items: flex-start;
 		gap: 0.35rem;
 		color: var(--red);
+		animation: ui-appear var(--t-2) var(--ease-rise);
 	}
 	.error :global(svg) {
 		flex: none;

@@ -1,19 +1,18 @@
 <script lang="ts">
-import type { LucideIcon } from '@lucide/svelte';
-import type { Snippet } from 'svelte';
+import type { Component, Snippet } from 'svelte';
 import type { HTMLAnchorAttributes, HTMLButtonAttributes } from 'svelte/elements';
-import Spinner from './Spinner.svelte';
 
+type Icon = Component<{ size?: number; strokeWidth?: number; 'aria-hidden'?: 'true' }>;
 type Props = {
 	/** primary 朱红底，一屏只放一个；secondary 墨线描边；ghost 无边，用于行内与工具栏。 */
 	variant?: 'primary' | 'secondary' | 'ghost' | undefined;
 	size?: 'md' | 'sm' | undefined;
 	/** 危险动作：换朱红，形制不变。 */
 	danger?: boolean | undefined;
-	icon?: LucideIcon | undefined;
+	icon?: Icon | undefined;
 	/** 仅图标的按钮必须给 label，作读屏名与悬停提示。 */
 	label?: string | undefined;
-	/** 处理中：显示小圈并禁用，防止重复提交。 */
+	/** 处理中：下沿走一小段线并禁用，防止重复提交。 */
 	busy?: boolean | undefined;
 	disabled?: boolean | undefined;
 	/** 给出时渲染成链接，样式不变。 */
@@ -46,9 +45,7 @@ const classes = $derived(
 </script>
 
 {#snippet inner()}
-	{#if busy}
-		<Spinner size={size === 'sm' ? '0.875rem' : '1rem'} />
-	{:else if Icon}
+	{#if Icon}
 		<Icon size={size === 'sm' ? 15 : 16} strokeWidth={1.6} aria-hidden="true" />
 	{/if}
 	{#if children}<span class="text">{@render children()}</span>{/if}

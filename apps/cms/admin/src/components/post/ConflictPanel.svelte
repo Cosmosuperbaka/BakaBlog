@@ -5,6 +5,7 @@ import type { postEditor } from '../../lib/post-editor.svelte.ts';
 import Feedback from '../Feedback.svelte';
 import { fullTime, when } from '../time.ts';
 import Button from '../ui/Button.svelte';
+import { fold } from '../ui/motion.ts';
 import { ask } from '../ui/overlays.svelte.ts';
 import { fieldLabels } from './fields.ts';
 
@@ -44,7 +45,7 @@ async function takeTheirs() {
 }
 </script>
 
-<section class="conflict" aria-labelledby="conflict-title">
+<section class="conflict" transition:fold aria-labelledby="conflict-title">
 	<span class="mark" aria-hidden="true"><GitMerge size={18} strokeWidth={1.7} /></span>
 	<div class="main">
 		<h2 id="conflict-title">这篇文章在别处被改过</h2>
@@ -102,7 +103,6 @@ async function takeTheirs() {
 		border: 1px solid color-mix(in oklab, var(--red) 35%, var(--line));
 		border-inline-start: 3px solid var(--red);
 		background: linear-gradient(var(--red-wash), var(--red-wash)), var(--paper);
-		animation: rise var(--t-2) var(--ease-rise);
 	}
 	.mark {
 		color: var(--red);
@@ -174,20 +174,9 @@ async function takeTheirs() {
 		flex-wrap: wrap;
 		gap: var(--s-2);
 	}
-	@keyframes rise {
-		from {
-			opacity: 0;
-			transform: translateY(-4px);
-		}
-	}
 	@media (width < 48rem) {
 		.groups {
 			grid-template-columns: minmax(0, 1fr);
-		}
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.conflict {
-			animation: none;
 		}
 	}
 </style>

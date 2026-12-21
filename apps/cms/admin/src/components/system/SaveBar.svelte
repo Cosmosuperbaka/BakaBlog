@@ -1,6 +1,6 @@
 <script lang="ts">
-import Check from '@lucide/svelte/icons/check';
 import Button from '../ui/Button.svelte';
+import Tick from '../ui/Tick.svelte';
 
 /**
  * 设置页底部的保存条，贴着窗口下沿：有未保存的修改时亮出提示与「放弃」，
@@ -27,15 +27,15 @@ let {
 <div class={['bar', dirty && 'dirty']}>
 	<p class="state" role="status">
 		{#if dirty}
-			<span class="dot" aria-hidden="true"></span>有未保存的修改
+			<span class="words appear"><span class="dot" aria-hidden="true"></span>有未保存的修改</span>
 		{:else if saved}
-			<Check size={15} strokeWidth={1.8} aria-hidden="true" />已保存
+			<span class="words appear"><Tick size={15} />已保存</span>
 		{:else}
-			没有未保存的修改
+			<span class="words appear">没有未保存的修改</span>
 		{/if}
 	</p>
 	<div class="buttons">
-		{#if dirty}<Button variant="ghost" disabled={busy} onclick={onreset}>放弃修改</Button>{/if}
+		{#if dirty}<span class="appear"><Button variant="ghost" disabled={busy} onclick={onreset}>放弃修改</Button></span>{/if}
 		<Button variant="primary" {busy} onclick={onsave}>{label}</Button>
 	</div>
 </div>
@@ -54,12 +54,14 @@ let {
 		background-color: var(--paper-hi);
 	}
 	.state {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.5rem;
 		margin: 0;
 		color: var(--ink-soft);
 		font-size: var(--fs--1);
+	}
+	.words {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
 	}
 	.dirty .state {
 		color: var(--ink);

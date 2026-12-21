@@ -11,8 +11,10 @@ import Pager from '../components/Pager.svelte';
 import PageHead from '../components/shell/PageHead.svelte';
 import Button from '../components/ui/Button.svelte';
 import Checkbox from '../components/ui/Checkbox.svelte';
+import Count from '../components/ui/Count.svelte';
 import EmptyState from '../components/ui/EmptyState.svelte';
 import List from '../components/ui/List.svelte';
+import { fold } from '../components/ui/motion.ts';
 import Notice from '../components/ui/Notice.svelte';
 import { ask, toast } from '../components/ui/overlays.svelte.ts';
 import Panel from '../components/ui/Panel.svelte';
@@ -61,8 +63,9 @@ const everyone = $derived(model.everyone);
 const some = $derived(model.selected.length > 0 && !everyone);
 const warning = '删除后无法恢复，这条留言下的回复也会一并删除。';
 
+/** 正在淡出的那条已经不算在列表里（退场的元素带着 inert）。 */
 function rows() {
-	return [...(listElement?.querySelectorAll<HTMLElement>('li[data-comment]') ?? [])];
+	return [...(listElement?.querySelectorAll<HTMLElement>('li[data-comment]:not([inert])') ?? [])];
 }
 function focusAt(index: number) {
 	const all = rows();
@@ -150,7 +153,7 @@ function key(event: KeyboardEvent) {
 	{#snippet actions()}<Button variant="ghost" icon={RefreshCw} busy={list.busy && loaded} onclick={model.apply}>刷新</Button>{/snippet}
 </PageHead>
 
-<div class="page">
+<div class="page enter">
 	<div class="filters">
 		<Segmented
 			label="按状态筛选"
@@ -161,7 +164,7 @@ function key(event: KeyboardEvent) {
 		<div class="where">
 			<div class="owner"><Select size="sm" aria-label="按来源筛选" options={ownerOptions} bind:value={model.owner} onchange={model.apply} /></div>
 			{#if model.owner === 'post'}
-				<div class="post"><Select size="sm" aria-label="选择文章" name="postId" placeholder="全部文章" options={model.posts} bind:value={() => model.postId || undefined, (next) => (model.postId = next ?? '')} onchange={model.apply} /></div>
+				<div class="post appear"><Select size="sm" aria-label="选择文章" name="postId" placeholder="全部文章" options={model.posts} bind:value={() => model.postId || undefined, (next) => (model.postId = next ?? '')} onchange={model.apply} /></div>
 			{/if}
 		</div>
 	</div>
@@ -177,7 +180,7 @@ function key(event: KeyboardEvent) {
 		{/snippet}
 
 		{#if list.items.length > 0}
-			<div class="bar">
+			<div class="bar" transition:fold>
 				<Checkbox
 					aria-label="选择本页全部留言"
 					checked={everyone}
@@ -186,15 +189,16 @@ function key(event: KeyboardEvent) {
 					onchange={(event) => model.selectAll(event.currentTarget.checked)}
 				/>
 				{#if model.selected.length}
-					<span class="count">已选 {model.selected.length} 条</span>
-					<span class="spacer"></span>
-					<Button size="sm" variant="primary" icon={Check} disabled={model.locked} onclick={model.approve}>批量通过</Button>
-					<Button size="sm" icon={Ban} disabled={model.locked} onclick={model.reject}>批量拒绝</Button>
-					<Button size="sm" danger icon={Trash2} disabled={model.locked} onclick={removeSelected}>批量删除</Button>
+					<span class="count">已选 <Count value={model.selected.length} /> 条</span>
+					<div class="batch appear">
+						<Button size="sm" variant="primary" icon={Check} disabled={model.locked} onclick={model.approve}>批量通过</Button>
+						<Button size="sm" icon={Ban} disabled={model.locked} onclick={model.reject}>批量拒绝</Button>
+						<Button size="sm" danger icon={Trash2} disabled={model.locked} onclick={removeSelected}>批量删除</Button>
+					</div>
 				{:else if list.busy && loaded}
-					<span class="count dim" role="status">正在载入，暂时不能选择</span>
+					<span class="count dim appear" role="status">正在载入，暂时不能选择</span>
 				{:else}
-					<span class="count dim">全选本页</span>
+					<span class="count dim appear">全选本页</span>
 				{/if}
 			</div>
 		{/if}
@@ -236,7 +240,8 @@ function key(event: KeyboardEvent) {
 
 <style>
 	.page {
-		display: grid;
+		display: flex;
+		flex-direction: column;
 		gap: var(--s-4);
 	}
 	.filters {
@@ -292,8 +297,11 @@ function key(event: KeyboardEvent) {
 	.dim {
 		color: var(--ink-faint);
 	}
-	.spacer {
-		flex: 1;
+	.batch {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--s-2);
+		margin-inline-start: auto;
 	}
 	.pad {
 		padding: var(--s-4) var(--s-5);

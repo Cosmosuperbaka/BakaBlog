@@ -2,6 +2,7 @@
 import X from '@lucide/svelte/icons/x';
 import '../../styles/controls.css';
 import { useField } from './field.ts';
+import { flow, leave } from './motion.ts';
 
 /**
  * 标签输入：回车、逗号或顿号收下一个标签，退格删掉最后一个，点标签可以拿回来改。
@@ -56,9 +57,9 @@ function edit(index: number) {
 </script>
 
 <div class={['ui-box tags', bad && 'ui-box--invalid', disabled && 'ui-box--disabled']}>
-	<ul class="chips" aria-label="已添加的标签">
-		{#each value as tag, index}
-			<li class="chip">
+	<ul class="chips" aria-label="已添加的标签" {@attach flow}>
+		{#each value as tag, index (tag)}
+			<li class="chip" out:leave>
 				<button type="button" class="label" name={`${name}.${index}`} {disabled} title="改这个标签" onclick={() => edit(index)}>{tag}</button>
 				<button type="button" class="remove" {disabled} aria-label={`去掉标签 ${tag}`} onclick={() => value.splice(index, 1)}>
 					<X size={12} strokeWidth={2} aria-hidden="true" />
@@ -112,6 +113,10 @@ function edit(index: number) {
 		border: 1px solid var(--ink);
 		color: var(--ink);
 		font-size: var(--fs--1);
+		transition: border-color var(--t-1) var(--ease-rise);
+	}
+	.chip:hover {
+		border-color: var(--red);
 	}
 	.chip button {
 		display: inline-flex;

@@ -253,3 +253,52 @@ it('页面登记了未保存的改动时，关闭、跳转与注销都先确认�
 	admin.go(paths.comments);
 	expect(admin.route.page).toBe('comments');
 });
+
+it('同一篇文章的历史版本之间来回看不重新挂载，换一篇或回到编辑页才重来', async () => {
+	const { admin, history, login } = environment(revisionPath('one'));
+	await admin.start();
+	await login();
+	const { version } = admin;
+	admin.go(revisionPath('one', 'a'));
+	admin.go(revisionPath('one', 'b'));
+	expect(admin.route).toEqual({ page: 'revisions', id: 'one', revisionId: 'b' });
+	history.go(-1);
+	admin.pop();
+	expect(admin.route.revisionId).toBe('a');
+	expect(admin.version).toBe(version);
+	admin.go(revisionPath('two', 'a'));
+	expect(admin.version).toBe(version + 1);
+	admin.go(editPath('two'));
+	expect(admin.version).toBe(version + 2);
+	admin.go(revisionPath('two'));
+	expect(admin.version).toBe(version + 3);
+});
+
+it('回到不带编号的历史版本页时，不再显示刚才看的那一版', async () => {
+	const { admin } = environment(editPath(published.id));
+	const revision = {
+		id: 'a',
+		postId: published.id,
+		title: '标题',
+		body: '旧文',
+		author: '管理界面',
+		createdAt: published.createdAt,
+	};
+	admin.api.postRevisionGet = vi.fn(async () => revision);
+	const { model, load, close } = admin.openEditor();
+	await load();
+	await model.view('a');
+	expect(model.revision).toEqual(revision);
+	await model.view();
+	expect(model.revision).toBeNull();
+	expect(admin.api.postRevisionGet).toHaveBeenCalledOnce();
+	// 还没读回来就又退了回去：迟到的那一版不能再冒出来。
+	const late = Promise.withResolvers<typeof revision>();
+	admin.api.postRevisionGet = vi.fn(() => late.promise);
+	const reading = model.view('a');
+	await model.view();
+	late.resolve(revision);
+	await reading;
+	expect(model.revision).toBeNull();
+	close();
+});

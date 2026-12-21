@@ -68,8 +68,12 @@ export function createAdmin(browser: Window, transport?: Transport) {
 	const deploy = deployments(api, summary);
 
 	function sync(remount = true) {
+		const before = route;
 		route = match(location.pathname);
-		if (remount) version++;
+		// 在同一篇文章的历史版本之间来回看，页面还是那一页，只换右边显示的版本。
+		const browsing =
+			before.page === 'revisions' && route.page === 'revisions' && before.id === route.id;
+		if (remount && !browsing) version++;
 	}
 	function replace(path: string, remount = true) {
 		history.replaceState({ index }, '', path);

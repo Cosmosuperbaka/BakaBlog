@@ -7,6 +7,7 @@ import { fullTime, when } from '../time.ts';
 import Button from '../ui/Button.svelte';
 import Field from '../ui/Field.svelte';
 import Input from '../ui/Input.svelte';
+import { fold } from '../ui/motion.ts';
 import { ask } from '../ui/overlays.svelte.ts';
 import { localInput } from './fields.ts';
 
@@ -63,11 +64,11 @@ async function unpublish() {
 	<div class="state">
 		{#if post}
 			{#if post.status === 'scheduled' && post.scheduledAt}
-				<p>将于 <time datetime={post.scheduledAt}>{fullTime(post.scheduledAt)}</time> 自动发布{#if post.scheduledBy}，由{post.scheduledBy}设定{/if}。</p>
+				<p class="appear">将于 <time datetime={post.scheduledAt}>{fullTime(post.scheduledAt)}</time> 自动发布{#if post.scheduledBy}，由{post.scheduledBy}设定{/if}。</p>
 			{:else if post.status === 'published' && post.publishedAt}
-				<p>首发于 <time datetime={post.publishedAt} title={fullTime(post.publishedAt)}>{when(post.publishedAt)}</time>{#if post.contentUpdatedAt !== post.publishedAt}，内容更新于 <time datetime={post.contentUpdatedAt} title={fullTime(post.contentUpdatedAt)}>{when(post.contentUpdatedAt)}</time>{/if}。</p>
+				<p class="appear">首发于 <time datetime={post.publishedAt} title={fullTime(post.publishedAt)}>{when(post.publishedAt)}</time>{#if post.contentUpdatedAt !== post.publishedAt}，内容更新于 <time datetime={post.contentUpdatedAt} title={fullTime(post.contentUpdatedAt)}>{when(post.contentUpdatedAt)}</time>{/if}。</p>
 			{:else}
-				<p>只有你看得到。{#if post.publishedAt}之前发布过，原来的地址还留着。{/if}</p>
+				<p class="appear">只有你看得到。{#if post.publishedAt}之前发布过，原来的地址还留着。{/if}</p>
 			{/if}
 		{:else}
 			<p>写下标题或正文后自动保存。</p>
@@ -76,7 +77,7 @@ async function unpublish() {
 
 	{#if post && post.status !== 'published'}
 		{#if picking || post.status === 'scheduled'}
-			<div class="when">
+			<div class="when" transition:fold>
 				<Field label={post.status === 'scheduled' ? '改成另一个时间' : '在这个时间发布'} error={model.action.fields.at}>
 					<Input name="at" type="datetime-local" {min} bind:value={model.at} disabled={held} />
 				</Field>
@@ -96,15 +97,16 @@ async function unpublish() {
 		{/if}
 	{:else if post?.status === 'published'}
 		<Button size="sm" variant="ghost" danger icon={Undo2} disabled={held} onclick={unpublish}>撤回为草稿</Button>
-		{#if model.dirty}<p class="note">先更新或撤销本地修改，才能撤回。</p>{/if}
+		{#if model.dirty}<p class="note" transition:fold>先更新或撤销本地修改，才能撤回。</p>{/if}
 	{/if}
 </div>
 
 <style>
 	.box {
-		display: grid;
+		display: flex;
+		flex-direction: column;
 		gap: var(--s-3);
-		justify-items: start;
+		align-items: flex-start;
 	}
 	.state {
 		display: grid;

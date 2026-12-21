@@ -1,6 +1,7 @@
 <script lang="ts">
 import type { Media } from '@bakablog/contract';
-import Check from '@lucide/svelte/icons/check';
+import { develop, flow, leave } from '../ui/motion.ts';
+import Tick from '../ui/Tick.svelte';
 
 /**
  * 缩略图网格：每张一个按钮，按下即选中。方向键在格子之间移动，回车或空格选中。
@@ -25,7 +26,7 @@ let {
 let grid: HTMLUListElement;
 
 function onkeydown(event: KeyboardEvent) {
-	const cells = [...grid.querySelectorAll<HTMLButtonElement>('button.cell')];
+	const cells = [...grid.querySelectorAll<HTMLButtonElement>('li:not([inert]) > button.cell')];
 	const index = cells.indexOf(document.activeElement as HTMLButtonElement);
 	if (index < 0) return;
 	// 一行有几格按实际排版算，窗口宽窄都对。
@@ -39,10 +40,10 @@ function onkeydown(event: KeyboardEvent) {
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<ul class="grid" class:busy bind:this={grid} aria-label={label} aria-busy={busy || undefined} {onkeydown}>
+<ul class="grid" class:busy bind:this={grid} aria-label={label} aria-busy={busy || undefined} {onkeydown} {@attach flow}>
 	{#each items as item (item.id)}
 		{@const on = selected === item.id}
-		<li>
+		<li out:leave>
 			<button
 				type="button"
 				class="cell"
@@ -52,12 +53,12 @@ function onkeydown(event: KeyboardEvent) {
 				ondblclick={() => onpick?.(item)}
 			>
 				<span class="frame">
-					<img src={item.path} alt="" width={item.width} height={item.height} loading="lazy" decoding="async" />
+					<img src={item.path} alt="" width={item.width} height={item.height} loading="lazy" decoding="async" {@attach develop} />
 				</span>
 				<span class="name">{item.filename}</span>
 				{#if on}
 					<span class="tick" aria-hidden="true">
-						<Check size={13} strokeWidth={2.4} />
+						<Tick size={13} strokeWidth={2.4} />
 					</span>
 				{/if}
 			</button>
@@ -139,19 +140,6 @@ function onkeydown(event: KeyboardEvent) {
 		background: var(--ink-soft);
 		color: var(--paper-hi);
 		box-shadow: 0 0 0 2px var(--paper-hi);
-		animation: pop var(--t-2) var(--ease-rise);
-	}
-	@keyframes pop {
-		from {
-			transform: scale(0.4);
-			opacity: 0;
-		}
-	}
-	@media (prefers-reduced-motion: reduce) {
-		img,
-		.tick {
-			transition: none;
-			animation: none;
-		}
+		animation: ui-appear var(--t-1) var(--ease-rise);
 	}
 </style>

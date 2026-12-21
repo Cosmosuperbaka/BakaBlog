@@ -3,7 +3,7 @@ import type { LintIssue } from '@bakablog/contract';
 import { lintPost } from '@bakablog/markdown/lint';
 import { measureText } from '@bakablog/markdown/stats';
 import X from '@lucide/svelte/icons/x';
-import { onMount } from 'svelte';
+import { onMount, untrack } from 'svelte';
 import Body from '../components/Body.svelte';
 import Feedback from '../components/Feedback.svelte';
 import BackupPanel from '../components/post/BackupPanel.svelte';
@@ -17,6 +17,7 @@ import { statusBadge, statusLabel } from '../components/status.ts';
 import Badge from '../components/ui/Badge.svelte';
 import Button from '../components/ui/Button.svelte';
 import EmptyState from '../components/ui/EmptyState.svelte';
+import { flow, fold, glide } from '../components/ui/motion.ts';
 import Notice from '../components/ui/Notice.svelte';
 import { ask, toast } from '../components/ui/overlays.svelte.ts';
 import Segmented from '../components/ui/Segmented.svelte';
@@ -37,6 +38,14 @@ onMount(() => {
 const form = $derived(model.form);
 const post = $derived(model.post);
 const revisions = admin.route.page === 'revisions';
+// 历史版本页里点另一个版本，页面不重来，只取那一版；第一次由 load 一并读好。
+let viewing = admin.route.revisionId;
+$effect(() => {
+	const next = admin.route.revisionId;
+	if (!revisions || next === viewing) return;
+	viewing = next;
+	untrack(() => void model.view(next));
+});
 /** 冲突与本地备份要先处理，处理前不让写。 */
 const locked = $derived(model.status === 'conflict' || model.backups.length > 0);
 const errors = $derived({ ...model.saving.fields, ...model.action.fields });
@@ -151,8 +160,8 @@ function onkeydown(event: KeyboardEvent) {
 		{/if}
 	</div>
 {:else}
-	<div class="edit">
-		<header class="bar">
+	<div class="edit enter">
+		<header class="bar" data-own-motion>
 			<a class="back" href={paths.posts}>← 文章</a>
 			<span class="brand" aria-hidden="true">BakaBlog</span>
 			<Badge tone={badge.tone} solid={badge.solid}>{statusLabel[post?.status ?? 'draft']}</Badge>
@@ -185,10 +194,10 @@ function onkeydown(event: KeyboardEvent) {
 		<nav class="outline" aria-label="目录">
 			<p class="caption">目录</p>
 			{#if sections.length}
-				<ul>
+				<ul {@attach flow} {@attach glide('outline', '::before')}>
 					{#each sections as item, index (index)}
 						<li>
-							<button type="button" data-depth={item.depth} aria-current={index === section ? 'true' : undefined} onclick={() => body?.locate(item.line)}>{item.text}</button>
+							<button type="button" class={index === section ? 'on' : undefined} data-depth={item.depth} aria-current={index === section ? 'true' : undefined} onclick={() => body?.locate(item.line)}>{item.text}</button>
 						</li>
 					{/each}
 				</ul>
@@ -241,7 +250,7 @@ function onkeydown(event: KeyboardEvent) {
 									body?.focus();
 								}}
 							></textarea>
-							{#if errors.title}<p class="title-error">{errors.title}</p>{/if}
+							{#if errors.title}<p class="title-error" transition:fold>{errors.title}</p>{/if}
 						</div>
 					{/snippet}
 				</Body>
@@ -297,8 +306,20 @@ function onkeydown(event: KeyboardEvent) {
 		gap: 1rem;
 		block-size: var(--bar-h);
 		padding-inline: 1.25rem;
-		border-block-end: var(--rule-double);
 		background: var(--paper);
+	}
+	/* 与各页题头同一道双线，进来时画开。 */
+	.bar::after {
+		content: '';
+		position: absolute;
+		inset-inline: 0;
+		inset-block-end: 0;
+		border-block-end: var(--rule-double);
+		transform-origin: 0 50%;
+		animation: ui-draw var(--t-rise) var(--ease-slide);
+	}
+	.bar > :global(*) {
+		animation: ui-appear var(--t-3) var(--ease-rise);
 	}
 	.back {
 		text-decoration: none;
@@ -345,6 +366,7 @@ function onkeydown(event: KeyboardEvent) {
 		list-style: none;
 	}
 	.outline button {
+		position: relative;
 		inline-size: 100%;
 		padding: 0.3125rem 0 0.3125rem 0.75rem;
 		border: 0;
@@ -355,6 +377,7 @@ function onkeydown(event: KeyboardEvent) {
 		text-align: start;
 		background: none;
 		cursor: pointer;
+		transition: color var(--t-1) var(--ease-rise);
 	}
 	.outline [data-depth='3'] {
 		padding-inline-start: 1.75rem;
@@ -365,8 +388,15 @@ function onkeydown(event: KeyboardEvent) {
 	.outline button:hover {
 		color: var(--red);
 	}
-	.outline [aria-current] {
-		border-inline-start-color: var(--red);
+	.outline .on::before {
+		content: '';
+		position: absolute;
+		inset-block: 0;
+		inset-inline-start: -2px;
+		inline-size: 2px;
+		background: var(--red);
+	}
+	.outline .on {
 		color: var(--ink);
 		font-family: var(--f-bold);
 		font-weight: 700;
@@ -393,12 +423,8 @@ function onkeydown(event: KeyboardEvent) {
 		min-inline-size: 0;
 		background: var(--paper-hi);
 	}
-	.alerts {
-		display: grid;
-		gap: 0.75rem;
-	}
-	.alerts:has(> :global(*)) {
-		padding: 1rem;
+	.alerts > :global(*) {
+		margin: 0.75rem 1rem;
 	}
 	.sheet {
 		--editor-min: calc(100dvh - var(--bar-h));
@@ -427,6 +453,9 @@ function onkeydown(event: KeyboardEvent) {
 	}
 	.title textarea::placeholder {
 		color: var(--ink-faint);
+	}
+	.title textarea[aria-invalid='true'] {
+		animation: ui-nudge var(--t-3) var(--ease-rise);
 	}
 	.title-error {
 		color: var(--red);
@@ -487,11 +516,16 @@ function onkeydown(event: KeyboardEvent) {
 			position: fixed;
 			inset: var(--bar-h) 0 0 auto;
 			z-index: 4;
-			display: none;
 			inline-size: min(22rem, 100vw);
+			visibility: hidden;
+			translate: 100% 0;
+			transition:
+				translate var(--t-3) var(--ease-rise),
+				visibility var(--t-3);
 		}
 		.side.open {
-			display: block;
+			visibility: visible;
+			translate: 0 0;
 		}
 	}
 	@media (width < 48rem) {

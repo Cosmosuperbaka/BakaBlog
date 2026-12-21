@@ -9,9 +9,9 @@ import Button from './components/ui/Button.svelte';
 import Confirmer from './components/ui/Confirmer.svelte';
 import EmptyState from './components/ui/EmptyState.svelte';
 import Skeleton from './components/ui/Skeleton.svelte';
-import Spinner from './components/ui/Spinner.svelte';
 import Tabs from './components/ui/Tabs.svelte';
 import Toaster from './components/ui/Toaster.svelte';
+import Waiting from './components/ui/Waiting.svelte';
 import { paths } from './lib/admin.svelte.ts';
 import { admin } from './lib/app.ts';
 import Login from './pages/Login.svelte';
@@ -113,14 +113,14 @@ onMount(() => {
 {/snippet}
 
 {#if admin.authenticated === null}
-	<div class="checking">
+	<div class="checking enter">
 		{#if admin.auth.error}
 			<div class="checking-error">
 				<Feedback task={admin.auth} retry={admin.check} />
 			</div>
 		{:else}
 			<p class="checking-brand" aria-hidden="true">BakaBlog</p>
-			<p role="status"><Spinner size="0.875rem" />正在确认登录</p>
+			<p role="status"><Waiting />正在确认登录</p>
 		{/if}
 	</div>
 {:else if !admin.authenticated}
@@ -148,17 +148,18 @@ onMount(() => {
 				<Feedback task={admin.auth} quiet />
 				<Feedback task={admin.summary.task} quiet />
 			</div>
-			{#key admin.version}
-				<div class="page">
-					{#if inSettings && current}
-						<PageHead title="设置">
-							<div class="settings-tabs">
-								<Tabs label="设置" current={current} items={settingsTabs.map((key) => ({ key, label: titles[key], href: paths[key] }))} />
-							</div>
-						</PageHead>
-					{/if}
-					{@render body()}
+			{#if inSettings && current}
+				<!-- 设置下的各页共用一个题头，换页时题头不动，只有页签的红线滑过去。 -->
+				<div class="page enter">
+					<PageHead title="设置">
+						<div class="settings-tabs">
+							<Tabs label="设置" current={current} items={settingsTabs.map((key) => ({ key, label: titles[key], href: paths[key] }))} />
+						</div>
+					</PageHead>
 				</div>
+			{/if}
+			{#key admin.version}
+				<div class="page enter">{@render body()}</div>
 			{/key}
 		</main>
 	</div>
@@ -187,6 +188,10 @@ onMount(() => {
 		font-weight: 900;
 		font-style: italic;
 		font-size: var(--fs-4);
+		line-height: 1;
+	}
+	.checking > .checking-brand {
+		animation: ui-press var(--t-rise) var(--ease-rise);
 	}
 	.checking-error {
 		inline-size: min(28rem, calc(100vw - 2rem));
@@ -201,16 +206,18 @@ onMount(() => {
 		inset-block-start: 0;
 		block-size: 100dvh;
 		border-inline-end: var(--rule);
+		animation: ui-appear var(--t-3) var(--ease-rise);
 	}
 	.main {
 		min-inline-size: 0;
 		padding: 2.25rem clamp(1.25rem, 4vw, 3.5rem) var(--s-8);
 	}
-	.alerts:not(:empty) {
-		display: grid;
-		gap: var(--s-2);
+	.alerts {
 		max-inline-size: 72rem;
-		margin: 0 auto var(--s-4);
+		margin-inline: auto;
+	}
+	.alerts > :global(*) {
+		margin-block-end: var(--s-3);
 	}
 	.page {
 		max-inline-size: 72rem;
@@ -273,6 +280,19 @@ onMount(() => {
 	}
 	.drawer::backdrop {
 		background-color: color-mix(in oklab, var(--ink) 35%, transparent);
+		opacity: 0;
+		transition:
+			opacity var(--t-2) var(--ease-rise),
+			overlay var(--t-2) allow-discrete,
+			display var(--t-2) allow-discrete;
+	}
+	.drawer[open]::backdrop {
+		opacity: 1;
+	}
+	@starting-style {
+		.drawer[open]::backdrop {
+			opacity: 0;
+		}
 	}
 	@media (width < 64rem) {
 		.shell {

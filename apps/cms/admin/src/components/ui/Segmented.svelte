@@ -1,4 +1,7 @@
 <script lang="ts" generics="Value extends string | undefined">
+import Count from './Count.svelte';
+import { glide } from './motion.ts';
+
 /**
  * 分段选择：几个互斥的选项排成一条，常用于列表的状态筛选（全部 / 草稿 / 已发布）。
  * 底层是同名的单选框，左右键切换、Tab 进出都是原生行为。选中即生效，用 onchange 接。
@@ -25,7 +28,7 @@ let {
 const uid = $props.id();
 </script>
 
-<div class={['seg', size]} role="radiogroup" aria-label={label}>
+<div class={['seg', size]} role="radiogroup" aria-label={label} {@attach glide(`segmented:${uid}`, '::before')}>
 	{#each options as option, index (index)}
 		<label class={['opt', option.value === value && 'on']}>
 			<input
@@ -39,7 +42,7 @@ const uid = $props.id();
 				}}
 			/>
 			<span>{option.label}</span>
-			{#if option.count !== undefined && option.count !== null}<span class="count num">{option.count}</span>{/if}
+			{#if option.count !== undefined && option.count !== null}<span class="count num"><Count value={option.count} /></span>{/if}
 		</label>
 	{/each}
 </div>
@@ -56,6 +59,7 @@ const uid = $props.id();
 	}
 	.opt {
 		position: relative;
+		isolation: isolate;
 		display: inline-flex;
 		flex: none;
 		align-items: center;
@@ -82,10 +86,17 @@ const uid = $props.id();
 	.opt + .opt {
 		border-inline-start: 1px solid var(--line);
 	}
-	/* 选中项墨底纸字，与侧栏的当前项一致。 */
+	/* 选中项墨底纸字，与侧栏的当前项一致，换项时同样滑过去。 */
 	.on {
-		background-color: var(--ink);
 		color: var(--paper);
+		transition: color var(--t-2) var(--ease-rise);
+	}
+	.on::before {
+		content: "";
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+		background-color: var(--ink);
 	}
 	input {
 		position: absolute;

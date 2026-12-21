@@ -14,6 +14,7 @@ import Badge from '../ui/Badge.svelte';
 import Button from '../ui/Button.svelte';
 import Checkbox from '../ui/Checkbox.svelte';
 import Field from '../ui/Field.svelte';
+import { fold, leave } from '../ui/motion.ts';
 import Textarea from '../ui/Textarea.svelte';
 
 /**
@@ -72,6 +73,7 @@ function send(event: KeyboardEvent) {
 	data-comment={item.id}
 	tabindex={current ? 0 : -1}
 	aria-label={`${item.nickname}的留言，${statusMeta[item.status].label}`}
+	out:leave
 >
 	<div class="pick"><Checkbox aria-label={`选择${item.nickname}的留言`} checked={selected} disabled={busy} onchange={(event) => model.select(item.id, event.currentTarget.checked)} /></div>
 	<span class="avatar" aria-hidden="true">{[...item.nickname][0]}</span>
@@ -121,7 +123,7 @@ function send(event: KeyboardEvent) {
 		</div>
 
 		{#if replying}
-			<div class="reply">
+			<div class="reply" transition:fold>
 				<Field label="以站主身份回复" hint="Ctrl + Enter 发送，Esc 取消" error={reason}>
 					<Textarea name="body" rows={3} bind:element={editor} bind:value={model.body} onkeydown={send} />
 				</Field>
@@ -178,9 +180,11 @@ function send(event: KeyboardEvent) {
 		font-family: var(--f-black);
 		font-weight: 900;
 		line-height: 1;
+		transition: color var(--t-2) var(--ease-rise);
 	}
 	.main {
-		display: grid;
+		display: flex;
+		flex-direction: column;
 		gap: 0.3rem;
 		min-inline-size: 0;
 	}

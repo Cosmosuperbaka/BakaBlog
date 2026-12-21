@@ -14,16 +14,28 @@
 	border: var(--rule);
 	background-color: var(--paper-hi);
 	color: var(--ink);
-	transition: background-color var(--t-1) var(--ease-rise);
+	transition:
+		background-color var(--t-1) var(--ease-rise),
+		border-color var(--t-1) var(--ease-rise);
 }
 /* 焦点线画在格子上，不画在里面的 input 上：前后缀与输入框是一体的。 */
 .ui-box:focus-within {
 	outline: 2px solid var(--focus);
 	outline-offset: -1px;
+	animation: ui-focus var(--t-2) var(--ease-rise);
 }
 .ui-box--invalid,
 .ui-box--invalid:hover {
 	border-color: var(--red);
+}
+/* 刚被指出填错：顿一下。焦点常常同时落进来，两个动作一起写才不会互相顶掉。 */
+.ui-box--invalid {
+	animation: ui-nudge var(--t-3) var(--ease-rise);
+}
+.ui-box--invalid:focus-within {
+	animation:
+		ui-nudge var(--t-3) var(--ease-rise),
+		ui-focus var(--t-2) var(--ease-rise);
 }
 .ui-box--invalid:focus-within {
 	border-color: var(--red);

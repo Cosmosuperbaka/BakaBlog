@@ -22,7 +22,7 @@ onMount(() => {
 });
 </script>
 
-<div class="page">
+<div class="page enter">
 	<p class="lede">这是写给 Agent 的说明书：Agent 在发文前会先读到你的约定，再加上下面由系统给出的写法与已有的标签。</p>
 	<Feedback task={model.task} quiet inline retry={model.load} />
 
@@ -33,7 +33,7 @@ onMount(() => {
 					<div class="editor" inert={model.task.busy}>
 						<Body name="conventions" label="约定正文" bind:value={model.form.conventions} />
 					</div>
-					{#if model.task.fields.conventions}<p class="error" role="alert">{model.task.fields.conventions}</p>{/if}
+					{#if model.task.fields.conventions}<p class="error appear" role="alert">{model.task.fields.conventions}</p>{/if}
 				</Panel>
 				<SaveBar dirty={tracker.dirty} saved={model.saved} busy={model.task.busy} label="保存约定" onsave={model.save} onreset={model.load} />
 			</div>

@@ -1,6 +1,7 @@
 import { mount } from 'svelte';
 import App from './App.svelte';
 import '@bakablog/design/tokens.css';
+import '@bakablog/design/motion.css';
 import fontsUrl from './generated/fonts.css?url';
 import './styles/base.css';
 

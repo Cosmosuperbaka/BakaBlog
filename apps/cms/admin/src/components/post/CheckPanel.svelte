@@ -1,5 +1,7 @@
 <script lang="ts">
 import type { LintIssue } from '@bakablog/contract';
+import { flow, leave } from '../ui/motion.ts';
+import Tick from '../ui/Tick.svelte';
 
 /** 发布前检查的结果：按轻重排，带行号的点一下跳到正文那一行。 */
 let {
@@ -17,6 +19,15 @@ const order = { error: 0, warning: 1, hint: 2 } as const;
 const sorted = $derived(
 	[...issues].sort((a, b) => order[a.level] - order[b.level] || (a.line ?? 0) - (b.line ?? 0)),
 );
+/** 一条问题认规则与第几次出现，不认行号：上面多写了几行，下面的问题还是原来那几条。 */
+const entries = $derived.by(() => {
+	const seen = new Map<string, number>();
+	return sorted.map((issue) => {
+		const nth = seen.get(issue.code) ?? 0;
+		seen.set(issue.code, nth + 1);
+		return { issue, key: `${issue.code}:${nth}` };
+	});
+});
 const marks = { error: '✗', warning: '!', hint: '·' };
 const names = { error: '要改', warning: '建议', hint: '提示' };
 </script>
@@ -24,9 +35,9 @@ const names = { error: '要改', warning: '建议', hint: '提示' };
 {#if !ready && !sorted.length}
 	<p class="wait">正在读取站内的图片与文章……</p>
 {:else}
-	<ul>
-		{#each sorted as issue, index (index)}
-			<li data-level={issue.level}>
+	<ul {@attach flow}>
+		{#each entries as { issue, key } (key)}
+			<li data-level={issue.level} out:leave>
 				<span class="mark" role="img" aria-label={names[issue.level]}>{marks[issue.level]}</span>
 				{#if issue.line !== null}
 					{@const line = issue.line}
@@ -36,7 +47,7 @@ const names = { error: '要改', warning: '建议', hint: '提示' };
 				{/if}
 			</li>
 		{:else}
-			<li><span class="mark" aria-hidden="true">✓</span><span>没有发现问题，可以发布。</span></li>
+			<li><span class="mark" aria-hidden="true"><Tick size={15} strokeWidth={2.2} /></span><span>没有发现问题，可以发布。</span></li>
 		{/each}
 	</ul>
 {/if}

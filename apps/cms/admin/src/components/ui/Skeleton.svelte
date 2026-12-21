@@ -12,7 +12,7 @@ let {
 }: { lines?: number; rows?: number; block?: string | undefined; label?: string } = $props();
 </script>
 
-<div class="skeleton" role="status" aria-label={label} aria-busy="true">
+<div class="skeleton" role="status" aria-label={label} aria-busy="true" data-own-motion>
 	{#if block}<div class="bar block" style:block-size={block}></div>{/if}
 	{#each { length: lines } as _, index}
 		<div class="bar line" style:inline-size={index === lines - 1 && lines > 1 ? '62%' : '100%'}></div>
@@ -26,21 +26,32 @@ let {
 </div>
 
 <style>
+	/* 稍等一下才显出来：很快就到的内容直接上，不先闪一下骨架。 */
 	.skeleton {
 		display: grid;
 		gap: 0.7rem;
+		animation: ui-appear var(--t-3) var(--ease-rise) var(--t-1) backwards;
 	}
 	.bar {
+		position: relative;
+		overflow: clip;
 		background-color: color-mix(in oklab, var(--ink) 8%, transparent);
+	}
+	/* 一段亮光从左走到右，停下来时在条外。 */
+	.bar::after {
+		content: "";
+		position: absolute;
+		inset-block: 0;
+		inset-inline-start: 0;
+		inline-size: 30%;
 		background-image: linear-gradient(
 			90deg,
 			transparent,
 			color-mix(in oklab, var(--paper-hi) 70%, transparent) 50%,
 			transparent
 		);
-		background-size: 200% 100%;
-		background-repeat: no-repeat;
-		animation: sheen 1.6s var(--ease-rise) infinite;
+		translate: -100% 0;
+		animation: ui-sweep calc(var(--t-rise) * 2) linear infinite;
 	}
 	.line {
 		block-size: 0.85rem;
@@ -56,19 +67,5 @@ let {
 	}
 	.meta {
 		block-size: 0.7rem;
-	}
-	@keyframes sheen {
-		from {
-			background-position: 150% 0;
-		}
-		to {
-			background-position: -50% 0;
-		}
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.bar {
-			animation: none;
-			background-image: none;
-		}
 	}
 </style>

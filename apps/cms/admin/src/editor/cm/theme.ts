@@ -204,19 +204,18 @@ export const paperTheme = EditorView.theme({
 		fontFamily: 'var(--f-serif)',
 		fontSize: 'var(--fs--1)',
 		lineHeight: '1.8',
+		position: 'relative',
+		overflow: 'clip',
 	},
 	'.cm-upload::before': {
 		content: '""',
-		inlineSize: '0.8em',
-		blockSize: '0.8em',
-		borderRadius: '50%',
-		border: '1.5px solid var(--ink)',
-		borderTopColor: 'var(--ink-soft)',
-		animation: 'cm-upload-spin 0.9s linear infinite',
-	},
-	'@keyframes cm-upload-spin': { to: { transform: 'rotate(1turn)' } },
-	'@media (prefers-reduced-motion: reduce)': {
-		'.cm-upload::before': { animation: 'none' },
+		position: 'absolute',
+		insetBlockEnd: '0',
+		insetInlineStart: '0',
+		inlineSize: '30%',
+		blockSize: '2px',
+		backgroundColor: 'currentColor',
+		animation: 'ui-sweep calc(var(--t-rise) * 1.5) linear infinite',
 	},
 	// 查找替换面板。
 	'.cm-panels': {

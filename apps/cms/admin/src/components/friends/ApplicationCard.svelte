@@ -2,6 +2,7 @@
 import type { FriendApplication } from '@bakablog/contract';
 import { fullTime, stamp } from '../time.ts';
 import Button from '../ui/Button.svelte';
+import { leave } from '../ui/motion.ts';
 
 /**
  * 一条友链申请。头像地址是陌生人填的，后台不去加载它，只显示名称的首字；要看样子就点「去看看」。
@@ -23,7 +24,7 @@ let {
 } = $props();
 </script>
 
-<article class="card">
+<article class="card" out:leave>
 	<header>
 		<span class="avatar" aria-hidden="true">{[...item.name][0]}</span>
 		<div class="id">

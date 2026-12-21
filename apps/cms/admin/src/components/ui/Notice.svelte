@@ -4,6 +4,7 @@ import CircleCheck from '@lucide/svelte/icons/circle-check';
 import Info from '@lucide/svelte/icons/info';
 import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 import type { Snippet } from 'svelte';
+import { fold } from './motion.ts';
 
 /**
  * 页内提示条：出错、警告、成功、说明。出错用 role="alert" 立即播报，其余是 status。
@@ -12,11 +13,14 @@ import type { Snippet } from 'svelte';
 let {
 	tone = 'info',
 	title,
+	/** 页面上一直都在的说明：不是新冒出来的，不展开。 */
+	still = false,
 	actions,
 	children,
 }: {
 	tone?: 'info' | 'ok' | 'warn' | 'danger' | undefined;
 	title?: string | undefined;
+	still?: boolean | undefined;
 	actions?: Snippet | undefined;
 	children?: Snippet | undefined;
 } = $props();
@@ -25,7 +29,7 @@ const icons = { info: Info, ok: CircleCheck, warn: TriangleAlert, danger: Circle
 const Icon = $derived(icons[tone]);
 </script>
 
-<div class={['notice', tone]} role={tone === 'danger' ? 'alert' : 'status'}>
+<div class={['notice', tone]} role={tone === 'danger' ? 'alert' : 'status'} data-own-motion transition:fold={{ still }}>
 	<Icon size={17} strokeWidth={1.7} aria-hidden="true" />
 	<div class="content">
 		{#if title}<p class="title">{title}</p>{/if}

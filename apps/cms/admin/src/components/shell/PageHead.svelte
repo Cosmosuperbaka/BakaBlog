@@ -22,13 +22,22 @@ let {
 		margin-block-end: var(--s-5);
 	}
 	.row {
+		position: relative;
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--s-4);
-		padding-block-end: 1.25rem;
+		padding-block-end: calc(1.25rem + 3px);
+	}
+	.row::after {
+		content: "";
+		position: absolute;
+		inset-inline: 0;
+		inset-block-end: 0;
 		border-block-end: var(--rule-double);
+		transform-origin: 0 50%;
+		animation: ui-draw var(--t-rise) var(--ease-slide);
 	}
 	h1 {
 		font-size: var(--fs-4);

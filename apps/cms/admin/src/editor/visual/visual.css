@@ -209,6 +209,19 @@
 	color: var(--ink-soft);
 	font-size: 0.875rem;
 	text-indent: 0;
+	position: relative;
+	overflow: clip;
+}
+/* 上传中：下沿走线，与忙时的按钮同一种等待。 */
+.prose.visual .uploading::before {
+	content: "";
+	position: absolute;
+	inset-block-end: 0;
+	inset-inline-start: 0;
+	inline-size: 30%;
+	block-size: 2px;
+	background: currentColor;
+	animation: ui-sweep calc(var(--t-rise) * 1.5) linear infinite;
 }
 
 /* 检查出问题的块，左边画一道线，悬停显示原因。 */

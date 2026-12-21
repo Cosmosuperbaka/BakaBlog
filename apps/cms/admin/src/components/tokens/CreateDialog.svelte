@@ -7,6 +7,7 @@ import Checkbox from '../ui/Checkbox.svelte';
 import Dialog from '../ui/Dialog.svelte';
 import Field from '../ui/Field.svelte';
 import Input from '../ui/Input.svelte';
+import { fold } from '../ui/motion.ts';
 import { expiryAfter, scopeInfo, scopeOrder } from './scopes.ts';
 
 /** 新建令牌：名称、权限范围、到期时间。创建成功后由页面关掉对话框、展示令牌。 */
@@ -46,7 +47,7 @@ function toggle(scope: TokenScope, on: boolean) {
 					hint={scopeInfo[scope].hint}
 				>{scopeInfo[scope].label}</Checkbox>
 			{/each}
-			{#if model.action.fields.scopes}<p class="error" role="alert">{model.action.fields.scopes}</p>{/if}
+			{#if model.action.fields.scopes}<p class="error" role="alert" transition:fold>{model.action.fields.scopes}</p>{/if}
 		</fieldset>
 		<Field label="到期时间" hint="留空为长期有效。到期后令牌自动失效。" error={model.action.fields.expiresAt}>
 			<Input name="expiresAt" type="datetime-local" bind:value={form.expiresAt} />

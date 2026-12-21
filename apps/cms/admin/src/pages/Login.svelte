@@ -30,6 +30,7 @@ $effect(() => {
 	<main class="card">
 		<h1><span class="brand">BakaBlog</span><span class="tag">后台</span></h1>
 		<form
+			class="enter"
 			novalidate
 			onsubmit={(event) => {
 				event.preventDefault();
@@ -55,7 +56,7 @@ $effect(() => {
 							aria-pressed={shown}
 							onclick={() => (shown = !shown)}
 						>
-							{#if shown}<EyeOff size={16} strokeWidth={1.6} />{:else}<Eye size={16} strokeWidth={1.6} />{/if}
+							{#if shown}<EyeOff class="appear" size={16} strokeWidth={1.6} />{:else}<Eye class="appear" size={16} strokeWidth={1.6} />{/if}
 						</button>
 					{/snippet}
 				</Input>
@@ -85,9 +86,24 @@ $effect(() => {
 		inset-inline-end: var(--s-4);
 	}
 	.card {
+		position: relative;
 		inline-size: min(26.25rem, 100%);
-		padding-block: 2.75rem;
-		border-block: var(--rule-double);
+		padding-block: calc(2.75rem + 3px);
+	}
+	/* 刊头上下两道双线，从中间往两边画开。 */
+	.card::before,
+	.card::after {
+		content: "";
+		position: absolute;
+		inset-inline: 0;
+		border-block-start: var(--rule-double);
+		animation: ui-draw var(--t-rise) var(--ease-slide);
+	}
+	.card::before {
+		inset-block-start: 0;
+	}
+	.card::after {
+		inset-block-end: 0;
 	}
 	h1 {
 		display: grid;
@@ -101,6 +117,7 @@ $effect(() => {
 		font-weight: 900;
 		font-style: italic;
 		font-size: clamp(3.25rem, 17vw, 4.5rem);
+		animation: ui-press var(--t-rise) var(--ease-rise) var(--t-1) backwards;
 	}
 	.tag {
 		/* 末字后多出的一截字距在左边补齐，字才居中。 */
@@ -110,6 +127,7 @@ $effect(() => {
 		font-weight: 700;
 		font-size: var(--fs--1);
 		letter-spacing: 0.4em;
+		animation: ui-appear var(--t-3) var(--ease-rise) var(--t-3) backwards;
 	}
 	form {
 		display: grid;
@@ -134,6 +152,7 @@ $effect(() => {
 		background: none;
 		color: var(--ink-soft);
 		cursor: pointer;
+		transition: color var(--t-1) var(--ease-rise);
 	}
 	.peek:hover {
 		color: var(--ink);

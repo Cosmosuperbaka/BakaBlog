@@ -23,9 +23,14 @@ function open(dialog: HTMLDialogElement) {
 	dialog.showModal();
 }
 let dialog: HTMLDialogElement;
+/** 关上后先把淡出走完，再让外面把它拿掉；焦点由浏览器立刻还回正文，不用等。 */
+async function closed() {
+	await Promise.allSettled(dialog.getAnimations().map((animation) => animation.finished));
+	onclose();
+}
 </script>
 
-<dialog bind:this={dialog} {@attach open} aria-label="预览" {onclose}>
+<dialog bind:this={dialog} {@attach open} aria-label="预览" onclose={closed}>
 	<header>
 		<p>预览</p>
 		<Button size="sm" icon={X} onclick={() => dialog.close()}>关闭</Button>
@@ -49,6 +54,23 @@ let dialog: HTMLDialogElement;
 		overflow-y: auto;
 		color: var(--ink);
 		background: var(--paper);
+		opacity: 0;
+		transform: translateY(var(--rise));
+		transition:
+			opacity var(--t-2) var(--ease-rise),
+			transform var(--t-2) var(--ease-rise),
+			overlay var(--t-2) allow-discrete,
+			display var(--t-2) allow-discrete;
+	}
+	dialog[open] {
+		opacity: 1;
+		transform: none;
+	}
+	@starting-style {
+		dialog[open] {
+			opacity: 0;
+			transform: translateY(var(--rise));
+		}
 	}
 	header {
 		position: sticky;
@@ -57,9 +79,17 @@ let dialog: HTMLDialogElement;
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		padding: 0.625rem var(--gutter);
-		border-block-end: var(--rule-double);
+		padding: 0.625rem var(--gutter) calc(0.625rem + 3px);
 		background: var(--paper);
+	}
+	header::after {
+		content: '';
+		position: absolute;
+		inset-inline: 0;
+		inset-block-end: 0;
+		border-block-end: var(--rule-double);
+		transform-origin: 0 50%;
+		animation: ui-draw var(--t-rise) var(--ease-slide);
 	}
 	header p {
 		font-family: var(--f-bold);

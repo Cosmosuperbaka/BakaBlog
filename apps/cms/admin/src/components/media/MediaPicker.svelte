@@ -50,10 +50,8 @@ $effect(() => {
 	void library.list.load(0).then(() => {
 		chosen ??= library.list.items.find((item) => item.id === initial) ?? null;
 	});
-	return () => {
-		library.queue.dispose();
-		model = null;
-	};
+	// 列表留在框里跟着对话框一起淡出，下次打开时换成新读的一份。
+	return () => library.queue.dispose();
 });
 
 // 新传完的图补进索引，并选中最后一张。

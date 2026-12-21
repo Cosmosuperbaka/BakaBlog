@@ -5,6 +5,8 @@ import X from '@lucide/svelte/icons/x';
 import type { uploadQueue } from '../../lib/media.svelte.ts';
 import { bytes } from '../time.ts';
 import Button from '../ui/Button.svelte';
+import { flow, fold, leave } from '../ui/motion.ts';
+import Tick from '../ui/Tick.svelte';
 
 /**
  * 上传区：拖进来或点按钮选文件，下面逐个列出进度、失败原因，排队与上传中的可以取消。
@@ -72,39 +74,42 @@ const statusText = {
 	</div>
 
 	{#if rejected.length}
-		<p class="rejected" role="alert">{rejected.join('、')} 不是媒体库支持的图片格式，没有上传。</p>
+		<p class="rejected" role="alert" transition:fold>{rejected.join('、')} 不是媒体库支持的图片格式，没有上传。</p>
 	{/if}
 
 	{#if queue.items.length}
-		<ul class="queue" aria-label="上传队列">
-			{#each queue.items as item, index (index)}
-				<li data-status={item.status}>
-					<span class="file">{item.file.name}</span>
-					<span class="size">{bytes(item.file.size)}</span>
-					<span class="state" aria-live="polite">
-						{statusText[item.status]}{#if item.status === 'uploading'} {Math.round(item.progress * 100)}%{/if}
-					</span>
-					{#if item.status === 'queued' || item.status === 'uploading'}
-						<Button variant="ghost" size="sm" icon={X} label={`取消上传 ${item.file.name}`} onclick={() => item.cancel()} />
-					{:else}
-						<span></span>
-					{/if}
-					<span class="bar" aria-hidden="true"><span style:transform={`scaleX(${item.status === 'done' ? 1 : item.progress})`}></span></span>
-					{#if item.error}
-						<span class="error">{item.error.fields.file ?? item.error.message}</span>
-					{/if}
-				</li>
-			{/each}
-		</ul>
-		{#if finished}
-			<div class="tail"><Button variant="ghost" size="sm" onclick={queue.clear}>清掉已结束的</Button></div>
-		{/if}
+		<div transition:fold>
+			<ul class="queue" aria-label="上传队列" {@attach flow}>
+				{#each queue.items as item (item)}
+					<li data-status={item.status} out:leave>
+						<span class="file">{item.file.name}</span>
+						<span class="size">{bytes(item.file.size)}</span>
+						<span class="state" aria-live="polite">
+							{#key item.status}<span class="appear">{#if item.status === 'done'}<Tick size={12} />{/if}{statusText[item.status]}</span>{/key}{#if item.status === 'uploading'} {Math.round(item.progress * 100)}%{/if}
+						</span>
+						{#if item.status === 'queued' || item.status === 'uploading'}
+							<Button variant="ghost" size="sm" icon={X} label={`取消上传 ${item.file.name}`} onclick={() => item.cancel()} />
+						{:else}
+							<span></span>
+						{/if}
+						<span class="bar" aria-hidden="true"><span style:transform={`scaleX(${item.status === 'done' ? 1 : item.progress})`}></span></span>
+						{#if item.error}
+							<span class="error appear">{item.error.fields.file ?? item.error.message}</span>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+			{#if finished}
+				<div class="tail"><Button variant="ghost" size="sm" onclick={queue.clear}>清掉已结束的</Button></div>
+			{/if}
+		</div>
 	{/if}
 </div>
 
 <style>
 	.uploader {
-		display: grid;
+		display: flex;
+		flex-direction: column;
 		gap: var(--s-2);
 	}
 	.drop {
@@ -120,6 +125,13 @@ const statusText = {
 		transition:
 			background-color var(--t-2) var(--ease-rise),
 			border-color var(--t-2) var(--ease-rise);
+	}
+	.drop > :global(svg) {
+		transition: translate var(--t-2) var(--ease-rise);
+	}
+	/* 拖到上方时箭头抬一下：松手就会传上去。 */
+	.over > :global(svg) {
+		translate: 0 -4px;
 	}
 	.compact .drop {
 		padding: var(--s-3);
@@ -206,8 +218,13 @@ const statusText = {
 	.error {
 		grid-column: 1 / -1;
 	}
+	.state :global(svg) {
+		margin-inline-end: 0.25em;
+		vertical-align: -0.1em;
+	}
 	.tail {
 		display: flex;
 		justify-content: flex-end;
+		margin-block-start: var(--s-2);
 	}
 </style>

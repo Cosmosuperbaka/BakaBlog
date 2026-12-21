@@ -19,7 +19,7 @@ async function download() {
 }
 </script>
 
-<div class="page">
+<div class="page enter">
 	<Panel title="内容与媒体备份" description="把所有内容连同媒体文件打成一个 ZIP，存到你自己的电脑上。">
 		<ul class="parts">
 			<li>
@@ -45,7 +45,7 @@ async function download() {
 	<Panel title="关于恢复">
 		<div class="about">
 			<p>这份备份用来存档、迁移和离线阅读，管理界面不提供一键导入。需要整站恢复时，由部署这套后台的人把数据库与媒体目录作为同一份数据整卷还原，停写之后再做，免得内容记录和图片对不上。</p>
-			<Notice tone="info" title="留言里的读者信息不会进入备份">
+			<Notice still tone="info" title="留言里的读者信息不会进入备份">
 				<p>备份不含留言的来源散列、提交指纹与限流记录，也不含散列密钥。</p>
 			</Notice>
 			<p class="note">每次下载都会记入<a href={paths.activity}>操作记录</a>。</p>

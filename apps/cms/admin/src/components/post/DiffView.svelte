@@ -25,20 +25,22 @@ const chunks = $derived<DiffChunk[]>(expanded || !changed ? lines : foldSame(lin
 			<button type="button" class="toggle" onclick={() => (expanded = !expanded)}>{expanded ? '只看改动' : '展开全文'}</button>
 		{/if}
 	</p>
-	<div class="sheet" role="table" aria-label="正文差异">
-		{#each chunks as chunk, index (index)}
-			{#if chunk.kind === 'fold'}
-				<button type="button" class="fold" onclick={() => (expanded = true)}>… {chunk.count} 行没有变化</button>
-			{:else}
-				<div class={['row', chunk.kind]} role="row">
-					<span class="no" role="cell">{chunk.old ?? ''}</span>
-					<span class="no" role="cell">{chunk.new ?? ''}</span>
-					<span class="sign" role="cell" aria-label={chunk.kind === 'add' ? '新增' : chunk.kind === 'del' ? '删去' : undefined}>{chunk.kind === 'add' ? '+' : chunk.kind === 'del' ? '−' : ''}</span>
-					<span class="text" role="cell">{chunk.text || ' '}</span>
-				</div>
-			{/if}
-		{/each}
-	</div>
+	{#key expanded}
+		<div class="sheet appear" role="table" aria-label="正文差异">
+			{#each chunks as chunk, index (index)}
+				{#if chunk.kind === 'fold'}
+					<button type="button" class="fold" onclick={() => (expanded = true)}>… {chunk.count} 行没有变化</button>
+				{:else}
+					<div class={['row', chunk.kind]} role="row">
+						<span class="no" role="cell">{chunk.old ?? ''}</span>
+						<span class="no" role="cell">{chunk.new ?? ''}</span>
+						<span class="sign" role="cell" aria-label={chunk.kind === 'add' ? '新增' : chunk.kind === 'del' ? '删去' : undefined}>{chunk.kind === 'add' ? '+' : chunk.kind === 'del' ? '−' : ''}</span>
+						<span class="text" role="cell">{chunk.text || ' '}</span>
+					</div>
+				{/if}
+			{/each}
+		</div>
+	{/key}
 </div>
 
 <style>
@@ -67,6 +69,7 @@ const chunks = $derived<DiffChunk[]>(expanded || !changed ? lines : foldSame(lin
 		color: var(--ink);
 		font: inherit;
 		cursor: pointer;
+		transition: background-color var(--t-1) var(--ease-rise);
 	}
 	.toggle:hover {
 		background: var(--hover);
@@ -130,6 +133,7 @@ const chunks = $derived<DiffChunk[]>(expanded || !changed ? lines : foldSame(lin
 		letter-spacing: 0.06em;
 		text-align: start;
 		cursor: pointer;
+		transition: color var(--t-1) var(--ease-rise);
 	}
 	.fold:hover {
 		color: var(--ink);

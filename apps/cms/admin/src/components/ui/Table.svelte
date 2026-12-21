@@ -1,11 +1,13 @@
 <script lang="ts">
 import type { Snippet } from 'svelte';
+import { flow } from './motion.ts';
+import Waiting from './Waiting.svelte';
 
 /**
  * 数据表：页面照常写 <tr>、<th>、<td>，样式由这里统一给。表头吸顶，行悬停有底色，
  * 选中的行加 aria-selected="true"。刷新时 busy 让旧数据淡一点、顶上走一道进度线，版面不动。
  * 数字列给 <td class="num">，操作列给 <td class="actions">（靠右、不换行）。
- * 没有数据时不要渲染空表，换成 EmptyState。
+ * 没有数据时不要渲染空表，换成 EmptyState。行会依次升起、换位时滑过去；行上加 out:leave，删掉时才有淡出。
  */
 let {
 	caption,
@@ -24,11 +26,12 @@ let {
 } = $props();
 </script>
 
-<div class={['wrap', busy && 'busy', compact && 'compact']} aria-busy={busy || undefined}>
+<div class={['wrap', busy && 'busy', compact && 'compact']} aria-busy={busy || undefined} data-own-motion>
+	{#if busy}<span class="progress"><Waiting size="100%" /></span>{/if}
 	<table>
 		<caption class="sr-only">{caption}</caption>
 		<thead>{@render head()}</thead>
-		<tbody>{@render children()}</tbody>
+		<tbody {@attach flow}>{@render children()}</tbody>
 	</table>
 </div>
 
@@ -37,35 +40,34 @@ let {
 		position: relative;
 		overflow-x: auto;
 	}
-	/* 刷新进度：表头下沿一道淡墨的线从左走到右。 */
-	.busy::before {
-		content: "";
+	/* 少了一行，框当场变矮，下面滑上来的行还在框外：滑动期间在底下留出余地，不把它裁掉。 */
+	.wrap:has(:global(tbody[data-moving])) {
+		margin-block-end: -6rem;
+		padding-block-end: 6rem;
+	}
+	/* 刷新进度：表格上沿的线。很快就回来的刷新不必露面，所以稍等一下才显出来。 */
+	.progress {
 		position: absolute;
 		inset-inline: 0;
 		inset-block-start: 0;
 		z-index: 2;
-		block-size: 2px;
-		background: linear-gradient(90deg, transparent, var(--ink-soft), transparent);
-		background-size: 40% 100%;
-		background-repeat: no-repeat;
-		animation: scan 1.2s var(--ease-rise) infinite;
-	}
-	@keyframes scan {
-		from {
-			background-position: -40% 0;
-		}
-		to {
-			background-position: 140% 0;
-		}
+		display: grid;
+		color: var(--ink-soft);
+		animation: ui-appear var(--t-2) var(--ease-rise) var(--t-1) backwards;
 	}
 	table {
 		inline-size: 100%;
 		border-collapse: collapse;
 		font-size: var(--fs--1);
 	}
+	thead {
+		animation: ui-appear var(--t-3) var(--ease-rise);
+	}
+	tbody {
+		transition: opacity var(--t-2) var(--ease-rise);
+	}
 	.busy tbody {
 		opacity: 0.55;
-		transition: opacity var(--t-2) var(--ease-rise);
 	}
 	thead :global(th) {
 		position: sticky;
@@ -159,12 +161,6 @@ let {
 		table :global(.actions) {
 			inline-size: auto;
 			margin-inline-start: auto;
-		}
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.busy::before {
-			animation: none;
-			background-size: 100% 100%;
 		}
 	}
 </style>

@@ -5,6 +5,7 @@ import Trash2 from '@lucide/svelte/icons/trash-2';
 import type { posts } from '../../lib/posts.svelte.ts';
 import { fullTime, when } from '../time.ts';
 import Button from '../ui/Button.svelte';
+import { leave } from '../ui/motion.ts';
 import { ask, toast } from '../ui/overlays.svelte.ts';
 
 /** 回收站的一行：恢复为草稿，或者二次确认后永久删除。 */
@@ -35,7 +36,7 @@ async function purge() {
 }
 </script>
 
-<tr>
+<tr out:leave>
 	<td class="title">
 		<span class="name">{item.title || '（无标题）'}</span>
 		<code>/posts/{item.slug}</code>

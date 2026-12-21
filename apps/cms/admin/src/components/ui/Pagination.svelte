@@ -2,6 +2,8 @@
 import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 import ChevronRight from '@lucide/svelte/icons/chevron-right';
 import Button from './Button.svelte';
+import Count from './Count.svelte';
+import { glide } from './motion.ts';
 
 /**
  * 分页：上一页、页码（两端与当前页附近，其余折成省略号）、下一页，左边是总数。
@@ -21,6 +23,7 @@ let {
 	onchange: (page: number) => void;
 } = $props();
 
+const uid = $props.id();
 const items = $derived.by(() => {
 	const shown = new Set([1, pages, page - 1, page, page + 1]);
 	const list: (number | 'gap')[] = [];
@@ -36,8 +39,8 @@ const items = $derived.by(() => {
 </script>
 
 <nav class="pager" aria-label="分页">
-	{#if total !== undefined}<span class="total">共 <span class="num">{total}</span> 条</span>{/if}
-	<div class="pages">
+	{#if total !== undefined}<span class="total">共 <span class="num"><Count value={total} /></span> 条</span>{/if}
+	<div class="pages" {@attach glide(`pages:${uid}`, '::before')}>
 		<Button variant="ghost" size="sm" icon={ChevronLeft} label="上一页" disabled={busy || page <= 1} onclick={() => onchange(page - 1)} />
 		{#each items as item, index (item === 'gap' ? `gap-${index}` : item)}
 			{#if item === 'gap'}
@@ -45,7 +48,7 @@ const items = $derived.by(() => {
 			{:else}
 				<button
 					type="button"
-					class={['n num', item === page && 'current']}
+					class={['n num', item === page && 'on']}
 					aria-current={item === page ? 'page' : undefined}
 					aria-label={`第 ${item} 页`}
 					disabled={busy && item !== page}
@@ -76,10 +79,12 @@ const items = $derived.by(() => {
 		margin-inline-start: auto;
 	}
 	.n {
+		position: relative;
+		isolation: isolate;
 		min-inline-size: var(--ctl-h-sm);
 		block-size: var(--ctl-h-sm);
 		padding-inline: 0.4rem;
-		border: 1px solid transparent;
+		border: 0;
 		background: none;
 		color: var(--ink-soft);
 		cursor: pointer;
@@ -87,18 +92,25 @@ const items = $derived.by(() => {
 			background-color var(--t-1) var(--ease-rise),
 			color var(--t-1) var(--ease-rise);
 	}
-	.n:hover:not(.current, :disabled) {
+	.n:hover:not(.on, :disabled) {
 		background-color: var(--hover);
 		color: var(--ink);
 	}
 	.n:disabled {
 		cursor: progress;
 	}
-	.current {
-		border-color: var(--ink);
-		background-color: var(--paper-hi);
+	/* 当前页的方框，翻页时滑到新的那一格。 */
+	.on {
 		color: var(--ink);
 		cursor: default;
+	}
+	.on::before {
+		content: "";
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+		border: 1px solid var(--ink);
+		background-color: var(--paper-hi);
 	}
 	.gap {
 		inline-size: 1.25rem;

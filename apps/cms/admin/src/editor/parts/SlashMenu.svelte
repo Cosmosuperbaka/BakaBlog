@@ -1,4 +1,6 @@
 <script lang="ts">
+import { fade } from 'svelte/transition';
+import { glide, ms } from '../../components/ui/motion.ts';
 import type { SlashItem } from '../slash.ts';
 import type { Coords } from '../types.ts';
 
@@ -41,6 +43,8 @@ $effect(() => {
 	aria-label="插入写法"
 	tabindex="-1"
 	onmousedown={(e) => e.preventDefault()}
+	out:fade={{ duration: ms('--t-1') }}
+	{@attach glide('slash', '::before', '--t-1')}
 >
 	{#if items.length === 0}
 		<p class="empty">没有和「{query}」对得上的写法，按 Esc 关闭。</p>
@@ -50,7 +54,7 @@ $effect(() => {
 				<div class="group" role="presentation">{item.group}</div>
 			{/if}
 			<div
-				class="item"
+				class={['item', i === index && 'on']}
 				role="option"
 				id="slash-{item.id}"
 				data-index={i}
@@ -82,6 +86,7 @@ $effect(() => {
 		background: var(--paper);
 		box-shadow: 6px 6px 0 var(--paper-lo);
 		scrollbar-width: thin;
+		animation: ui-rise var(--t-2) var(--ease-rise);
 	}
 	.menu.above {
 		translate: 0 -100%;
@@ -96,6 +101,8 @@ $effect(() => {
 		border-block-start: 1px solid var(--line);
 	}
 	.item {
+		position: relative;
+		isolation: isolate;
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
@@ -104,9 +111,15 @@ $effect(() => {
 		padding-inline: 0.875rem;
 		cursor: pointer;
 	}
-	.item[aria-selected='true'] {
+	.on {
 		font-family: var(--f-bold);
 		font-weight: 700;
+	}
+	.on::before {
+		content: '';
+		position: absolute;
+		inset: 0;
+		z-index: -1;
 		background: var(--paper-lo);
 	}
 	.label {

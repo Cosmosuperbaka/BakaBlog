@@ -6,11 +6,11 @@ import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 import X from '@lucide/svelte/icons/x';
 import { flip } from 'svelte/animate';
 import { fly } from 'svelte/transition';
+import { ms } from './motion.ts';
 import { dismissToast, type Toast, toaster } from './overlays.svelte.ts';
 
 /** toast() 的宿主，外壳里挂一次。整栏是常驻的读屏播报区，悬停或聚焦时暂停计时。 */
 const icons = { ok: CircleCheck, info: Info, warn: TriangleAlert, danger: CircleAlert };
-const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function timer(node: HTMLElement, item: Toast) {
 	let left = item.tone === 'danger' ? 7000 : 4000;
@@ -38,9 +38,9 @@ function timer(node: HTMLElement, item: Toast) {
 		<div
 			class={['toast', item.tone]}
 			use:timer={item}
-			in:fly={{ y: reduce ? 0 : 12, duration: reduce ? 0 : 280 }}
-			out:fly={{ x: reduce ? 0 : 24, duration: reduce ? 0 : 200 }}
-			animate:flip={{ duration: reduce ? 0 : 240 }}
+			in:fly={{ y: 12, duration: ms('--t-3') }}
+			out:fly={{ x: 24, duration: ms('--t-2') }}
+			animate:flip={{ duration: ms('--t-3') }}
 		>
 			<Icon size={17} strokeWidth={1.7} aria-hidden="true" />
 			<p>{item.message}</p>

@@ -36,7 +36,7 @@ $effect(() => {
 });
 </script>
 
-<div class="page">
+<div class="page enter">
 	<Panel flush>
 		<div class="tools">
 			<Segmented label="按类型筛选" size="sm" bind:value={group} options={activityGroups} />

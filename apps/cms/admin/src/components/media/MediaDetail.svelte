@@ -8,8 +8,9 @@ import type { mediaLibrary } from '../../lib/media.svelte.ts';
 import Feedback from '../Feedback.svelte';
 import { bytes, fullTime, when } from '../time.ts';
 import Button from '../ui/Button.svelte';
+import { develop } from '../ui/motion.ts';
 import { ask, toast } from '../ui/overlays.svelte.ts';
-import Spinner from '../ui/Spinner.svelte';
+import Waiting from '../ui/Waiting.svelte';
 
 /** 一张媒体的详情：大图、尺寸与大小、站内路径、哪些内容引用了它，以及删除。 */
 let {
@@ -64,7 +65,7 @@ async function remove() {
 
 <div class="detail">
 	<a class="preview" href={item.path} target="_blank" rel="noreferrer" title="在新标签页打开原图">
-		<img src={item.path} alt={item.filename} width={item.width} height={item.height} />
+		<img src={item.path} alt={item.filename} width={item.width} height={item.height} {@attach develop} />
 	</a>
 	<h3 class="name">{item.filename}</h3>
 	<dl class="facts">
@@ -82,11 +83,11 @@ async function remove() {
 	<section class="refs" aria-label="引用">
 		<h4>用在哪里</h4>
 		{#if model.selected === item.id && model.usage.busy}
-			<p class="muted"><Spinner size="0.8rem" /> 正在查</p>
+			<p class="muted appear"><Waiting /> 正在查</p>
 		{:else if model.selected === item.id && model.usage.error}
 			<Feedback task={model.usage} retry={() => model.inspect(item.id)} />
 		{:else if loaded && model.references.length}
-			<ul>
+			<ul class="appear">
 				{#each model.references as reference, index (index)}
 					<li>
 						<span class="kind">{kinds[reference.kind]}</span>
@@ -96,7 +97,7 @@ async function remove() {
 				{/each}
 			</ul>
 		{:else if loaded}
-			<p class="muted">现在没有内容用到它，历史版本里可能还有。</p>
+			<p class="muted appear">现在没有内容用到它，历史版本里可能还有。</p>
 		{/if}
 	</section>
 

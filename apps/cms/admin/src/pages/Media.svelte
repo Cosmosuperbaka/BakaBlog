@@ -8,6 +8,7 @@ import MediaGrid from '../components/media/MediaGrid.svelte';
 import Uploader from '../components/media/Uploader.svelte';
 import Pager from '../components/Pager.svelte';
 import Button from '../components/ui/Button.svelte';
+import Count from '../components/ui/Count.svelte';
 import EmptyState from '../components/ui/EmptyState.svelte';
 import Input from '../components/ui/Input.svelte';
 import Panel from '../components/ui/Panel.svelte';
@@ -46,7 +47,7 @@ function clear() {
 }
 </script>
 
-<div class="media">
+<div class="media enter">
 	<Uploader {queue} />
 
 	<form class="filters" role="search" onsubmit={(event) => { event.preventDefault(); void list.apply(); }}>
@@ -54,7 +55,7 @@ function clear() {
 			<Input name="q" size="sm" icon={Search} placeholder="按文件名找" bind:value={list.filters.q} oninput={search} aria-label="按文件名搜索" />
 		</div>
 		<Segmented label="按引用筛选" name="usage" size="sm" options={usages} bind:value={list.filters.usage} onchange={() => list.apply()} />
-		{#if loaded}<span class="count">共 {list.total} 张</span>{/if}
+		{#if loaded}<span class="count appear">共 <Count value={list.total} /> 张</span>{/if}
 	</form>
 
 	<div class="body" class:with-detail={!!current}>
@@ -88,7 +89,7 @@ function clear() {
 		</div>
 		{#if current}
 			<aside class="side" aria-label="图片详情">
-				<MediaDetail item={current} {model} />
+				{#key current.id}<div class="appear"><MediaDetail item={current} {model} /></div>{/key}
 			</aside>
 		{/if}
 	</div>
@@ -138,13 +139,7 @@ function clear() {
 		border: 1px solid var(--line);
 		background: var(--paper);
 		scrollbar-width: thin;
-		animation: side-in var(--t-2) var(--ease-rise);
-	}
-	@keyframes side-in {
-		from {
-			opacity: 0;
-			transform: translateX(8px);
-		}
+		animation: ui-rise var(--t-3) var(--ease-rise);
 	}
 	@media (width < 60rem) {
 		.with-detail {
@@ -153,11 +148,6 @@ function clear() {
 		.side {
 			position: static;
 			max-block-size: none;
-		}
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.side {
-			animation: none;
 		}
 	}
 </style>

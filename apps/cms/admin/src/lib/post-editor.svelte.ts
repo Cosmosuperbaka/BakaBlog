@@ -73,6 +73,8 @@ export function postEditor(
 	let baseline = $state.raw(draft());
 	let revisions = $state.raw<PostRevisionSummary[]>([]);
 	let revision = $state.raw<PostRevision | null>(null);
+	/** 当前要看的版本编号：读回来的已经不是它时就不显示。 */
+	let wanted: string | undefined;
 	let restoredId = $state<string | null>(null);
 	let check = $state.raw<PostCheck | null>(null);
 	let at = $state('');
@@ -409,13 +411,16 @@ export function postEditor(
 				check = await api.postCheck(id);
 				return undefined;
 			}, false),
-		view(revisionId: string) {
+		/** 看某个历史版本；不给编号就是都不看。 */
+		view(revisionId?: string) {
 			const id = post?.id;
-			if (id)
+			wanted = revisionId;
+			if (!revisionId) revision = null;
+			else if (id)
 				return history.latest(
 					() => api.postRevisionGet(id, revisionId),
 					(value) => {
-						revision = value;
+						if (value.id === wanted) revision = value;
 					},
 				);
 		},
