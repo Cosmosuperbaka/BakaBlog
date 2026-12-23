@@ -19,7 +19,6 @@ const { image, sizes } = Astro.props;
 		alt={image.alt}
 		loading="lazy"
 		decoding="async"
-		data-placeholder={image.placeholder}
 		style={`background-color: ${image.placeholder}`}
 	/>
 </picture>

@@ -1,5 +1,14 @@
 import { once } from 'node:events';
-import { mkdtempSync, readFileSync, rmSync, statSync, unlinkSync, utimesSync } from 'node:fs';
+import {
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	statSync,
+	unlinkSync,
+	utimesSync,
+	writeFileSync,
+} from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -84,6 +93,38 @@ it('同内容再次构建不重写；缺档可恢复，像素改变会换地址'
 	await deriveImage(bytes, directory);
 	expect(statSync(file).size).toBeGreaterThan(0);
 	expect((await deriveImage(await example('#884411'), directory)).src).not.toBe(asset.src);
+});
+
+it('清单写坏了当没有，重新生成', async () => {
+	const bytes = await example('#335577');
+	const asset = await deriveImage(bytes, directory);
+	for (const name of readdirSync(directory))
+		if (name.endsWith('.json')) writeFileSync(join(directory, name), '{"src":');
+	expect(await deriveImage(bytes, directory)).toEqual(asset);
+});
+
+it.each([
+	['深色线稿垫亮纸', '#101010', '#f4efe6'],
+	['朱红线稿垫亮纸', '#bf0000', '#f4efe6'],
+	['白色线稿垫暗纸', '#ffffff', '#181612'],
+])('透明的图不拿笔画的颜色铺底：%s', async (_, stroke, expected) => {
+	const line = await sharp({ create: { width: 40, height: 4, channels: 3, background: stroke } })
+		.png()
+		.toBuffer();
+	const bytes = await sharp({
+		create: { width: 60, height: 60, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } },
+	})
+		.composite([{ input: line }])
+		.png()
+		.toBuffer();
+	expect((await deriveImage(bytes, directory)).placeholder).toBe(expected);
+	// 带透明通道却没有一处真的透明的图，照旧用自己的主色。
+	const solid = await sharp({
+		create: { width: 8, height: 8, channels: 4, background: stroke },
+	})
+		.png()
+		.toBuffer();
+	expect((await deriveImage(solid, directory)).placeholder).toBe(stroke);
 });
 
 it('小竖图先按方向纠正尺寸，再按实际像素收尾', async () => {

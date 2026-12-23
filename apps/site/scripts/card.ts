@@ -1,14 +1,15 @@
 // 构建期生成 1200×630 的分享图：题名、站名与日期，线和颜色与页面一致。
 import type { PostItem as Post } from '../src/data/render.ts';
 import type { SiteData } from '../src/data/views.ts';
+import { color } from './palette.ts';
 
 type Site = SiteData['site'];
 
-// 分享图固定用日间配色，取值与页面令牌一致。
-const paper = '#f4efe6';
-const ink = '#1b1a17';
-const inkSoft = '#5f594e';
-const red = '#b03018';
+// 分享图固定用日间配色。
+const paper = color('paper').light;
+const ink = color('ink').light;
+const inkSoft = color('ink-soft').light;
+const red = color('red').light;
 
 type Style = Record<string, string | number>;
 interface Node {

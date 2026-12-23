@@ -2,38 +2,70 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { type ExportSnapshot, type Media, maxImagePixels } from '@bakablog/contract';
 import { buildFetch } from '@bakablog/design/build-fetch';
-import sharp from 'sharp';
+import sharp, { type Sharp } from 'sharp';
 import type { ImageAsset, ImageRecord } from '../src/data/images.ts';
 import { urls } from '../src/data/urls.ts';
 import { cache, digest, output, save } from './files.ts';
+import { color } from './palette.ts';
 
 const widths = [480, 960, 1440, 1920];
 // 双格式共用同一套尺寸，取 WebP（16383）和 AVIF（16384）较小的单边上限。
 const maxSide = 16383;
 const quality = { avif: 52, webp: 82 };
+const papers = Object.values(color('paper'));
 
 function variantsOf(asset: ImageAsset) {
 	return asset.variants.flatMap(({ avif, webp }) => [basename(avif), basename(webp)]);
 }
 
-export async function deriveImage(bytes: Buffer, directory: string): Promise<ImageAsset> {
-	const key = digest(
-		JSON.stringify([digest(bytes), widths, quality, sharp.versions, maxImagePixels, maxSide, 2]),
-	);
-	const manifest = join(directory, `${key}.json`);
-	if (existsSync(manifest)) {
-		const cached: ImageAsset = JSON.parse(readFileSync(manifest, 'utf8'));
-		if (variantsOf(cached).every((name) => existsSync(join(directory, name)))) return cached;
-	}
-	const image = sharp(bytes, { limitInputPixels: maxImagePixels }).autoOrient();
-	const { width } = (await image.metadata()).autoOrient;
-	const color = await image
+function luminance(hex: string) {
+	const [r = 0, g = 0, b = 0] = [...Buffer.from(hex.slice(1), 'hex')].map((value) => {
+		const c = value / 255;
+		return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+	});
+	return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrast(a: string, b: string) {
+	const [low = 0, high = 0] = [luminance(a), luminance(b)].sort((x, y) => x - y);
+	return (high + 0.05) / (low + 0.05);
+}
+
+/**
+ * 图载入前铺的底色，载入后仍垫在图下面。透明的图缩成一点剩下的是笔画自己的颜色，拿它铺底，
+ * 线稿就看不见了，所以换成日夜两张纸里与笔画反差大的那张。
+ */
+async function backdrop(image: Sharp, hasAlpha: boolean) {
+	const pixel = await image
 		.clone()
 		.resize(1, 1, { fit: 'fill' })
 		.removeAlpha()
 		.toColourspace('srgb')
 		.raw()
 		.toBuffer();
+	const average = `#${pixel.toString('hex')}`;
+	if (!hasAlpha || (await image.stats()).isOpaque) return average;
+	return papers.reduce((a, b) => (contrast(a, average) >= contrast(b, average) ? a : b));
+}
+
+/** 上次构建留下的派生图。清单读不出来、文件不齐都当没有，重新生成。 */
+function cachedAsset(manifest: string, directory: string) {
+	try {
+		const asset: ImageAsset = JSON.parse(readFileSync(manifest, 'utf8'));
+		if (variantsOf(asset).every((name) => existsSync(join(directory, name)))) return asset;
+	} catch {}
+}
+
+export async function deriveImage(bytes: Buffer, directory: string): Promise<ImageAsset> {
+	const settings = [widths, quality, papers, sharp.versions, maxImagePixels, maxSide, 3];
+	const key = digest(JSON.stringify([digest(bytes), settings]));
+	const manifest = join(directory, `${key}.json`);
+	const cached = cachedAsset(manifest, directory);
+	if (cached) return cached;
+	const image = sharp(bytes, { limitInputPixels: maxImagePixels }).autoOrient();
+	const { autoOrient, hasAlpha } = await image.metadata();
+	const { width } = autoOrient;
+	const placeholder = await backdrop(image, hasAlpha);
 	const variants: ImageAsset['variants'] = [];
 	for (const size of widths) {
 		const resized = image.clone().resize({
@@ -63,7 +95,7 @@ export async function deriveImage(bytes: Buffer, directory: string): Promise<Ima
 		width: largest.width,
 		height: largest.height,
 		src: largest.webp,
-		placeholder: `#${color.toString('hex')}`,
+		placeholder,
 		variants,
 	};
 	save(manifest, JSON.stringify(asset));
