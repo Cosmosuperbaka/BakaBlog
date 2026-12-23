@@ -5,7 +5,7 @@ import rehypeStringify from 'rehype-stringify';
 import { unified } from 'unified';
 import { languageOf } from '../languages.ts';
 import { anchors } from './anchors.ts';
-import { cjkBoundary, graphemes, isTag } from './inline.ts';
+import { graphemes, isTag } from './inline.ts';
 import { decorateLink, external, images, postcard, siteHostname } from './media.ts';
 import { parse, type Slot } from './parse.ts';
 import type { Features, Heading, RenderContext, RenderOptions, RenderResult } from './types.ts';
@@ -226,15 +226,64 @@ export function createRenderer(options: RenderOptions = {}) {
 	};
 }
 
+/** 摘要里的一段文字；写在列表里的记着是哪个列表的哪一项。 */
+interface Piece {
+	text: string;
+	list?: Element;
+	item?: Element;
+}
+
+/** 接起来的两段中间放什么：列表各项之间补顿号，没有标点收尾的空一格，有的直接相连。 */
+function joint(before: Piece, after: Piece, chinese: boolean) {
+	const end = before.text.at(-1) as string;
+	const listed = before.list && before.list === after.list && before.item !== after.item;
+	if (listed && !/[。！？；：，、…—.!?;:,]/.test(end)) return chinese ? '、' : ', ';
+	const full = /(?=\p{P})[\u3000-\u303f\uff01-\uff60]/u;
+	if (full.test(end) || full.test(after.text[0] as string)) return '';
+	return chinese && /[—‘’“”…]/.test(end) ? '' : ' ';
+}
+
+/** 截到 limit 个字以内：后半截里有整句就收在句末，没有就收在停顿处，再没有才从中间截断。 */
+function shorten(text: string, limit: number) {
+	let count = 0;
+	/** 留一个字的位置给省略号。 */
+	let end = 0;
+	for (const { index } of graphemes.segment(text)) {
+		if (count === limit - 1) end = index;
+		if (++count > limit) break;
+	}
+	if (count <= limit) return text;
+	const last = (stops: RegExp) => {
+		let at = 0;
+		for (const { 0: stop, index } of text.matchAll(stops)) {
+			if (index + stop.length > end) break;
+			at = index + stop.length;
+		}
+		return at;
+	};
+	// 西文的标点后面要有空格才算，免得断在小数点或网址里。
+	const sentence = last(/[。！？…]+[”’」』）》]*|[.!?]+["”’)]*(?=\s)/g);
+	if (sentence * 2 >= end && sentence) return text.slice(0, sentence);
+	const pause = last(/[，、；：]|[,;:](?=\s)/g);
+	const head = text.slice(0, pause || end);
+	// 不把一个西文单词或数字切成两半。
+	const split =
+		/[\p{Script=Latin}\p{N}]$/u.test(head) && /^[\p{Script=Latin}\p{N}]/u.test(text.slice(end));
+	const whole = split ? head.replace(/[\p{Script=Latin}\p{N}'’.-]+$/u, '') : head;
+	return `${(whole.trim() || head).replace(/[，、；：,;:\s]+$/, '')}…`;
+}
+
+/** 正文开头的文字，不写摘要时用。标题、代码、公式、表格、图片与遮住的字不算。 */
 export function excerpt(markdown: string, max: number): string {
 	const limit = Math.floor(max);
 	if (!(limit > 0)) return '';
 	const { tree } = parse(markdown, true);
-	const blocksText: string[] = [];
+	const pieces: Piece[] = [];
+	let place: Omit<Piece, 'text'> = {};
 	let parts: string[] = [];
 	function boundary() {
-		const value = parts.join('').replace(/\s+/gu, ' ').trim();
-		if (value) blocksText.push(value);
+		const text = parts.join('').replace(/\s+/gu, ' ').trim();
+		if (text) pieces.push({ text, ...place });
 		parts = [];
 	}
 	function collect(node: ElementContent) {
@@ -254,33 +303,20 @@ export function excerpt(markdown: string, max: number): string {
 		)
 			return;
 		const separate = blocks.has(tagName) || tagName === 'br' || hasClass(node, 'md-line');
+		const outer = place;
 		if (separate) boundary();
+		if (tagName === 'ul' || tagName === 'ol') place = { list: node };
+		else if (tagName === 'li') place = { ...outer, item: node };
 		for (const child of node.children) collect(child);
 		if (separate) boundary();
+		place = outer;
 	}
 	for (const node of tree.children)
 		if (node.type === 'element' || node.type === 'text') collect(node);
 	boundary();
-	let previousCjk = false;
-	const joined = blocksText
-		.map((value, i) => {
-			const segments = graphemes.segment(value);
-			const space = i > 0 && !previousCjk && !cjkBoundary(segments.containing(0)?.segment, false);
-			previousCjk = cjkBoundary(segments.containing(value.length - 1)?.segment, false);
-			return space ? ` ${value}` : value;
-		})
-		.join('');
-	let count = 0;
-	let cut = 0;
-	let lastStop = 0;
-	for (const { index, segment } of graphemes.segment(joined)) {
-		if (count === limit - 1) cut = index;
-		if (count === limit) {
-			const prefix = joined.slice(0, lastStop || cut).trimEnd();
-			return prefix.endsWith('…') ? prefix : `${prefix}…`;
-		}
-		if (++count < limit && /^[…。！？；，、.!?;,]/u.test(segment))
-			lastStop = index + segment.length;
-	}
-	return joined;
+	const chinese = pieces.some(({ text }) => /\p{Script=Han}/u.test(text));
+	let joined = '';
+	for (const [i, piece] of pieces.entries())
+		joined += (i ? joint(pieces[i - 1] as Piece, piece, chinese) : '') + piece.text;
+	return shorten(joined, limit);
 }

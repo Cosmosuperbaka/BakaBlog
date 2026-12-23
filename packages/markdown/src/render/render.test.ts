@@ -449,7 +449,7 @@ describe('共享正文', () => {
 		const md =
 			'## 标题\n\n~~~\n代码\n~~~\n\n$$式$$\n\n![替代](/a "图注")\n\n|表|\n|---|\n|格|\n\n::youtube{id=dQw4w9WgXcQ}\n\n开\n篇，||剧情 **秘密**||看[水](/water) $x$  和 \u0060code\u0060。[^注]\n\n[^注]: 不收';
 		expect(excerpt(md, 100)).toBe('开篇，看水 和 code。');
-		expect(excerpt(md, 7)).toBe('开篇，…');
+		expect(excerpt(md, 7)).toBe('开篇…');
 		expect(excerpt('🌊🌙海岸', 3)).toBe('🌊🌙…');
 		expect(excerpt('🌊岸', 1)).toBe('…');
 		expect(excerpt('文字', 0)).toBe('');
