@@ -2,15 +2,16 @@ import { createMermaid, type IntegratorOptions } from '@mermaid-js/mermaid-base'
 import { limits } from './budget.ts';
 import { diagramSvg } from './mermaid-svg.ts';
 
-// 取新致宋和文楷各字重的西文字宽上界，再向上留量。节点和连线标签可互换字体。
+// 取思源宋体常规字重的西文字宽上界，再向上留量，图里的字都用这一档。
 // 不依赖画布、系统字体或字体加载时机，构建与预览采用相同的断行。
 // 源码中的 classDef 也能指定字号，不能照它缩小测量值。
 const size = 16;
 function textWidth(text: string) {
 	let em = 0;
 	for (const char of text) {
-		if (/[MW@m]/.test(char)) em += 1;
-		else if (/[A-Z%&w]/.test(char)) em += 0.9;
+		if (char === 'W') em += 1.1;
+		else if (/[Mm@%]/.test(char)) em += 1;
+		else if (/[A-Z&w]/.test(char)) em += 0.9;
 		else if (/[iljtfr !'.,:;()|]/.test(char)) em += 0.5;
 		else if (/[ -~]/.test(char)) em += 0.75;
 		else em += 1;

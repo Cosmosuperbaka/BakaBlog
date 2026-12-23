@@ -49,7 +49,7 @@ export function lintPost(input: LintInput, context: LintContext): LintIssue[] {
 		report('warning', 'summary-missing', '没有写摘要，列表与分享卡片会直接截取正文开头。', null);
 	}
 	if (input.tags.length === 0) {
-		report('hint', 'tags-missing', '没有标签，读者不容易从标签页找到这一篇。', null);
+		report('hint', 'tags-missing', '没有标签，文末的标签栏会空着，订阅与搜索也少一条线索。', null);
 	}
 
 	let lastLevel = 0;
