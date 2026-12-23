@@ -89,6 +89,7 @@ async function highlighter(themes: RenderOptions['themes']) {
 async function formula(slot: Exclude<Slot, Code>) {
 	const displayMode = slot.type === 'math';
 	const wrapper = h(displayMode ? 'div.md-math' : 'span.md-math-inline');
+	if (slot.value.length > limits.mathChars) return failed();
 	const katex = await import('katex');
 	try {
 		const html = katex.default.renderToString(slot.value, {
@@ -100,22 +101,25 @@ async function formula(slot: Exclude<Slot, Code>) {
 			maxExpand: limits.mathExpand,
 		});
 		const children = parseFragment(html);
-		const stack = children.slice();
-		while (stack.length) {
-			const node = stack.pop();
-			if (node?.type !== 'element') continue;
+		const stack = children.map((node) => ({ node, depth: 1 }));
+		for (let entry = stack.pop(); entry; entry = stack.pop()) {
+			const { node, depth } = entry;
+			if (node.type !== 'element') continue;
+			// 太深的树后面复制与输出时都会耗尽调用栈。
+			if (depth > limits.mathDepth) return failed();
 			if (typeof node.properties.style === 'string') {
 				for (const match of node.properties.style.matchAll(
 					/([+-]?(?:\d*\.\d+|\d+)(?:e[+-]?\d+)?)em\b/gi,
 				))
 					if (Math.abs(Number(match[1])) > limits.mathEm) return failed();
 			}
-			for (const child of node.children) stack.push(child);
+			for (const child of node.children) stack.push({ node: child, depth: depth + 1 });
 		}
 		for (const child of children)
 			if (child.type === 'element' || child.type === 'text') wrapper.children.push(child);
 	} catch (error) {
-		if (!(error instanceof katex.default.ParseError)) throw error;
+		// 括号套得太深时 KaTeX 自己就会耗尽调用栈。
+		if (!(error instanceof katex.default.ParseError || error instanceof RangeError)) throw error;
 		return failed();
 	}
 	return wrapper;

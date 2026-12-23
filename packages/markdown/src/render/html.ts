@@ -5,6 +5,11 @@ import { VFile } from 'vfile';
 
 const rawTags = ['kbd', 'sub', 'sup', 'abbr', 'mark', 'del', 'ins', 'br', 'details', 'summary'];
 const allowed = new Set(rawTags);
+/** 能套住后面内容的标签，第一组是结束标签的斜杠。 */
+export const nestedTag = new RegExp(
+	`<(/?)(?:${rawTags.filter((tag) => tag !== 'br').join('|')})(?=[\\s/>])`,
+	'gi',
+);
 const validTag =
 	/^<\/?[a-z][\w:-]*(?:[\t\n\f\r ]+[^\s"'<>/=\p{Cc}]+(?:[\t\n\f\r ]*=[\t\n\f\r ]*(?:"[^"]*"|'[^']*'|[^\s"'=<>\x60]+))?)*[\t\n\f\r ]*\/?>$/iu;
 const escapeText = (value: string) =>

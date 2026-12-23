@@ -152,18 +152,8 @@ function cutLine(children: Child[], fromEnd: boolean): Child[] | undefined {
 const afterFirstLine = (children: Child[]) => cutLine(children, false) ?? [];
 const beforeLastLine = (children: Child[]) => cutLine(children, true) ?? [];
 
-/**
- * 只解析不渲染，给编辑器把正文读成语法树。写法与前台完全一致；超出复杂度预算时返回 null，
- * 调用方应整篇按原文处理。
- */
-export function parseSource(markdown: string) {
-	try {
-		return processor(markdown).parse(markdown);
-	} catch (error) {
-		if (error instanceof OverBudget) return null;
-		throw error;
-	}
-}
+/** 只解析不渲染，写法与前台完全一致。写得太复杂时抛 OverBudget，前台会整篇按原文显示。 */
+export const parseSource = (markdown: string) => processor(markdown).parse(markdown);
 
 export function parse(markdown: string, forExcerpt = false) {
 	const file = new VFile(markdown);
@@ -175,7 +165,7 @@ export function parse(markdown: string, forExcerpt = false) {
 		if (!(error instanceof OverBudget)) throw error;
 		const tree: Root = {
 			type: 'root',
-			children: [h('pre.md-plain', { dataReason: error.message }, markdown.replaceAll('\0', '�'))],
+			children: [h('pre.md-plain', { dataReason: error.reason }, markdown.replaceAll('\0', '�'))],
 		};
 		return { tree, slots, hasFootnotes: false };
 	}

@@ -5,23 +5,41 @@ import { excerpt, limits } from './index.ts';
 import { checkedRenderer, elements, fragment, only } from './test-tree.ts';
 
 const { render } = checkedRenderer();
+
+/** 另开进程渲染：同步死循环不会拖住测试线程，调用栈也和构建时一样大。 */
+function renderApart(sources: string[]): string[] {
+	const entry = new URL('./index.ts', import.meta.url).href;
+	const program = `import {createRenderer} from ${JSON.stringify(entry)};
+		import {readFileSync} from 'node:fs';
+		const renderer = createRenderer();
+		const results = [];
+		for (const source of JSON.parse(readFileSync(0, 'utf8')))
+			results.push((await renderer.render(source)).html);
+		console.log(JSON.stringify(results));`;
+	const output = execFileSync(process.execPath, ['--input-type=module', '-e', program], {
+		input: JSON.stringify(sources),
+		encoding: 'utf8',
+		timeout: 50_000,
+	});
+	return JSON.parse(output);
+}
+
 it('混合嵌套、未定义脚注、字面代码以及降级源码的行尾', async () => {
-	const mixed = `${'> '.repeat(limits.blockDepth - 1)}- a`;
+	const mixed = `${'> '.repeat(limits.depth - 1)}- a`;
 	expect((await render(mixed)).html).not.toContain('md-plain');
 	expect((await render(`> ${mixed}`)).html).toContain('data-reason="depth"');
-	const deep = `${':::details\n'.repeat(limits.blockDepth + 1)}字`;
+	const deep = `${':::details\n'.repeat(limits.depth + 1)}字`;
 	expect((await render(deep)).html).toContain('data-reason="depth"');
 	const open = '[^1]'.repeat(limits.footnoteRefs + 1);
 	expect((await render(open)).html).toBe(`<p>${open}</p>`);
 	const links = '[^版本](/a) '.repeat(limits.footnoteRefs + 1);
 	expect(elements(fragment((await render(links)).html), 'a')).toHaveLength(limits.footnoteRefs + 1);
-	expect((await render('[^x]'.repeat(limits.footnoteCandidates))).html).not.toContain('md-plain');
-	expect((await render('[^x]'.repeat(limits.footnoteCandidates + 1))).html).toContain(
-		'data-reason="footnote-candidates"',
-	);
+	const calls = `${'[^x]'.repeat(100)}\n\n`.repeat(limits.footnoteCandidates / 100);
+	expect((await render(calls)).html).not.toContain('md-plain');
+	expect((await render(`${calls}[^x]`)).html).toContain('data-reason="footnote-candidates"');
 	expect((await render(`~~~\n${open}\n${'>'.repeat(200)}\n~~~`)).features.code).toBe(true);
 	for (const lineEnd of ['\n', '\r\n']) {
-		const original = lineEnd + '>'.repeat(limits.blockDepth + 1);
+		const original = lineEnd + '>'.repeat(limits.depth + 1);
 		expect(plainText(only(fragment((await render(original)).html), 'pre'))).toBe(original);
 	}
 });
@@ -36,7 +54,10 @@ const empty = {
 	table: false,
 };
 const cases = [
-	['depth', limits.blockDepth, (n: number) => `${'>'.repeat(n)} 原文<&`],
+	['depth', limits.depth, (n: number) => `${'>'.repeat(n)} 原文<&`],
+	['depth', limits.depth, (n: number) => `${'**'.repeat(n)}原文<&${'**'.repeat(n)}`],
+	['depth', limits.depth, (n: number) => `${'<kbd>'.repeat(n)}原文<&`],
+	['depth', limits.depth, (n: number) => `<details>\n\n*${'<sub>'.repeat(n - 2)}原文<&*`],
 	['footnotes', limits.footnoteRefs, (n: number) => `${'文[^1]'.repeat(n)}\n\n[^1]: 注`],
 	['definitions', limits.definitions, (n: number) => `${'[a]: /x\n'.repeat(n)}\n[文][a]`],
 ] as const;
@@ -124,6 +145,29 @@ it('公式正负尺寸、正尺寸钳制和宏展开上限', async () => {
 	}
 });
 
+it('太长与括号套得太深的公式显示源码', async () => {
+	const braces = (n: number) => `${'{'.repeat(n)}x${'}'.repeat(n)}`;
+	const failed = ['x'.repeat(limits.mathChars + 1), braces(1000), braces(3900)];
+	expect(renderApart(failed.map((formula) => `$${formula}$`))).toEqual(
+		failed.map((formula) => `<p><span class="md-math-inline" data-error="">${formula}</span></p>`),
+	);
+	for (const formula of ['x'.repeat(limits.mathChars), braces(100)])
+		expect((await render(`$${formula}$`)).html).not.toContain('data-error');
+}, 60_000);
+
+it('一段里的标记太密时整篇按原文', async () => {
+	for (const unit of ['*a ', 'a_ ', '~~a ', ']('])
+		expect((await render(unit.repeat(30_000))).html, unit).toContain('data-reason="marks"');
+});
+
+it('分开写的标签再多也不算嵌套', async () => {
+	for (const text of ['按 <kbd>Ctrl</kbd> 与 </kbd><kbd>C</kbd>。', '按 <kbd>Ctrl\n\n'])
+		expect((await render(text.repeat(limits.depth + 1))).html).not.toContain('md-plain');
+	// 前面多写的结束标签不能抵掉后面的嵌套。
+	const nested = '</kbd>'.repeat(50) + '<kbd>'.repeat(limits.depth + 1);
+	expect((await render(nested)).html).toContain('data-reason="depth"');
+});
+
 it('文末超限表格在根级、引用与列表里都不会卡死', () => {
 	const [head, rule] = table(1, limits.tableColumns + 1).split('\n');
 	const cases = [
@@ -134,21 +178,7 @@ it('文末超限表格在根级、引用与列表里都不会卡死', () => {
 		const body = `${head}\n${next}${rule}`;
 		return ['', '\n'].map((ending) => ({ source: first + body + ending, body, parent }));
 	});
-	// 同步分词死循环会阻塞测试线程，交给有独立超时的子进程。
-	const entry = new URL('./index.ts', import.meta.url).href;
-	const program = `import {createRenderer} from ${JSON.stringify(entry)};
-		import {readFileSync} from 'node:fs';
-		const renderer = createRenderer();
-		const results = [];
-		for (const source of JSON.parse(readFileSync(0, 'utf8')))
-			results.push((await renderer.render(source)).html);
-		console.log(JSON.stringify(results));`;
-	const output = execFileSync(process.execPath, ['--input-type=module', '-e', program], {
-		input: JSON.stringify(cases.map(({ source }) => source)),
-		encoding: 'utf8',
-		timeout: 50_000,
-	});
-	const results: string[] = JSON.parse(output);
+	const results = renderApart(cases.map(({ source }) => source));
 	expect(results).toHaveLength(cases.length);
 	for (const [i, { body, parent }] of cases.entries()) {
 		const tree = fragment(results[i] ?? '');
@@ -168,7 +198,7 @@ it('文末定义超限，整篇与表格降级都替换空字符', async () => {
 		).html,
 	).toContain('data-reason="definitions"');
 	for (const md of [
-		`${'>'.repeat(limits.blockDepth + 1)}<kbd>&原\0`,
+		`${'>'.repeat(limits.depth + 1)}<kbd>&原\0`,
 		table(2, limits.tableColumns + 1).replace('值', '原\0'),
 	]) {
 		expect(plainText(only(fragment((await render(md)).html), 'pre'))).toBe(

@@ -1,9 +1,12 @@
 import type { Literal, Nodes, Root } from 'mdast';
 import type { Processor } from 'unified';
+import { nestedTag } from './html.ts';
 import type { Construct, TokenType as Token } from './syntax.ts';
 
 export const limits = Object.freeze({
-	blockDepth: 100,
+	depth: 100,
+	/** 行内的标记配对时，整篇一共最多往回找这么多步。 */
+	scanSteps: 100_000_000,
 	footnoteRefs: 2000,
 	footnoteCandidates: 16_000,
 	definitions: 2000,
@@ -16,6 +19,8 @@ export const limits = Object.freeze({
 	cacheChars: 2_000_000,
 	imageSizesChars: 200,
 	placeholderChars: 4096,
+	mathChars: 8000,
+	mathDepth: 500,
 	mathSize: 20,
 	mathExpand: 1000,
 	mathEm: 100,
@@ -27,9 +32,16 @@ declare module 'mdast' {
 	}
 }
 
+export type Excess = 'depth' | 'marks' | 'footnotes' | 'footnote-candidates' | 'definitions';
+
+/** 正文写得太复杂，解析到第 line 行时停下。 */
 export class OverBudget extends Error {
-	constructor(reason: 'depth' | 'footnotes' | 'footnote-candidates' | 'definitions') {
+	readonly reason: Excess;
+	readonly line: number;
+	constructor(reason: Excess, line = 1) {
 		super(reason);
+		this.reason = reason;
+		this.line = line;
 	}
 }
 
@@ -109,11 +121,12 @@ export function remarkBudget(this: Processor, source: string) {
 		tokenize(_, __, no) {
 			const point = this.now();
 			return (code) => {
-				if (this.parser.defined.length > limits.definitions) throw new OverBudget('definitions');
+				if (this.parser.defined.length > limits.definitions)
+					throw new OverBudget('definitions', point.line);
 				if (code === 91) {
 					label.lastIndex = point.offset;
 					if (label.test(source) && ++candidates > limits.footnoteCandidates)
-						throw new OverBudget('footnote-candidates');
+						throw new OverBudget('footnote-candidates', point.line);
 				} else {
 					if (lastLine !== point.line) {
 						lastLine = point.line;
@@ -123,11 +136,20 @@ export function remarkBudget(this: Processor, source: string) {
 					if (point.offset > lastOffset) {
 						lastOffset = point.offset;
 						// 最后一个候选可能是分隔线等普通正文，精确的层数由语法树确认。
-						if (++depth > limits.blockDepth + 1) throw new OverBudget('depth');
+						if (++depth > limits.depth + 1) throw new OverBudget('depth', point.line);
 					}
 				}
 				return no(code);
 			};
+		},
+	};
+	let steps = 0;
+	// 强调符号与右方括号要往回找另一半，找不到就一直退到段首：一段里的符号越密，步数按平方涨。
+	const scan: Construct = {
+		tokenize(_, __, no) {
+			steps += this.events.length;
+			if (steps > limits.scanSteps) throw new OverBudget('marks', this.now().line);
+			return no;
 		},
 	};
 	const directiveDepth = new Map<number, number>();
@@ -141,7 +163,7 @@ export function remarkBudget(this: Processor, source: string) {
 					for (const [kind, token] of events) {
 						if (token.type === ('directiveContainer' as Token)) {
 							level = kind === 'enter' ? (directiveDepth.get(token.start.line) ?? 0) + 1 : 0;
-							if (level > limits.blockDepth) throw new OverBudget('depth');
+							if (level > limits.depth) throw new OverBudget('depth', token.start.line);
 						} else if (level && kind === 'enter' && token.type === 'chunkDocument')
 							directiveDepth.set(token.start.line, level);
 					}
@@ -166,11 +188,12 @@ export function remarkBudget(this: Processor, source: string) {
 		document: Object.fromEntries(
 			[...'>-+*0123456789'].map((marker) => [marker.charCodeAt(0), guard]),
 		),
-		text: { 91: guard },
+		text: { 42: scan, 91: guard, 93: scan, 95: scan, 126: scan },
 		contentInitial: {
 			91: {
 				tokenize(_, __, no) {
-					if (this.parser.defined.length > limits.definitions) throw new OverBudget('definitions');
+					if (this.parser.defined.length > limits.definitions)
+						throw new OverBudget('definitions', this.now().line);
 					return no;
 				},
 			},
@@ -205,7 +228,16 @@ declare module 'mdast' {
 	}
 }
 
-// 只计算能嵌套正文的容器层级。普通段落、列表项和表格单元格不重复占用层数。
+/** 一段 HTML 之后的文字在第几层：之前是第 depth 层，多余的结束标签最多退回外面的 outer 层。 */
+function tagDepth(html: string, depth: number, outer: number, line = 1) {
+	for (const [, close] of html.matchAll(nestedTag)) {
+		depth = close ? Math.max(outer, depth - 1) : depth + 1;
+		if (depth > limits.depth) throw new OverBudget('depth', line);
+	}
+	return depth;
+}
+
+// 只计算能嵌套正文的容器层级，行内的强调、链接与 HTML 标签也算。普通段落、列表项和表格单元格不重复占用层数。
 function inspectBlocks(root: Root) {
 	const stack: { node: Nodes; depth: number }[] = [{ node: root, depth: 0 }];
 	const notes = new Map<string, string>();
@@ -216,15 +248,16 @@ function inspectBlocks(root: Root) {
 		if (node.type === 'link' || node.type === 'image' || node.type === 'definition') {
 			node.url = node.url.replace(/^[a-z][a-z\d+.-]*:/i, (scheme) => scheme.toLowerCase());
 		}
+		const line = node.position?.start.line;
 		let depth = entry.depth;
 		switch (node.type) {
 			case 'definition':
-				if (++definitions > limits.definitions) throw new OverBudget('definitions');
+				if (++definitions > limits.definitions) throw new OverBudget('definitions', line);
 				break;
 			case 'footnoteReference':
 			case 'footnoteDefinition': {
 				if (node.type === 'footnoteReference' && ++refs > limits.footnoteRefs)
-					throw new OverBudget('footnotes');
+					throw new OverBudget('footnotes', line);
 				const key = node.identifier.toUpperCase();
 				if (!notes.has(key)) notes.set(key, String(notes.size + 1));
 				node.identifier = notes.get(key) as string;
@@ -234,12 +267,22 @@ function inspectBlocks(root: Root) {
 			case 'blockquote':
 			case 'list':
 			case 'containerDirective':
+			case 'strong':
+			case 'emphasis':
+			case 'delete':
+			case 'link':
+			case 'linkReference':
 				depth++;
 				break;
 		}
-		if (depth > limits.blockDepth) throw new OverBudget('depth');
+		if (depth > limits.depth) throw new OverBudget('depth', line);
 		if ('children' in node) {
-			for (const child of node.children) stack.push({ node: child, depth });
+			let inner = depth;
+			for (const child of node.children) {
+				stack.push({ node: child, depth: inner });
+				if (child.type === 'html')
+					inner = tagDepth(child.value, inner, depth, child.position?.start.line);
+			}
 		}
 	}
 	return refs > 0;

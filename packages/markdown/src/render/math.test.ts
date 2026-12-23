@@ -2,7 +2,7 @@ import type { Nodes } from 'mdast';
 import { toString as plainText } from 'mdast-util-to-string';
 import { visit } from 'unist-util-visit';
 import { expect, it } from 'vitest';
-import { parseSource } from './parse.ts';
+import { parseSource } from '../source.ts';
 
 /** 顶层各块：公式给出内容，别的给出类型与文字。 */
 const blocks = (parent: Nodes | null) =>
