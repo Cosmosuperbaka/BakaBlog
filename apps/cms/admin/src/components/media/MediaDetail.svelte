@@ -7,6 +7,7 @@ import { editPath, paths, revisionPath } from '../../lib/admin.svelte.ts';
 import type { mediaLibrary } from '../../lib/media.svelte.ts';
 import Feedback from '../Feedback.svelte';
 import { bytes, fullTime, when } from '../time.ts';
+import { titles } from '../titles.ts';
 import Button from '../ui/Button.svelte';
 import { develop } from '../ui/motion.ts';
 import Notice from '../ui/Notice.svelte';
@@ -49,10 +50,10 @@ async function remove() {
 	if (!(await model.inspect(item.id)) || !references) return;
 	refused = current.length > 0;
 	if (refused) return;
-	const past = references.map(({ label }) => `《${label}》`);
+	const past = references.map(({ label }) => label);
 	const confirmed = await ask({
 		title: `删除 ${item.filename}？`,
-		message: `${past.length ? `${past.slice(0, 3).join('、')}${past.length > 3 ? `等 ${past.length} 篇` : ''}的历史版本里还有这张图，恢复到那些版本时会缺图。` : ''}文件会从媒体库删掉，不能恢复。`,
+		message: `${past.length ? `${titles(past)}的历史版本里还有这张图，恢复到那些版本时会缺图。` : ''}文件会从媒体库删掉，不能恢复。`,
 		confirm: '删除',
 		danger: true,
 	});

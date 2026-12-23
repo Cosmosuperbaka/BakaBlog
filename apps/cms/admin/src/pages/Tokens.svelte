@@ -5,6 +5,7 @@ import Plus from '@lucide/svelte/icons/plus';
 import { onMount } from 'svelte';
 import Feedback from '../components/Feedback.svelte';
 import { fullTime, when } from '../components/time.ts';
+import { titles } from '../components/titles.ts';
 import CopyButton from '../components/tokens/CopyButton.svelte';
 import CreateDialog from '../components/tokens/CreateDialog.svelte';
 import McpGuide from '../components/tokens/McpGuide.svelte';
@@ -43,9 +44,11 @@ function expiry(item: ApiToken, now = Date.now()) {
 }
 
 async function revoke(item: ApiToken) {
+	const waiting = await model.waiting(item.name);
+	if (!waiting) return;
 	const confirmed = await ask({
 		title: `吊销「${item.name}」？`,
-		message: '使用这枚令牌的 Agent 或脚本会立刻失去访问权限，且无法恢复；之后要用只能新建。',
+		message: `使用这枚令牌的 Agent 或脚本会立刻失去访问权限，且无法恢复；之后要用只能新建。${waiting.length ? `由它定时的${titles(waiting)}仍会按时发布，不想发的先去取消定时。` : ''}`,
 		confirm: '吊销',
 		danger: true,
 	});

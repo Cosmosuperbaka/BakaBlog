@@ -187,6 +187,15 @@ export function tokens(api: Client) {
 				form.scopes = [];
 				await list.load();
 			}),
+		/** 由它定时、还没发布的文章。吊销拦不住这些，动手前要先告诉站主；查不到时给 null。 */
+		async waiting(name: string) {
+			let found: string[] | null = null;
+			await action.run(async () => {
+				const { items } = await api.postList({ status: 'scheduled', limit: 100 });
+				found = items.filter((post) => post.scheduledBy === name).map((post) => post.title);
+			});
+			return found as string[] | null;
+		},
 		remove: (id: string) =>
 			action.run(async () => {
 				dismiss();
