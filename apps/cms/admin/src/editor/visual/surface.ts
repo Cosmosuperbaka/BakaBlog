@@ -104,10 +104,9 @@ function slashPlugin(host: SurfaceHost) {
 		},
 		view: () => ({
 			update(view, previous) {
-				const now = slashKey.getState(view.state);
-				const before = slashKey.getState(previous);
-				if (now) host.slash({ query: now.query, coords: view.coordsAtPos(now.from) });
-				else if (before) host.slash(null);
+				const now = slashKey.getState(view.state) ?? null;
+				if (now === (slashKey.getState(previous) ?? null)) return;
+				host.slash(now && { query: now.query, at: () => view.coordsAtPos(now.from) });
 			},
 		}),
 	});
@@ -498,13 +497,19 @@ export function visualSurface(parent: HTMLElement, text: string, host: SurfaceHo
 		});
 
 	const report = () => host.cursor(currentLine(view.state, layout.lines), active(view.state));
+	const attributes = {
+		class: 'prose visual',
+		lang: 'zh-CN',
+		spellcheck: 'false',
+		...host.attributes,
+	};
 
 	const view: EditorView = new EditorView(
 		{ mount: parent },
 		{
 			state: state(source.doc),
 			nodeViews: nodeViews(renderer, host.context),
-			attributes: { class: 'prose visual', lang: 'zh-CN', spellcheck: 'false', ...host.attributes },
+			attributes,
 			clipboardTextParser: (pasted, _context, plain) =>
 				parsePasted(pasted, plain) as unknown as Slice,
 			clipboardTextSerializer: copyText,
@@ -585,6 +590,7 @@ export function visualSurface(parent: HTMLElement, text: string, host: SurfaceHo
 		closeSlash() {
 			if (slashKey.getState(view.state)) view.dispatch(view.state.tr.setMeta(slashKey, 'close'));
 		},
+		describe: (extra) => view.setProps({ attributes: { ...attributes, ...extra } }),
 		reveal(line) {
 			const { doc, tr } = view.state;
 			let index = layout.lines.findLastIndex((start) => start <= line);

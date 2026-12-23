@@ -4,7 +4,7 @@
  * 菜单本身由组件画，这里只维护状态并把方向键、回车交给组件。
  */
 import { Prec, StateEffect, StateField, type Transaction } from '@codemirror/state';
-import { type EditorView, keymap, ViewPlugin, type ViewUpdate } from '@codemirror/view';
+import { EditorView, keymap } from '@codemirror/view';
 import type { SurfaceHost } from '../types.ts';
 
 export interface SlashState {
@@ -50,23 +50,11 @@ export const slashField = StateField.define<SlashState | null>({
 });
 
 export function slashMenu(host: SurfaceHost) {
-	const plugin = ViewPlugin.fromClass(
-		class {
-			update(update: ViewUpdate) {
-				const before = update.startState.field(slashField);
-				const after = update.state.field(slashField);
-				if (before === after && !update.geometryChanged) return;
-				if (!after) {
-					host.slash(null);
-					return;
-				}
-				update.view.requestMeasure({
-					read: (view) => view.coordsAtPos(after.from, 1),
-					write: (coords) => host.slash(coords && { query: after.query, coords }),
-				});
-			}
-		},
-	);
+	const report = EditorView.updateListener.of(({ view, startState, state }) => {
+		const now = state.field(slashField);
+		if (now === startState.field(slashField)) return;
+		host.slash(now && { query: now.query, at: () => view.coordsAtPos(now.from, 1) });
+	});
 	const active = (view: EditorView) => view.state.field(slashField) !== null;
 	/** 菜单开着时执行 act 并吞掉按键，关着时让按键照常生效。 */
 	const when = (act: () => void) => (view: EditorView) => {
@@ -102,5 +90,5 @@ export function slashMenu(host: SurfaceHost) {
 			},
 		]),
 	);
-	return [slashField, plugin, keys];
+	return [slashField, report, keys];
 }

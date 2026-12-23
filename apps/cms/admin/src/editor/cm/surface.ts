@@ -1,5 +1,5 @@
 /** Markdown 源码模式的编辑面。 */
-import { EditorSelection, EditorState } from '@codemirror/state';
+import { Compartment, EditorSelection, EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import type { Active, BlockStyle, Command, Surface, SurfaceHost } from '../types.ts';
 import { insertTemplate } from './commands.ts';
@@ -27,14 +27,18 @@ export function sourceSurface(parent: HTMLElement, text: string, host: SurfaceHo
 	};
 	/** 外面整篇替换时不再报回去。 */
 	let replacing = false;
+	const described = new Compartment();
 	const view: EditorView = new EditorView({
 		parent,
 		state: EditorState.create({
 			doc: text,
-			extensions: createExtensions(host, (update) => {
-				if (update.docChanged && !replacing) host.change(update.state.doc.toString());
-				if (update.docChanged || update.selectionSet) report();
-			}),
+			extensions: [
+				described.of([]),
+				createExtensions(host, (update) => {
+					if (update.docChanged && !replacing) host.change(update.state.doc.toString());
+					if (update.docChanged || update.selectionSet) report();
+				}),
+			],
 		}),
 	});
 	report();
@@ -75,6 +79,10 @@ export function sourceSurface(parent: HTMLElement, text: string, host: SurfaceHo
 		},
 		closeSlash() {
 			if (view.state.field(slashField)) view.dispatch({ effects: closeSlash.of(null) });
+		},
+		describe(attributes) {
+			const next = EditorView.contentAttributes.of(attributes);
+			view.dispatch({ effects: described.reconfigure(next) });
 		},
 		reveal(line) {
 			const target = view.state.doc.line(Math.max(1, Math.min(line, view.state.doc.lines)));

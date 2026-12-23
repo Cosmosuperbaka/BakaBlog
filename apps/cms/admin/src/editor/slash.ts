@@ -20,6 +20,10 @@ export interface SlashItem {
 	action?: 'upload' | 'pick-media';
 }
 
+/** 菜单与条目在页面上的 id，可编辑元素凭它们告诉读屏现在选中的是哪一项。 */
+export const slashMenuId = 'slash-menu';
+export const slashOptionId = (item: SlashItem) => `slash-${item.id}`;
+
 const callout = (
 	kind: string,
 	label: string,

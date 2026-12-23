@@ -9,16 +9,16 @@ import LinkBox from './parts/LinkBox.svelte';
 import PreviewDialog from './parts/PreviewDialog.svelte';
 import SlashMenu from './parts/SlashMenu.svelte';
 import Toolbar from './parts/Toolbar.svelte';
-import { filterSlash, type SlashItem, slashItems } from './slash.ts';
+import { filterSlash, type SlashItem, slashItems, slashMenuId, slashOptionId } from './slash.ts';
 import type {
 	Active,
-	Coords,
 	EditorMode,
 	LinkRequest,
 	LintIssue,
 	MediaInfo,
 	PickedImage,
 	PostCard,
+	SlashState,
 	Surface,
 	SurfaceHost,
 } from './types.ts';
@@ -77,13 +77,13 @@ let emitted = untrack(() => value);
 let line = $state(1);
 let active = $state.raw<Active>({ block: 'paragraph', on: new Set() });
 let link = $state.raw<LinkRequest | null>(null);
-let slash = $state.raw<{ query: string; coords: Coords } | null>(null);
+let slash = $state.raw<SlashState | null>(null);
 let slashIndex = $state(0);
 const options = $derived(slash ? filterSlash(slashItems, slash.query) : []);
 
 const host: SurfaceHost = {
 	get attributes() {
-		return attributes;
+		return { ...attributes, 'aria-haspopup': 'listbox', 'aria-autocomplete': 'list' };
 	},
 	get placeholder() {
 		return placeholder;
@@ -151,6 +151,15 @@ $effect(() => {
 	emitted = next;
 	untrack(() => now.set(next));
 });
+// 菜单开着时焦点仍在正文里，读屏靠这两个属性念出选中的那一项。
+const option = $derived(options[slashIndex]);
+$effect(() => {
+	const now = surface;
+	const menu: Record<string, string> = option
+		? { 'aria-controls': slashMenuId, 'aria-activedescendant': slashOptionId(option) }
+		: {};
+	untrack(() => now?.describe(menu));
+});
 $effect(() => {
 	const list = issues;
 	const now = surface;
@@ -209,8 +218,9 @@ function pick(item: SlashItem) {
 	}}
 />
 {#if slash}
-	<SlashMenu items={options} index={slashIndex} query={slash.query} coords={slash.coords} onpick={pick} onhover={(index) => (slashIndex = index)} />
+	<SlashMenu items={options} index={slashIndex} query={slash.query} at={slash.at} onpick={pick} onhover={(index) => (slashIndex = index)} />
 {/if}
+<p class="sr-only" role="status">{slash && !option ? `没有和「${slash.query}」对得上的写法，按 Esc 关闭。` : ''}</p>
 {#if link}
 	{#key link}<LinkBox request={link} {readerOrigin} onclose={closeLink} />{/key}
 {/if}

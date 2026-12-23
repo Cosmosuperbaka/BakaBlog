@@ -16,11 +16,10 @@ export type MenuItem =
 
 <script lang="ts">
 import Ellipsis from '@lucide/svelte/icons/ellipsis';
-import { tick } from 'svelte';
 import Button from './Button.svelte';
 
 /**
- * 下拉菜单：一个按钮，按下弹出一列动作。浮层用原生 popover，点外面或按 Esc 关闭；
+ * 下拉菜单：一个按钮，按下弹出一列动作。浮层用原生 popover，点外面、按 Esc 或滚动页面时关闭；
  * 打开后焦点在第一项，上下键、Home、End 移动，Tab 关闭。
  * 不给 label 时是一颗「更多」的仅图标按钮，此时 title 作读屏名。
  */
@@ -61,13 +60,23 @@ function place() {
 function entries() {
 	return [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]:not([aria-disabled="true"])')];
 }
-async function toggle(event: ToggleEvent) {
+function toggle(event: ToggleEvent) {
 	open = event.newState === 'open';
 	if (!open) return;
 	place();
-	await tick();
 	entries()[0]?.focus();
 }
+// 菜单钉在按钮旁边，页面一滚就会对着别的行，所以滚动与改窗口大小时收起。菜单自己里面的滚动不算。
+$effect(() => {
+	if (!open) return;
+	const hide = ({ target }: Event) => {
+		if (!(target instanceof Node && menu.contains(target))) menu.hidePopover();
+	};
+	const stop = new AbortController();
+	window.addEventListener('scroll', hide, { capture: true, passive: true, signal: stop.signal });
+	window.addEventListener('resize', hide, { signal: stop.signal });
+	return () => stop.abort();
+});
 function keydown(event: KeyboardEvent) {
 	const list = entries();
 	const at = list.indexOf(document.activeElement as HTMLElement);

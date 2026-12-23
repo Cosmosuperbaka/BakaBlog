@@ -49,6 +49,12 @@ export interface Coords {
 	bottom: number;
 }
 
+/** 斜杠菜单开着：已经打出的筛选词，与斜杠此刻在窗口里的位置（不在眼前时是 null）。 */
+export interface SlashState {
+	query: string;
+	at(): Coords | null;
+}
+
 export interface LinkRequest {
 	href: string;
 	/** 没有选中文字时要连文字一起填。 */
@@ -68,7 +74,7 @@ export interface SurfaceHost {
 	placeholder: string;
 	change(text: string): void;
 	cursor(line: number, active: Active): void;
-	slash(state: { query: string; coords: Coords } | null): void;
+	slash(state: SlashState | null): void;
 	slashMove(delta: number): void;
 	slashAccept(): void;
 	link(request: LinkRequest): void;
@@ -89,6 +95,8 @@ export interface Surface {
 	/** 用菜单里选中的写法换掉已经打出的斜杠与筛选词；item 为 null 时只删掉它们。 */
 	pickSlash(item: SlashItem | null): void;
 	closeSlash(): void;
+	/** 额外写在可编辑元素上的属性，每次整套换掉。 */
+	describe(attributes: Record<string, string>): void;
 	/** 光标移到正文第 line 行，并带到眼前。 */
 	reveal(line: number): void;
 	/** 外面换了正文（恢复历史版本、处理冲突）：整篇替换。 */
