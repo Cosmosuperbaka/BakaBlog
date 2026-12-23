@@ -21,7 +21,10 @@ import {
 	Undo2,
 } from './icons.ts';
 
-/** 编辑器顶上的工具条，两种模式共用。左右方向键在按钮之间移动，Tab 一步跨过整条。 */
+/**
+ * 编辑器顶上的工具条，两种模式共用。左右方向键在按钮之间移动，Tab 一步跨过整条。
+ * 始终是一行：窗口窄些时按钮跟着收窄，手机上横向滑动。撤销放在最前面，手机上没有快捷键可用。
+ */
 let {
 	active,
 	onrun,
@@ -38,6 +41,10 @@ interface Tool {
 	icon: IconComponent;
 	key?: string;
 }
+const history: Tool[] = [
+	{ command: 'undo', label: '撤销', icon: Undo2, key: keys.undo },
+	{ command: 'redo', label: '重做', icon: Redo2, key: keys.redo },
+];
 const groups: Tool[][] = [
 	[
 		{ command: 'bold', label: '加粗', icon: Bold, key: keys.bold },
@@ -58,10 +65,6 @@ const groups: Tool[][] = [
 		{ command: 'callout', label: '提示框', icon: Info },
 		{ command: 'math', label: '公式', icon: Sigma },
 		{ command: 'rule', label: '分割线', icon: Minus },
-	],
-	[
-		{ command: 'undo', label: '撤销', icon: Undo2, key: keys.undo },
-		{ command: 'redo', label: '重做', icon: Redo2, key: keys.redo },
 	],
 ];
 const toggles = new Set<Tool['command']>([
@@ -85,7 +88,7 @@ const styles: { value: BlockStyle; label: string }[] = [
 
 let bar: HTMLDivElement;
 /** Tab 进来时落在哪一个上。 */
-let current = $state('style');
+let current = $state('undo');
 
 function onkeydown(event: KeyboardEvent) {
 	const list = [...bar.querySelectorAll<HTMLElement>('[data-tool]')];
@@ -103,6 +106,25 @@ function onkeydown(event: KeyboardEvent) {
 const named = (tool: Tool) => (tool.key ? `${tool.label}（${keyLabel(tool.key)}）` : tool.label);
 </script>
 
+{#snippet tools(group: Tool[])}
+	{#each group as tool (tool.command)}
+		{@const Icon = tool.icon}
+		<!-- 按下时不抢走正文的焦点与选区。 -->
+		<button
+			type="button"
+			data-tool={tool.command}
+			tabindex={current === tool.command ? 0 : -1}
+			aria-label={tool.label}
+			title={named(tool)}
+			aria-pressed={toggles.has(tool.command) ? active.on.has(tool.command as Command) : undefined}
+			onmousedown={(event) => event.preventDefault()}
+			onclick={() => (tool.command === 'image' ? onimage() : onrun(tool.command))}
+		>
+			<Icon size={18} strokeWidth={1.7} aria-hidden="true" />
+		</button>
+	{/each}
+{/snippet}
+
 <div
 	class="tools"
 	role="toolbar"
@@ -112,6 +134,8 @@ const named = (tool: Tool) => (tool.key ? `${tool.label}（${keyLabel(tool.key)}
 	{onkeydown}
 	onfocusin={(event) => (current = (event.target as HTMLElement).dataset.tool ?? current)}
 >
+	{@render tools(history)}
+	<span class="sep" aria-hidden="true"></span>
 	<select
 		data-tool="style"
 		aria-label="段落样式"
@@ -124,22 +148,7 @@ const named = (tool: Tool) => (tool.key ? `${tool.label}（${keyLabel(tool.key)}
 	</select>
 	{#each groups as group, index (index)}
 		<span class="sep" aria-hidden="true"></span>
-		{#each group as tool (tool.command)}
-			{@const Icon = tool.icon}
-			<!-- 按下时不抢走正文的焦点与选区。 -->
-			<button
-				type="button"
-				data-tool={tool.command}
-				tabindex={current === tool.command ? 0 : -1}
-				aria-label={tool.label}
-				title={named(tool)}
-				aria-pressed={toggles.has(tool.command) ? active.on.has(tool.command as Command) : undefined}
-				onmousedown={(event) => event.preventDefault()}
-				onclick={() => (tool.command === 'image' ? onimage() : onrun(tool.command))}
-			>
-				<Icon size={18} strokeWidth={1.7} aria-hidden="true" />
-			</button>
-		{/each}
+		{@render tools(group)}
 	{/each}
 </div>
 
@@ -149,7 +158,6 @@ const named = (tool: Tool) => (tool.key ? `${tool.label}（${keyLabel(tool.key)}
 		inset-block-start: var(--tools-top, 0px);
 		z-index: 3;
 		display: flex;
-		flex-wrap: wrap;
 		align-items: center;
 		gap: 2px;
 		padding: 0.5rem var(--editor-pad, 1rem);
@@ -168,6 +176,7 @@ const named = (tool: Tool) => (tool.key ? `${tool.label}（${keyLabel(tool.key)}
 			background-color var(--t-1);
 	}
 	select {
+		flex: none;
 		padding-inline: 0.5rem;
 		font-family: var(--f-bold);
 		font-size: var(--fs--1);
@@ -179,9 +188,9 @@ const named = (tool: Tool) => (tool.key ? `${tool.label}（${keyLabel(tool.key)}
 	}
 	button {
 		display: grid;
-		flex: none;
+		flex: 0 1 2.375rem;
 		place-items: center;
-		inline-size: 2.375rem;
+		min-inline-size: 1.75rem;
 		padding: 0;
 	}
 	select:hover,
@@ -204,14 +213,13 @@ const named = (tool: Tool) => (tool.key ? `${tool.label}（${keyLabel(tool.key)}
 		margin-inline: 0.375rem;
 		background: var(--line);
 	}
-	/* 窄屏上不折成好几行占掉正文，改成横向滑动。 */
 	@media (width < 48rem) {
 		.tools {
-			flex-wrap: nowrap;
 			overflow-x: auto;
 			scrollbar-width: none;
 		}
 		button {
+			flex: none;
 			inline-size: 2.75rem;
 			block-size: 2.75rem;
 		}
