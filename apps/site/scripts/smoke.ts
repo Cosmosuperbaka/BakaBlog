@@ -24,7 +24,8 @@ for (const post of snapshot.posts) assert.ok(paths.includes(urls.post(post.slug)
 for (const url of paths) {
 	const html = read(url);
 	assert.match(html, /<h1[ >]/u, url);
-	assert.match(html, /<link rel="canonical"/u, url);
+	// 找不到的页面会出现在任何地址上，只有它不声明规范地址。
+	assert.equal(html.includes('<link rel="canonical"'), url !== urls.notFound, url);
 	assert.match(html, /property="og:image"/u, url);
 	const tree = fromHtml(html);
 	const styles: string[] = [];
@@ -45,7 +46,8 @@ for (const url of paths) {
 		// 内联脚本只允许结构化数据与首帧前必须跑完的那一段（data-early，见 layouts/Page.astro）。
 		if (tagName === 'script' && !properties.src && properties.dataEarly === undefined)
 			assert.equal(properties.type, 'application/ld+json', url);
-		if (typeof properties.src === 'string') {
+		// 只有后台填的统计脚本来自站外。
+		if (typeof properties.src === 'string' && properties.src !== data.site.analytics?.scriptUrl) {
 			assert.ok(
 				tagName === 'script'
 					? properties.src.startsWith('/_astro/')

@@ -9,7 +9,9 @@ export function buildHead({ site, origin }: Pick<SiteData, 'site' | 'origin'>, i
 	const { post, description } = info;
 	const home = absolute(urls.home, origin);
 	const title = info.url === urls.home ? site.title : `${info.title} · ${site.title}`;
-	const canonical = post?.canonicalUrl || absolute(info.url, origin);
+	// 找不到的页面会出现在任何地址上，没有哪个地址算它的规范地址。
+	const canonical =
+		info.url === urls.notFound ? undefined : post?.canonicalUrl || absolute(info.url, origin);
 	const image = absolute(urls.linkCard(post?.slug), origin);
 	const author = {
 		'@type': 'Person',
@@ -63,7 +65,7 @@ export function buildHead({ site, origin }: Pick<SiteData, 'site' | 'origin'>, i
 	const openGraph = {
 		'og:title': title,
 		'og:description': description,
-		'og:url': canonical,
+		...(canonical && { 'og:url': canonical }),
 		'og:type': post ? 'article' : 'website',
 		'og:site_name': site.title,
 		'og:locale': 'zh_CN',

@@ -92,7 +92,7 @@ export function publications(data: SiteData) {
 		.filter((page) => !page.noindex && !page.post?.canonicalUrl)
 		.map(
 			(page) =>
-				`<url><loc>${xml(absolute(page.url, origin))}</loc><lastmod>${page.modified}</lastmod></url>`,
+				`<url><loc>${xml(absolute(page.url, origin))}</loc>${page.modified ? `<lastmod>${page.modified}</lastmod>` : ''}</url>`,
 		);
 	files.set(
 		urls.sitemap,

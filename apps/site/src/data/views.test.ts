@@ -71,7 +71,19 @@ it('按站点时区跨年分组；没有文章时各处都是空的', async () =
 	expect(prepared.posts[0]?.item.date).toEqual({ year: 2026, month: 1, day: 1 });
 	const empty = createData({ ...content, posts: [] });
 	expect(empty.archive).toEqual([]);
-	expect(empty.pageInfo(urls.home).modified).toBe(snapshot.generatedAt);
+	expect(empty.pageInfo(urls.home).modified).toBeUndefined();
+});
+
+it('发布当天的改动不算更新，隔天再改才写明更新日期', async () => {
+	const [entry] = snapshot.posts;
+	if (!entry) throw new Error('示例缺少文章');
+	const revised = async (contentUpdatedAt: string) => {
+		const post = { ...entry, publishedAt: '2025-12-31T16:05:00Z', contentUpdatedAt };
+		const prepared = await prepareContent({ ...snapshot, posts: [post] }, images, origin);
+		return prepared.posts[0]?.item.revisedText;
+	};
+	expect(await revised('2026-01-01T15:59:00Z')).toBeNull();
+	expect(await revised('2026-01-01T16:01:00Z')).toBe('2026 年 1 月 2 日');
 });
 
 it('导航固定三项，友链按次序排，标签去重', () => {
@@ -156,7 +168,10 @@ it('每类页面的 head 有绝对地址、分享图和结构化数据，文章�
 	for (const route of data.routes) {
 		const head = buildHead(data, route);
 		expect(head.description.length).toBeGreaterThan(0);
-		expect(head.canonical).toBe(absolute(route.url, origin));
+		// 找不到的页面会出现在任何地址上，不声明规范地址。
+		expect(head.canonical).toBe(
+			route.url === urls.notFound ? undefined : absolute(route.url, origin),
+		);
 		expect(head.twitter['twitter:image']).toBe(head.openGraph['og:image']);
 		expect(head.structured['@graph'].slice(0, 3).map((entry) => entry['@type'])).toEqual([
 			'WebSite',
@@ -242,6 +257,8 @@ it('文章改名时旧地址去重且现址优先，站点地图只列应索引�
 	expect(sitemap).not.toContain('line-breaks');
 	expect(sitemap).not.toContain('/search/');
 	expect(sitemap).toContain('/posts/compose/</loc><lastmod>2026-12-10T11:00:00Z</lastmod>');
+	// 说不上什么时候改过的页面不写日期，免得每次构建都像刚更新。
+	expect(sitemap).toContain('/friends/</loc></url>');
 });
 
 it('404 的字体样式不能产生供 Pagefind 误读的 HTML 目录', () => {

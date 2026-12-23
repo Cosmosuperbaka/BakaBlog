@@ -31,6 +31,8 @@ export async function prepareContent(
 		const { id, slug, title, category, updatedAt, contentUpdatedAt, canonicalUrl } = entry;
 		const publishedAt = published(entry);
 		const date = dateParts(publishedAt, site.timezone);
+		const dateText = fullDate(date);
+		const revised = fullDate(dateParts(contentUpdatedAt, site.timezone));
 		return {
 			id,
 			slug,
@@ -38,7 +40,9 @@ export async function prepareContent(
 			category,
 			publishedAt,
 			date,
-			dateText: fullDate(date),
+			dateText,
+			/** 发布之后又改过内容的日期；当天改的不算。 */
+			revisedText: contentUpdatedAt > publishedAt && revised !== dateText ? revised : null,
 			updatedAt,
 			contentUpdatedAt,
 			canonicalUrl,
@@ -60,6 +64,8 @@ export async function prepareContent(
 			return {
 				...asset,
 				full: asset.src,
+				// 正文栏最宽 45rem；认得 auto 的浏览器按实际显示的宽度挑。
+				sizes: 'auto, (min-width: 48rem) 45rem, 100vw',
 				sources: asset.variants.map(({ width, webp }) => ({ width, src: webp })),
 			};
 		},
@@ -89,7 +95,11 @@ export async function prepareContent(
 						{
 							type: 'element',
 							tagName: 'source',
-							properties: { type: 'image/avif', srcSet: srcset(asset, 'avif') },
+							properties: {
+								type: 'image/avif',
+								srcSet: srcset(asset, 'avif'),
+								sizes: node.properties.sizes,
+							},
 							children: [],
 						},
 						node,

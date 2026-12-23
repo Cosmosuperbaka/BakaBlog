@@ -2,6 +2,7 @@
 import '@bakablog/design/motion.css';
 import '@bakablog/typeset/typeset.css';
 import '../styles/base.css';
+import tokens from '@bakablog/design/tokens.css?raw';
 import mathStyle from 'katex/dist/katex.min.css?url';
 import Footer from '../components/Footer.astro';
 import Masthead from '../components/Masthead.astro';
@@ -16,6 +17,9 @@ const { site } = data;
 const { url } = Astro.props;
 const info = data.pageInfo(url);
 const head = buildHead(data, info);
+/** 手机浏览器的顶栏跟着纸色走；读者手动换昼夜时由 scripts/shell.ts 改。 */
+const [, day, night] = /--paper: light-dark\((.+?), (.+?)\)/u.exec(tokens) ?? [];
+const { analytics } = site;
 /*
  * 全站唯一的早期脚本，做首帧之前必须定下的三件事，不发请求：
  * 1. 昼夜，免得闪一下。只读本机存的偏好，存储不可用（隐私模式等）时跟随系统；昼夜开关（scripts/shell.ts）读写同一个键。
@@ -63,7 +67,9 @@ e.viewTransition.finished.finally(()=>name(tied,''));
 		{site.verification.google && <meta name="google-site-verification" content={site.verification.google} />}
 		{site.verification.bing && <meta name="msvalidate.01" content={site.verification.bing} />}
 		{site.verification.baidu && <meta name="baidu-site-verification" content={site.verification.baidu} />}
-		<link rel="canonical" href={head.canonical} />
+		<meta name="theme-color" media="(prefers-color-scheme: light)" content={day} />
+		<meta name="theme-color" media="(prefers-color-scheme: dark)" content={night} />
+		{head.canonical && <link rel="canonical" href={head.canonical} />}
 		<link rel="icon" href={urls.icon} />
 		<link rel="apple-touch-icon" href={urls.touchIcon} />
 		<link rel="manifest" href={urls.manifest} />
@@ -77,6 +83,8 @@ e.viewTransition.finished.finally(()=>name(tied,''));
 		<link rel="stylesheet" href={urls.fontStyle(url)} />
 		{Astro.props.math && <link rel="stylesheet" href={mathStyle} />}
 		<slot name="head" />
+		{analytics?.provider === 'umami' && <script is:inline defer src={analytics.scriptUrl} data-website-id={analytics.siteId}></script>}
+		{analytics?.provider === 'plausible' && <script is:inline defer src={analytics.scriptUrl} data-domain={analytics.siteId}></script>}
 	</head>
 	<body>
 		<a class="ui-skip" href="#ui-main">跳到正文</a>

@@ -39,6 +39,7 @@ const cover = post?.cover && !post.body.html.includes(post.cover.src) ? post.cov
 			<h1 class="title ui-rise" data-font="black" data-post-title data-phrases style="--i: 1" set:html={phrased(post.title)} />
 			<p class="facts ui-rise ui-rule" style="--i: 2" data-pagefind-ignore>
 				<time datetime={post.publishedAt}>{post.dateText}</time>
+				{post.revisedText && <span>更新于 <time datetime={post.contentUpdatedAt}>{post.revisedText}</time></span>}
 				<span>{post.words} 字</span>
 				<span>{post.readingMinutes} 分钟</span>
 			</p>
@@ -110,8 +111,7 @@ const cover = post?.cover && !post.body.html.includes(post.cover.src) ? post.cov
 		position: absolute;
 		inset-inline: 0;
 		inset-block-start: 0;
-		block-size: 1px;
-		background: var(--ink);
+		border-block-start: 1px solid var(--ink);
 		transform-origin: 100% 50%;
 		animation: ui-draw var(--t-rise) var(--ease-rise) var(--at, 0ms) backwards;
 	}
@@ -127,7 +127,8 @@ const cover = post?.cover && !post.body.html.includes(post.cover.src) ? post.cov
 		inline-size: 100%;
 	}
 	.prose {
-		--prose-bleed: 0px;
+		/* 正文栏两侧到纸边的留白；100vw 含滚动条，多让出一点。 */
+		--prose-bleed: max(0px, (min(100vw - 1rem, var(--page)) - 45rem) / 2 - var(--gutter));
 		margin-inline: auto;
 	}
 	.tags {
@@ -164,6 +165,11 @@ const cover = post?.cover && !post.body.html.includes(post.cover.src) ? post.cov
 	}
 	.beside__next {
 		text-align: end;
+	}
+	@media print {
+		.beside {
+			display: none;
+		}
 	}
 	@media (width < 40rem) {
 		.sheet {

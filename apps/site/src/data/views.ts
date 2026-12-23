@@ -19,14 +19,15 @@ export interface PageInfo {
 	url: string;
 	title: string;
 	description: string;
-	modified: string;
+	/** 内容最近一次改动的时间；说不上来的页面不写，免得每次构建都像刚改过。 */
+	modified?: string;
 	parent?: { url: string; title: string };
 	post?: PostItem;
 	noindex?: boolean;
 }
 
 export function createData(content: Content, publicCms?: string) {
-	const { origin, site, generatedAt, about } = content;
+	const { origin, site, about } = content;
 	function discussion(enabled: boolean, comments: PublicComment[]) {
 		return {
 			enabled,
@@ -70,10 +71,9 @@ export function createData(content: Content, publicCms?: string) {
 		};
 	}
 	const friends = content.friends.toSorted((left, right) => left.sort - right.sort);
-	const latest =
-		posts
-			.map((item) => item.updatedAt)
-			.toSorted((left, right) => Date.parse(right) - Date.parse(left))[0] ?? generatedAt;
+	const latest = posts
+		.map((item) => item.updatedAt)
+		.toSorted((left, right) => Date.parse(right) - Date.parse(left))[0];
 	const summary = site.description || site.subtitle || site.title;
 	const sections = {
 		posts: {
@@ -85,7 +85,6 @@ export function createData(content: Content, publicCms?: string) {
 		friends: {
 			url: urls.friends,
 			title: '友链',
-			modified: generatedAt,
 			description: `常去串门的地方 · ${summary}`,
 		},
 		about: {
@@ -109,20 +108,17 @@ export function createData(content: Content, publicCms?: string) {
 		{
 			url: urls.search,
 			title: '搜索',
-			modified: latest,
 			description: `在${site.title}里找文章`,
 			noindex: true,
 		},
 		{
 			url: urls.credits,
 			title: '致谢与开源许可',
-			modified: generatedAt,
 			description: '这个博客用到的字体与开源软件，以及它们的许可。',
 		},
 		{
 			url: urls.notFound,
 			title: '页面不存在',
-			modified: generatedAt,
 			description: '这个地址没有内容。',
 			noindex: true,
 		},
