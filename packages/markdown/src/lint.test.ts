@@ -1,14 +1,18 @@
 import { lintIssueSchema } from '@bakablog/contract';
 import { describe, expect, it } from 'vitest';
-import { lintFigures, lintPost } from './lint.ts';
+import { type LintInput, lintBody, lintFigures, lintPost } from './lint.ts';
 import { readBody } from './reading.ts';
 
 const context = {
 	mediaPaths: new Set(['/media/m1/sea.jpg']),
 	postSlugs: new Set(['hello']),
 };
-const lint = (body: string, extra: { summary?: string; tags?: string[] } = {}) =>
-	lintPost({ summary: '摘要', tags: ['标签'], ...extra }, readBody(body), context);
+const lint = (body: string, extra: Partial<LintInput> = {}) =>
+	lintPost(
+		{ summary: '摘要', tags: ['标签'], cover: { mediaId: 'm1', alt: '海' }, ...extra },
+		readBody(body),
+		context,
+	);
 const codes = (body: string) => lint(body).map((issue) => issue.code);
 
 describe('发布前检查', () => {
@@ -86,6 +90,14 @@ describe('发布前检查', () => {
 		]);
 	});
 
+	it('没有封面、封面失效与缺替代文字', () => {
+		const cover = (cover: LintInput['cover']) =>
+			lint('正文', { cover }).map((issue) => [issue.level, issue.code, issue.line]);
+		expect(cover(null)).toEqual([['hint', 'cover-missing', null]]);
+		expect(cover({ mediaId: 'm', alt: '海' })).toEqual([['error', 'cover-broken', null]]);
+		expect(cover({ mediaId: 'm1', alt: ' ' })).toEqual([['warning', 'cover-alt-missing', null]]);
+	});
+
 	it('失效的图片与站内链接是 error，并带行号', () => {
 		const issues = lint(
 			'第一行\n![图](/media/none/x.png)\n见[旧文](/posts/gone/#part)与[这篇](/posts/hello/)',
@@ -109,12 +121,55 @@ describe('发布前检查', () => {
 
 	it('图片缺替代文字或引用站外地址', () => {
 		expect(codes('![](/media/m1/sea.jpg)')).toEqual(['image-alt-missing']);
-		expect(codes('![图](https://example.com/a.png)')).toEqual(['image-external']);
+		for (const url of [
+			'https://example.com/a.png',
+			'a.png',
+			'/images/a.png',
+			'data:image/png,x',
+			'',
+		])
+			expect(lint(`![图](${url})`), url).toMatchObject([
+				{ level: 'error', code: 'image-external' },
+			]);
+	});
+
+	it('地址里的汉字写成原字或百分号编码都找得到', () => {
+		const paths = {
+			mediaPaths: new Set(['/media/m2/%E6%B5%B7.jpg']),
+			postSlugs: new Set<string>(),
+		};
+		const check = (body: string) => lintBody(readBody(body), paths).map(({ code }) => code);
+		expect(check('![图](/media/m2/海.jpg)[图](/media/m2/%E6%B5%B7.jpg#full)')).toEqual([]);
+		expect(check('![图](/media/m2/%E6%B5.jpg)')).toEqual(['media-missing']);
+	});
+
+	it('用不了的、少了协议的、跳不到的链接', () => {
+		const body = [
+			'## 海 边',
+			'##',
+			'[一](javascript:void) [二]() [三](http:/a)',
+			'[四](example.com/a) [五](第二节)',
+			'[六](#海边) [七](#%E6)',
+			'[好](#海-边) [好](#%E6%B5%B7-%E8%BE%B9) [好](#section) [好](#top) [好](#) [好](mailto:a@example.com)',
+			'[好](//example.com) [好](/about/) [好](?a) [好](../b/) <https://example.com> www.example.com',
+		].join('\n');
+		expect(lint(body).map(({ code, line }) => [code, line])).toEqual([
+			['link-unusable', 3],
+			['link-unusable', 3],
+			['link-unusable', 3],
+			['link-relative', 4],
+			['link-relative', 4],
+			['anchor-broken', 5],
+			['anchor-broken', 5],
+		]);
 	});
 
 	it('一级标题与跳级', () => {
 		expect(codes('# 标题')).toEqual(['heading-h1']);
 		expect(codes('## 二级\n\n#### 四级\n\n### 三级')).toEqual(['heading-skip']);
+		expect(lint('### 三级\n\n## 二级')).toMatchObject([
+			{ code: 'heading-skip', message: '正文的第一个标题请从二级起。', line: 1 },
+		]);
 	});
 
 	it('汉字之间的半角标点与点号省略号', () => {
@@ -177,8 +232,16 @@ describe('发布前检查', () => {
 			'你好,世界',
 			'<!-- a > 你好,世界 -->',
 			'</div>',
+			'',
+			'第四段 [注 https://example.com/a',
+			'你好,世界',
 		].join('\n');
-		expect(lint(body).map(({ line }) => line)).toEqual([3, 6]);
+		expect(lint(body).map(({ code, line }) => [code, line])).toEqual([
+			['punct-halfwidth', 3],
+			['html-unsupported', 5],
+			['punct-halfwidth', 6],
+			['punct-halfwidth', 11],
+		]);
 	});
 
 	it('引用式地址写重了，以先写的为准', () => {

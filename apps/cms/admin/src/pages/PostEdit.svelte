@@ -105,7 +105,7 @@ function carryOn() {
 /* ── 目录、字数与发布前检查；服务器复核过就以复核结果为准 ── */
 const review = new Review(() => ({
 	body: form.body,
-	post: { summary: form.summary, tags: [...form.tags] },
+	post: { summary: form.summary, tags: [...form.tags], cover: form.cover && { ...form.cover } },
 	context: siteIndex.ready
 		? {
 				mediaPaths: siteIndex.mediaPaths,

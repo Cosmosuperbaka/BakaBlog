@@ -1,4 +1,5 @@
 import type { Root } from 'hast';
+import type { Nodes } from 'mdast';
 import rehypeRaw from 'rehype-raw';
 import rehypeSanitize, { type Options } from 'rehype-sanitize';
 import { VFile } from 'vfile';
@@ -15,20 +16,32 @@ const validTag =
 const escapeText = (value: string) =>
 	value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
+/** 这一段 HTML 是不是写在文字中间。折叠块的标签只能单独成块。 */
+export const inlineHtml = (parent: Nodes | undefined) =>
+	!!parent &&
+	!['root', 'blockquote', 'listItem', 'containerDirective', 'footnoteDefinition'].includes(
+		parent.type,
+	);
+
 // 按完整标签取词，属性引号内的尖括号也属于这个标签。无法识别的尖括号按文字处理。
+const tokens =
+	/<!--[\s\S]*?(?:-->|$)|<\/?([a-zA-Z][\w:-]*)(?=[\t\n\f\r />])(?:[^<>"']|"[^"]*"|'[^']*')*>|</g;
+export const isAllowedTag = (name: string) => allowed.has(name.toLowerCase());
+const accepts = (tag: string, name: string, inline: boolean) =>
+	isAllowedTag(name) && !(inline && /^(?:details|summary)$/i.test(name)) && validTag.test(tag);
+
 export function filterRaw(value: string, inline: boolean) {
-	const tokens =
-		/<!--[\s\S]*?(?:-->|$)|<\/?([a-zA-Z][\w:-]*)(?=[\t\n\f\r />])(?:[^<>"']|"[^"]*"|'[^']*')*>|</g;
 	return value.replace(tokens, (tag: string, name?: string) => {
 		if (tag.startsWith('<!--')) return '';
-		const normalized = name?.toLowerCase();
-		return normalized &&
-			allowed.has(normalized) &&
-			!(inline && (normalized === 'details' || normalized === 'summary')) &&
-			validTag.test(tag)
-			? tag
-			: escapeText(tag);
+		return name && accepts(tag, name, inline) ? tag : escapeText(tag);
 	});
+}
+
+/** 会按原文显示的标签；结束标签跟着开头的那个，不另算。 */
+export function* rejectedTags(value: string, inline: boolean) {
+	for (const { 0: tag, 1: name, index } of value.matchAll(tokens))
+		if (name && !tag.startsWith('</') && !accepts(tag, name, inline))
+			yield { name: name.toLowerCase(), index };
 }
 
 const linkAttributes: NonNullable<Options['attributes']>[string] = [

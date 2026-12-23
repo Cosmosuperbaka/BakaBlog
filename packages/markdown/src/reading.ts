@@ -5,10 +5,12 @@
 import type { TextStats } from '@bakablog/contract';
 import type { Nodes, Parents, Root } from 'mdast';
 import { visit } from 'unist-util-visit';
+import { findMistakes, type Mistake } from './mistakes.ts';
+import { Passage } from './passage.ts';
 import { anchors } from './render/anchors.ts';
 import { type Excess, OverBudget } from './render/budget.ts';
 import { pairMarks } from './render/inline.ts';
-import { parseSource } from './render/parse.ts';
+import { calloutHead, callouts, parseSource } from './render/parse.ts';
 
 export interface Section {
 	depth: number;
@@ -19,29 +21,19 @@ export interface Section {
 	line: number;
 }
 
-/** 一段读得到的文字。行内代码、公式与网址各占一个空格。 */
-export class Passage {
-	text = '';
-	readonly #starts: { index: number; line: number }[] = [];
-	add(text: string, line: number) {
-		this.#starts.push({ index: this.text.length, line });
-		this.text += text;
-	}
-	/** 第 index 个字在正文的第几行。 */
-	lineAt(index: number) {
-		return this.#starts.findLast((start) => start.index <= index)?.line ?? 1;
-	}
-}
-
 export interface Reading {
 	stats: TextStats;
 	sections: Section[];
+	/** 全部标题的锚点，没有字的标题也有。 */
+	anchors: Set<string>;
+	/** 逐段读得到的文字。行内代码、公式与网址各占一个空格。 */
 	passages: Passage[];
 	images: { url: string; alt: string; line: number }[];
 	links: { url: string; line: number }[];
 	/** Mermaid 图表的源码。 */
 	diagrams: { value: string; line: number }[];
 	formulas: { value: string; display: boolean; line: number }[];
+	mistakes: Mistake[];
 	empty: boolean;
 	/** 写得太复杂，前台会整篇按原文显示：为什么，读到哪一行停下的。 */
 	plain: { reason: Excess; line: number } | null;
@@ -81,8 +73,6 @@ function htmlText(html: string) {
 	}
 }
 
-const byLine = (text: string) => text.split(/(?<=\n)/).entries();
-
 /** 成对的高亮、遮罩与注音符号，连同注音的读音，都不算正文的字。落单的照原样算。 */
 function hiddenMarks(children: readonly Nodes[]) {
 	const hidden = new Set<number>();
@@ -107,13 +97,14 @@ export function readBody(markdown: string): Reading {
 	const links: Reading['links'] = [];
 	const diagrams: Reading['diagrams'] = [];
 	const formulas: Reading['formulas'] = [];
-	const result = { passages, sections, images, links, diagrams, formulas };
+	const ids = new Set<string>();
+	const result = { passages, sections, anchors: ids, images, links, diagrams, formulas };
 	let tree: Root;
 	try {
 		tree = parseSource(markdown);
 	} catch (error) {
 		if (!(error instanceof OverBudget)) throw error;
-		return { ...result, stats: count([markdown], 0), empty: false, plain: error };
+		return { ...result, stats: count([markdown], 0), mistakes: [], empty: false, plain: error };
 	}
 
 	const addresses = new Map<string, string>();
@@ -128,11 +119,9 @@ export function readBody(markdown: string): Reading {
 		const hidden = hiddenMarks(parent.children);
 		for (const [i, node] of parent.children.entries()) {
 			if (hidden.has(i)) continue;
-			const line = node.position?.start.line ?? 1;
+			const line = node.position?.start.line ?? parent.position?.start.line ?? 1;
 			switch (node.type) {
 				case 'text':
-					for (const [j, text] of byLine(node.value)) emit(text, line + j);
-					break;
 				case 'gardenDelimiter':
 					emit(node.value, line);
 					break;
@@ -190,6 +179,7 @@ export function readBody(markdown: string): Reading {
 				inline(node, (part) => (text += part), true);
 				text = text.trim();
 				const id = anchor(text);
+				ids.add(id);
 				if (text) sections.push({ depth: node.depth, text, id, line });
 				words(node);
 				return;
@@ -200,7 +190,7 @@ export function readBody(markdown: string): Reading {
 				return;
 			case 'html': {
 				const passage = new Passage();
-				for (const [i, text] of byLine(htmlText(node.value))) passage.add(text, line + i);
+				passage.add(htmlText(node.value), line);
 				passages.push(passage);
 				return;
 			}
@@ -210,14 +200,25 @@ export function readBody(markdown: string): Reading {
 			case 'math':
 				formulas.push({ value: node.value, display: true, line });
 				return;
+			case 'blockquote': {
+				// 提示块的 `[!NOTE]` 是标记，不算字。
+				const first = node.children[0];
+				const head = first?.type === 'paragraph' ? first.children[0] : undefined;
+				if (head?.type !== 'text') break;
+				const mark = calloutHead(head.value, first?.position?.start.offset, markdown);
+				if (mark && callouts.has((mark[1] as string).toLowerCase()))
+					head.value = head.value.slice(mark[0].length);
+			}
 		}
 		if ('children' in node) for (const child of node.children) block(child);
 	}
+	const mistakes = findMistakes(tree, markdown);
 	block(tree);
 	const texts = passages.map((passage) => passage.text);
 	return {
 		...result,
 		stats: count(texts, images.length),
+		mistakes,
 		empty: tree.children.length === 0,
 		plain: null,
 	};

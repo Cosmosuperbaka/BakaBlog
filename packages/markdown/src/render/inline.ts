@@ -3,6 +3,7 @@ import { h } from 'hastscript';
 import type { Literal, PhrasingContent, Root } from 'mdast';
 import { htmlFlow } from 'micromark-core-commonmark';
 import type { Processor } from 'unified';
+import type { Point } from 'unist';
 import { visit } from 'unist-util-visit';
 import { addressEnd, bareAddresses, canStart } from '../address.ts';
 import type { Construct, TokenType } from './syntax.ts';
@@ -160,7 +161,7 @@ export function remarkMarks(this: Processor, source: string) {
 		.flat()
 		.map((extension) =>
 			extension.enter && 'literalAutolink' in extension.enter
-				? { ...extension, transforms: [linkAddresses] }
+				? { ...extension, transforms: [(root) => linkAddresses(root, source)] }
 				: extension,
 		);
 	data.fromMarkdownExtensions.push({
@@ -184,32 +185,52 @@ export function remarkMarks(this: Processor, source: string) {
 }
 
 /** 没合上的方括号里，裸网址在分词时放过了；解析完确认它不在链接里，再按同样的规则补上。 */
-function linkAddresses(root: Root) {
+function linkAddresses(root: Root, source: string) {
 	visit(root, (node, index, parent) => {
 		if (node.type === 'link' || node.type === 'linkReference') return 'skip';
 		if (node.type !== 'text' || !parent || index === undefined) return;
 		const { value } = node;
 		const found = bareAddresses(value);
 		if (!found.length) return;
+		// 文字里可能有转义，长度和源码对不上，所以位置按网址在源码里找。
+		const raw = source.slice(node.position?.start.offset, node.position?.end.offset);
+		let point = node.position?.start;
+		let read = 0;
 		const parts: PhrasingContent[] = [];
-		let last = 0;
-		const plain = (end: number) => {
-			if (end > last) parts.push({ type: 'text', value: value.slice(last, end) });
+		/** 添一截，它在源码里到第 end 个字符为止；找不到时给 -1，从这里起都不带位置。 */
+		const add = (part: PhrasingContent, end: number) => {
+			parts.push(part);
+			const start = point;
+			point = start && end !== -1 ? advance(start, raw.slice(read, end)) : undefined;
+			read = end;
+			if (start && point) part.position = { start, end: point };
 		};
+		let last = 0;
 		for (const { start, end, href } of found) {
-			plain(start);
-			parts.push({
-				type: 'link',
-				title: null,
-				url: href,
-				children: [{ type: 'text', value: value.slice(start, end) }],
-			});
+			const address = value.slice(start, end);
+			const at = point ? raw.indexOf(address, read) : -1;
+			if (start > last) add({ type: 'text', value: value.slice(last, start) }, at);
+			add(
+				{ type: 'link', title: null, url: href, children: [{ type: 'text', value: address }] },
+				at === -1 ? -1 : at + address.length,
+			);
 			last = end;
 		}
-		plain(value.length);
+		if (last < value.length) add({ type: 'text', value: value.slice(last) }, raw.length);
 		parent.children.splice(index, 1, ...(parts as typeof parent.children));
 		return index + parts.length;
 	});
+}
+
+/** 从 from 起走过一段源码后到了哪里。 */
+function advance(from: Point, passed: string): Point {
+	const lines = passed.split(/\r\n?|\n/);
+	const tail = (lines.at(-1) as string).length;
+	return {
+		line: from.line + lines.length - 1,
+		column: lines.length > 1 ? tail + 1 : from.column + tail,
+		offset: (from.offset ?? 0) + passed.length,
+	};
 }
 
 export const text = (value: string): Text => ({ type: 'text', value });

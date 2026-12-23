@@ -40,6 +40,11 @@ describe('字数', () => {
 		expect(words('从 $5 涨到 $10')).toBe(5);
 	});
 
+	it('提示块的标记不算字，标题照算', () => {
+		expect(words('> [!NOTE] 标题\n> 内容')).toBe(4);
+		expect(words('> [!INFO] 标题')).toBe(3);
+	});
+
 	it('换行标签隔开前后两个词', () => {
 		expect(words('one<br>two')).toBe(2);
 		expect(words('one<!-- a > b -->two')).toBe(1);
@@ -125,7 +130,8 @@ it('畸形的长文不会成倍变慢', () => {
 	const context = { mediaPaths: new Set<string>(), postSlugs: new Set<string>() };
 	const units = [
 		...['[', '![', '[a](', '](', '<', '` ', '$$a', '==', '{a|', '*a_', '**重点**的字，', '《,'],
-		...['a\n=\n', '> a\n\n', '- a\n\nb\n\n'],
+		...['a\n=\n', '> a\n\n', '- a\n\nb\n\n', '\n1、', '|a|\n', '\n:::', '<u>'],
+		...['$\\a ', '[a](/ ', '[^a]', '字    ', '>    ', '##字\n', '[a]: 字\n\n', '    字\n\na\n\n'],
 	];
 	for (const unit of units) {
 		const body = unit.repeat(60_000 / unit.length);

@@ -15,7 +15,7 @@ import { visit } from 'unist-util-visit';
 import { VFile } from 'vfile';
 import { webUrl } from '../address.ts';
 import { OverBudget, remarkBudget } from './budget.ts';
-import { clean, filterRaw } from './html.ts';
+import { clean, filterRaw, inlineHtml } from './html.ts';
 import { foldLines, isTag, remarkMarks, resolveMarks, splitLines, text } from './inline.ts';
 import { remarkFormulas } from './math.ts';
 
@@ -31,7 +31,8 @@ const parser = unified()
 const processor = (markdown: string) =>
 	parser().use(remarkFormulas, markdown).use(remarkMarks, markdown).use(remarkBudget, markdown);
 type State = Parameters<typeof defaultHandlers.paragraph>[0];
-const kinds = new Map(
+/** 提示块的种类与默认标题。 */
+export const callouts = new Map(
 	Object.entries({
 		note: '说明',
 		tip: '技巧',
@@ -40,6 +41,28 @@ const kinds = new Map(
 		caution: '危险',
 	}),
 );
+
+/** 引用块开头的 `[!种类]`，写成 `\[` 的不算。offset 是这一段从正文的哪里开始。 */
+export function calloutHead(value: string, offset: number | undefined, markdown: string) {
+	return markdown[offset ?? -1] === '[' ? /^\[!([^[\]\r\n]{1,40})\][ \t]*/u.exec(value) : null;
+}
+
+/** 能用的容器指令。 */
+export const containers = new Set(['details', 'poem']);
+
+/** 视频指令指向的页面；写法不对或不认识的平台给空，按原文显示。 */
+export function videoUrl(node: LeafDirective, source: string) {
+	const id = node.attributes?.id ?? '';
+	const bili = node.name === 'bilibili';
+	if (
+		node.children.length ||
+		!/^::[\w-]+(?:\[\])?\{\s*(?:#[\w-]+|id\s*=\s*(?:"[^"]*"|'[^']*'|[^\s}]+))\s*\}$/.test(source) ||
+		Object.keys(node.attributes ?? {}).length !== 1 ||
+		!(bili ? /^BV[A-Za-z0-9]{10}$/.test(id) : node.name === 'youtube' && /^[\w-]{11}$/.test(id))
+	)
+		return;
+	return bili ? `https://www.bilibili.com/video/${id}/` : `https://www.youtube.com/watch?v=${id}`;
+}
 
 /** 一句话的引文排成大字，长引文保持正文字号。门槛按全角字数估算，大约是大字的三行。 */
 const pullLimit = 60;
@@ -63,12 +86,13 @@ function quote(state: State, node: Blockquote, markdown: string) {
 	if (isTag(first, 'p')) {
 		const head = first.children[0];
 		const match =
-			head?.type === 'text' &&
-			markdown[first.position?.start.offset ?? -1] === '[' &&
-			/^\[!(note|tip|important|warning|caution)\][ \t]*/i.exec(head.value);
-		if (match && head.type === 'text') {
-			const kind = (match[1] as string).toLowerCase();
-			head.value = head.value.slice(match[0].length);
+			head?.type === 'text'
+				? calloutHead(head.value, first.position?.start.offset, markdown)
+				: null;
+		const kind = match?.[1]?.toLowerCase() ?? '';
+		const name = callouts.get(kind);
+		if (name && head?.type === 'text') {
+			head.value = head.value.slice(match?.[0].length);
 			const [title = [], ...rest] = splitLines(first.children);
 			// 标题独占首行，正文里的硬换行仍交给段落本身处理。
 			first.children = afterFirstLine(first.children);
@@ -92,9 +116,7 @@ function quote(state: State, node: Blockquote, markdown: string) {
 					{ dataKind: kind },
 					h(
 						'p.md-callout-title',
-						title.length && title.some((n) => n.type !== 'text' || n.value)
-							? title
-							: kinds.get(kind),
+						title.length && title.some((n) => n.type !== 'text' || n.value) ? title : name,
 					),
 					h('div.md-callout-body', body),
 				),
@@ -214,17 +236,7 @@ export function parse(markdown: string, forExcerpt = false) {
 			hasRaw = true;
 			return {
 				type: 'raw',
-				value: filterRaw(
-					node.value,
-					!!parent &&
-						![
-							'root',
-							'blockquote',
-							'listItem',
-							'containerDirective',
-							'footnoteDefinition',
-						].includes(parent.type),
-				),
+				value: filterRaw(node.value, inlineHtml(parent)),
 				...(node.position && { position: node.position }),
 			};
 		},
@@ -262,31 +274,19 @@ export function parse(markdown: string, forExcerpt = false) {
 		},
 		blockquote: (state, node: Blockquote) => quote(state, node, markdown),
 		leafDirective(state, node: LeafDirective) {
-			const id = node.attributes?.id ?? '';
-			const bili = node.name === 'bilibili';
-			if (
-				node.children.length ||
-				!/^::[\w-]+(?:\[\])?\{\s*(?:#[\w-]+|id\s*=\s*(?:"[^"]*"|'[^']*'|[^\s}]+))\s*\}$/.test(
-					source(node),
-				) ||
-				Object.keys(node.attributes ?? {}).length !== 1 ||
-				!(bili ? /^BV[A-Za-z0-9]{10}$/.test(id) : node.name === 'youtube' && /^[\w-]{11}$/.test(id))
-			)
-				return literal(state, node);
-			const href = bili
-				? `https://www.bilibili.com/video/${id}/`
-				: `https://www.youtube.com/watch?v=${id}`;
+			const href = videoUrl(node, source(node));
+			if (!href) return literal(state, node);
 			return positioned(
 				h(
 					'figure.md-video',
-					{ dataProvider: node.name, dataId: id },
-					h('a', { href }, bili ? '在哔哩哔哩观看' : '在 YouTube 观看'),
+					{ dataProvider: node.name, dataId: node.attributes?.id },
+					h('a', { href }, node.name === 'bilibili' ? '在哔哩哔哩观看' : '在 YouTube 观看'),
 				),
 				node,
 			);
 		},
 		containerDirective(state, node: ContainerDirective) {
-			if (node.name !== 'details' && node.name !== 'poem') return literal(state, node);
+			if (!containers.has(node.name)) return literal(state, node);
 			const head = node.children[0];
 			const hasLabel = head?.type === 'paragraph' && head.data?.directiveLabel;
 			const body = state.all(hasLabel ? { ...node, children: node.children.slice(1) } : node);

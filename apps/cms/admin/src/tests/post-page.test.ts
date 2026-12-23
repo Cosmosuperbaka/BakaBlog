@@ -273,7 +273,7 @@ class InlineWorker {
 it('停笔后数字数、列大纲并检查；链接到正在写的这一篇不算失效', async () => {
 	await import('../lib/review.worker.ts');
 	vi.stubGlobal('Worker', InlineWorker);
-	const { type } = await open(original);
+	const { type } = await open({ ...original, cover: { mediaId: 'lost', alt: '' } });
 	siteIndex.ready = true;
 	type('slug', 'being-written');
 	type('body', '## 海边\n\n见[这篇](/posts/being-written/)与[旧文](/posts/gone/)。');
@@ -284,10 +284,11 @@ it('停笔后数字数、列大纲并检查；链接到正在写的这一篇不�
 	expect(query('[aria-current="true"]').textContent).toBe('海边');
 	const issues = () =>
 		[...drawer().querySelectorAll('[data-level="error"]')].map((node) => node.textContent);
-	expect(issues()).toEqual([expect.stringContaining('gone 不存在')]);
+	const cover = expect.stringContaining('封面图不在媒体库里');
+	expect(issues()).toEqual([cover, expect.stringContaining('gone 不存在')]);
 	type('body', '改好了');
 	await vi.waitFor(() => {
 		flushSync();
-		expect(issues()).toEqual([]);
+		expect(issues()).toEqual([cover]);
 	});
 });
