@@ -267,4 +267,9 @@ it('IPv6 一户算一个来源，同一大段另有合计，留言与友链各�
 	f.tick(86_400_000);
 	expect(await comment('2001:db8:0:107::1')).toBe(200);
 	for (let i = 0; i < 6; i++) expect(await comment(`192.0.2.${i}`)).toBe(200);
+	// 有的代理把端口也写进来，换端口不算换来源。
+	expect(await comment('192.0.2.100:4431')).toBe(200);
+	expect(await comment('192.0.2.100:4432')).toBe(429);
+	expect(await comment('[2001:db8:1::1]:4431')).toBe(200);
+	expect(await comment('[2001:db8:1::2]')).toBe(429);
 });

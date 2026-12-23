@@ -21,11 +21,15 @@ function normalize(address: string | undefined) {
 	return invalid('$', '无法确定来源地址');
 }
 
+/** 有的代理把端口也写进转发头：198.51.100.7:4431、[2001:db8::1]:4431。 */
+const withoutPort = (value: string) =>
+	/^\[(.+)\](?::\d+)?$/.exec(value)?.[1] ?? /^([\d.]+):\d+$/.exec(value)?.[1] ?? value;
+
 export function clientAddress(c: Context, trustedHops: number) {
 	const peer = normalize(getConnInfo(c).remote.address);
 	if (trustedHops === 0) return peer;
 	const chain = c.req.header('X-Forwarded-For')?.split(',');
-	return normalize(chain?.at(-trustedHops)?.trim());
+	return normalize(withoutPort(chain?.at(-trustedHops)?.trim() ?? ''));
 }
 
 /**
