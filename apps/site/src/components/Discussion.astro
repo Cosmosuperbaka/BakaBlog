@@ -19,7 +19,7 @@ type Floor = Discussion['floors'][number];
 type Entry = Floor | Floor['replies'][number];
 const entries = (floor: Floor) => [floor as Entry, ...floor.replies];
 ---
-<section class="talk" id="talk" aria-labelledby="talk-head" data-pagefind-ignore>
+<section class="talk" aria-labelledby="talk-head" data-pagefind-ignore>
 	<h2 class="talk__head ui-rise ui-rule" data-font="black" id="talk-head">{postId ? '评论' : '留言板'}<span class="talk__count" data-font="latin">{count > 0 ? count : ''}</span></h2>
 
 	{count > 0 && <ol class="floors" role="list">
