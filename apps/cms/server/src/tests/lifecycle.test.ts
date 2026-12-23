@@ -44,6 +44,38 @@ it('修订的固定窗口含第十分钟，越界一毫秒即另存，跨操作�
 	expect(versions[1]?.createdAt).toBe(saved.contentUpdatedAt);
 });
 
+it('一次删掉或换掉一大段就另起修订，窗口里写过的内容找得回来', async () => {
+	const f = await fixture();
+	await f.login();
+	const long = Array.from({ length: 1000 }, (_, i) => String.fromCharCode(0x4e00 + i)).join('');
+	const bodies = async (...steps: string[]) => {
+		const { id } = await success(c.postSchema, f.request('postCreate', { data: draft }), 201);
+		for (const [i, body] of steps.entries())
+			await success(
+				c.postSchema,
+				f.request('postUpdate', { params: { id }, data: { expectedVersion: i + 1, body } }),
+			);
+		return f.db
+			.prepare("SELECT data->>'body' AS body FROM revisions WHERE post_id=? ORDER BY rowid")
+			.all(id)
+			.map((row) => row.body);
+	};
+	expect(await bodies(long, '')).toEqual([long, '']);
+	expect(await bodies(long, long.slice(0, 700), long.slice(0, 400))).toEqual([
+		long,
+		long.slice(0, 700),
+		long.slice(0, 400),
+	]);
+	// 整篇换成一样长的别的内容，或从中间挖掉一段，都算。
+	const other = '新'.repeat(1000);
+	expect(await bodies(long, other)).toEqual([long, other]);
+	const holed = long.slice(0, 300) + long.slice(501);
+	expect(await bodies(long, holed)).toEqual([long, holed]);
+	const trimmed = long.slice(0, 300) + long.slice(500);
+	expect(await bodies(long, trimmed, `${trimmed}又写了一段`)).toEqual([`${trimmed}又写了一段`]);
+	expect(await bodies('甲'.repeat(500), '甲'.repeat(250))).toHaveLength(2);
+});
+
 it('发布过的地址在撤稿后继续保留，切回旧址、去重与契约上限', async () => {
 	const f = await fixture();
 	await f.login();

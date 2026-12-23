@@ -51,6 +51,16 @@ function writeVersion<T extends { id: string; version: number }>(
 	return collection.update(item.id, { ...item, version: item.version + 1 });
 }
 
+/** 从 before 改到 after，中间被删掉或换掉的有多少个字。 */
+function removed(before: string, after: string) {
+	const most = Math.min(before.length, after.length);
+	let head = 0;
+	while (head < most && before[head] === after[head]) head++;
+	let tail = 0;
+	while (tail < most - head && before.at(-1 - tail) === after.at(-1 - tail)) tail++;
+	return before.length - head - tail;
+}
+
 const publishedOrder = "ORDER BY data ->> 'publishedAt' DESC, rowid DESC";
 const sortOrder = "ORDER BY data ->> 'sort', rowid";
 const due = "deleted_at IS NULL AND status='scheduled' AND scheduled_at<=?";
@@ -148,7 +158,8 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 		const time = deps.now();
 		const last = db
 			.prepare(
-				'SELECT id,actor_key,opened_at,sealed,words FROM revisions WHERE post_id=? ORDER BY rowid DESC LIMIT 1',
+				`SELECT id,actor_key,opened_at,sealed,words,data->>'body' AS body FROM revisions
+				WHERE post_id=? ORDER BY rowid DESC LIMIT 1`,
 			)
 			.get(post.id);
 		const merge =
@@ -156,7 +167,8 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 			!restore &&
 			!last.sealed &&
 			last.actor_key === key &&
-			time.getTime() - Number(last.opened_at) <= 600_000;
+			time.getTime() - Number(last.opened_at) <= 600_000 &&
+			removed(String(last.body), post.body) <= 200;
 		const id = merge ? String(last.id) : newId();
 		const data = JSON.stringify(
 			postRevisionSchema.parse({
