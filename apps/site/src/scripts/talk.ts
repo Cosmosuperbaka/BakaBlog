@@ -17,6 +17,7 @@ export function setupTalk() {
 
 	for (const button of document.querySelectorAll<HTMLButtonElement>('[data-reply]')) {
 		button.addEventListener('click', () => {
+			forget();
 			replyTo(button.dataset.reply ?? null, button.dataset.floor);
 			form.scrollIntoView({
 				block: 'center',
@@ -25,9 +26,12 @@ export function setupTalk() {
 			form.querySelector('textarea')?.focus({ preventScroll: true });
 		});
 	}
-	form.querySelector('[data-reply-cancel]')?.addEventListener('click', () => replyTo(null));
+	form.querySelector('[data-reply-cancel]')?.addEventListener('click', () => {
+		forget();
+		replyTo(null);
+	});
 
-	setupForm({
+	const forget = setupForm({
 		form,
 		kind: 'comment',
 		values: (text) => ({
@@ -48,6 +52,7 @@ export function setupTalk() {
 			'rate-limited': '提交得有点快，过一会儿再试。内容还在。',
 			closed: '这里刚刚关闭了留言，没能提交。',
 			'too-large': '内容太长了，删短一些再提交。',
+			server: '这边出了点问题，没能收下。过一会儿再试，内容还在。',
 			network: '没能连上，检查一下网络再试。内容还在。',
 		},
 		onOtherField(field) {

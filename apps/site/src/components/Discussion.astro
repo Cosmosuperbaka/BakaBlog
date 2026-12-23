@@ -24,7 +24,8 @@ const entries = (floor: Floor) => [floor as Entry, ...floor.replies];
 
 	{count > 0 && <ol class="floors" role="list">
 		{discussion.floors.map((floor) => <li class="floor ui-rise ui-line">
-			<span class="floor__no" data-font="latin" aria-label={`第 ${floor.floor} 楼`}>{String(floor.floor).padStart(2, '0')}</span>
+			<span class="floor__no" data-font="latin" aria-hidden="true">{String(floor.floor).padStart(2, '0')}</span>
+			<span class="ui-sr">第 {floor.floor} 楼</span>
 			<div class="floor__body">
 				{entries(floor).map((entry, index) => <article class:list={['note', { 'note--reply': index > 0 }]}>
 					<header class="note__head">
@@ -36,7 +37,7 @@ const entries = (floor: Floor) => [floor as Entry, ...floor.replies];
 					</header>
 					<p class="note__body ui-text">{entry.body.split('\n').map((line, row) => <>{row > 0 && <br />}{line}</>)}</p>
 				</article>)}
-				{discussion.endpoint && <button type="button" class="floor__reply" data-reply={floor.id} data-floor={floor.floor} data-needs-js><span class="ui-ink">回复</span></button>}
+				{discussion.endpoint && <button type="button" class="floor__reply" data-reply={floor.id} data-floor={floor.floor} data-needs-js><span class="ui-ink">回复</span><span class="ui-sr">第 {floor.floor} 楼</span></button>}
 			</div>
 		</li>)}
 	</ol>}
@@ -76,6 +77,12 @@ const entries = (floor: Floor) => [floor as Entry, ...floor.replies];
 	.talk {
 		margin-block-start: 4.5rem;
 		scroll-margin-block-start: 2rem;
+	}
+	@media print {
+		.talk:not(:has(.floors)),
+		.talk__state {
+			display: none;
+		}
 	}
 	.talk__head {
 		display: flex;

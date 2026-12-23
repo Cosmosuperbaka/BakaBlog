@@ -33,14 +33,14 @@ it.each([
 it('没有地址或本地就不合格时不发请求，并指出是哪一栏', async () => {
 	const request = vi.fn<typeof fetch>();
 	expect(await submit('comment', null, comment, request)).toEqual({ status: 'closed' });
-	for (const [kind, input, field] of [
+	for (const [kind, input, ...fields] of [
 		['comment', { ...comment, nickname: ' ' }, 'nickname'],
 		['comment', { ...comment, website: '无效地址' }, 'website'],
+		['comment', { ...comment, body: '', nickname: '' }, 'nickname', 'body'],
 		['friend', { ...friend, url: 'example.com' }, 'url'],
-		['friend', { ...friend, email: '不是邮箱' }, 'email'],
-		['friend', { ...friend, description: '' }, 'description'],
+		['friend', { ...friend, description: '', email: '不是邮箱' }, 'description', 'email'],
 	] as const)
-		expect(await submit(kind, endpoint, input, request)).toEqual({ status: 'invalid', field });
+		expect(await submit(kind, endpoint, input, request)).toEqual({ status: 'invalid', fields });
 	expect(request).not.toHaveBeenCalled();
 });
 
@@ -49,7 +49,8 @@ it.each([
 	[403, 'closed'],
 	[404, 'closed'],
 	[413, 'too-large'],
-	[503, 'network'],
+	[500, 'server'],
+	[503, 'server'],
 ] as const)('处理 HTTP %i', async (status, result) => {
 	const request = async () => new Response(null, { status });
 	expect(await submit('friend', endpoint, friend, request)).toEqual({ status: result });
@@ -63,16 +64,16 @@ it('服务端指出的字段与已不存在的回复目标都能定位，未知�
 		);
 	expect(await submit('comment', endpoint, comment, refuse('nickname'))).toEqual({
 		status: 'invalid',
-		field: 'nickname',
+		fields: ['nickname'],
 	});
 	expect(await submit('comment', endpoint, comment, refuse('别的'))).toEqual({
 		status: 'invalid',
-		field: null,
+		fields: [],
 	});
 	const gone = async () => new Response(null, { status: 404 });
 	expect(await submit('comment', endpoint, { ...comment, parentId: 'missing' }, gone)).toEqual({
 		status: 'invalid',
-		field: 'parentId',
+		fields: ['parentId'],
 	});
 });
 

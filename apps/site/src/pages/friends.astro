@@ -37,7 +37,7 @@ const card = [
 	{friendApply.enabled && <section class="apply ui-rise ui-rule ui-rule--top" style="--i: 3" aria-labelledby="apply">
 		<div class="apply__about">
 			<h2 data-font="black" id="apply">申请友链</h2>
-			<p>提交后会直接进我的后台，看过就加上。</p>
+			<p class="apply__lead" data-phrases set:html={phrased('提交后会直接进我的后台，看过就加上。')} />
 			<dl>
 				{card.map(([label, value, font]) => value && <div><dt>{label}</dt><dd data-font={font}>{value}</dd></div>)}
 			</dl>
@@ -61,7 +61,7 @@ const card = [
 						<span class="ui-field__error" id="apply-avatarUrl" data-error-for="avatarUrl"></span>
 					</label>
 					<label class="ui-field">
-						<span class="ui-field__label" data-font="bold">邮箱<span class="ui-field__hint" data-font="serif">选填，加好后通知你</span></span>
+						<span class="ui-field__label" data-font="bold">邮箱<span class="ui-field__hint" data-font="serif">选填，只有我看得到</span></span>
 						<input name="email" type="email" maxlength="254" autocomplete="email" data-font="mono" aria-describedby="apply-email" />
 						<span class="ui-field__error" id="apply-email" data-error-for="email"></span>
 					</label>
@@ -164,6 +164,9 @@ const card = [
 		font-size: 1.75rem;
 		line-height: 1.4;
 	}
+	.apply__lead {
+		text-wrap: balance;
+	}
 	.apply dl {
 		margin-block-start: 1.5rem;
 		padding-block-start: 1rem;
@@ -227,5 +230,10 @@ const card = [
 		font-size: 2.125rem;
 		font-style: italic;
 		line-height: 1.2;
+	}
+	@media print {
+		.apply {
+			display: none;
+		}
 	}
 </style>
