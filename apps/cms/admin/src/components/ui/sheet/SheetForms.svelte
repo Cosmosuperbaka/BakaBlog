@@ -7,7 +7,6 @@ import FormSection from '../FormSection.svelte';
 import Input from '../Input.svelte';
 import Segmented from '../Segmented.svelte';
 import Select from '../Select.svelte';
-import Switch from '../Switch.svelte';
 import TagInput from '../TagInput.svelte';
 import Textarea from '../Textarea.svelte';
 
@@ -18,7 +17,6 @@ let channel = $state<string | undefined>('life');
 let tags = $state(['散步', '随笔', '春']);
 let status = $state<string | undefined>(undefined);
 let comments = $state(true);
-let auto = $state(false);
 let pin = $state(true);
 let query = $state('');
 </script>
@@ -64,13 +62,11 @@ let query = $state('');
 	</FormSection>
 
 	<div class="stack">
-		<FormSection title="勾选与开关" description="要和表单一起保存的用复选框；立即生效的用开关。">
+		<FormSection title="勾选" description="和表单里的其他栏目一起保存。">
 			<Checkbox bind:checked={comments} hint="关掉后已有留言仍然显示">开放留言</Checkbox>
 			<Checkbox bind:checked={pin}>置顶</Checkbox>
 			<Checkbox indeterminate>部分选中</Checkbox>
 			<Checkbox disabled>不可用</Checkbox>
-			<Switch bind:checked={auto} hint="公开内容变化后自动触发前台重建">自动部署</Switch>
-			<Switch disabled checked>不可用</Switch>
 		</FormSection>
 		<FormSection title="工具栏" description="列表上方的筛选：分段选择选中即生效，搜索框紧凑一档。">
 			<div class="toolbar">
