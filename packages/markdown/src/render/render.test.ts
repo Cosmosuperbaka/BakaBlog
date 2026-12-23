@@ -49,6 +49,10 @@ describe('共享正文', () => {
 		expect(result.html).toContain('甲<strong>乙</strong>。下一行 English 한국かな<br>');
 		expect(result.html).toMatch(/硬<br>\s*换。<del>取消：<\/del>后面、<em>小心：<\/em>前方/);
 	});
+	it('单个波浪号表示范围，不是删除线', async () => {
+		const source = '10~20 度，30~40 度；H~2~O';
+		expect((await render(`${source}；~~旧~~新`)).html).toBe(`<p>${source}；<del>旧</del>新</p>`);
+	});
 	it('标记跨越强调和链接，代码、转义、实体和不匹配的定界符保留', async () => {
 		const tree = await document(
 			'||**遮住** 和 [书](/a)|| ==*突出*== {**漢字**|[かんじ](/b)}，\u0060||码||\u0060 $x||y$；a || b || c，a == b == c，\\|\\|普通\\|\\|，&#61;&#61;原文==，{ 缺|音}，||未闭',

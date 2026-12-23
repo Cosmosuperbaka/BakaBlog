@@ -21,9 +21,10 @@ import { foldLines, isTag, remarkMarks, resolveMarks, splitLines, text } from '.
 export type Slot = Code | { type: 'math' | 'inlineMath'; value: string };
 const parser = unified()
 	.use(remarkParse)
-	.use(remarkGfm)
+	// 单个 `~` 在中文里表示范围（10~20 度），只认 `~~删除~~`。
+	.use(remarkGfm, { singleTilde: false })
 	.use(remarkCjkFriendly)
-	.use(cjkStrike)
+	.use(cjkStrike, { singleTilde: false })
 	.use(remarkMath)
 	.use(remarkDirective);
 type State = Parameters<typeof defaultHandlers.paragraph>[0];
