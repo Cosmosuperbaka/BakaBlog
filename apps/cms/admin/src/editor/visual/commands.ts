@@ -288,7 +288,9 @@ export const leaveWrap: Action = (state, dispatch) => {
 	return lift(state, dispatch);
 };
 
+/** 标题写不了硬换行，不接手，留给回车处理。 */
 export const hardBreak: Action = chainCommands(exitCode, (state, dispatch) => {
+	if (state.selection.$from.parent.type === nodes.heading) return false;
 	dispatch?.(state.tr.replaceSelectionWith(nodes.hard_break.create()).scrollIntoView());
 	return true;
 });

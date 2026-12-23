@@ -44,7 +44,7 @@ abstract class ControlView implements NodeView {
 		this.view.dispatch(this.view.state.tr.setNodeAttribute(at, name, value));
 	}
 	/** 单行输入：每次输入都写回属性，回车把光标交还正文。 */
-	protected input(name: string, label: string, className: string, clean = (text: string) => text) {
+	protected input(name: string, label: string, className: string) {
 		const input = element('input', {
 			type: 'text',
 			class: className,
@@ -53,11 +53,7 @@ abstract class ControlView implements NodeView {
 			autocomplete: 'off',
 		});
 		input.value = this.node.attrs[name];
-		input.addEventListener('input', () => {
-			const value = clean(input.value);
-			if (value !== input.value) input.value = value;
-			this.set(name, value);
-		});
+		input.addEventListener('input', () => this.set(name, input.value));
 		input.addEventListener('keydown', (event) => {
 			if (event.key !== 'Enter' || event.isComposing) return;
 			event.preventDefault();
@@ -106,10 +102,7 @@ class CodeView extends ControlView {
 		super(node, view, position);
 		this.select = element('select', { class: 'md-code-lang', 'aria-label': '代码语言' });
 		this.select.addEventListener('change', () => this.set('lang', this.select.value));
-		// 文件名写在双引号里，里面不能再有双引号。
-		this.title = this.input('title', '文件名（可不填）', 'md-code-title', (text) =>
-			text.replaceAll('"', ''),
-		);
+		this.title = this.input('title', '文件名（可不填）', 'md-code-title');
 		this.contentDOM = element('code', { spellcheck: 'false' });
 		this.dom = element('div', { class: 'md-code' }, [
 			element('div', { class: 'md-code-head', contenteditable: 'false' }, [

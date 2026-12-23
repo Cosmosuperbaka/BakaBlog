@@ -432,7 +432,7 @@ export function visualSurface(parent: HTMLElement, text: string, host: SurfaceHo
 					[keys.redo]: redo,
 					'Mod-y': redo,
 					Enter: enter,
-					'Shift-Enter': hardBreak,
+					'Shift-Enter': chainCommands(hardBreak, enter),
 					Tab: indent,
 					'Shift-Tab': outdent,
 					Backspace: chainCommands(undoInputRule, backspaceRaw, unwrapStart),

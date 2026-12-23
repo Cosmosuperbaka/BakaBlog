@@ -91,10 +91,10 @@ function type(value: string) {
 		if (!handled) target.dispatch(target.state.tr.insertText(char, from, to));
 	}
 }
-function press(key: string) {
+function press(key: string, modifiers: KeyboardEventInit = {}) {
 	const target = view();
 	target.someProp('handleKeyDown', (handle) =>
-		handle(target, new KeyboardEvent('keydown', { key })),
+		handle(target, new KeyboardEvent('keydown', { key, ...modifiers })),
 	);
 }
 
@@ -135,6 +135,21 @@ describe('边打边转换', () => {
 		press('Enter');
 		type('段落');
 		expect(text).toBe('- 甲\n- 乙\n\n段落');
+	});
+});
+
+describe('段落里换行', () => {
+	it('正文里 Shift+回车是硬换行；标题写不了，另起一段', () => {
+		open('');
+		type('甲');
+		press('Enter', { shiftKey: true });
+		type('乙');
+		expect(text).toBe('甲\\\n乙');
+		surface.set('');
+		type('## 甲');
+		press('Enter', { shiftKey: true });
+		type('乙');
+		expect(text).toBe('## 甲\n\n乙');
 	});
 });
 
