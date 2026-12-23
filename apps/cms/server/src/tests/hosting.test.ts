@@ -28,6 +28,13 @@ it('管理页面回退、缓存、安全响应头和保留路径', async () => {
 });
 it('内部异常记录请求方法、路由与栈位置，响应不泄露细节', async () => {
 	const error = vi.fn();
+	// 升级后还开着的旧页面来要旧脚本，不能拿首页顶替；没有登记过的发现地址也一样。
+	for (const path of [
+		'/app-Old12345.js',
+		'/assets/a/b.css',
+		'/.well-known/oauth-protected-resource',
+	])
+		await failure(app.request(path), 404, 'not_found');
 	const f = await fixture({}, { logger: { error } });
 	await f.login();
 	f.db.exec('DROP TABLE posts');

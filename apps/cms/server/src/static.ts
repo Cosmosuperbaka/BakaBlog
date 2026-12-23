@@ -17,7 +17,7 @@ export function adminFiles(directory: string) {
 			if (
 				error instanceof Error &&
 				'code' in error &&
-				['ENOENT', 'ENOTDIR'].includes(String(error.code))
+				['ENOENT', 'ENOTDIR', 'ENAMETOOLONG'].includes(String(error.code))
 			)
 				return null;
 			throw error;
@@ -30,7 +30,7 @@ export function adminFiles(directory: string) {
 		} catch {
 			return invalid('path', '资源路径无效');
 		}
-		if (/^\/(?:api|media|mcp)(?:\/|$)/.test(path)) return missing();
+		if (/^\/(?:api|media|mcp|\.well-known)(?:\/|$)/.test(path)) return missing();
 		if (path.startsWith('//')) invalid('path', '资源路径无效');
 		const parts = path.slice(1).split('/');
 		if (
@@ -44,7 +44,10 @@ export function adminFiles(directory: string) {
 			)
 		)
 			invalid('path', '资源路径无效');
-		const target = (await file(parts.join(sep))) ?? (await file('index.html')) ?? missing();
+		// 带扩展名的找不到就是没有：升级后还开着的旧页面来要旧脚本，回首页只会让它报看不懂的错。
+		const page = !/\.\w+$/.test(path);
+		const target =
+			(await file(parts.join(sep))) ?? (page ? await file('index.html') : null) ?? missing();
 		const immutable = /[-.][A-Za-z0-9_-]{8,}\.(?:js|css|woff2?|png|svg|webp)$/i.test(target);
 		return new Response(await readFile(target), {
 			headers: {
