@@ -1,4 +1,7 @@
+import { once } from 'node:events';
 import { mkdtempSync, readFileSync, rmSync, statSync, unlinkSync, utimesSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import sharp from 'sharp';
@@ -144,4 +147,32 @@ it.each([
 		message: expect.stringContaining(`${id}（${filename}，${width} × ${height}）`),
 		cause: expect.any(Error),
 	});
+});
+
+it.each([404, 500])('媒体库回 %i：确实没有的图跳过并说明，别的失败仍然中断构建', async (status) => {
+	const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+	const server = createServer((_, response) => response.writeHead(status).end()).listen(0);
+	await once(server, 'listening');
+	const item = {
+		id: 'gone',
+		filename: '海.png',
+		width: 2,
+		height: 3,
+		size: 9,
+		mime: 'image/png' as const,
+		sha256: digest('gone'),
+		path: '/media/gone/海.png',
+		createdAt: '2026-01-01T00:00:00Z',
+	};
+	try {
+		const base = `http://localhost:${(server.address() as AddressInfo).port}`;
+		const result = publishImages({ media: [item] }, base);
+		if (status === 404) {
+			expect(await result).toEqual([]);
+			expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('海.png'));
+		} else await expect(result).rejects.toThrow('HTTP 500');
+	} finally {
+		server.close();
+		warn.mockRestore();
+	}
 });

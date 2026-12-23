@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildPath, type ExportSnapshot, floors } from '@bakablog/contract';
 import { XMLParser } from 'fast-xml-parser';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { buildFixture } from '../../fixtures/build.ts';
 import { decoratePost } from './body.ts';
 import { buildHead, jsonLd } from './head.ts';
@@ -123,13 +123,72 @@ it('正文原图链接也要改写，外部图片不能让静态阅读发起第�
 	expect(html).toContain('href="/media/wave.webp"');
 	expect(html).not.toContain('.png');
 	expect(html).toContain('外图');
-	await expect(
-		prepareContent(
-			{ ...snapshot, posts: [{ ...entry, body }] },
-			images.filter((image) => image.id !== 'wave'),
-			origin,
-		),
-	).rejects.toThrow(/图片/);
+});
+
+/** 只渲染一段正文，用来看失效的图怎么退。 */
+async function renderBody(body: string, records = images) {
+	const [entry] = snapshot.posts;
+	if (!entry) throw new Error('示例缺少文章');
+	const prepared = await prepareContent(
+		{ ...snapshot, posts: [{ ...entry, title: '看海', body }] },
+		records,
+		origin,
+	);
+	return prepared.posts[0]?.body.html.replaceAll('\n', '');
+}
+
+it.each([
+	['有替代文字', '![浪](/media/gone/a.png)', '<span class="md-alt">浪</span></figure>'],
+	['有图注', '![](/media/gone/a.png "图注")', '"><figcaption>图注</figcaption></figure>'],
+	['站外图', '![浪](https://example.com/a.png)', '<span class="md-alt">浪</span></figure>'],
+	['引用式', '![浪][a]\n\n[a]: /media/gone/a.png', '<span class="md-alt">浪</span></figure>'],
+	['夹在字里', '看![浪](/media/gone/a.png)去', '<p>看浪去</p>'],
+	['链接', '[原图](/media/gone/a.png)', '<p><a>原图</a></p>'],
+	['坏编码的链接', '[原图](/media/gone/%E0%A4%A)', '<p><a>原图</a></p>'],
+	['带链接的图', '[![浪](/media/gone/a.png)](/posts/)', '浪</span></a></figure>'],
+	['字里带链接的图', '看[![](/media/gone/a.png)](/posts/)海', '<p>看海</p>'],
+])('图片失效时退成文字，不中断构建：%s', async (_, body, expected) => {
+	const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+	expect(await renderBody(body)).toContain(expected);
+	if (body.includes('gone'))
+		expect(warn).toHaveBeenCalledExactlyOnceWith(
+			expect.stringMatching(/《看海》.*\/media\/gone\//u),
+		);
+	else expect(warn).not.toHaveBeenCalled();
+	warn.mockRestore();
+});
+
+it('没有替代文字也没有图注的失效图不留空框，图组只剩一张就按单张排', async () => {
+	const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+	const gone = '![](/media/gone/a.png)';
+	const wave = '![浪](/media/wave/wave.png)';
+	expect(await renderBody(`甲\n\n${gone}\n\n[${gone}](/posts/)\n\n${gone}${gone}\n\n乙`)).toBe(
+		'<p>甲</p><p>乙</p>',
+	);
+	expect(await renderBody(`${gone}${wave}`)).toMatch(
+		/^<figure class="md-figure" data-size="normal"><picture>/u,
+	);
+	expect(await renderBody(`${gone}${wave}${wave}`)).toMatch(
+		/^<div class="md-gallery" data-count="2">/u,
+	);
+	warn.mockRestore();
+});
+
+it('封面与头像的图没了就按没有图排', async () => {
+	const [entry] = snapshot.posts;
+	if (!entry) throw new Error('示例缺少文章');
+	const cover = { mediaId: 'gone', alt: '' };
+	const prepared = await prepareContent(
+		{
+			...snapshot,
+			site: { ...snapshot.site, author: { ...snapshot.site.author, avatar: cover } },
+			posts: [{ ...entry, cover }],
+		},
+		images,
+		origin,
+	);
+	expect(prepared.posts[0]?.item.cover).toBeNull();
+	expect(prepared.site.author.avatar).toBeNull();
 });
 
 it('回复按父楼归入，无父楼的回复不展示，站主身份不丢失', () => {

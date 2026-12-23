@@ -18,19 +18,23 @@ export function srcset(image: ImageAsset, format: 'avif' | 'webp') {
 
 export type ImageRecord = Pick<Media, 'id' | 'path'> & { asset: ImageAsset };
 
+/** 图可能已经从媒体库里没了，查不到时给空，由用的地方决定怎么退。 */
 export function imageLibrary(records: ImageRecord[]) {
-	const byId = new Map(records.map((item) => [item.id, item]));
+	const byId = new Map(records.map(({ id, asset }) => [id, asset]));
 	const media = new Map(records.map(({ path, asset }) => [path, asset]));
 	const bySrc = new Map(records.map(({ asset }) => [asset.src, asset]));
-	function image({ mediaId, alt }: MediaRef): ImageView {
-		const record = byId.get(mediaId);
-		if (!record) throw new Error(`快照缺少图片：${mediaId}`);
-		return { ...record.asset, alt };
+	function image({ mediaId, alt }: MediaRef): ImageView | null {
+		const asset = byId.get(mediaId);
+		return asset ? { ...asset, alt } : null;
 	}
-	function resolve(path: string) {
-		const asset = media.get(path);
-		if (!asset) throw new Error(`正文引用了快照外的图片：${path}`);
-		return asset;
+	/** 地址里的汉字可以写成百分号编码，也可能编码得不对。 */
+	function find(path: string) {
+		if (media.has(path)) return media.get(path);
+		try {
+			return media.get(decodeURI(path));
+		} catch {
+			return;
+		}
 	}
-	return { image, resolve, media, bySrc };
+	return { image, find, media, bySrc };
 }

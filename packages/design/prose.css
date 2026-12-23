@@ -585,7 +585,11 @@
 .prose .md-figure > a {
 	display: block;
 }
-.prose :is(.md-figure, .md-gallery) figcaption {
+/* 图没了时，替代文字照图注的样子排在图的位置上。 */
+.prose .md-alt {
+	display: block;
+}
+.prose :is(.md-figure, .md-gallery) :is(figcaption, .md-alt) {
 	margin-block-start: 0.7em;
 	color: var(--ink-soft);
 	font-size: var(--prose-small);

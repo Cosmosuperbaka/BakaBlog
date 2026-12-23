@@ -28,8 +28,8 @@ export interface RenderContext {
 	media?: ReadonlyMap<string, MediaInfo>;
 	posts?: ReadonlyMap<string, PostCard>;
 	siteHost?: string;
-	/** 只接收去掉查询和片段的媒体路径。返回值由调用方生成。 */
-	resolveImage?: (path: string, info: MediaInfo | undefined) => ResolvedImage;
+	/** 只接收去掉查询和片段的媒体路径。返回值由调用方生成，没有这张图就不给。 */
+	resolveImage?: (path: string, info: MediaInfo | undefined) => ResolvedImage | undefined;
 }
 
 export interface RenderOptions {

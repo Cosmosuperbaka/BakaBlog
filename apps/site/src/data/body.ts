@@ -5,23 +5,17 @@
 import { phrases } from '@bakablog/typeset';
 import { fromHtml } from 'hast-util-from-html';
 import { toHtml } from 'hast-util-to-html';
+import {
+	classes,
+	type Element,
+	type ElementContent,
+	element,
+	isElement,
+	type Root,
+} from './tree.ts';
 import { hyphenated } from './words.ts';
 
-// 站点没有直接依赖 hast 的类型包，从解析器的返回值推出节点类型。
-type Root = ReturnType<typeof fromHtml>;
-type RootContent = Root['children'][number];
-type Element = Extract<RootContent, { type: 'element' }>;
-type ElementContent = Element['children'][number];
-
 const graphemes = new Intl.Segmenter('zh', { granularity: 'grapheme' });
-const isElement = (node: RootContent | ElementContent | undefined): node is Element =>
-	node?.type === 'element';
-const classes = (node: Element) =>
-	Array.isArray(node.properties.className) ? node.properties.className.map(String) : [];
-
-function element(tagName: string, properties: Element['properties'], children: ElementContent[]) {
-	return { type: 'element', tagName, properties, children } satisfies Element;
-}
 
 function walk(parent: Root | Element, visit: (node: Element) => void) {
 	for (const node of parent.children) {
@@ -78,7 +72,7 @@ function urls(tree: Root) {
 }
 
 const short =
-	/^(?:h[234]|figcaption|summary)$|^md-(?:pull|callout-title|postcard-title|postcard-summary)$/u;
+	/^(?:h[234]|figcaption|summary)$|^md-(?:alt|pull|callout-title|postcard-title|postcard-summary)$/u;
 /** 不拆成词、也不断词的元素。 */
 const verbatim =
 	/^(?:a\.md-url|code|pre|kbd|samp|svg|math)$|^\.(?:md-math|md-math-inline|md-mermaid)$/u;

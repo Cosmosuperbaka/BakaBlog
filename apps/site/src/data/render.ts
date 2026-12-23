@@ -7,9 +7,10 @@ import {
 	type RenderOptions,
 } from '@bakablog/markdown/render';
 import { measureText } from '@bakablog/markdown/stats';
-import { SKIP, visit } from 'unist-util-visit';
+import { visit } from 'unist-util-visit';
 import { dateParts, fullDate } from './dates.ts';
-import { type ImageRecord, imageLibrary, srcset } from './images.ts';
+import { type ImageRecord, imageLibrary } from './images.ts';
+import { placePictures } from './pictures.ts';
 import { urls } from './urls.ts';
 
 function published<T extends { publishedAt: string | null; id: string }>(entry: T) {
@@ -55,68 +56,57 @@ export async function prepareContent(
 		};
 	});
 	const cards = new Map<string, PostCard>(articles.map((item) => [item.slug, item]));
+	/** 正在渲染的这一篇里，指向媒体库却查不到的地址。 */
+	const missing = new Set<string>();
+	function find(path: string) {
+		const asset = library.find(path);
+		if (!asset) missing.add(path);
+		return asset;
+	}
 	const context: RenderContext = {
 		media: library.media,
 		posts: cards,
 		siteHost: new URL(origin).host,
 		resolveImage(path) {
-			const asset = library.resolve(path);
-			return {
-				...asset,
-				full: asset.src,
-				// 正文栏最宽 45rem；认得 auto 的浏览器按实际显示的宽度挑。
-				sizes: 'auto, (min-width: 48rem) 45rem, 100vw',
-				sources: asset.variants.map(({ width, webp }) => ({ width, src: webp })),
-			};
+			const asset = find(path);
+			return (
+				asset && {
+					...asset,
+					full: asset.src,
+					// 正文栏最宽 45rem；认得 auto 的浏览器按实际显示的宽度挑。
+					sizes: 'auto, (min-width: 48rem) 45rem, 100vw',
+					sources: asset.variants.map(({ width, webp }) => ({ width, src: webp })),
+				}
+			);
 		},
 	};
 	const renderer = createRenderer({
 		themes,
 		transform(tree) {
-			visit(tree, 'element', (node, index, parent) => {
-				const { href, src } = node.properties;
-				if (node.tagName === 'a' && typeof href === 'string' && href.startsWith(urls.media)) {
-					const path = href.split(/[?#]/, 1)[0] ?? href;
-					node.properties.href = library.resolve(
-						library.media.has(path) ? path : decodeURI(path),
-					).src;
-				}
-				if (node.tagName !== 'img' || !parent || index === undefined) return;
-				const asset = library.bySrc.get(String(src));
-				if (!asset) {
-					parent.children[index] = { type: 'text', value: String(node.properties.alt ?? '') };
-					return SKIP;
-				}
-				parent.children[index] = {
-					type: 'element',
-					tagName: 'picture',
-					properties: {},
-					children: [
-						{
-							type: 'element',
-							tagName: 'source',
-							properties: {
-								type: 'image/avif',
-								srcSet: srcset(asset, 'avif'),
-								sizes: node.properties.sizes,
-							},
-							children: [],
-						},
-						node,
-					],
-				};
-				return SKIP;
+			visit(tree, 'element', ({ tagName, properties }) => {
+				const { href } = properties;
+				if (tagName !== 'a' || typeof href !== 'string' || !href.startsWith(urls.media)) return;
+				properties.href = find(href.split(/[?#]/, 1)[0] ?? href)?.src;
 			});
+			placePictures(tree, library.bySrc);
 		},
 	});
-	const render = (body: string) => renderer.render(body, context);
+	async function render(name: string, body: string) {
+		missing.clear();
+		const result = await renderer.render(body, context);
+		if (missing.size)
+			console.warn(
+				`${name}引用的文件不在媒体库里，图片改显示替代文字，链接去掉地址：${[...missing].join('、')}`,
+			);
+		return result;
+	}
 	const posts = [];
 	for (const [index, item] of articles.entries()) {
 		const entry = snapshot.posts[index];
 		if (!entry) throw new Error('文章索引不一致');
 		posts.push({
 			item,
-			body: await render(entry.body),
+			body: await render(`《${entry.title}》`, entry.body),
 			previousSlugs: entry.previousSlugs,
 			comments: entry.comments,
 		});
@@ -127,7 +117,7 @@ export async function prepareContent(
 		site: { ...site, author: { ...site.author, avatar: cover(site.author.avatar) } },
 		posts,
 		about: {
-			body: await render(snapshot.about.body),
+			body: await render('关于页', snapshot.about.body),
 			description: excerpt(snapshot.about.body, 140),
 			updatedAt: snapshot.about.updatedAt,
 		},

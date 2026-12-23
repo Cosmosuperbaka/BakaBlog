@@ -70,6 +70,7 @@ export async function deriveImage(bytes: Buffer, directory: string): Promise<Ima
 	return asset;
 }
 
+/** 媒体库的原图。服务端说没有这个文件时给空，别的失败照常抛出，免得网络抖一下就发出缺图的站。 */
 async function original(item: Media, base?: string) {
 	const file = base
 		? join(cache, 'originals', digest(item.sha256))
@@ -80,6 +81,7 @@ async function original(item: Media, base?: string) {
 	}
 	if (!base) throw new Error(`示例图片不符：${item.id}`);
 	const response = await buildFetch(new URL(item.path, base));
+	if (response.status === 404) return null;
 	if (!response.ok) throw new Error(`下载媒体失败：${item.id} HTTP ${response.status}`);
 	const bytes = Buffer.from(await response.arrayBuffer());
 	if (digest(bytes) !== item.sha256) throw new Error(`媒体 ${item.id} 的内容与快照不符`);
@@ -94,6 +96,10 @@ export async function publishImages(snapshot: Pick<ExportSnapshot, 'media'>, bas
 	const records: ImageRecord[] = [];
 	for (const item of snapshot.media) {
 		const bytes = await original(item, base);
+		if (!bytes) {
+			console.warn(`媒体库里的 ${item.filename}（${item.id}）取不到文件，引用它的地方按没有图处理`);
+			continue;
+		}
 		const asset = await deriveImage(bytes, directory).catch((cause) => {
 			throw new Error(
 				`生成派生图失败：${item.id}（${item.filename}，${item.width} × ${item.height}）`,
