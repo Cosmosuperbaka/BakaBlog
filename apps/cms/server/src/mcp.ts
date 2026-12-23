@@ -36,14 +36,19 @@ export function mcpEndpoint(
 	} = contract.mcpTools;
 	const names = Object.keys(tools) as contract.McpToolName[];
 	const definitions = names.map((name) => {
-		const schema = z.toJSONSchema(tools[name].input, { io: 'input' });
+		const { title, description, effect, input } = tools[name];
+		const schema = z.toJSONSchema(input, { io: 'input' });
 		return {
 			name,
-			description: tools[name].description,
+			title,
+			description,
 			inputSchema: ToolSchema.shape.inputSchema.parse({ ...schema, type: 'object' }),
+			annotations: { readOnlyHint: effect === 'read', destructiveHint: effect === 'change' },
 		};
 	});
 	type ToolResult = Record<string, unknown>;
+	/** 写完只回各项信息：正文是对方刚送来的，几万字再送回去只占它的地方。 */
+	const brief = ({ body: _body, ...post }: contract.Post) => post;
 	const handlers: {
 		[Name in contract.McpToolName]: (
 			input: ToolInputs[Name],
@@ -60,19 +65,19 @@ export function mcpEndpoint(
 		get_site: () => ({ site: store.settings.get('site'), stats: cms.stats() }),
 		get_writing_guide: cms.guide,
 		check_post: ({ id }) => cms.checkPost(id),
-		schedule_post: ({ id, ...input }, t) => cms.schedulePost(id, input, t.name),
+		schedule_post: ({ id, ...input }, t) => brief(cms.schedulePost(id, input, t.name)),
 		list_posts: (q) => cms.listPosts(q),
 		get_post: ({ id, slug = '' }) => (id ? cms.getPost(id) : cms.postBySlug(slug)),
 		list_tags: cms.tags,
-		create_post: (value, t) => cms.createPost(value, t),
+		create_post: (value, t) => brief(cms.createPost(value, t)),
 		update_post: ({ id, expectedVersion, patch }, t) =>
-			cms.updatePost(id, { ...patch, expectedVersion }, t),
+			brief(cms.updatePost(id, { ...patch, expectedVersion }, t)),
 		list_post_revisions: (ref) => cms.listRevisions(ref.id),
 		get_post_revision: ({ id, revisionId }) => cms.revisionById(id, revisionId),
 		restore_post_revision: ({ id, revisionId, expectedVersion }, t) =>
-			cms.restore(id, revisionId, expectedVersion, t),
-		publish_post: (ref, t) => cms.publishPost(ref.id, ref.expectedVersion, t.name),
-		unpublish_post: (ref, t) => cms.unpublishPost(ref.id, t.name),
+			brief(cms.restore(id, revisionId, expectedVersion, t)),
+		publish_post: (ref, t) => brief(cms.publishPost(ref.id, ref.expectedVersion, t.name)),
+		unpublish_post: (ref, t) => brief(cms.unpublishPost(ref.id, t.name)),
 		list_media: media.list,
 		request_upload: (_, t) => tickets.issue(t.record),
 		upload_media: ({ filename, dataBase64 }, t) => {
@@ -102,7 +107,7 @@ export function mcpEndpoint(
 			{ name: 'bakablog', version: '1' },
 			{
 				capabilities: { tools: {} },
-				instructions: '先读取写作说明选择分类，上传配图，再用图片路径建文章草稿，检查正文后发布。',
+				instructions: contract.mcpInstructions,
 			},
 		);
 		server.setRequestHandler(ListToolsRequestSchema, async () => ({
@@ -121,16 +126,17 @@ export function mcpEndpoint(
 					name === 'upload_media' || name === 'trigger_deploy' || name === 'check_post';
 				result = await (outside
 					? run()
-					: deploy.run(
-							token.name,
-							run,
-							!['content:read', 'comments:read', 'site:deploy'].includes(tools[name].scope),
-						));
+					: deploy.run(token.name, run, tools[name].effect !== 'read'));
 			} catch (error) {
 				if (!(error instanceof ApiError)) report(deps, error, c.req.method, contract.MCP_PATH);
-				result = problemBody(
-					error instanceof ApiError ? error : new ApiError('internal', '服务端处理失败'),
-				);
+				const problem =
+					error instanceof ApiError ? error : new ApiError('internal', '服务端处理失败');
+				// 后台那句是给人对照着选版本的；模型看到新序号，最省事的做法就是换上重试，正好盖掉别人刚写的。
+				const body = problemBody(problem);
+				if (problem.version !== undefined)
+					body.error.message =
+						'文章刚在别处改过。先用 get_post 重读，把你的改动合进最新的内容再写，不要只换个序号重试';
+				result = body;
 				isError = true;
 			}
 			return {

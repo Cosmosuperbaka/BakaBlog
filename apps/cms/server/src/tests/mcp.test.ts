@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import * as c from '@bakablog/contract';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -132,11 +133,23 @@ it('MCP 写作说明提供当前分类，建稿和更新在事务内校验分类
 			expect(Object.keys(inputSchema), name).not.toEqual(
 				expect.arrayContaining([expect.stringMatching(/^(anyOf|oneOf|allOf)$/)]),
 			);
+		// 客户端凭这些标记决定要不要先问人：读的不用问，只添新的不算破坏。
+		const marked = (hints: object) =>
+			tools.filter((t) => isDeepStrictEqual(t.annotations, hints)).map((t) => t.name);
+		expect(marked({ readOnlyHint: false, destructiveHint: false })).toEqual([
+			'create_post',
+			'request_upload',
+			'upload_media',
+		]);
+		expect(marked({ readOnlyHint: true, destructiveHint: false })).toEqual(
+			tools.map((t) => t.name).filter((name) => /^(get|list|check)_/.test(name)),
+		);
+		expect(tools.find((t) => t.name === 'create_post')?.title).toBe('新建草稿');
 		expect(
 			c.writingGuideSchema.parse((await call('get_writing_guide', {})).structuredContent)
 				.categories,
 		).toEqual(categories);
-		const post = c.postSchema.parse(
+		const post = c.postSummarySchema.parse(
 			(await call('create_post', { ...draft, category: '音乐' })).structuredContent,
 		);
 		expect(post.origin).toBe('agent');
@@ -262,12 +275,9 @@ it('SDK 上传、建草稿、发布共用媒体和修订，快照只在发布后
 			isError: true,
 			structuredContent: { error: { fields: { dataBase64: '需要有效的 base64 编码' } } },
 		});
-		const post = c.postSchema.parse(
-			await call('create_post', {
-				...draft,
-				body: `![图](${media.path})\n\n~~~mermaid\nflowchart TD\nA-->\n~~~`,
-			}),
-		);
+		// 写完只回各项信息，不把整篇正文再送回来。
+		const body = `![图](${media.path})\n\n~~~mermaid\nflowchart TD\nA-->\n~~~`;
+		const post = c.postSummarySchema.parse(await call('create_post', { ...draft, body }));
 		for (const [name, args, code] of [
 			['create_post', { ...draft, slug: post.slug }, 'conflict'],
 			['get_post', { id: 'missing' }, 'not_found'],
@@ -289,7 +299,7 @@ it('SDK 上传、建草稿、发布共用媒体和修订，快照只在发布后
 		);
 		expect(await call('check_post', { id: post.id })).toEqual(checked);
 		expect(await call('list_media', { q: '图' })).toEqual({ items: [media], total: 1 });
-		const scheduled = c.postSchema.parse(
+		const scheduled = c.postSummarySchema.parse(
 			await call('schedule_post', {
 				id: post.id,
 				expectedVersion: post.version,
@@ -299,7 +309,7 @@ it('SDK 上传、建草稿、发布共用媒体和修订，快照只在发布后
 		expect(scheduled.status).toBe('scheduled');
 		expect(post.version).toBe(1);
 		expect(scheduled.version).toBe(2);
-		const published = c.postSchema.parse(
+		const published = c.postSummarySchema.parse(
 			await call('publish_post', { id: post.id, expectedVersion: scheduled.version }),
 		);
 		expect(published.version).toBe(3);
@@ -335,10 +345,16 @@ it('SDK 上传、建草稿、发布共用媒体和修订，快照只在发布后
 				await client.callTool({ name, arguments: { ...args, expectedVersion: 1 } }),
 			).toMatchObject({
 				isError: true,
-				structuredContent: { error: { code: 'conflict', version: published.version } },
+				structuredContent: {
+					error: {
+						code: 'conflict',
+						message: expect.stringContaining('不要只换个序号重试'),
+						version: published.version,
+					},
+				},
 			});
 		}
-		const updated = c.postSchema.parse(
+		const updated = c.postSummarySchema.parse(
 			await call('update_post', {
 				id: post.id,
 				expectedVersion: published.version,
@@ -348,14 +364,15 @@ it('SDK 上传、建草稿、发布共用媒体和修订，快照只在发布后
 		expect(updated.version).toBe(4);
 		// 读者手里的旧地址也找得到。
 		expect(await call('get_post', { slug: post.slug })).toMatchObject({ id: post.id });
-		expect(
-			await call('restore_post_revision', { ...revision, expectedVersion: updated.version }),
-		).toMatchObject({
-			version: 5,
-			title: draft.title,
-			body: post.body,
+		const restored = await call('restore_post_revision', {
+			...revision,
+			expectedVersion: updated.version,
 		});
-		expect(await call('unpublish_post', { id: post.id })).toMatchObject({ version: 6 });
+		expect(c.postSummarySchema.parse(restored)).toMatchObject({ version: 5, title: draft.title });
+		expect(await call('get_post', { id: post.id })).toMatchObject({ version: 5, body });
+		expect(c.postSummarySchema.parse(await call('unpublish_post', { id: post.id })).version).toBe(
+			6,
+		);
 		expect((await f.request('postDelete', { params: { id: post.id } })).status).toBe(204);
 		for (const ref of [{ id: post.id }, { slug: post.slug }]) {
 			expect(await client.callTool({ name: 'get_post', arguments: ref })).toMatchObject({
@@ -468,8 +485,10 @@ it('MCP 拒绝未知查询参数，修改非草稿对象或恢复定时文章时
 			await allowed.callTool({ name: 'restore_post_revision', arguments: revision }),
 		).toMatchObject({
 			isError: false,
-			structuredContent: { status: 'scheduled', body: draft.body },
+			structuredContent: { status: 'scheduled', version: 4 },
 		});
+		const saved = async () => (await success(c.postSchema, f.request('postGet', { params }))).body;
+		expect(await saved()).toBe(draft.body);
 		const withdrawn = await success(c.postSchema, f.request('postUnpublish', { params }));
 		const { id, version } = withdrawn;
 		const edit = (client: Client, text: string, expectedVersion: number) =>
@@ -477,10 +496,8 @@ it('MCP 拒绝未知查询参数，修改非草稿对象或恢复定时文章时
 				name: 'update_post',
 				arguments: { id, expectedVersion, patch: { body: text } },
 			});
-		expect(await edit(limited, '改草稿', version)).toMatchObject({
-			isError: false,
-			structuredContent: { body: '改草稿' },
-		});
+		expect(await edit(limited, '改草稿', version)).toMatchObject({ isError: false });
+		expect(await saved()).toBe('改草稿');
 		expect(
 			(
 				await f.request('postPublish', {
@@ -493,10 +510,9 @@ it('MCP 拒绝未知查询参数，修改非草稿对象或恢复定时文章时
 			isError: true,
 			structuredContent: { error: { code: 'forbidden' } },
 		});
-		expect(await edit(allowed, '公开更新', version + 2)).toMatchObject({
-			isError: false,
-			structuredContent: { body: '公开更新' },
-		});
+		expect(await saved()).toBe('改草稿');
+		expect(await edit(allowed, '公开更新', version + 2)).toMatchObject({ isError: false });
+		expect(await saved()).toBe('公开更新');
 	} finally {
 		await limited.close();
 		await allowed.close();

@@ -18,6 +18,7 @@ const config = JSON.stringify(
 );
 const tools = Object.entries(mcpTools).map(([name, tool]) => ({
 	name,
+	title: tool.title,
 	scope: tool.scope,
 	description: tool.description,
 }));
@@ -44,7 +45,7 @@ const tools = Object.entries(mcpTools).map(([name, tool]) => ({
 			<ul>
 				{#each tools as tool (tool.name)}
 					<li>
-						<code class="name">{tool.name}</code>
+						<span class="name">{tool.title}<code>{tool.name}</code></span>
 						<span class="scope">{scopeInfo[tool.scope].label}</span>
 						<span class="desc">{tool.description}</span>
 					</li>
@@ -114,8 +115,11 @@ const tools = Object.entries(mcpTools).map(([name, tool]) => ({
 		border-block-start: 1px solid var(--line);
 		font-size: var(--fs--1);
 	}
-	.name {
+	.name code {
+		display: block;
+		color: var(--ink-soft);
 		font-family: var(--f-mono);
+		font-size: var(--fs--2);
 		overflow-wrap: anywhere;
 	}
 	.scope {
