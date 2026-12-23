@@ -9,12 +9,16 @@ import Waiting from '../ui/Waiting.svelte';
 
 type Status = ReturnType<typeof postEditor>['status'];
 
-/** 页头的保存状态：一个小记号加一句话，变化时读屏会念出来。 */
+/**
+ * 页头的保存状态：一个小记号加一句话，变化时读屏会念出来。需要站主处理的几种可以按下去看说明。
+ * 一句话分两截，窄窗口只留前半截说清状态，悬停看全。
+ */
 let {
 	status,
 	saved,
 	offline = false,
 	created = true,
+	explain,
 }: {
 	status: Status;
 	/** 服务端最后一次写入的时间。 */
@@ -22,6 +26,8 @@ let {
 	offline?: boolean | undefined;
 	/** 新文章还没存过一次。 */
 	created?: boolean | undefined;
+	/** 带到说明那里。 */
+	explain: () => void;
 } = $props();
 
 // 「几分钟前」要跟着时间走，每半分钟刷新一次。
@@ -35,18 +41,24 @@ const view = $derived.by(() => {
 	if (offline)
 		return {
 			tone: 'danger',
-			text: status === 'idle' ? '离线' : '离线，修改先存在本机',
+			text: '离线',
+			more: status === 'idle' ? '' : '，修改先存在本机',
 			icon: CloudOff,
 		} as const;
 	switch (status) {
 		case 'saving':
 			return { tone: 'busy', text: '保存中…' } as const;
 		case 'pending':
-			return { tone: 'muted', text: '有改动，停笔一秒后自动保存' } as const;
+			return { tone: 'muted', text: '有改动', more: '，停笔一秒后自动保存' } as const;
 		case 'untitled':
-			return { tone: 'muted', text: '写上标题才能保存，正文先存在本机' } as const;
+			return { tone: 'muted', text: '写上标题才能保存', more: '，正文先存在本机' } as const;
 		case 'failed':
-			return { tone: 'danger', text: '没能保存，先存在本机', icon: TriangleAlert } as const;
+			return {
+				tone: 'danger',
+				text: '没能保存',
+				more: '，先存在本机',
+				icon: TriangleAlert,
+			} as const;
 		case 'conflict':
 			return { tone: 'danger', text: '和别处的修改冲突了', icon: TriangleAlert } as const;
 		case 'recoverable':
@@ -54,7 +66,8 @@ const view = $derived.by(() => {
 		case 'unpublished':
 			return {
 				tone: 'warn',
-				text: '修改只在本机，按「更新」才会公开',
+				text: '修改只在本机',
+				more: '，按「更新」才会公开',
 				icon: HardDriveDownload,
 			} as const;
 		default:
@@ -69,21 +82,29 @@ const view = $derived.by(() => {
 });
 // 状态真的变了才重新显现；只是「几分钟前」往后走了一格时，原地换字，不去引人看。
 const phase = $derived(offline ? 'offline' : created ? status : `new-${status}`);
+const stuck = $derived(['failed', 'conflict', 'recoverable'].includes(status));
+const more = $derived('more' in view ? view.more : '');
 </script>
 
-<p class="status" data-tone={view.tone} role="status" title={saved && status === 'idle' ? fullTime(saved) : undefined}>
+{#snippet words()}
+	{#if view.tone === 'busy'}
+		<Waiting />
+	{:else if 'icon' in view}
+		{@const Icon = view.icon}
+		<Icon size={14} strokeWidth={1.8} aria-hidden="true" />
+	{:else}
+		<span class="dot" aria-hidden="true"></span>
+	{/if}
+	<span class="text">{view.text}{#if more}<span class="more">{more}</span>{/if}</span>
+{/snippet}
+
+<p class="status" data-tone={view.tone} role="status" title={saved && status === 'idle' ? fullTime(saved) : view.text + more}>
 	{#key phase}
-		<span class="words appear">
-			{#if view.tone === 'busy'}
-				<Waiting />
-			{:else if 'icon' in view}
-				{@const Icon = view.icon}
-				<Icon size={14} strokeWidth={1.8} aria-hidden="true" />
-			{:else}
-				<span class="dot" aria-hidden="true"></span>
-			{/if}
-			<span>{view.text}</span>
-		</span>
+		{#if stuck}
+			<button type="button" class="words appear" onclick={explain}>{@render words()}</button>
+		{:else}
+			<span class="words appear">{@render words()}</span>
+		{/if}
 	{/key}
 </p>
 
@@ -91,6 +112,7 @@ const phase = $derived(offline ? 'offline' : created ? status : `new-${status}`)
 	.status {
 		display: inline-flex;
 		align-items: center;
+		min-inline-size: 0;
 		min-block-size: 1.75rem;
 		padding: 0 0.7rem;
 		color: var(--ink-soft);
@@ -105,6 +127,32 @@ const phase = $derived(offline ? 'offline' : created ? status : `new-${status}`)
 		display: inline-flex;
 		align-items: center;
 		gap: 0.4rem;
+		min-inline-size: 0;
+	}
+	.words > :global(svg),
+	.dot {
+		flex: none;
+	}
+	.text {
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	@media (width < 62rem) {
+		.more {
+			display: none;
+		}
+	}
+	button {
+		padding: 0;
+		border: 0;
+		background: none;
+		color: inherit;
+		letter-spacing: inherit;
+		cursor: pointer;
+	}
+	button:hover .text {
+		text-decoration: underline 1px;
+		text-underline-offset: 0.3em;
 	}
 	.dot {
 		inline-size: 0.45rem;

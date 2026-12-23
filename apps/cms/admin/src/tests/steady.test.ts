@@ -97,9 +97,10 @@ describe('分类排序', () => {
 describe('内容没变就一点不动', () => {
 	it('保存状态只是「几分钟前」走了一格时原地换字，状态真的变了才重新显现', () => {
 		vi.useFakeTimers({ now: new Date('2026-01-01T00:02:00Z') });
-		const props = liveProps<{ status: 'idle' | 'pending'; saved: string }>({
+		const props = liveProps<{ status: 'idle' | 'pending'; saved: string; explain: () => void }>({
 			status: 'idle',
 			saved: '2026-01-01T00:00:00Z',
+			explain: vi.fn(),
 		});
 		const app = mount(SaveStatus, { target: document.body, props });
 		cleanups.push(() => void unmount(app));

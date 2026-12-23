@@ -36,7 +36,6 @@ let {
 	placeholder = '',
 	issues = [],
 	title = '',
-	status = '',
 	header,
 	media,
 	posts,
@@ -56,8 +55,6 @@ let {
 	issues?: readonly LintIssue[];
 	/** 预览里排在正文上面的标题。 */
 	title?: string;
-	/** 底栏右侧的一句话，例如「已同步到草稿」。 */
-	status?: string;
 	/** 工具条与正文之间的内容，文章页放标题。 */
 	header?: Snippet | undefined;
 	media: ReadonlyMap<string, MediaInfo>;
@@ -202,7 +199,7 @@ function pick(item: SlashItem) {
 	<div class="surface" data-mode={mode} bind:this={place} onfocusout={() => surface?.closeSlash()}></div>
 	<footer>
 		<p class="tip">支持 Markdown 快捷键：<kbd>#</kbd> 标题　<kbd>-</kbd> 列表　<kbd>```</kbd> 代码块　<kbd>/</kbd> 插入</p>
-		<p>第 <span class="num">{line}</span> 行{status ? ` · ${status}` : ''}</p>
+		<p>第 <span class="num">{line}</span> 行</p>
 	</footer>
 </div>
 

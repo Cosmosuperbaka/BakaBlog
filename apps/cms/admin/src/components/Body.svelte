@@ -29,7 +29,6 @@ let {
 	placeholder = '',
 	issues = [],
 	title = '',
-	status = '',
 	error,
 	header,
 	online,
@@ -43,7 +42,6 @@ let {
 	placeholder?: string;
 	issues?: readonly LintIssue[];
 	title?: string;
-	status?: string;
 	/** 正文字段的服务端错误，显示在编辑区下面。 */
 	error?: string | undefined;
 	header?: Snippet | undefined;
@@ -134,7 +132,6 @@ onMount(() => {
 				{placeholder}
 				{issues}
 				{title}
-				{status}
 				{header}
 				{online}
 				{pickMedia}

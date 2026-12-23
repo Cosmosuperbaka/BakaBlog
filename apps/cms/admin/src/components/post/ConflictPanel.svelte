@@ -3,6 +3,7 @@ import type { PostForm } from '@bakablog/contract';
 import GitMerge from '@lucide/svelte/icons/git-merge';
 import type { postEditor } from '../../lib/post-editor.svelte.ts';
 import Feedback from '../Feedback.svelte';
+import { bringIntoView } from '../locate.ts';
 import { fullTime, when } from '../time.ts';
 import Button from '../ui/Button.svelte';
 import { fold } from '../ui/motion.ts';
@@ -12,6 +13,7 @@ import { fieldLabels } from './fields.ts';
 /**
  * 编辑冲突：列出我改过、对方改过、双方都改过的字段，讲清「用我的覆盖」会回退对方的哪些修改，
  * 再让人二选一。还没取回对方的版本时只给一个重新读取。
+ * 出现时正文已经停用，焦点没有落处：自己滑进视野，接住焦点。
  */
 let { model }: { model: ReturnType<typeof postEditor> } = $props();
 
@@ -43,9 +45,13 @@ async function takeTheirs() {
 		return;
 	await model.resolve(false);
 }
+function arrive(panel: HTMLElement) {
+	bringIntoView(panel, 'start');
+	panel.focus({ preventScroll: true });
+}
 </script>
 
-<section class="conflict" transition:fold aria-labelledby="conflict-title">
+<section class="conflict" tabindex="-1" {@attach arrive} transition:fold aria-labelledby="conflict-title">
 	<span class="mark" aria-hidden="true"><GitMerge size={18} strokeWidth={1.7} /></span>
 	<div class="main">
 		<h2 id="conflict-title">这篇文章在别处被改过</h2>
@@ -102,6 +108,7 @@ async function takeTheirs() {
 		padding: var(--s-4) var(--s-5);
 		border: 1px solid color-mix(in oklab, var(--red) 35%, var(--line));
 		border-inline-start: 3px solid var(--red);
+		outline: none;
 		background: linear-gradient(var(--red-wash), var(--red-wash)), var(--paper);
 	}
 	.mark {

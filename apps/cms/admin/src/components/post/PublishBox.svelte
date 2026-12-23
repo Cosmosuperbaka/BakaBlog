@@ -18,10 +18,13 @@ import { localInput } from './fields.ts';
 let {
 	model,
 	locked = false,
+	explain,
 }: {
 	model: ReturnType<typeof postEditor>;
 	/** 冲突或有备份待处理时，整组不可操作。 */
 	locked?: boolean;
+	/** 没成的时候带到说明那里。 */
+	explain: () => void;
 } = $props();
 
 const post = $derived(model.post);
@@ -42,21 +45,20 @@ function pick() {
 
 async function schedule() {
 	if (await model.schedule()) picking = false;
+	else explain();
 }
 
 async function unpublish() {
 	const scheduled = post?.status === 'scheduled';
-	if (
-		await ask({
-			title: scheduled ? '取消定时发布？' : '撤回这篇文章？',
-			message: scheduled
-				? '文章回到草稿，不会再自动发布。'
-				: '文章回到草稿，读者在下次部署后就看不到它了。地址与留言都会保留。',
-			confirm: scheduled ? '取消定时' : '撤回为草稿',
-			danger: !scheduled,
-		})
-	)
-		await model.unpublish();
+	const confirmed = await ask({
+		title: scheduled ? '取消定时发布？' : '撤回这篇文章？',
+		message: scheduled
+			? '文章回到草稿，不会再自动发布。'
+			: '文章回到草稿，读者在下次部署后就看不到它了。地址与留言都会保留。',
+		confirm: scheduled ? '取消定时' : '撤回为草稿',
+		danger: !scheduled,
+	});
+	if (confirmed && !(await model.unpublish())) explain();
 }
 </script>
 

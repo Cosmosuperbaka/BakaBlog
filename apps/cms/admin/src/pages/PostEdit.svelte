@@ -2,11 +2,12 @@
 import type { LintIssue } from '@bakablog/contract';
 import { lintPost } from '@bakablog/markdown/lint';
 import { measureText } from '@bakablog/markdown/stats';
-import X from '@lucide/svelte/icons/x';
 import { onMount, untrack } from 'svelte';
+import { MediaQuery } from 'svelte/reactivity';
 import Body from '../components/Body.svelte';
 import Feedback from '../components/Feedback.svelte';
 import { isSaveKey } from '../components/keys.ts';
+import { bringIntoView, locateField } from '../components/locate.ts';
 import BackupPanel from '../components/post/BackupPanel.svelte';
 import CheckPanel from '../components/post/CheckPanel.svelte';
 import ConflictPanel from '../components/post/ConflictPanel.svelte';
@@ -14,6 +15,7 @@ import Meta from '../components/post/Meta.svelte';
 import PublishBox from '../components/post/PublishBox.svelte';
 import Revisions from '../components/post/Revisions.svelte';
 import SaveStatus from '../components/post/SaveStatus.svelte';
+import SidePanel from '../components/post/SidePanel.svelte';
 import { statusBadge, statusLabel } from '../components/status.ts';
 import Badge from '../components/ui/Badge.svelte';
 import Button from '../components/ui/Button.svelte';
@@ -37,7 +39,9 @@ onMount(() => {
 });
 /** 新写一篇，标题框一出现就能写。编辑器载入期间站主已经点进别处的，不抢焦点。 */
 let fresh = !admin.route.id;
-function begin(title: HTMLTextAreaElement) {
+let title: HTMLTextAreaElement | undefined;
+function begin(node: HTMLTextAreaElement) {
+	title = node;
 	if (fresh && document.activeElement === document.body) title.focus();
 	fresh = false;
 }
@@ -73,11 +77,31 @@ const modes: { value: EditorMode; label: string }[] = [
 	{ value: 'source', label: 'Markdown' },
 ];
 
-/* ── 窄屏上文章设置收成抽屉；里面的字段出错时自己打开，报错才定位得到 ── */
+/* ── 窄屏上文章设置收成抽屉。里面有栏目填错时只在按钮上记一笔，不自己弹出来挡住正文 ── */
 let settings = $state(false);
+const phone = new MediaQuery('width < 48rem');
+const misfiled = $derived(Object.keys(errors).some((key) => key !== 'title' && key !== 'body'));
+
+/* ── 自己按下的保存、更新、发布没成：带到第一处要改的；没指明哪一栏的，去看正文上方的说明 ── */
+let notes = $state<HTMLElement>();
+function explain() {
+	if (locateField(...Object.keys(errors))) return;
+	settings = false;
+	if (notes?.childElementCount) bringIntoView(notes, 'start');
+}
+// 冲突与备份停用了正文和设置，要做的选择在正文上方，抽屉先让开；选完接着写。
+let held = false;
 $effect(() => {
-	if (Object.keys(errors).some((key) => key !== 'title' && key !== 'body')) settings = true;
+	if (locked) settings = false;
+	else if (held) untrack(carryOn);
+	held = locked;
 });
+function carryOn() {
+	const at = document.activeElement;
+	if (at !== document.body && !notes?.contains(at)) return;
+	if (form.title.trim()) body?.focus();
+	else title?.focus();
+}
 
 /* ── 目录、字数与发布前检查：停笔一会儿再算；服务器复核过就以复核结果为准 ── */
 let live = $state.raw<LintIssue[]>([]);
@@ -105,21 +129,16 @@ const section = $derived(currentSection(sections, line));
 const issues = $derived(model.check ? model.check.issues : live);
 const blocking = $derived(issues.filter((issue) => issue.level === 'error').length);
 
-const synced = $derived.by(() => {
-	if (!post) return '';
-	if (model.status === 'idle') return published ? '与已发布的一致' : '已同步到草稿';
-	if (model.status === 'unpublished') return '修改只在本机';
-	return '';
-});
-
 /** 保存快捷键：草稿立即保存，已发布文章就是「更新」。 */
-function commit() {
+async function commit() {
 	if (locked) return;
-	if (published) void update();
-	else void model.save();
+	if (published) await update();
+	else if (!(await model.save())) explain();
 }
 async function update() {
+	if (!model.dirty) return;
 	if (await model.updatePublished()) toast('已更新，部署后读者就能看到');
+	else explain();
 }
 async function publish() {
 	if (
@@ -133,10 +152,11 @@ async function publish() {
 	)
 		return;
 	if (await model.publish()) toast('已发布，部署后读者就能看到');
+	else explain();
 }
 
 function onkeydown(event: KeyboardEvent) {
-	if (isSaveKey(event)) commit();
+	if (isSaveKey(event)) void commit();
 }
 </script>
 
@@ -168,11 +188,11 @@ function onkeydown(event: KeyboardEvent) {
 			<a class="back" href={admin.list.path} data-top={admin.list.top}>← 文章</a>
 			<span class="brand" aria-hidden="true">BakaBlog</span>
 			<Badge tone={badge.tone} solid={badge.solid}>{statusLabel[post?.status ?? 'draft']}</Badge>
-			<SaveStatus status={model.status} saved={post?.updatedAt} {offline} created={!!post} />
+			<SaveStatus status={model.status} saved={post?.updatedAt} {offline} created={!!post} {explain} />
 			<div class="actions">
 				<Segmented size="sm" label="编辑方式" options={modes} bind:value={mode} />
 				<Button size="sm" onclick={() => (previewing = true)}>预览</Button>
-				<span class="narrow"><Button size="sm" aria-expanded={settings} onclick={() => (settings = !settings)}>设置</Button></span>
+				<span class="narrow"><Button size="sm" aria-expanded={settings} aria-controls="post-settings" onclick={() => (settings = !settings)}>设置{#if misfiled}<span class="misfiled">有要改的</span>{/if}</Button></span>
 				{#if published}
 					<Button
 						size="sm"
@@ -210,8 +230,8 @@ function onkeydown(event: KeyboardEvent) {
 			<p class="count"><span class="latin">{stats.words.toLocaleString('zh-CN')}</span> 字<br />约 {stats.readingMinutes} 分钟读完</p>
 		</nav>
 
-		<main class="writing">
-			<div class="alerts">
+		<main class="writing" inert={settings && phone.current && !locked}>
+			<div class="alerts" bind:this={notes}>
 				{#if !post}<Feedback task={model.loading} quiet retry={load} />{/if}
 				{#if model.status === 'conflict'}<ConflictPanel {model} />{/if}
 				{#if model.backups.length}<BackupPanel {model} />{/if}
@@ -232,7 +252,6 @@ function onkeydown(event: KeyboardEvent) {
 					title={form.title}
 					placeholder="从这里开始写，输入 / 插入图片、表格、公式……"
 					{issues}
-					status={synced}
 					error={errors.body}
 					online={(at) => (line = at)}
 				>
@@ -260,11 +279,7 @@ function onkeydown(event: KeyboardEvent) {
 			</div>
 		</main>
 
-		<aside class="side" class:open={settings} aria-label="文章设置">
-			<div class="side-head">
-				<h2>文章设置</h2>
-				<span class="narrow"><Button size="sm" variant="ghost" icon={X} label="收起文章设置" onclick={() => (settings = false)} /></span>
-			</div>
+		<SidePanel id="post-settings" title="文章设置" bind:open={settings}>
 			<div class="fields" inert={locked}>
 				<Meta {form} {post} categories={model.categories} {errors} />
 			</div>
@@ -281,10 +296,10 @@ function onkeydown(event: KeyboardEvent) {
 			</section>
 			<section>
 				<h3>发布</h3>
-				<PublishBox {model} {locked} />
+				<PublishBox {model} {locked} {explain} />
 				{#if post}<a class="history" href={revisionPath(post.id)}>历史版本</a>{/if}
 			</section>
-		</aside>
+		</SidePanel>
 	</div>
 {/if}
 
@@ -324,6 +339,10 @@ function onkeydown(event: KeyboardEvent) {
 	.bar > :global(*) {
 		animation: ui-appear var(--t-3) var(--ease-rise);
 	}
+	/* 地方不够时先收保存状态那句话，别的都不让。 */
+	.bar > :global(:not(.status)) {
+		flex: none;
+	}
 	.back {
 		text-decoration: none;
 		white-space: nowrap;
@@ -343,9 +362,15 @@ function onkeydown(event: KeyboardEvent) {
 	.narrow {
 		display: none;
 	}
+	.misfiled {
+		margin-inline-start: 0.5em;
+		color: var(--red);
+		font-family: var(--f-serif);
+		font-weight: 400;
+		font-size: var(--fs--2);
+	}
 
-	.outline,
-	.side {
+	.outline {
 		position: sticky;
 		inset-block-start: var(--bar-h);
 		align-self: start;
@@ -426,8 +451,12 @@ function onkeydown(event: KeyboardEvent) {
 		min-inline-size: 0;
 		background: var(--paper-hi);
 	}
+	.alerts {
+		scroll-margin-block-start: var(--bar-h);
+	}
 	.alerts > :global(*) {
 		margin: 0.75rem 1rem;
+		scroll-margin-block-start: calc(var(--bar-h) + 0.75rem);
 	}
 	.sheet {
 		--editor-min: calc(100dvh - var(--bar-h));
@@ -465,20 +494,6 @@ function onkeydown(event: KeyboardEvent) {
 		font-size: var(--fs--1);
 	}
 
-	.side {
-		padding: 1.25rem 1.25rem 2rem;
-		border-inline-start: 1px solid var(--ink);
-		background: var(--paper-lo);
-	}
-	.side-head {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		margin-block-end: 1rem;
-	}
-	h2 {
-		font-size: 1.125rem;
-	}
 	h3 {
 		font-family: var(--f-bold);
 		font-size: var(--fs-0);
@@ -488,7 +503,7 @@ function onkeydown(event: KeyboardEvent) {
 		display: grid;
 		gap: 1.125rem;
 	}
-	.side section {
+	section {
 		display: grid;
 		gap: 0.625rem;
 		margin-block-start: 1.5rem;
@@ -512,23 +527,11 @@ function onkeydown(event: KeyboardEvent) {
 		.edit {
 			grid-template-columns: minmax(0, 1fr);
 		}
+		.brand {
+			display: none;
+		}
 		.narrow {
 			display: contents;
-		}
-		.side {
-			position: fixed;
-			inset: var(--bar-h) 0 0 auto;
-			z-index: 4;
-			inline-size: min(22rem, 100vw);
-			visibility: hidden;
-			translate: 100% 0;
-			transition:
-				translate var(--t-3) var(--ease-rise),
-				visibility var(--t-3);
-		}
-		.side.open {
-			visibility: visible;
-			translate: 0 0;
 		}
 	}
 	@media (width < 48rem) {
@@ -536,15 +539,18 @@ function onkeydown(event: KeyboardEvent) {
 			--bar-h: 6.5rem;
 		}
 		.bar {
-			flex-wrap: wrap;
+			display: grid;
+			grid-template-columns: auto auto minmax(0, 1fr);
 			align-content: center;
+			justify-items: start;
 			gap: 0.375rem 0.75rem;
 			padding-inline: 1rem;
 		}
-		.brand {
-			display: none;
+		.bar > :global(.status) {
+			max-inline-size: 100%;
 		}
 		.actions {
+			grid-column: 1 / -1;
 			inline-size: 100%;
 			gap: 0.375rem;
 		}
