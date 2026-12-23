@@ -31,6 +31,7 @@ import { Decoration, DecorationSet, EditorView } from 'prosemirror-view';
 import { nextFootnote } from '../cm/commands.ts';
 import { levelName, sortIssues } from '../cm/issues.ts';
 import { mapPending, type Pending } from '../cm/upload.ts';
+import { linkFromPaste } from '../link.ts';
 import { FragmentRenderer } from '../preview/fragments.ts';
 import { keys } from '../shortcuts.ts';
 import type { SlashItem } from '../slash.ts';
@@ -111,6 +112,41 @@ function slashPlugin(host: SurfaceHost) {
 		}),
 	});
 }
+
+/* ── 正在填链接的字 ─────────────────────────────────── */
+
+interface Span {
+	from: number;
+	to: number;
+}
+const linkKey = new PluginKey<Span | null>('link');
+
+/** 焦点移进链接框以后选区就看不见了，用装饰标出是哪几个字；这时正文别处有改动，位置也跟着走。 */
+const linkPlugin = new Plugin<Span | null>({
+	key: linkKey,
+	state: {
+		init: () => null,
+		apply(tr, span) {
+			const meta = tr.getMeta(linkKey) as Span | 'close' | undefined;
+			if (meta) return meta === 'close' ? null : meta;
+			if (!span) return null;
+			const from = tr.mapping.map(span.from, 1);
+			return { from, to: Math.max(from, tr.mapping.map(span.to, -1)) };
+		},
+	},
+	props: {
+		decorations(state) {
+			const span = linkKey.getState(state);
+			if (!span || span.from === span.to) return null;
+			return DecorationSet.create(state.doc, [
+				Decoration.inline(span.from, span.to, { class: 'is-linking' }),
+			]);
+		},
+	},
+});
+
+const linkUnder = ({ target }: Event) =>
+	target instanceof Element ? target.closest('a[href]')?.getAttribute('href') : null;
 
 /* ── 上传占位 ───────────────────────────────────────── */
 
@@ -273,8 +309,6 @@ const wrapLiteral =
 
 /* ── 粘贴 ───────────────────────────────────────────── */
 
-const urlOnly = /^(?:https?:\/\/|mailto:)[^\s<>]+$/;
-
 /** 粘进来的纯文字按 Markdown 理解；按住 Shift 粘贴时照字面放。 */
 function parsePasted(text: string, plain: boolean) {
 	if (plain) return null;
@@ -350,11 +384,20 @@ export function visualSurface(parent: HTMLElement, text: string, host: SurfaceHo
 			start = from;
 		}
 		const needsText = from === to;
+		view.dispatch(state.tr.setMeta(linkKey, { from, to }));
 		host.link({
 			href: current?.attrs.href ?? '',
 			needsText,
-			coords: view.coordsAtPos(from),
+			at() {
+				const span = linkKey.getState(view.state);
+				if (!span) return null;
+				const { left, top } = view.coordsAtPos(span.from, 1);
+				return { left, top, bottom: view.coordsAtPos(span.to, -1).bottom };
+			},
 			apply(href, label) {
+				const span = linkKey.getState(view.state);
+				if (!span) return;
+				const { from, to } = span;
 				const tr = view.state.tr;
 				if (needsText && href) {
 					const shown = label || href;
@@ -369,7 +412,9 @@ export function visualSurface(parent: HTMLElement, text: string, host: SurfaceHo
 						tr.addMark(from, to, marks.link.create({ href, title: current?.attrs.title ?? '' }));
 				}
 				view.dispatch(tr.scrollIntoView());
-				view.focus();
+			},
+			done() {
+				if (linkKey.getState(view.state)) view.dispatch(view.state.tr.setMeta(linkKey, 'close'));
 			},
 		});
 	};
@@ -447,6 +492,7 @@ export function visualSurface(parent: HTMLElement, text: string, host: SurfaceHo
 				gapCursor(),
 				pendingPlugin,
 				issuePlugin,
+				linkPlugin,
 				appearance(host),
 			],
 		});
@@ -469,14 +515,25 @@ export function visualSurface(parent: HTMLElement, text: string, host: SurfaceHo
 					upload(files, selection.from);
 					return true;
 				}
-				const pasted = event.clipboardData?.getData('text/plain').trim() ?? '';
-				if (selection.empty || !urlOnly.test(pasted) || !selection.$from.sameParent(selection.$to))
-					return false;
-				if (!selection.$from.parent.type.allowsMarkType(marks.link)) return false;
-				view.dispatch(
-					view.state.tr.addMark(selection.from, selection.to, marks.link.create({ href: pasted })),
+				const { from, to, $from, $to } = selection;
+				if (!$from.sameParent($to) || !$from.parent.type.allowsMarkType(marks.link)) return false;
+				const href = linkFromPaste(
+					view.state.doc.textBetween(from, to, '\n'),
+					event.clipboardData?.getData('text/plain') ?? '',
 				);
-				return true;
+				if (href) view.dispatch(view.state.tr.addMark(from, to, marks.link.create({ href })));
+				return !!href;
+			},
+			// 单击链接只放光标，按住 Ctrl（Mac 上是 ⌘）单击才打开。
+			handleClick(_view, _pos, event) {
+				const href = (event.ctrlKey || event.metaKey) && linkUnder(event);
+				if (href) host.open(href);
+				return !!href;
+			},
+			handleDOMEvents: {
+				click(_view, event) {
+					if (linkUnder(event)) event.preventDefault();
+				},
 			},
 			handleDrop(_, event) {
 				const files = imagesIn(event.dataTransfer?.files);

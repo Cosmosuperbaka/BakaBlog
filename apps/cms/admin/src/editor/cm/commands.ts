@@ -11,6 +11,8 @@ import {
 	type Transaction,
 	type TransactionSpec,
 } from '@codemirror/state';
+import { destination } from '../escape.ts';
+import { linkFromPaste } from '../link.ts';
 import { expandTemplate } from '../slash.ts';
 import { parseListLine } from './lists.ts';
 
@@ -421,13 +423,8 @@ export function wrapSelectionFilter(tr: Transaction): TransactionSpec | readonly
 
 /* ── 粘贴网址成链接 ───────────────────────────────────── */
 
-const URL_ONLY = /^(?:https?:\/\/|mailto:)[^\s<>]+$/;
-
 /** 选中文字后粘贴一个网址，返回要替换成的链接写法；不该转换时返回 null。 */
 export function linkForPaste(selected: string, pasted: string): string | null {
-	const url = pasted.trim();
-	if (!selected || /\n/.test(selected) || !URL_ONLY.test(url)) return null;
-	if (URL_ONLY.test(selected.trim())) return null;
-	const label = selected.replace(/[[\]]/g, (c) => `\\${c}`);
-	return `[${label}](${url.replace(/[()]/g, (c) => (c === '(' ? '%28' : '%29'))})`;
+	const href = linkFromPaste(selected, pasted);
+	return href && `[${selected.replace(/[[\]]/g, '\\$&')}](${destination(href)})`;
 }

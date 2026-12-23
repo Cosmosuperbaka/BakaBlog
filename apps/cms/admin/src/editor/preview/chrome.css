@@ -16,6 +16,12 @@
 	block-size: auto;
 }
 
+/* 影子树里没有 :target，跳到的脚注靠焦点标出来。 */
+.page .prose :is(.md-footnotes li, [data-footnote-ref]):focus {
+	outline: none;
+	background: linear-gradient(var(--red-wash), var(--red-wash)) 0 0 / 100% 100% no-repeat;
+}
+
 /* 可视编辑里的一小块：前后距离由外面的块给。 */
 .fragment .prose {
 	max-inline-size: none;

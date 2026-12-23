@@ -57,6 +57,11 @@
 	display: block;
 }
 
+/* 正在链接框里填地址的那几个字，看着和选中时一样。 */
+.visual .is-linking {
+	background: var(--red-wash);
+}
+
 /* 控件：平时看着就是正文，指到或聚焦时才露出边线。 */
 .visual :is(input[type="text"], select) {
 	box-sizing: border-box;

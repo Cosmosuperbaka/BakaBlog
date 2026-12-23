@@ -10,12 +10,14 @@ let {
 	value,
 	media,
 	posts,
+	readerOrigin,
 	onclose,
 }: {
 	title?: string;
 	value: string;
 	media: ReadonlyMap<string, MediaInfo> | undefined;
 	posts: ReadonlyMap<string, PostCard> | undefined;
+	readerOrigin: string | null;
 	onclose: () => void;
 } = $props();
 
@@ -37,7 +39,7 @@ async function closed() {
 	</header>
 	<div class="paper">
 		{#if title}<h1>{title}</h1>{/if}
-		<Preview {value} {media} {posts} />
+		<Preview {value} {media} {posts} {readerOrigin} />
 	</div>
 </dialog>
 

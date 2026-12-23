@@ -2,6 +2,7 @@
 import type { LintIssue } from '@bakablog/contract';
 import { onMount, type Snippet } from 'svelte';
 import type { EditorMode, PickedImage } from '../editor/types.ts';
+import { admin } from '../lib/app.ts';
 import { mediaIndex } from '../lib/media-index.svelte.ts';
 import { siteIndex } from '../lib/site-index.svelte.ts';
 import MediaPicker from './media/MediaPicker.svelte';
@@ -112,6 +113,7 @@ onMount(() => {
 			notify={(message) => toast(message, 'danger')}
 			media={siteIndex.media}
 			posts={siteIndex.posts}
+			readerOrigin={admin.readerOrigin}
 		/>
 	{:catch}
 		<Notice tone="danger" title="编辑器没有载入">

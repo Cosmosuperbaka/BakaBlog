@@ -53,9 +53,12 @@ export interface LinkRequest {
 	href: string;
 	/** 没有选中文字时要连文字一起填。 */
 	needsText: boolean;
-	coords: Coords;
+	/** 要加链接的字此刻在窗口里的位置；已经不在正文里时是 null。 */
+	at(): Coords | null;
 	/** href 为空串表示去掉链接。 */
 	apply(href: string, text: string): void;
+	/** 链接框收起了，正文里不再标着这几个字。 */
+	done(): void;
 }
 
 /** 编辑面交给外层的事。外层取的是调用时的最新值，属性变化后不必重建编辑面。 */
@@ -69,6 +72,8 @@ export interface SurfaceHost {
 	slashMove(delta: number): void;
 	slashAccept(): void;
 	link(request: LinkRequest): void;
+	/** 在新标签里打开正文里的链接。 */
+	open(href: string): void;
 	preview(): void;
 	upload(file: File): Promise<PickedImage>;
 	notify(message: string): void;

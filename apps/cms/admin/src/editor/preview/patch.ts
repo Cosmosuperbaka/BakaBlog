@@ -64,10 +64,15 @@ export interface PatchStats {
 	replaced: number;
 }
 
-/** 用新的 HTML 更新容器的内容，返回沿用与替换的块数。 */
-export function applyPatch(container: Element, html: string): PatchStats {
+/** 用新的 HTML 更新容器的内容，返回沿用与替换的块数。prepare 在比对之前改动新内容，每次都要改得一样。 */
+export function applyPatch(
+	container: Element,
+	html: string,
+	prepare?: (fresh: DocumentFragment) => void,
+): PatchStats {
 	const template = container.ownerDocument.createElement('template');
 	template.innerHTML = html;
+	prepare?.(template.content);
 	const fresh = [...template.content.childNodes].filter(
 		(n) => n instanceof Element || (n.textContent ?? '').trim() !== '',
 	);

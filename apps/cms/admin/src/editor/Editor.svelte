@@ -4,6 +4,7 @@ import { untrack } from 'svelte';
 import '@bakablog/design/prose.css';
 import './visual/visual.css';
 import { sourceSurface } from './cm/surface.ts';
+import { linkTarget } from './link.ts';
 import LinkBox from './parts/LinkBox.svelte';
 import PreviewDialog from './parts/PreviewDialog.svelte';
 import SlashMenu from './parts/SlashMenu.svelte';
@@ -39,6 +40,7 @@ let {
 	header,
 	media,
 	posts,
+	readerOrigin,
 	upload,
 	pickMedia,
 	notify,
@@ -59,6 +61,8 @@ let {
 	header?: Snippet | undefined;
 	media: ReadonlyMap<string, MediaInfo>;
 	posts: ReadonlyMap<string, PostCard>;
+	/** 前台的地址，打开站内链接时用；没有配置时是 null。 */
+	readerOrigin: string | null;
 	upload: (file: File) => Promise<PickedImage>;
 	pickMedia: () => Promise<PickedImage | null>;
 	notify: (message: string) => void;
@@ -107,6 +111,12 @@ const host: SurfaceHost = {
 		else surface?.closeSlash();
 	},
 	link: (request) => (link = request),
+	open(href) {
+		const url = linkTarget(href, readerOrigin);
+		if (url) window.open(url, '_blank', 'noopener');
+		else if (href.startsWith('/')) notify('还不知道前台的地址，站内链接打不开。');
+		else notify('这个链接要到预览里点。');
+	},
 	preview: () => (previewing = !previewing),
 	upload: (file) => upload(file),
 	notify: (message) => notify(message),
@@ -154,6 +164,11 @@ export function focus() {
 	surface?.focus();
 }
 
+function closeLink(back: boolean) {
+	link?.done();
+	link = null;
+	if (back) surface?.focus();
+}
 async function image() {
 	const picked = await pickMedia();
 	if (picked) surface?.insertImage(picked);
@@ -197,10 +212,10 @@ function pick(item: SlashItem) {
 	<SlashMenu items={options} index={slashIndex} query={slash.query} coords={slash.coords} onpick={pick} onhover={(index) => (slashIndex = index)} />
 {/if}
 {#if link}
-	{#key link}<LinkBox request={link} onclose={() => (link = null)} />{/key}
+	{#key link}<LinkBox request={link} {readerOrigin} onclose={closeLink} />{/key}
 {/if}
 {#if previewing}
-	<PreviewDialog {title} {value} {media} {posts} onclose={() => { previewing = false; surface?.focus(); }} />
+	<PreviewDialog {title} {value} {media} {posts} {readerOrigin} onclose={() => { previewing = false; surface?.focus(); }} />
 {/if}
 
 <style>

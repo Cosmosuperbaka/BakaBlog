@@ -216,7 +216,7 @@ describe('成对符号与粘贴链接', () => {
 		expect(linkForPaste('文字', '不是网址')).toBeNull();
 		expect(linkForPaste('https://a.example', 'https://example.com')).toBeNull();
 		expect(linkForPaste('[1]', 'https://example.com/(x)')).toBe(
-			'[\\[1\\]](https://example.com/%28x%29)',
+			'[\\[1\\]](<https://example.com/(x)>)',
 		);
 	});
 });

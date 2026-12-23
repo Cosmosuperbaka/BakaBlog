@@ -1,6 +1,7 @@
 <script lang="ts">
 import type { MediaInfo, PostCard } from '@bakablog/markdown/render';
 import { onDestroy } from 'svelte';
+import { linkTarget } from '../link.ts';
 import { RenderClient } from '../preview/client.ts';
 import { applyPatch } from '../preview/patch.ts';
 import type { RenderRequest } from '../preview/protocol.ts';
@@ -12,10 +13,12 @@ let {
 	value,
 	media,
 	posts,
+	readerOrigin,
 }: {
 	value: string;
 	media: ReadonlyMap<string, MediaInfo> | undefined;
 	posts: ReadonlyMap<string, PostCard> | undefined;
+	readerOrigin: string | null;
 } = $props();
 
 let host: HTMLDivElement | undefined = $state();
@@ -29,8 +32,44 @@ let lastCost = 0;
 let sentAt = 0;
 
 $effect(() => {
-	if (host) article = proseRoot(host, 'page').article;
+	if (!host) return;
+	const root = proseRoot(host, 'page');
+	article = root.article;
+	const stop = new AbortController();
+	for (const type of ['click', 'auxclick'] as const)
+		root.article.addEventListener(type, (event) => follow(event, root.root), {
+			signal: stop.signal,
+		});
+	return () => stop.abort();
 });
+
+/** 预览挂在后台的网址下，站内链接要换成前台的地址，另开标签；写作的页面留在原处。 */
+function retarget(fresh: DocumentFragment) {
+	for (const link of fresh.querySelectorAll<HTMLAnchorElement>('a[href]:not([target])')) {
+		const url = linkTarget(link.getAttribute('href') ?? '', readerOrigin);
+		if (url) Object.assign(link, { href: url, target: '_blank', rel: 'noopener' });
+	}
+}
+/** 脚注与标题的锚点在影子树里，浏览器找不到，还会改掉后台的地址，所以自己滚过去。 */
+function follow(event: MouseEvent, root: ShadowRoot) {
+	const from = event.target instanceof Element ? event.target : null;
+	const href = from?.closest('a[href]:not([target])')?.getAttribute('href');
+	if (!href || /^mailto:/i.test(href) || (event.type === 'auxclick' && event.button !== 1)) return;
+	event.preventDefault();
+	const spot = href.startsWith('#') && root.getElementById(decode(href.slice(1)));
+	if (!spot) return;
+	spot.scrollIntoView({ block: 'center' });
+	// 用键盘的人接着从这里往下走。
+	spot.setAttribute('tabindex', '-1');
+	spot.focus({ preventScroll: true });
+}
+function decode(id: string) {
+	try {
+		return decodeURIComponent(id);
+	} catch {
+		return id;
+	}
+}
 
 function context(): RenderRequest['context'] {
 	// 页面可能传响应式的 Map，结构化克隆前转成普通的。
@@ -45,7 +84,7 @@ function send(text: string) {
 		result: ({ html }) => {
 			lastCost = performance.now() - sentAt;
 			if (!article) return;
-			applyPatch(article, html);
+			applyPatch(article, html, retarget);
 			error = null;
 			ready = true;
 		},

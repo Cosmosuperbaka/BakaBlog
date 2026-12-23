@@ -25,6 +25,7 @@ let now: Active;
 let slash: string | null = null;
 let link: LinkRequest | null = null;
 const notify = vi.fn();
+const opened = vi.fn<SurfaceHost['open']>();
 const upload = vi.fn<SurfaceHost['upload']>();
 const host: SurfaceHost = {
 	attributes: { name: 'body' },
@@ -38,6 +39,7 @@ const host: SurfaceHost = {
 	slashMove() {},
 	slashAccept() {},
 	link: (request) => (link = request),
+	open: opened,
 	preview() {},
 	upload,
 	notify,
@@ -49,6 +51,7 @@ beforeEach(() => {
 	// happy-dom 不排版，坐标一律给零。
 	Range.prototype.getClientRects = () => [new DOMRect()] as unknown as DOMRectList;
 	notify.mockClear();
+	opened.mockClear();
 	upload.mockReset();
 	slash = link = null;
 });
@@ -184,6 +187,40 @@ describe('工具栏动作', () => {
 		expect(link).toMatchObject({ href: 'https://example.com/a', needsText: false });
 		link?.apply('https://example.com/b', '');
 		expect(text).toBe('看 [这里](https://example.com/b) 吧\n');
+		link?.apply('', '');
+		expect(text).toBe('看 这里 吧\n');
+	});
+
+	it('填地址时标着那几个字，前面的正文变了也还是加在它们上面，收起后不留痕迹', () => {
+		open('甲乙丙\n');
+		const target = view();
+		target.dispatch(target.state.tr.setSelection(TextSelection.create(target.state.doc, 2, 3)));
+		surface.run('link');
+		expect(parent.querySelector('.is-linking')?.textContent).toBe('乙');
+		target.dispatch(target.state.tr.insertText('前面', 1));
+		link?.apply('/about/', '');
+		link?.done();
+		expect(text).toBe('前面甲[乙](/about/)丙\n');
+		expect(parent.querySelector('.is-linking')).toBeNull();
+		surface.set('换了\n');
+		expect(link?.at()).toBeNull();
+	});
+
+	it('单击链接只放光标，不离开这一页；按住 Ctrl 单击才打开', () => {
+		open('看 [这里](/posts/a/) 吧\n');
+		const anchor = parent.querySelector('a');
+		const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+		anchor?.dispatchEvent(click);
+		expect(click.defaultPrevented).toBe(true);
+		const press = (init: MouseEventInit) => {
+			const event = new MouseEvent('mouseup', init);
+			Object.defineProperty(event, 'target', { value: anchor });
+			return view().someProp('handleClick', (handle) => handle(view(), 3, event));
+		};
+		expect(press({})).toBeFalsy();
+		expect(opened).not.toHaveBeenCalled();
+		expect(press({ ctrlKey: true })).toBe(true);
+		expect(opened).toHaveBeenCalledWith('/posts/a/');
 	});
 });
 

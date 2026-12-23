@@ -6,7 +6,10 @@ import Body from '../components/Body.svelte';
 import type { EditorMode } from '../editor/types.ts';
 import { api } from '../lib/app.ts';
 
-vi.mock('../lib/app.ts', async () => ({ api: (await import('../lib/api.ts')).createClient() }));
+vi.mock('../lib/app.ts', async () => ({
+	api: (await import('../lib/api.ts')).createClient(),
+	admin: { readerOrigin: null },
+}));
 
 api.mediaList = vi.fn().mockResolvedValue({ items: [], total: 0 });
 api.postList = vi.fn().mockResolvedValue({ items: [], total: 0 });

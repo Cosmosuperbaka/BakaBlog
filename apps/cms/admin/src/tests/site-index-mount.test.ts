@@ -15,7 +15,10 @@ vi.mock('svelte', async () => {
 	await import(new URL(exports['./internal/init-operations'].browser, base).href);
 	return import(new URL(exports['.'].browser, base).href);
 });
-vi.mock('../lib/app.ts', async () => ({ api: (await import('../lib/api.ts')).createClient() }));
+vi.mock('../lib/app.ts', async () => ({
+	api: (await import('../lib/api.ts')).createClient(),
+	admin: { readerOrigin: null },
+}));
 
 it('首次进入文章编辑页，正文和封面依次挂载后站内索引就绪', async () => {
 	api.mediaList = vi.fn().mockResolvedValue({ items: [], total: 0 });
