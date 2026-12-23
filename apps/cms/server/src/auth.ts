@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto';
 import type { ApiTokenCreate, RouteAccess } from '@bakablog/contract';
 import { apiTokenSchema } from '@bakablog/contract';
+import { getConnInfo } from '@hono/node-server/conninfo';
 import type { Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { activity } from './activity.ts';
+import { clientAddress, household } from './client-address.ts';
 import { transaction } from './db.ts';
 import type { Dependencies } from './deps.ts';
 import { ApiError, missing } from './errors.ts';
@@ -23,7 +25,12 @@ export function authenticated(identity: Identity): Actor {
 
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 const sessionSeconds = 7 * 24 * 3600;
+const deviceSeconds = 180 * 24 * 3600;
 const attemptWindow = 15 * 60 * 1000;
+/** 每个来源、每台登录过的设备各有几次。 */
+const attemptLimit = 5;
+/** 没登录过的来源合起来有几次，换着地址乱试也有个头。 */
+const strangerLimit = 50;
 
 export function requireAccess(identity: Identity, access: RouteAccess) {
 	if (access === 'public') return;
@@ -36,6 +43,7 @@ export function authentication(deps: Dependencies) {
 	const { db, config, randomBytes, newId, now } = deps;
 	passwordParts(config.passwordHash);
 	const cookie = config.production ? '__Host-bakablog' : 'bakablog';
+	const deviceCookie = `${cookie}-device`;
 	const cookieOptions = {
 		path: '/',
 		httpOnly: true,
@@ -63,6 +71,31 @@ export function authentication(deps: Dependencies) {
 		return { kind: 'guest' };
 	}
 
+	/** 登录过的设备有自己的次数：别人把陌生来源的次数用完时，站主常用的浏览器照样进得去。 */
+	function knownDevice(c: Context, time: number) {
+		const value = getCookie(c, deviceCookie);
+		if (!value) return;
+		const row = db
+			.prepare('SELECT 1 FROM login_devices WHERE digest=? AND expires_at>?')
+			.get(digest(value), time);
+		return row && value;
+	}
+	/** 代理层数填错时取不到来源，退回直连的那一方，不能因此谁都登录不了。 */
+	function source(c: Context) {
+		try {
+			return household(clientAddress(c, config.trustedProxyHops ?? 0));
+		} catch {
+			return getConnInfo(c).remote.address ?? '';
+		}
+	}
+	// 校验一次要占一大块内存，排队一个个来，免得有人同时乱试时拖垮整个服务。
+	let turn: Promise<unknown> = Promise.resolve();
+	function verify(password: string) {
+		const result = turn.then(() => verifyPassword(password, config.passwordHash));
+		turn = result.catch(() => {});
+		return result;
+	}
+
 	return {
 		session,
 		verifyOrigin(c: Context) {
@@ -86,35 +119,60 @@ export function authentication(deps: Dependencies) {
 		},
 		async login(c: Context, password: string) {
 			const time = now().getTime();
-			// 先占用一次尝试，避免并发密码校验绕过次数限制。单管理员共用一个窗口。
+			const device = knownDevice(c, time);
+			const bucket = digest(device ?? source(c));
 			const cutoff = time - attemptWindow;
-			const attempts = db.prepare('SELECT count(*) AS n FROM login_attempts WHERE attempted_at>?');
-			function checkLimit() {
-				if (Number(attempts.get(cutoff)?.n) >= 5)
-					throw new ApiError('rate_limited', '登录尝试过多，请稍后再试');
+			function checkLimit(where: string, value: string | number, limit: number) {
+				// 从新到旧数到上限的那一次，等它过了窗口就又空出一次。
+				const row = db
+					.prepare(`SELECT attempted_at AS at FROM login_attempts
+						WHERE ${where} AND attempted_at>? ORDER BY attempted_at DESC LIMIT 1 OFFSET ?`)
+					.get(value, cutoff, limit - 1);
+				if (!row) return;
+				const seconds = Math.ceil((Number(row.at) - cutoff) / 1000);
+				const error = new ApiError(
+					'rate_limited',
+					`登录暂时锁住了，请 ${Math.ceil(seconds / 60)} 分钟后再试`,
+				);
+				error.retryAfter = seconds;
+				throw error;
 			}
-			checkLimit();
+			function checkLimits() {
+				checkLimit('bucket=?', bucket, attemptLimit);
+				if (!device) checkLimit('stranger=?', 1, strangerLimit);
+			}
+			// 先占用一次尝试，避免并发密码校验绕过次数限制。已经锁住的不必等写锁。
+			checkLimits();
 			const attempt = transaction(db, () => {
-				checkLimit();
+				checkLimits();
 				db.prepare('DELETE FROM login_attempts WHERE attempted_at<=?').run(cutoff);
-				return db.prepare('INSERT INTO login_attempts(attempted_at) VALUES(?)').run(time)
-					.lastInsertRowid;
+				return db
+					.prepare('INSERT INTO login_attempts(bucket,stranger,attempted_at) VALUES(?,?,?)')
+					.run(bucket, Number(!device), time).lastInsertRowid;
 			});
-			if (!(await verifyPassword(password, config.passwordHash))) {
+			if (!(await verify(password))) {
 				transaction(db, () => activity(deps, 'auth.login_failed', '未知'));
 				throw new ApiError('unauthenticated', '密码错误');
 			}
 			const value = randomBytes(32).toString('base64url');
+			const deviceValue = device ?? randomBytes(32).toString('base64url');
 			transaction(db, () => {
 				activity(deps, 'auth.login', '管理界面');
-				db.prepare('DELETE FROM login_attempts WHERE id<=?').run(attempt);
+				db.prepare('DELETE FROM login_attempts WHERE bucket=? AND id<=?').run(bucket, attempt);
 				db.prepare('DELETE FROM sessions WHERE expires_at<=?').run(now().getTime());
 				db.prepare('INSERT INTO sessions VALUES(?,?)').run(
 					digest(value),
 					now().getTime() + sessionSeconds * 1000,
 				);
+				db.prepare('DELETE FROM login_devices WHERE expires_at<=?').run(now().getTime());
+				db.prepare(`INSERT INTO login_devices VALUES(?,?)
+					ON CONFLICT(digest) DO UPDATE SET expires_at=excluded.expires_at`).run(
+					digest(deviceValue),
+					now().getTime() + deviceSeconds * 1000,
+				);
 			});
 			setCookie(c, cookie, value, { ...cookieOptions, maxAge: sessionSeconds });
+			setCookie(c, deviceCookie, deviceValue, { ...cookieOptions, maxAge: deviceSeconds });
 			return { authenticated: true };
 		},
 		logout(c: Context, identity: Identity) {

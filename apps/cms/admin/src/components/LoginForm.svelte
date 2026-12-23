@@ -58,7 +58,7 @@ $effect(() => {
 		</Input>
 	</Field>
 	{#if limited}
-		<Notice tone="warn" title="尝试太频繁">登录暂时锁住了，过几分钟再试。</Notice>
+		<Notice tone="warn" title="尝试太频繁">{error?.message}。</Notice>
 	{:else if error && !wrong}
 		<Feedback task={admin.auth} quiet />
 	{/if}

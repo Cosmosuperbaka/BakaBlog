@@ -392,6 +392,7 @@ export function createApp(deps: Dependencies) {
 		if (!(error instanceof ApiError)) report(deps, error, c.req.method, routePath(c));
 		const problem = error instanceof ApiError ? error : new ApiError('internal', '服务端处理失败');
 		c.header('Cache-Control', 'no-store');
+		if (problem.retryAfter) c.header('Retry-After', String(problem.retryAfter));
 		return c.json(
 			contract.errorResponseSchema.parse(problemBody(problem)),
 			statusCodes[problem.code],

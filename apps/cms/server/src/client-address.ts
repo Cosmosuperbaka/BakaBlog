@@ -27,3 +27,11 @@ export function clientAddress(c: Context, trustedHops: number) {
 	const chain = c.req.header('X-Forwarded-For')?.split(',');
 	return normalize(chain?.at(-trustedHops)?.trim());
 }
+
+/** 限次数时算作同一个来源的范围。IPv6 一户至少分到一个 /64，在里面换地址不算新来源。 */
+export function household(address: string) {
+	if (isIP(address) !== 6) return address;
+	const [left = [], right] = address.split('::').map((half) => half.split(':').filter(Boolean));
+	const zeros = right ? Array<string>(8 - left.length - right.length).fill('0') : [];
+	return `${[...left, ...zeros, ...(right ?? [])].slice(0, 4).join(':')}::/64`;
+}

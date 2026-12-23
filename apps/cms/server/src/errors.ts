@@ -18,6 +18,8 @@ export class ApiError extends Error {
 	readonly code: ErrorCode;
 	readonly fields?: Record<string, string>;
 	readonly version?: number;
+	/** 过多少秒再来，随 429 一起告诉对方。 */
+	retryAfter?: number;
 	constructor(code: ErrorCode, message: string, fields?: Record<string, string>, version?: number) {
 		super(message);
 		this.code = code;

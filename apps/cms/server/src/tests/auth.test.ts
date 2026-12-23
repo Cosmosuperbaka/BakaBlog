@@ -1,8 +1,14 @@
 import { DatabaseSync } from 'node:sqlite';
 import * as contract from '@bakablog/contract';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { z } from 'zod';
+import { verifyPassword } from '../password.ts';
 import { draft, failure, fixture, origin, readerOrigin, success } from './fixture.ts';
+
+vi.mock('../password.ts', async (original) => {
+	const password = await original<typeof import('../password.ts')>();
+	return { ...password, verifyPassword: vi.fn(password.verifyPassword) };
+});
 
 it('注册本轮契约的每一种方法与路径', async () => {
 	const f = await fixture();
@@ -79,6 +85,127 @@ it('失败窗口限制登录，注入时钟可推进到下一窗口及会话过�
 	await f.login();
 	f.tick(7 * 24 * 3600 * 1000);
 	await failure(f.request('stats'), 401, 'unauthenticated');
+});
+
+/** 从指定来源登录一次。cookie 是这台设备带着的凭据。 */
+function attempts(f: Awaited<ReturnType<typeof fixture>>) {
+	return (peer: string, password = '错误', cookie = 'none=1') =>
+		f.request('login', { peer, auth: cookie, data: { password } });
+}
+const right = '测试用密码';
+/** 登录成功后浏览器里存下的那几个 Cookie。 */
+const jar = (response: Response) =>
+	response.headers
+		.getSetCookie()
+		.map((item) => item.split(';')[0])
+		.join('; ');
+
+it('别人换着地址乱试用完陌生来源的次数，锁不住登录过的浏览器', async () => {
+	const f = await fixture();
+	const login = attempts(f);
+	const first = await login('192.0.2.1', right);
+	expect(first.status).toBe(200);
+	expect(first.headers.getSetCookie()[1]).toMatch(
+		/^__Host-bakablog-device=\S+; Max-Age=15552000; Path=\/; HttpOnly; Secure; SameSite=Lax$/,
+	);
+	const device = jar(first);
+	const answers = [];
+	for (let i = 0; i < 60; i++) answers.push((await login(`198.51.100.${i % 20}`)).status);
+	expect(answers.filter((status) => status === 401)).toHaveLength(50);
+	expect(answers.slice(50)).toEqual(Array(10).fill(429));
+	expect((await login('203.0.113.1', right)).status).toBe(429);
+	expect((await login('203.0.113.1', right, '__Host-bakablog-device=forged')).status).toBe(429);
+	expect((await login('203.0.113.1', '错误', device)).status).toBe(401);
+	const again = await login('203.0.113.1', right, device);
+	expect(again.status).toBe(200);
+	// 设备凭据沿用原来的，有效期重新算。
+	expect(jar(again).split('; ')[1]).toBe(device.split('; ')[1]);
+	// 退出只结束会话，这台设备仍然登录得进去。
+	await f.request('logout', { auth: jar(again) });
+	expect((await login('203.0.113.1', right, device)).status).toBe(200);
+	// 站主登录成功，不会顺手把别人的次数清掉。
+	expect((await login('203.0.113.1', right)).status).toBe(429);
+});
+
+it('一个来源五次，说清楚还要等多久；别的来源不受影响，登录成功只清自己的', async () => {
+	const f = await fixture();
+	const login = attempts(f);
+	for (let i = 0; i < 5; i++) {
+		expect((await login('192.0.2.1')).status).toBe(401);
+		f.tick(60_000);
+	}
+	const locked = await login('192.0.2.1', right);
+	expect(locked.headers.get('retry-after')).toBe('600');
+	expect((await failure(Promise.resolve(locked), 429, 'rate_limited')).message).toBe(
+		'登录暂时锁住了，请 10 分钟后再试',
+	);
+	expect((await login('192.0.2.2')).status).toBe(401);
+	expect((await login('192.0.2.2', right)).status).toBe(200);
+	expect((await login('192.0.2.1', right)).status).toBe(429);
+	f.tick(599_999);
+	expect((await login('192.0.2.1', right)).headers.get('retry-after')).toBe('1');
+	f.tick(1);
+	expect((await login('192.0.2.1', right)).status).toBe(200);
+	expect(f.db.prepare('SELECT count(*) AS n FROM login_attempts').get()?.n).toBe(0);
+});
+
+it('登录过的设备也只有五次，半年没用就当作陌生来源', async () => {
+	const f = await fixture();
+	const login = attempts(f);
+	const device = jar(await login('192.0.2.1', right));
+	for (let i = 0; i < 5; i++)
+		expect((await login(`192.0.2.${i}`, '错误', device)).status).toBe(401);
+	expect((await login('192.0.2.9', right, device)).status).toBe(429);
+	expect((await login('192.0.2.9', right)).status).toBe(200);
+	f.tick(180 * 24 * 3600 * 1000);
+	for (let i = 0; i < 5; i++) await login('192.0.2.1');
+	expect((await login('192.0.2.1', right, device)).status).toBe(429);
+	await login('192.0.2.2', right);
+	expect(f.db.prepare('SELECT count(*) AS n FROM login_devices').get()?.n).toBe(1);
+});
+
+it('同一个 IPv6 网段算一个来源，换网段才算新的；取不到来源时按直连地址算', async () => {
+	const f = await fixture({ trustedProxyHops: 1 });
+	const login = (forwarded?: string, peer = '192.0.2.1', password = '错误') =>
+		f.request('login', { peer, data: { password }, ...(forwarded && { forwarded }) });
+	for (const address of [
+		'2001:db8:0:1::1',
+		'2001:db8:0:1:ffff::',
+		'2001:DB8::1:0:0:0:2',
+		'2001:db8:0:1::3',
+		'2001:db8:0:1:2:3:4:5',
+	])
+		expect((await login(address)).status).toBe(401);
+	expect((await login('2001:db8:0:1::9', undefined, right)).status).toBe(429);
+	expect((await login('2001:db8:0:2::1')).status).toBe(401);
+	for (let i = 1; i < 6; i++) expect((await login(`2001::${i}:2:3:4`)).status).toBe(401);
+	expect((await login('2001::6:2:3:4')).status).toBe(429);
+	for (let i = 0; i < 5; i++) expect((await login()).status).toBe(401);
+	expect((await login('bad')).status).toBe(429);
+	expect((await login(undefined, '192.0.2.2', right)).status).toBe(200);
+});
+
+it('口令校验排队进行，同时来几个也一次只算一个', async () => {
+	const f = await fixture({}, { logger: { error: vi.fn() } });
+	const login = attempts(f);
+	let running = 0;
+	let most = 0;
+	vi.mocked(verifyPassword).mockImplementation(async (password) => {
+		most = Math.max(most, ++running);
+		await new Promise(setImmediate);
+		running--;
+		if (password === '出错') throw new Error('校验出错');
+		return password === right;
+	});
+	try {
+		const answers = await Promise.all(
+			['错误', '出错', right].map((password, i) => login(`192.0.2.${i}`, password)),
+		);
+		expect(answers.map((response) => response.status)).toEqual([401, 500, 200]);
+		expect(most).toBe(1);
+	} finally {
+		vi.mocked(verifyPassword).mockReset();
+	}
 });
 it('令牌只显示一次，记录使用时间，按权限、过期和吊销实时鉴权', async () => {
 	const f = await fixture();

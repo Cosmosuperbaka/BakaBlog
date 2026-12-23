@@ -49,6 +49,7 @@ export const migrations = [
 	'004-content-version',
 	'005-paper',
 	'006-query-indexes',
+	'007-login-devices',
 ];
 
 function databaseVersion(db: DatabaseSync) {

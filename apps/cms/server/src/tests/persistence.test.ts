@@ -17,11 +17,15 @@ it('文件库开启外键与 WAL，重新打开保留会话和媒体并清理中
 		expect(db.prepare('PRAGMA journal_mode').get()?.journal_mode).toBe('wal');
 		expect(db.prepare('PRAGMA foreign_keys').get()?.foreign_keys).toBe(1);
 		expect(db.prepare('PRAGMA user_version').get()?.user_version).toBe(migrations.length);
-		const login = await app.request('/api/auth/login', {
-			method: 'POST',
-			headers: { Origin: origin, 'Content-Type': 'application/json' },
-			body: JSON.stringify({ password: '测试用密码' }),
-		});
+		const login = await app.request(
+			'/api/auth/login',
+			{
+				method: 'POST',
+				headers: { Origin: origin, 'Content-Type': 'application/json' },
+				body: JSON.stringify({ password: '测试用密码' }),
+			},
+			{ incoming: { socket: { remoteAddress: '192.0.2.1' } } },
+		);
 		const cookie = login.headers.get('set-cookie')?.split(';')[0] ?? '';
 		const upload = await app.request('/api/media', {
 			method: 'POST',
