@@ -172,6 +172,8 @@ export function createVerbatim(themes: RenderOptions['themes']) {
 				lang,
 				themes: { light: 'md-light', dark: 'md-dark' },
 				defaultColor: false,
+				// 默认每行只给半秒，机器忙时超时的行会悄悄少上色；篇幅另有上限，不必再限时。
+				tokenizeTimeLimit: 0,
 			});
 			const block = root.children[0];
 			if (block?.type !== 'element') throw new Error('高亮器缺少代码块');

@@ -5,6 +5,7 @@ import { createRenderer } from './index.ts';
 import { createVerbatim } from './verbatim.ts';
 
 const count = vi.hoisted(() => ({ engine: 0, highlight: 0, module: 0, formula: 0 }));
+const timeLimits = vi.hoisted(() => new Set<number | undefined>());
 const diagrams = vi.hoisted(() => ({ loads: 0, draws: 0 }));
 vi.mock('./mermaid.ts', async (original) => {
 	diagrams.loads++;
@@ -50,6 +51,7 @@ vi.mock('shiki/core', async (original) => {
 				...engine,
 				codeToHast(...options: Parameters<typeof engine.codeToHast>) {
 					count.highlight++;
+					timeLimits.add(options[1].tokenizeTimeLimit);
 					return engine.codeToHast(...options);
 				},
 			};
@@ -99,6 +101,8 @@ it('按需载入、复用并发结果，键区分内容和标注，排版钩子�
 	const old = count.formula;
 	await render(source);
 	expect(count.formula).toBe(old + 1);
+	// 限时会让同一篇在忙的机器上少上色，构建结果就不可复现了。
+	expect([...timeLimits]).toEqual([0]);
 });
 
 it.each(['条数', '字符'] as const)('缓存预算 %s', async (kind) => {
