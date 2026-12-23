@@ -17,12 +17,14 @@ import {
 	placeholder,
 	type ViewUpdate,
 } from '@codemirror/view';
+import { imagesIn, pastedImages, pastedTable } from '../clipboard.ts';
 import { keys } from '../shortcuts.ts';
 import type { Command, SurfaceHost } from '../types.ts';
 import { blockDecorations } from './blocks.ts';
 import {
 	insertFootnote,
 	insertLink,
+	insertTable,
 	linkForPaste,
 	moveCell,
 	setHeading,
@@ -37,12 +39,6 @@ import { enterMarkup, indentListItem, outdentListItem, renumberFilter } from './
 import { slashMenu } from './slash-trigger.ts';
 import { paperHighlight, paperTheme, phrasesZh } from './theme.ts';
 import { pendingField, startUploads } from './upload.ts';
-
-const isImage = (file: File) => file.type.startsWith('image/');
-
-function imageFiles(list: FileList | null | undefined): File[] {
-	return list ? [...list].filter(isImage) : [];
-}
 
 export const formatCommands: Record<Command | 'mark' | 'footnote', (view: EditorView) => boolean> =
 	{
@@ -110,7 +106,8 @@ export function createExtensions(
 
 	const dom = EditorView.domEventHandlers({
 		paste(event, view) {
-			const files = imageFiles(event.clipboardData?.files);
+			const data = event.clipboardData;
+			const files = pastedImages(data);
 			if (files.length) {
 				event.preventDefault();
 				const { from, to } = view.state.selection.main;
@@ -118,10 +115,18 @@ export function createExtensions(
 				startUploads(view, files, from, host);
 				return true;
 			}
-			const text = event.clipboardData?.getData('text/plain') ?? '';
-			const main = view.state.selection.main;
+			const { main, ranges } = view.state.selection;
+			if (ranges.length > 1) return false;
+			const table = pastedTable(data);
+			const placed = table && insertTable(view.state, table);
+			if (placed) {
+				event.preventDefault();
+				view.dispatch(placed);
+				return true;
+			}
+			const text = data?.getData('text/plain') ?? '';
 			const link = linkForPaste(view.state.sliceDoc(main.from, main.to), text);
-			if (!link || view.state.selection.ranges.length > 1) return false;
+			if (!link) return false;
 			event.preventDefault();
 			view.dispatch({
 				changes: { from: main.from, to: main.to, insert: link },
@@ -132,7 +137,7 @@ export function createExtensions(
 			return true;
 		},
 		drop(event, view) {
-			const files = imageFiles(event.dataTransfer?.files);
+			const files = imagesIn(event.dataTransfer);
 			if (!files.length) return false;
 			event.preventDefault();
 			const pos =

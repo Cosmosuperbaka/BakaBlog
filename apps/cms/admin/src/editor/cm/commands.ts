@@ -3,6 +3,7 @@
  */
 import { syntaxTree } from '@codemirror/language';
 import {
+	ChangeSet,
 	type ChangeSpec,
 	EditorSelection,
 	type EditorState,
@@ -15,6 +16,7 @@ import { destination } from '../escape.ts';
 import { nextFootnote } from '../footnote.ts';
 import { linkFromPaste } from '../link.ts';
 import { expandTemplate } from '../slash.ts';
+import { placeBlock } from '../uploads.ts';
 import { parseListLine } from './lists.ts';
 
 /** 给选区加上或去掉成对的行内标记。没有选区时插入一对标记，光标停在中间。 */
@@ -268,12 +270,30 @@ export const insertFootnote: StateCommand = ({ state, dispatch }) => {
 
 /* ── 表格 ─────────────────────────────────────────────── */
 
-function inTable(state: EditorState, pos: number) {
-	for (let node = syntaxTree(state).resolveInner(pos, -1); node.parent; node = node.parent)
-		if (node.name === 'Table') return node;
-	for (let node = syntaxTree(state).resolveInner(pos, 1); node.parent; node = node.parent)
-		if (node.name === 'Table') return node;
+/** pos 所在的某种写法；正好在边上的也算。 */
+function within(state: EditorState, pos: number, ...names: string[]) {
+	for (const side of [-1, 1] as const)
+		for (let node = syntaxTree(state).resolveInner(pos, side); node.parent; node = node.parent)
+			if (names.includes(node.name)) return node;
 	return null;
+}
+
+/** 把整张表格放进来：不拆开光标所在的这一行，也不插进另一张表格中间。代码里不放，给 null。 */
+export function insertTable(state: EditorState, markdown: string): TransactionSpec | null {
+	const { from, to, empty } = state.selection.main;
+	if (within(state, from, 'FencedCode', 'CodeBlock')) return null;
+	const removed = state.changes(empty ? [] : { from, to });
+	const doc = removed.apply(state.doc);
+	const line = doc.lineAt(from);
+	const around = empty ? within(state, from, 'Table') : null;
+	const at = around ? around.to : from === line.from ? from : line.to;
+	const insert = placeBlock(doc.toString(), at, markdown);
+	return {
+		changes: removed.compose(ChangeSet.of({ from: at, insert }, doc.length)),
+		selection: { anchor: at + insert.length },
+		userEvent: 'input.paste',
+		scrollIntoView: true,
+	};
 }
 
 /** 一行里不在反斜杠之后的竖线位置。 */
@@ -305,7 +325,7 @@ function cellRange(text: string, left: number, right: number) {
 export function moveCell(dir: 1 | -1): StateCommand {
 	return ({ state, dispatch }) => {
 		const main = state.selection.main;
-		const table = inTable(state, main.head);
+		const table = within(state, main.head, 'Table');
 		if (!table) return false;
 		const doc = state.doc;
 		const firstLine = doc.lineAt(table.from).number;

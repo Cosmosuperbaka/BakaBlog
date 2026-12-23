@@ -15,7 +15,7 @@ import { gapCursor } from 'prosemirror-gapcursor';
 import { history, redo, undo } from 'prosemirror-history';
 import { undoInputRule } from 'prosemirror-inputrules';
 import { keymap } from 'prosemirror-keymap';
-import { type Node, Slice } from 'prosemirror-model';
+import type { Node } from 'prosemirror-model';
 import { liftListItem } from 'prosemirror-schema-list';
 import {
 	type Command as Action,
@@ -30,7 +30,6 @@ import {
 import { Decoration, DecorationSet, EditorView } from 'prosemirror-view';
 import { nextFootnote } from '../footnote.ts';
 import { levelName, sortIssues } from '../issues.ts';
-import { linkFromPaste } from '../link.ts';
 import { FragmentRenderer } from '../preview/fragments.ts';
 import { keys } from '../shortcuts.ts';
 import type { SlashItem } from '../slash.ts';
@@ -50,8 +49,9 @@ import {
 	splitItem,
 } from './commands.ts';
 import { rules } from './input-rules.ts';
-import { layoutMarkdown, readMarkdown, writeMarkdown } from './markdown.ts';
+import { layoutMarkdown, readMarkdown } from './markdown.ts';
 import { nodeViews } from './nodeviews.ts';
+import { clipboardProps } from './paste.ts';
 import { schema } from './schema.ts';
 
 const { nodes, marks } = schema;
@@ -205,9 +205,6 @@ function gapAt(doc: Node, pos: number) {
 const imageNode = (image: PickedImage, name = '') =>
 	nodes.figure.create({ src: image.path, alt: altText(image, name) });
 
-const imagesIn = (list: FileList | null | undefined) =>
-	list ? [...list].filter((file) => file.type.startsWith('image/')) : [];
-
 /* ── 检查标记 ───────────────────────────────────────── */
 
 const issueKey = new PluginKey<DecorationSet>('issues');
@@ -302,29 +299,6 @@ const wrapLiteral =
 		dispatch(tr.setSelection(TextSelection.create(tr.doc, from + 1, end + 1)).scrollIntoView());
 		return true;
 	};
-
-/* ── 粘贴 ───────────────────────────────────────────── */
-
-/** 粘进来的纯文字按 Markdown 理解；按住 Shift 粘贴时照字面放。 */
-function parsePasted(text: string, plain: boolean) {
-	if (plain) return null;
-	const { doc } = readMarkdown(text.replace(/\r\n?/g, '\n'));
-	const open = (node: Node | null) => (node?.type === nodes.paragraph ? 1 : 0);
-	return new Slice(doc.content, open(doc.firstChild), open(doc.lastChild));
-}
-
-/** 复制到别处时给 Markdown；只选了一段里的几个字就给这几个字。 */
-function copyText(slice: Slice) {
-	const only = slice.content.childCount === 1 ? slice.content.firstChild : null;
-	if (!only || (only.isTextblock && slice.openStart > 0))
-		return slice.content.textBetween(
-			0,
-			slice.content.size,
-			'\n\n',
-			(leaf) => leaf.attrs.text ?? '\n',
-		);
-	return writeMarkdown(null, nodes.doc.create(null, slice.content)).trimEnd();
-}
 
 /* ── 编辑面 ─────────────────────────────────────────── */
 
@@ -507,25 +481,7 @@ export function visualSurface(parent: HTMLElement, text: string, host: SurfaceHo
 			state: state(source.doc),
 			nodeViews: nodeViews(renderer, host.context),
 			attributes,
-			clipboardTextParser: (pasted, _context, plain) =>
-				parsePasted(pasted, plain) as unknown as Slice,
-			clipboardTextSerializer: copyText,
-			handlePaste(_, event) {
-				const files = imagesIn(event.clipboardData?.files);
-				const selection = view.state.selection;
-				if (files.length) {
-					upload(files, selection.from);
-					return true;
-				}
-				const { from, to, $from, $to } = selection;
-				if (!$from.sameParent($to) || !$from.parent.type.allowsMarkType(marks.link)) return false;
-				const href = linkFromPaste(
-					view.state.doc.textBetween(from, to, '\n'),
-					event.clipboardData?.getData('text/plain') ?? '',
-				);
-				if (href) view.dispatch(view.state.tr.addMark(from, to, marks.link.create({ href })));
-				return !!href;
-			},
+			...clipboardProps(host, upload),
 			// 单击链接只放光标，按住 Ctrl（Mac 上是 ⌘）单击才打开。
 			handleClick(_view, _pos, event) {
 				const href = (event.ctrlKey || event.metaKey) && linkUnder(event);
@@ -536,13 +492,6 @@ export function visualSurface(parent: HTMLElement, text: string, host: SurfaceHo
 				click(_view, event) {
 					if (linkUnder(event)) event.preventDefault();
 				},
-			},
-			handleDrop(_, event) {
-				const files = imagesIn(event.dataTransfer?.files);
-				if (!files.length) return false;
-				const spot = view.posAtCoords({ left: event.clientX, top: event.clientY });
-				upload(files, spot?.pos ?? view.state.selection.from);
-				return true;
 			},
 			dispatchTransaction(tr: Transaction) {
 				view.updateState(view.state.apply(tr));

@@ -11,7 +11,16 @@ import type {
 	Root,
 } from 'mdast';
 import type { Mark, Node } from 'prosemirror-model';
-import { angled, autolink, destination, escapeText, quoted, wrapAddresses } from '../escape.ts';
+import {
+	angled,
+	autolink,
+	codeSpan,
+	destination,
+	escapeText,
+	longestRun,
+	quoted,
+	wrapAddresses,
+} from '../escape.ts';
 import { type CalloutKind, schema } from './schema.ts';
 
 /**
@@ -485,9 +494,6 @@ function read(text: string, definitions = '') {
 	return new Reader(source).block(first);
 }
 
-const longestRun = (text: string) =>
-	Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
-
 function prefix(text: string, first: string, rest = first) {
 	return text
 		.split('\n')
@@ -613,7 +619,7 @@ function runs(parent: Node, addresses: Style['addresses']) {
 		}
 		const text = child.text ?? '';
 		if (child.marks.length > marks.length) {
-			out.push({ text: code(text.replaceAll('\n', ' ')), verbatim: true, marks });
+			out.push({ text: codeSpan(text.replaceAll('\n', ' ')), verbatim: true, marks });
 			return;
 		}
 		const link = marks.find((mark) => mark.type === schema.marks.link);
@@ -767,10 +773,4 @@ function closing(mark: Mark) {
 	if (mark.type !== schema.marks.link) return delimiters[mark.type.name] as string;
 	const { href, title } = mark.attrs;
 	return `](${destination(href)}${title && ` ${quoted(title)}`})`;
-}
-
-function code(text: string) {
-	const fence = '`'.repeat(longestRun(text) + 1);
-	const pad = /^`|`$/.test(text) || (/^ .* $/.test(text) && text.trim()) ? ' ' : '';
-	return fence + pad + text + pad + fence;
 }

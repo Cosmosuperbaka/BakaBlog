@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	insertFootnote,
 	insertLink,
+	insertTable,
 	insertTemplate,
 	linkForPaste,
 	moveCell,
@@ -145,6 +146,30 @@ describe('有序列表重编号', () => {
 	it('第一项不能再缩进', () => {
 		const { state } = run(make('- 甲‸\n- 乙'), indentListItem);
 		expect(state.doc.toString()).toBe('- 甲\n- 乙');
+	});
+});
+
+describe('放进一张表格', () => {
+	const table = '| 甲 | 乙 |\n| --- | --- |';
+	const insert = (source: string) => {
+		const state = make(source);
+		const spec = insertTable(state, table);
+		return spec && show(state.update(spec).state);
+	};
+
+	it('自成一段：在一行中间时放到这一行后面，选中的字换掉', () => {
+		expect(insert('一句‸话\n\n下一段')).toBe(`一句话\n\n${table}‸\n\n下一段`);
+		expect(insert('‸')).toBe(`${table}‸`);
+		expect(insert('甲\n\n«旧的»\n')).toBe(`甲\n\n${table}‸\n`);
+	});
+
+	it('光标在另一张表格里时放到它后面，不把它拆开', () => {
+		const old = '| 旧 | 表 |\n| --- | --- |\n| 一 | 二 |';
+		expect(insert(old.replace('旧', '旧‸'))).toBe(`${old}\n\n${table}‸`);
+	});
+
+	it('代码块里不放', () => {
+		expect(insert('```\n甲‸\n```')).toBeNull();
 	});
 });
 

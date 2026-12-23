@@ -101,6 +101,17 @@ export function destination(url: string) {
 	return /^$|[\s()<>]/.test(text) ? `<${text.replace(/[<>]/g, '\\$&')}>` : text;
 }
 
+/** 最长的一串反引号有几个。 */
+export const longestRun = (text: string) =>
+	Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+
+/** 行内代码。外面的反引号要比里面的长。 */
+export function codeSpan(text: string) {
+	const fence = '`'.repeat(longestRun(text) + 1);
+	const pad = /^`|`$/.test(text) || (/^ .* $/.test(text) && text.trim()) ? ' ' : '';
+	return text && fence + pad + text + pad + fence;
+}
+
 /** 写在双引号里的说明文字。 */
 export const quoted = (text: string) =>
 	`"${text.replace(/\\(?=[!-/:-@[-`{-~]|$)|"/g, '\\$&').replace(entity, '\\&')}"`;

@@ -271,6 +271,86 @@ describe('图片', () => {
 	});
 });
 
+describe('粘贴', () => {
+	const sheet =
+		'<table><tr><td>月份</td><td>数目</td></tr><tr><td>七月</td><td align=right>12</td></tr></table>';
+	const markdown = '| 月份 | 数目 |\n| --- | --: |\n| 七月 | 12 |';
+	const snapshot = new File(['x'], 'image.png', { type: 'image/png' });
+	function paste(types: Record<string, string>, ...files: File[]) {
+		const clipboardData = { files, getData: (kind: string) => types[kind] ?? '' };
+		const target = parent.querySelector('.cm-content') ?? parent;
+		target.dispatchEvent(
+			Object.assign(new Event('paste', { bubbles: true, cancelable: true }), { clipboardData }),
+		);
+	}
+
+	it('从表格软件复制的格子变成表格，附带的快照不上传', () => {
+		const types = { 'text/html': sheet, 'text/plain': '月份\t数目\r\n七月\t12' };
+		open('甲\n\n乙\n');
+		paste(types, snapshot);
+		expect(text).toBe(`甲\n\n${markdown}\n\n乙\n`);
+		surface.destroy();
+		parent.replaceChildren();
+		text = '';
+		surface = sourceSurface(parent, '甲\n\n乙\n', host);
+		surface.reveal(3);
+		paste(types, snapshot);
+		expect(text).toBe(`甲\n\n${markdown}\n\n乙\n`);
+		expect(upload).not.toHaveBeenCalled();
+	});
+
+	it('夹着表格的一段内容，表格不和后面的字连成一块', () => {
+		open('甲\n');
+		paste({ 'text/html': `<p>说明</p>${sheet}`, 'text/plain': '说明' });
+		expect(text).toBe(`说明\n\n${markdown}\n\n甲\n`);
+	});
+
+	it('只有图片时照常上传', () => {
+		upload.mockReturnValue(new Promise(() => {}));
+		open('甲\n');
+		paste({ 'text/html': '<img src="https://example.com/a.png">' }, snapshot);
+		expect(upload).toHaveBeenCalledOnce();
+	});
+
+	it('从 VS Code 复制的几行代码连同语言成为代码块，一行的当成普通文字，Markdown 照写法读', () => {
+		const copy = (mode: string, plain: string) =>
+			paste({
+				'vscode-editor-data': JSON.stringify({ version: 1, mode }),
+				'text/html': `<div style="white-space:pre">${plain}</div>`,
+				'text/plain': plain,
+			});
+		open('');
+		copy('typescript', 'if (a) {\n\tb();\n}\n');
+		expect(text).toBe('```typescript\nif (a) {\n\tb();\n}\n```');
+		copy('typescript', '\nc();\n');
+		expect(text).toBe('```typescript\nif (a) {\n\tb();\n}\nc();\n\n```');
+		surface.set('');
+		copy('rust', 'a*b*c');
+		expect(text).toBe('a\\*b\\*c');
+		surface.set('');
+		copy('markdown', '## 标题');
+		expect(text).toBe('## 标题');
+	});
+
+	it('带不过来的图片不留下坏地址，说明有几张', () => {
+		open('');
+		paste({ 'text/html': '<p>前<img src="file:///C:/a.png">后</p>', 'text/plain': '前后' });
+		expect(text).toBe('前后');
+		expect(notify).toHaveBeenCalledWith(expect.stringContaining('有 1 张图'));
+	});
+
+	it('编辑器里自己复制的照原样，站内的图片与链接都在', () => {
+		const own = '![窗](/media/a.png)\n\n[别的文章](/posts/x)';
+		open(`${own}\n`);
+		const { doc } = view().state;
+		const { dom, text: plain } = view().serializeForClipboard(doc.slice(0, doc.content.size));
+		surface.set('');
+		paste({ 'text/html': dom.innerHTML, 'text/plain': plain });
+		expect(text).toBe(own);
+		expect(notify).not.toHaveBeenCalled();
+	});
+});
+
 const source = `开头 *一段*。
 
 
