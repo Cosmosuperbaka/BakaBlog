@@ -58,6 +58,8 @@ body {
 	margin: 0;
 	min-block-size: 100dvh;
 	font-size: var(--fs-0);
+	/* 与前台一致：短句、文章标题里的中西文之间留出空隙。 */
+	text-autospace: normal;
 }
 
 h1,
@@ -126,6 +128,24 @@ kbd,
 samp {
 	font-family: var(--f-mono);
 	font-size: 0.92em;
+}
+/* 要逐字对齐的，和正在改的字，空隙照实显示。 */
+code,
+kbd,
+samp,
+pre,
+input,
+textarea {
+	text-autospace: no-autospace;
+}
+
+/* 栏目名：输入框、封面、链接列表的名字，写法与表头相同。 */
+.ui-label {
+	color: var(--ink-soft);
+	font-family: var(--f-bold);
+	font-weight: 700;
+	font-size: var(--fs--2);
+	letter-spacing: 0.15em;
 }
 
 /* 西文数字：日期、计数、序号，用 Fraunces。 */

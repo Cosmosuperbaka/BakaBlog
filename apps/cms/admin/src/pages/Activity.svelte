@@ -47,7 +47,7 @@ onMount(() => {
 						<tr>
 							<td class="nowrap muted"><time datetime={item.createdAt} title={fullTime(item.createdAt)}>{when(item.createdAt)}</time></td>
 							<td class="nowrap">{item.actor}</td>
-							<td class={['act', actionTone(item.action)]}>{actionLabel[item.action]}</td>
+							<td class={['nowrap act', actionTone(item.action)]}>{actionLabel[item.action]}</td>
 							<td class="subject">{#if item.subject}「{item.subject}」{:else}<span class="none">—</span>{/if}</td>
 						</tr>
 					{/each}
@@ -70,7 +70,6 @@ onMount(() => {
 	.page {
 		display: grid;
 		gap: var(--s-4);
-		max-inline-size: 64rem;
 	}
 	.tools {
 		display: flex;
@@ -82,7 +81,7 @@ onMount(() => {
 	}
 	.search {
 		flex: 1;
-		min-inline-size: 12rem;
+		min-inline-size: 10rem;
 		max-inline-size: 18rem;
 		margin-inline-start: auto;
 	}
@@ -102,9 +101,16 @@ onMount(() => {
 		color: var(--green);
 	}
 	.subject {
+		inline-size: 100%;
 		overflow-wrap: anywhere;
 	}
 	.none {
-		color: var(--ink-faint);
+		color: var(--ink-soft);
+	}
+	/* 窄屏上对象另起一行，没有对象的就不占这一行。 */
+	@media (width < 40rem) {
+		.subject:has(.none) {
+			display: none;
+		}
 	}
 </style>

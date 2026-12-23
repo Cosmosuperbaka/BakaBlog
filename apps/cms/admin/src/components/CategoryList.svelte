@@ -45,11 +45,7 @@ function remove(index: number) {
 }
 </script>
 
-<div class="categories" role="group" aria-labelledby={`${uid}-label`}>
-	<div class="head">
-		<span id={`${uid}-label`}>分类</span>
-		<Button size="sm" name="categories" aria-describedby={problems.length ? `${uid}-error` : undefined} disabled={value.length >= limits.categories} onclick={add}>添加分类</Button>
-	</div>
+<div class="categories" role="group" aria-label="分类">
 	<ol bind:this={list} {@attach flow}>
 		{#each value as name, index (keys.at(index))}
 			<li out:leave>
@@ -63,9 +59,11 @@ function remove(index: number) {
 	</ol>
 	{#if problems.length}
 		<p class="error appear" id={`${uid}-error`} role="alert">{problems.map(([, message]) => message).join('；')}</p>
-	{:else}
-		<p class="hint">前台首页与文章页按这个顺序列出。还有文章在用的分类不能改名或去掉，先把那些文章换到别的分类。</p>
 	{/if}
+	<div class="foot">
+		<Button size="sm" name="categories" aria-describedby={problems.length ? `${uid}-error` : undefined} disabled={value.length >= limits.categories} onclick={add}>添加分类</Button>
+		<p class="hint">还有文章在用的分类不能改名或去掉，先把那些文章换到别的分类。</p>
+	</div>
 </div>
 
 <style>
@@ -73,13 +71,12 @@ function remove(index: number) {
 		display: grid;
 		gap: var(--s-3);
 	}
-	.head {
+	.foot {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		justify-content: space-between;
-		font-family: var(--f-bold);
-		font-weight: 700;
-		font-size: var(--fs--1);
+		gap: var(--s-2) var(--s-3);
+		margin-block-start: var(--s-1);
 	}
 	ol {
 		display: grid;
@@ -100,8 +97,10 @@ function remove(index: number) {
 	}
 	.hint,
 	.error {
-		color: var(--ink-soft);
 		font-size: var(--fs--2);
+	}
+	.hint {
+		color: var(--ink-soft);
 	}
 	.error {
 		color: var(--red);

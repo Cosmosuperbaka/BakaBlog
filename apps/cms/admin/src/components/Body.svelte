@@ -182,6 +182,14 @@ onMount(() => {
 		font-family: var(--f-bold);
 		font-weight: 700;
 	}
+	@media (width < 30rem) {
+		.head {
+			justify-content: space-between;
+		}
+		.label {
+			flex: 1 0 100%;
+		}
+	}
 	.bare > .head {
 		position: absolute;
 		inline-size: 1px;

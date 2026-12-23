@@ -103,6 +103,7 @@ export const paperTheme = EditorView.theme({
 	},
 	'&.cm-focused': { outline: 'none' },
 	'.cm-scroller': {
+		textAutospace: 'no-autospace',
 		fontFamily: 'inherit',
 		lineHeight: '1.9',
 		// 不自己滚动，跟着页面走；左右留白由外面的纸面给。

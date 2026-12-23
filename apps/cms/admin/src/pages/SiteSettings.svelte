@@ -62,7 +62,7 @@ async function save() {
 			</Field>
 		</FormSection>
 
-		<FormSection title="分类" description="每篇文章归在一个分类下。" disabled={site.saving.busy}>
+		<FormSection title="分类" description="每篇文章归在一个分类下，前台按这里的先后列出。" disabled={site.saving.busy}>
 			<CategoryList bind:value={form.categories} {errors} />
 		</FormSection>
 
@@ -78,7 +78,7 @@ async function save() {
 			<div class="wide"><MediaRef name="author.avatar" label="头像" bind:value={form.author.avatar} {errors} /></div>
 			<div class="wide links">
 				<div class="links-head">
-					<span class="links-title">链接</span>
+					<span class="ui-label">链接</span>
 					<Button size="sm" icon={Plus} name="author.links" disabled={form.author.links.length >= limits.authorLinks} onclick={model.addLink}>添加链接</Button>
 				</div>
 				{#if errors['author.links']}<p class="error" role="alert" transition:fold>{errors['author.links']}</p>{/if}
@@ -146,7 +146,6 @@ async function save() {
 	.page {
 		display: grid;
 		gap: var(--s-5);
-		max-inline-size: 60rem;
 	}
 	.links {
 		display: flex;
@@ -176,11 +175,6 @@ async function save() {
 		align-items: center;
 		justify-content: space-between;
 	}
-	.links-title {
-		font-size: var(--fs--1);
-		color: var(--ink-soft);
-		letter-spacing: 0.06em;
-	}
 	.link-row {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
@@ -189,7 +183,7 @@ async function save() {
 	}
 	.none {
 		margin: 0;
-		color: var(--ink-faint);
+		color: var(--ink-soft);
 		font-size: var(--fs--1);
 	}
 	.error {

@@ -51,7 +51,7 @@ provideField({
 
 <div class={['field', layout, error && 'invalid']}>
 	<div class="head">
-		<label for={control}>{label}</label>
+		<label class="ui-label" for={control}>{label}</label>
 		{#if required}<span class="req" aria-hidden="true">必填</span>{/if}
 		{#if aside}<span class="aside">{@render aside()}</span>{/if}
 	</div>
@@ -89,14 +89,6 @@ provideField({
 		align-items: center;
 		gap: 0.5rem;
 		min-inline-size: 0;
-	}
-	/* 字段名与表头同一种写法：小号、加粗、拉开字距、淡墨。 */
-	label {
-		color: var(--ink-soft);
-		font-family: var(--f-bold);
-		font-weight: 700;
-		font-size: var(--fs--2);
-		letter-spacing: 0.15em;
 	}
 	.req {
 		color: var(--red);

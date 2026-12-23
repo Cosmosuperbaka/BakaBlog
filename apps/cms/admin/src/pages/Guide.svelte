@@ -70,7 +70,6 @@ onMount(() => {
 	.page {
 		display: grid;
 		gap: var(--s-5);
-		max-inline-size: 72rem;
 	}
 	.lede {
 		margin: 0;
@@ -119,7 +118,7 @@ onMount(() => {
 		font-size: var(--fs--1);
 	}
 	.n {
-		color: var(--ink-faint);
+		color: var(--ink-soft);
 		font-size: var(--fs--2);
 		font-variant-numeric: tabular-nums;
 	}

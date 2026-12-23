@@ -52,7 +52,7 @@ async function save() {
 				<p class="appear">重新构建之后读者才看得到。</p>
 			{:else}
 				<h2 class="appear">前台已是最新</h2>
-				<p class="appear">{stats.lastDeploy ? `上次构建请求在${when(stats.lastDeploy.createdAt)}。` : '还没有构建过。'}</p>
+				<p class="appear">{stats.lastDeploy ? `上次请求构建：${when(stats.lastDeploy.createdAt)}。` : '还没有构建过。'}</p>
 			{/if}
 		</div>
 		<Button variant="primary" busy={deploy.action.busy} disabled={deploy.hooked === false || tracker.dirty} onclick={rebuild}>重新构建前台</Button>

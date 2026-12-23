@@ -57,26 +57,30 @@ async function download() {
 	.page {
 		display: grid;
 		gap: var(--s-5);
-		max-inline-size: 48rem;
 	}
+	/* 一份备份里的三样东西并排成栏，中间隔一条细线。 */
 	.parts {
 		display: grid;
-		gap: var(--s-4);
+		grid-template-columns: repeat(3, minmax(0, 1fr));
 		margin: 0 0 var(--s-5);
 		padding: 0;
 		list-style: none;
 	}
 	.parts li {
 		display: grid;
-		grid-template-columns: auto minmax(0, 1fr);
 		gap: var(--s-3);
-		align-items: start;
-		color: var(--ochre);
+		align-content: start;
+		padding-inline: var(--s-5);
+	}
+	.parts li:first-child {
+		padding-inline-start: 0;
+	}
+	.parts li + li {
+		border-inline-start: 1px solid var(--line);
 	}
 	.parts div {
 		display: grid;
-		gap: 0.1rem;
-		color: var(--ink);
+		gap: 0.25rem;
 	}
 	.parts span,
 	.note {
@@ -92,8 +96,22 @@ async function download() {
 	.about {
 		display: grid;
 		gap: var(--s-3);
+		max-inline-size: 44rem;
 	}
 	.about p {
 		margin: 0;
+	}
+	@media (width < 48rem) {
+		.parts {
+			grid-template-columns: minmax(0, 1fr);
+			gap: var(--s-4);
+		}
+		.parts li {
+			grid-template-columns: auto minmax(0, 1fr);
+			padding-inline: 0;
+		}
+		.parts li + li {
+			border-inline-start: 0;
+		}
 	}
 </style>

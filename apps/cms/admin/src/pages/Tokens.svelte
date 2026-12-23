@@ -125,7 +125,6 @@ async function revoke(item: ApiToken) {
 		display: flex;
 		flex-direction: column;
 		gap: var(--s-5);
-		max-inline-size: 64rem;
 	}
 	.secret {
 		display: grid;
@@ -181,7 +180,7 @@ async function revoke(item: ApiToken) {
 		color: var(--ink);
 	}
 	.prefix {
-		color: var(--ink-faint);
+		color: var(--ink-soft);
 		font-family: var(--f-mono);
 		font-size: var(--fs--2);
 	}

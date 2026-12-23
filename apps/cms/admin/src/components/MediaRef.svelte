@@ -38,7 +38,7 @@ onMount(() => {
 </script>
 
 <div class="ref" role="group" aria-labelledby={`${uid}-label`}>
-	<span class="label" id={`${uid}-label`}>{label}</span>
+	<span class="ui-label" id={`${uid}-label`}>{label}</span>
 	<div class="row" class:invalid={!!idError}>
 		<button
 			type="button"
@@ -94,11 +94,6 @@ onMount(() => {
 		display: flex;
 		flex-direction: column;
 		gap: var(--s-2);
-	}
-	.label {
-		color: var(--ink);
-		font-size: var(--fs--1);
-		letter-spacing: 0.05em;
 	}
 	.row {
 		display: flex;

@@ -26,16 +26,16 @@ const tools = Object.entries(mcpTools).map(([name, tool]) => ({
 <Panel title="接入 MCP" description="让 Agent 用令牌读写博客：先读写作约定，再建草稿、配图、发布。">
 	<div class="guide">
 		<div class="block">
-			<div class="label"><span>服务地址</span><CopyButton text={endpoint} /></div>
+			<div class="head"><span class="ui-label">服务地址</span><CopyButton text={endpoint} /></div>
 			<code class="code one">{endpoint}</code>
 			<p class="note">Streamable HTTP，每次请求都带上令牌；令牌没有的权限，对应的工具不会出现在 Agent 的工具列表里。</p>
 		</div>
 		<div class="block">
-			<div class="label"><span>Claude Code</span><CopyButton text={command} /></div>
+			<div class="head"><span class="ui-label">Claude Code</span><CopyButton text={command} /></div>
 			<code class="code">{command}</code>
 		</div>
 		<div class="block">
-			<div class="label"><span>其他客户端的配置</span><CopyButton text={config} /></div>
+			<div class="head"><span class="ui-label">其他客户端的配置</span><CopyButton text={config} /></div>
 			<pre class="code">{config}</pre>
 			<p class="note">把 <code>&lt;令牌&gt;</code> 换成上面创建时显示的那串值。令牌只在创建时显示一次，请直接配进客户端，不要发在聊天里。</p>
 		</div>
@@ -64,14 +64,11 @@ const tools = Object.entries(mcpTools).map(([name, tool]) => ({
 		gap: var(--s-2);
 		min-inline-size: 0;
 	}
-	.label {
+	.head {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--s-3);
-		color: var(--ink-soft);
-		font-size: var(--fs--1);
-		letter-spacing: 0.06em;
 	}
 	.code {
 		display: block;

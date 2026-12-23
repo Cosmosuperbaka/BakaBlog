@@ -132,8 +132,7 @@ const host = (url: string) => url.replace(/^https?:\/\//, '').replace(/\/$/, '')
 		<Table caption="友链" busy={list.busy || edit.action.busy}>
 			{#snippet head()}
 				<tr>
-					<th scope="col">名称</th>
-					<th scope="col">地址</th>
+					<th scope="col">名称与地址</th>
 					<th scope="col">简介</th>
 					<th scope="col"><span class="sr-only">操作</span></th>
 				</tr>
@@ -142,8 +141,13 @@ const host = (url: string) => url.replace(/^https?:\/\//, '').replace(/\/$/, '')
 				{@const up = order.blocked(index, -1)}
 				{@const down = order.blocked(index, 1)}
 				<tr out:leave>
-					<td><span class="who"><span class="avatar" aria-hidden="true">{[...item.name][0]}</span><strong>{item.name}</strong></span></td>
-					<td><a class="url" href={item.url} target="_blank" rel="noopener noreferrer">{host(item.url)}</a></td>
+					<td>
+						<div class="who">
+							<span class="avatar" aria-hidden="true">{[...item.name][0]}</span>
+							<strong>{item.name}</strong>
+							<a class="url" href={item.url} target="_blank" rel="noopener noreferrer">{host(item.url)}</a>
+						</div>
+					</td>
 					<td class="desc">{item.description}</td>
 					<td class="actions">
 						<Button variant="ghost" size="sm" icon={ArrowUp} label={up ?? `上移「${item.name}」`} disabled={up !== undefined || edit.action.busy || list.busy} data-move={`${item.id}:up`} onclick={() => shift(item.id, index, -1)} />
@@ -202,15 +206,22 @@ const host = (url: string) => url.replace(/^https?:\/\//, '').replace(/\/$/, '')
 		grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
 		gap: var(--s-4);
 	}
+	/* 与前台的友链一样：头像在左，名称压着域名。 */
 	.who {
-		display: inline-flex;
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		column-gap: 0.875rem;
 		align-items: center;
-		gap: 0.875rem;
+		min-inline-size: 13rem;
+	}
+	.who strong {
+		align-self: end;
 		font-size: var(--fs-1);
+		line-height: 1.4;
 	}
 	.avatar {
 		display: grid;
-		flex: none;
+		grid-row: 1 / 3;
 		place-items: center;
 		inline-size: 2.5rem;
 		block-size: 2.5rem;
@@ -221,12 +232,14 @@ const host = (url: string) => url.replace(/^https?:\/\//, '').replace(/\/$/, '')
 		font-weight: 900;
 	}
 	.url {
+		align-self: start;
+		justify-self: start;
 		font-family: var(--f-mono);
 		font-size: var(--fs--2);
 		overflow-wrap: anywhere;
 	}
 	.desc {
-		min-inline-size: 10rem;
+		inline-size: 60%;
 	}
 	.form {
 		display: grid;
