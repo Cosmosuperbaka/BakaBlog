@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import * as contract from '@bakablog/contract';
 import { expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { verifyPassword } from '../password.ts';
+import { hashPassword, verifyPassword } from '../password.ts';
 import { draft, failure, fixture, origin, readerOrigin, success } from './fixture.ts';
 
 vi.mock('../password.ts', async (original) => {
@@ -125,6 +125,29 @@ it('别人换着地址乱试用完陌生来源的次数，锁不住登录过的�
 	expect((await login('203.0.113.1', right, device)).status).toBe(200);
 	// 站主登录成功，不会顺手把别人的次数清掉。
 	expect((await login('203.0.113.1', right)).status).toBe(429);
+});
+
+it('换口令或重新生成散列后，旧的会话和设备凭据都失效', async () => {
+	const f = await fixture();
+	const login = attempts(f);
+	const old = jar(await login('192.0.2.1', right));
+	const stats = async (auth: string) => (await f.request('stats', { auth })).status;
+	await f.restart();
+	expect(await stats(old)).toBe(200);
+	f.deps.config.passwordHash = await hashPassword(right);
+	await f.restart();
+	expect(await stats(old)).toBe(401);
+	const next = await login('192.0.2.1', right, old);
+	expect(next.status).toBe(200);
+	expect(jar(next).split('; ')[1]).not.toBe(old.split('; ')[1]);
+	expect(await stats(jar(next))).toBe(200);
+});
+
+it('登录请求只收得下一句口令，大段内容直接拒绝', async () => {
+	const f = await fixture();
+	const login = attempts(f);
+	expect((await login('192.0.2.1', '长'.repeat(200))).status).toBe(401);
+	expect((await login('192.0.2.1', '长'.repeat(2000))).status).toBe(413);
 });
 
 it('一个来源五次，说清楚还要等多久；别的来源不受影响，登录成功只清自己的', async () => {

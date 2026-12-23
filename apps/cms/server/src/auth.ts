@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import type { ApiTokenCreate, RouteAccess } from '@bakablog/contract';
 import { apiTokenSchema } from '@bakablog/contract';
 import { getConnInfo } from '@hono/node-server/conninfo';
@@ -50,6 +50,9 @@ export function authentication(deps: Dependencies) {
 		sameSite: 'Lax' as const,
 		secure: config.production,
 	};
+	/** 会话与设备的摘要掺进口令散列：换了口令，或重新生成一次散列，各处都要重新登录。 */
+	const sealed = (value: string) =>
+		createHmac('sha256', config.passwordHash).update(value).digest('hex');
 	const origin = new URL(config.origin).origin;
 	if (
 		!['http:', 'https:'].includes(new URL(config.origin).protocol) ||
@@ -60,7 +63,7 @@ export function authentication(deps: Dependencies) {
 	function session(c: Context): Identity {
 		const value = getCookie(c, cookie);
 		if (value) {
-			const key = digest(value);
+			const key = sealed(value);
 			if (
 				db
 					.prepare('SELECT 1 FROM sessions WHERE digest=? AND expires_at>?')
@@ -77,7 +80,7 @@ export function authentication(deps: Dependencies) {
 		if (!value) return;
 		const row = db
 			.prepare('SELECT 1 FROM login_devices WHERE digest=? AND expires_at>?')
-			.get(digest(value), time);
+			.get(sealed(value), time);
 		return row && value;
 	}
 	/** 代理层数填错时取不到来源，退回直连的那一方，不能因此谁都登录不了。 */
@@ -161,13 +164,13 @@ export function authentication(deps: Dependencies) {
 				db.prepare('DELETE FROM login_attempts WHERE bucket=? AND id<=?').run(bucket, attempt);
 				db.prepare('DELETE FROM sessions WHERE expires_at<=?').run(now().getTime());
 				db.prepare('INSERT INTO sessions VALUES(?,?)').run(
-					digest(value),
+					sealed(value),
 					now().getTime() + sessionSeconds * 1000,
 				);
 				db.prepare('DELETE FROM login_devices WHERE expires_at<=?').run(now().getTime());
 				db.prepare(`INSERT INTO login_devices VALUES(?,?)
 					ON CONFLICT(digest) DO UPDATE SET expires_at=excluded.expires_at`).run(
-					digest(deviceValue),
+					sealed(deviceValue),
 					now().getTime() + deviceSeconds * 1000,
 				);
 			});

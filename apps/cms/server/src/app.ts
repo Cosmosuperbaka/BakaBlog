@@ -176,7 +176,7 @@ export function createApp(deps: Dependencies) {
 			({ ids }, { author }) => comments.remove(ids, author),
 		),
 		login: async ({ c }: Call) => {
-			const { password } = await body(contract.loginRequestSchema)(c);
+			const { password } = await body(contract.loginRequestSchema, 4 * 1024)(c);
 			return c.json(contract.authResponseSchema.parse(await auth.login(c, password)));
 		},
 		logout: endpoint(empty, contract.authResponseSchema, (_, { c, identity }) =>
