@@ -5,7 +5,7 @@ import { getConnInfo } from '@hono/node-server/conninfo';
 import type { Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { activity } from './activity.ts';
-import { clientAddress, household } from './client-address.ts';
+import { clientAddress, sourceRange } from './client-address.ts';
 import { transaction } from './db.ts';
 import type { Dependencies } from './deps.ts';
 import { ApiError, missing } from './errors.ts';
@@ -83,7 +83,7 @@ export function authentication(deps: Dependencies) {
 	/** 代理层数填错时取不到来源，退回直连的那一方，不能因此谁都登录不了。 */
 	function source(c: Context) {
 		try {
-			return household(clientAddress(c, config.trustedProxyHops ?? 0));
+			return sourceRange(clientAddress(c, config.trustedProxyHops ?? 0)).household;
 		} catch {
 			return getConnInfo(c).remote.address ?? '';
 		}

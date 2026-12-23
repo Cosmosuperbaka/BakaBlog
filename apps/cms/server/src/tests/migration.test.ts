@@ -377,6 +377,7 @@ it('版本四迁移保留公开文章和回收站，按创建记录、最早修�
 	expect(db.prepare('SELECT source_hash FROM comments').get()?.source_hash).toBe('source');
 	expect(db.prepare('SELECT * FROM submission_receipts').get()).toEqual({
 		source_hash: 'source',
+		network_hash: null,
 		fingerprint: 'fingerprint',
 		received_at: 42,
 	});

@@ -243,3 +243,28 @@ it('申请的名称和简介达到字符上限时，通过审核仍保留全文'
 		await success(c.friendSchema, f.request('friendApplicationApprove', { params }), 201),
 	).toMatchObject({ name, description });
 });
+
+it('IPv6 一户算一个来源，同一大段另有合计，留言与友链各算各的', async () => {
+	const f = await fixture({ trustedProxyHops: 1, commentLimit10m: 1, commentLimitDay: 2 });
+	const comment = async (forwarded: string) => {
+		const data = { postId: null, nickname: '读者', body: `留言 ${forwarded}` };
+		return (await f.request('commentSubmit', { data, forwarded })).status;
+	};
+	expect(await comment('2001:db8:0:100::1')).toBe(200);
+	expect(await comment('2001:db8:0:100:9::1')).toBe(429);
+	for (const subnet of ['101', '1a0', '1ff'])
+		expect(await comment(`2001:db8:0:${subnet}::1`)).toBe(200);
+	expect(await comment('2001:db8:0:102::1')).toBe(429);
+	expect(await comment('2001:db8:0:200::1')).toBe(200);
+	const friend = await f.request('friendApply', { data: sample, forwarded: '2001:db8:0:102::1' });
+	expect(friend.status).toBe(200);
+	f.tick(601_000);
+	for (const subnet of ['103', '104', '105', '106'])
+		expect(await comment(`2001:db8:0:${subnet}::1`)).toBe(200);
+	// 十分钟的合计过去了，一天的还在。
+	f.tick(601_000);
+	expect(await comment('2001:db8:0:107::1')).toBe(429);
+	f.tick(86_400_000);
+	expect(await comment('2001:db8:0:107::1')).toBe(200);
+	for (let i = 0; i < 6; i++) expect(await comment(`192.0.2.${i}`)).toBe(200);
+});

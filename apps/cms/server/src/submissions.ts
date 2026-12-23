@@ -1,9 +1,12 @@
 import { createHmac } from 'node:crypto';
+import { sourceRange } from './client-address.ts';
 import type { Dependencies } from './deps.ts';
 import { ApiError } from './errors.ts';
 
 const tenMinutes = 600_000;
 const day = 86_400_000;
+/** 同一大段 IPv6 里各来源合起来，最多是单个来源的几倍。 */
+const blockFactor = 4;
 
 export function submissions(deps: Dependencies) {
 	const { config, db } = deps;
@@ -40,29 +43,39 @@ export function submissions(deps: Dependencies) {
 		pending: () => number,
 		save: (id: string, createdAt: string, source: string) => void,
 	) {
-		const source = digest(kind === 'comment' ? 'source' : 'friend-source', address);
-		const fingerprint = digest(
-			kind === 'comment' ? 'submission' : 'friend-submission',
-			JSON.stringify(fields),
-		);
+		const { household, block } = sourceRange(address);
+		const purpose = (name: string) => (kind === 'comment' ? name : `friend-${name}`);
+		const source = digest(purpose('source'), household);
+		const network = block && digest(purpose('network'), block);
+		const fingerprint = digest(purpose('submission'), JSON.stringify(fields));
 		const now = deps.now();
 		const t = now.getTime();
 		const usage = db
-			.prepare(`SELECT count(*) AS daily,
-				count(*) FILTER (WHERE received_at>?) AS recent,
-				count(*) FILTER (WHERE received_at>? AND fingerprint=?) AS duplicate
-				FROM submission_receipts WHERE source_hash=? AND received_at>?`)
-			.get(t - tenMinutes, t - tenMinutes, fingerprint, source, t - day);
+			.prepare(`SELECT count(*) AS block_daily,
+				count(*) FILTER (WHERE received_at>:recent) AS block_recent,
+				count(*) FILTER (WHERE source_hash=:source) AS daily,
+				count(*) FILTER (WHERE source_hash=:source AND received_at>:recent) AS recent,
+				count(*) FILTER (
+					WHERE source_hash=:source AND received_at>:recent AND fingerprint=:fingerprint
+				) AS duplicate
+				FROM submission_receipts
+				WHERE (source_hash=:source OR network_hash=:network) AND received_at>:day`)
+			.get({ source, network, fingerprint, recent: t - tenMinutes, day: t - day });
 		if (Number(usage?.duplicate)) return;
-		if (Number(usage?.recent) >= shortLimit || Number(usage?.daily) >= dailyLimit)
+		if (
+			Number(usage?.recent) >= shortLimit ||
+			Number(usage?.daily) >= dailyLimit ||
+			Number(usage?.block_recent) >= shortLimit * blockFactor ||
+			Number(usage?.block_daily) >= dailyLimit * blockFactor
+		)
 			throw new ApiError('rate_limited', '这个来源提交得太频繁，请稍后再试');
 
 		if (pending() >= pendingLimit)
 			throw new ApiError('rate_limited', '待审核投稿已满，请等站主审核后再来');
 		save(deps.newId(), now.toISOString(), source);
 		db.prepare(
-			'INSERT INTO submission_receipts(source_hash,fingerprint,received_at) VALUES(?,?,?)',
-		).run(source, fingerprint, t);
+			'INSERT INTO submission_receipts(source_hash,network_hash,fingerprint,received_at) VALUES(?,?,?,?)',
+		).run(source, network, fingerprint, t);
 	};
 }
 export type Receive = ReturnType<typeof submissions>;

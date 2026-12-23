@@ -50,6 +50,7 @@ export const migrations = [
 	'005-paper',
 	'006-query-indexes',
 	'007-login-devices',
+	'008-submission-network',
 ];
 
 function databaseVersion(db: DatabaseSync) {

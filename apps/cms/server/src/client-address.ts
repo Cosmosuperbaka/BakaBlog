@@ -28,10 +28,19 @@ export function clientAddress(c: Context, trustedHops: number) {
 	return normalize(chain?.at(-trustedHops)?.trim());
 }
 
-/** 限次数时算作同一个来源的范围。IPv6 一户至少分到一个 /64，在里面换地址不算新来源。 */
-export function household(address: string) {
-	if (isIP(address) !== 6) return address;
+/**
+ * 限次数时算作同一个来源的范围。IPv6 一户至少分到一个 /64，在里面换地址不算新来源；
+ * 有的一户分到 /56，再给出这一段供合计用。IPv4 没有这回事。
+ */
+export function sourceRange(address: string) {
+	if (isIP(address) !== 6) return { household: address, block: null };
 	const [left = [], right] = address.split('::').map((half) => half.split(':').filter(Boolean));
 	const zeros = right ? Array<string>(8 - left.length - right.length).fill('0') : [];
-	return `${[...left, ...zeros, ...(right ?? [])].slice(0, 4).join(':')}::/64`;
+	const groups = [...left, ...zeros, ...(right ?? [])];
+	const network = groups.slice(0, 3).join(':');
+	const subnet = Number.parseInt(groups[3] ?? '', 16);
+	return {
+		household: `${network}:${subnet.toString(16)}::/64`,
+		block: `${network}:${(subnet & 0xff00).toString(16)}::/56`,
+	};
 }
