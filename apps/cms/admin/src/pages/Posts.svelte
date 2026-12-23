@@ -71,7 +71,7 @@ function clear() {
 
 <div class="filters">
 	<Tabs label="按状态筛选" items={tabs} {current} onselect={pick} />
-	{#if !trash}<div class="search"><SearchBox {list} label="搜索文章" placeholder="标题、摘要或正文" /></div>{/if}
+	{#if !trash}<div class="search"><SearchBox {list} label="搜索文章" placeholder="标题、正文或网址" /></div>{/if}
 </div>
 
 {#if trash}<p class="lead">文章在回收站里保留三十天，期间可以恢复为草稿；到期连同历史版本一起清除。</p>{/if}

@@ -2,6 +2,7 @@
 
 import {
 	commentListQuerySchema,
+	limits,
 	mediaListQuerySchema,
 	postListQuerySchema,
 } from '@bakablog/contract';
@@ -33,7 +34,7 @@ it('从地址里读出筛选与页码，认不得的当没写', () => {
 	};
 	expect(read('status=draft&q=%E6%B5%B7&page=3')).toEqual({ status: 'draft', q: '海', page: 3 });
 	expect(read('status=wrong&page=-1&tag=博客')).toEqual({ page: 1 });
-	expect(read(`q=${'海'.repeat(81)}&page=1.5`)).toEqual({ page: 1 });
+	expect(read(`q=${'海'.repeat(limits.search + 1)}&page=1.5`)).toEqual({ page: 1 });
 });
 
 it('有初始值的筛选：没写就是初始值，写 all 是不筛，本来就有 all 的照字面算', () => {

@@ -40,6 +40,51 @@ it('文章 slug 全局唯一，分页筛选与子串搜索保留过滤后总数'
 		items: [{ tag: '日志', count: 2 }],
 	});
 });
+it('搜文章认地址、用过的旧地址和整条网址，认不出是哪篇的照样在正文里找', async () => {
+	const f = await fixture();
+	await f.login();
+	const create = async (data: object) =>
+		(
+			await success(
+				contract.postSchema,
+				f.request('postCreate', { data: { ...draft, ...data } }),
+				201,
+			)
+		).id;
+	const pier = await create({ slug: 'harbor-2026', title: '海边' });
+	const params = { id: pier };
+	await success(
+		contract.postSchema,
+		f.request('postPublish', { params, data: { expectedVersion: 1 } }),
+	);
+	await success(
+		contract.postSchema,
+		f.request('postUpdate', { params, data: { expectedVersion: 2, slug: 'pier' } }),
+	);
+	const mention = await create({
+		slug: 'notes',
+		title: '旁记',
+		body: '见 [海边](/posts/pier/)，另见 https://other.example.com/posts/tide-table/',
+	});
+	const search = async (q: string, more = {}) =>
+		(
+			await success(
+				contract.postListResponseSchema,
+				f.request('postList', { query: `?${new URLSearchParams({ q, ...more })}` }),
+			)
+		).items.map(({ id }) => id);
+	expect(await search('harbor')).toEqual([pier]);
+	expect(await search('PIER')).toEqual([mention, pier]);
+	const long = `https://blog.example.com/posts/harbor-2026/?from=${'x'.repeat(120)}#%E6%B5%B7`;
+	for (const q of ['/posts/pier/', 'posts/PIER', 'https://blog.example.com/posts/pier/', long])
+		expect(await search(q), q).toEqual([pier]);
+	expect(await search('/posts/pier/', { status: 'draft' })).toEqual([]);
+	expect(await search('https://other.example.com/posts/tide-table/')).toEqual([mention]);
+	expect(await search('/posts/nowhere/')).toEqual([]);
+	// 在回收站里的不算，提到它的那篇仍找得到。
+	expect((await f.request('postDelete', { params })).status).toBe(204);
+	expect(await search('/posts/pier/')).toEqual([mention]);
+});
 it('没填地址时从标题里取英文，取不到就编号，避开旧地址和回收站里的文章', async () => {
 	const f = await fixture();
 	await f.login();

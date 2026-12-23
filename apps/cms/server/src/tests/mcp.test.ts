@@ -287,6 +287,11 @@ it('SDK 上传、建草稿、发布共用媒体和修订，快照只在发布后
 		expect(published.version).toBe(3);
 		expect(await snapshot()).toMatchObject({ posts: [{ id: post.id }], media: [media] });
 		expect(await call('get_post', { slug: post.slug })).toMatchObject({ id: post.id });
+		for (const args of [{}, { id: post.id, slug: post.slug }])
+			expect(await client.callTool({ name: 'get_post', arguments: args })).toMatchObject({
+				isError: true,
+				structuredContent: { error: { fields: { slug: 'id 与 slug 要填且只填一个' } } },
+			});
 		const history = c.postRevisionListResponseSchema.parse(
 			await call('list_post_revisions', { id: post.id }),
 		);
@@ -319,10 +324,12 @@ it('SDK 上传、建草稿、发布共用媒体和修订，快照只在发布后
 			await call('update_post', {
 				id: post.id,
 				expectedVersion: published.version,
-				patch: { title: '改后标题' },
+				patch: { title: '改后标题', slug: 'renamed' },
 			}),
 		);
 		expect(updated.version).toBe(4);
+		// 读者手里的旧地址也找得到。
+		expect(await call('get_post', { slug: post.slug })).toMatchObject({ id: post.id });
 		expect(
 			await call('restore_post_revision', { ...revision, expectedVersion: updated.version }),
 		).toMatchObject({

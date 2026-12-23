@@ -16,6 +16,6 @@ export const limits = {
 	revisions: 200,
 	/** 写作约定的字数。 */
 	conventions: 20_000,
-	/** 列表的搜索词。 */
-	search: 80,
+	/** 列表的搜索词。能整条贴进一篇文章的网址。 */
+	search: 300,
 } as const;

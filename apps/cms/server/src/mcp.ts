@@ -14,7 +14,7 @@ import type { content } from './content.ts';
 import type { Documents } from './db.ts';
 import type { deployments } from './deploy.ts';
 import type { Dependencies } from './deps.ts';
-import { ApiError, invalid, missing, parseInput, problemBody, report } from './errors.ts';
+import { ApiError, invalid, parseInput, problemBody, report } from './errors.ts';
 import type { mediaFiles } from './media.ts';
 
 export function mcpEndpoint(
@@ -60,10 +60,7 @@ export function mcpEndpoint(
 		check_post: ({ id }) => cms.checkPost(id),
 		schedule_post: ({ id, ...input }, t) => cms.schedulePost(id, input, t.name),
 		list_posts: (q) => cms.listPosts(q),
-		get_post: (ref) =>
-			'id' in ref
-				? cms.getPost(ref.id)
-				: (store.posts.list('WHERE slug=? AND deleted_at IS NULL', ref.slug)[0] ?? missing()),
+		get_post: ({ id, slug = '' }) => (id ? cms.getPost(id) : cms.postBySlug(slug)),
 		list_tags: cms.tags,
 		create_post: (value, t) => cms.createPost(value, t),
 		update_post: ({ id, expectedVersion, patch }, t) =>

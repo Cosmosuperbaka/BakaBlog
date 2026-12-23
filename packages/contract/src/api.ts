@@ -85,7 +85,10 @@ export const postListQuerySchema = z.strictObject({
 	category: categorySchema.optional(),
 	status: postStatusSchema.optional(),
 	tag: tagSchema.optional(),
-	/** 在标题、摘要与正文里做子串匹配。 */
+	/**
+	 * 在标题、摘要、正文与地址里做子串匹配，用过的旧地址也算。
+	 * 贴进一篇文章的网址或 `/posts/…/` 这样的路径时，只列那一篇。
+	 */
 	q: searchSchema.optional(),
 });
 export type PostListQuery = z.infer<typeof postListQuerySchema>;

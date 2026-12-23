@@ -84,13 +84,18 @@ export const mcpTools = {
 	),
 	list_posts: tool(
 		'content:read',
-		'列出文章（不含正文），可按分类、状态、标签筛选或按关键词搜索。回收站里的文章不在其中。',
+		'列出文章（不含正文），可按分类、状态、标签筛选，或用 q 搜索标题、摘要、正文与地址；q 给一篇文章的网址时只列那一篇。回收站里的文章不在其中。',
 		postListQuerySchema,
 	),
 	get_post: tool(
 		'content:read',
-		'按 ID 或 slug 读取一篇文章的全部字段与正文。',
-		z.union([ref, z.strictObject({ slug: slugSchema })]),
+		'按 ID 或 slug 读取一篇文章的全部字段与正文。slug 用过的旧地址也认。',
+		z
+			.strictObject({ id: idSchema.optional(), slug: slugSchema.optional() })
+			.refine(({ id, slug }) => (id === undefined) !== (slug === undefined), {
+				error: 'id 与 slug 要填且只填一个',
+				path: ['slug'],
+			}),
 	),
 	list_tags: tool(
 		'content:read',

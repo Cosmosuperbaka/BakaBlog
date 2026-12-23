@@ -37,6 +37,16 @@ import { generatedSlug } from './slugs.ts';
 import { statistics } from './statistics.ts';
 import { submissions } from './submissions.ts';
 
+/** 这个地址是文章现在的，或者用过的。 */
+const hasSlug =
+	"(slug=? OR EXISTS (SELECT 1 FROM json_each(posts.data,'$.previousSlugs') WHERE value=?))";
+/** 搜文章时逐处找的地方。 */
+const searched = [
+	...['title', 'summary', 'body'].map((key) => `instr(lower(data ->> '${key}'),lower(?))>0`),
+	'instr(slug,lower(?))>0',
+	"EXISTS (SELECT 1 FROM json_each(posts.data,'$.previousSlugs') WHERE instr(value,lower(?))>0)",
+];
+
 function writeVersion<T extends { id: string; version: number }>(
 	collection: { update(id: string, item: T): T },
 	item: T,
@@ -124,7 +134,7 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 	function postOwner(slug: string, id = '') {
 		return db
 			.prepare(
-				"SELECT slug,data->>'title' AS title,deleted_at FROM posts WHERE id<>? AND (slug=? OR EXISTS (SELECT 1 FROM json_each(data,'$.previousSlugs') WHERE value=?))",
+				`SELECT slug,data->>'title' AS title,deleted_at FROM posts WHERE id<>? AND ${hasSlug}`,
 			)
 			.get(id, slug, slug);
 	}
@@ -261,7 +271,8 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 		});
 	}
 	function listPosts(query: PostListQuery, trashed = false) {
-		const tests: string[] = [trashed ? 'deleted_at IS NOT NULL' : 'deleted_at IS NULL'];
+		const shelf = `deleted_at IS ${trashed ? 'NOT NULL' : 'NULL'}`;
+		const tests: string[] = [shelf];
 		const args: string[] = [];
 		if (query.category) {
 			tests.push("data ->> 'category'=?");
@@ -276,14 +287,16 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 			args.push(query.tag);
 		}
 		if (query.q) {
-			tests.push(
-				'(' +
-					['title', 'summary', 'body']
-						.map((key) => `instr(lower(data ->> '${key}'),lower(?))>0`)
-						.join(' OR ') +
-					')',
-			);
-			args.push(query.q, query.q, query.q);
+			const { q } = query;
+			// 贴进来的是文章网址就只列那一篇，正文里提到它的不算；认不出是哪篇，再当普通文字找。
+			const slug = q.match(/(?:^|\/)posts\/([a-z0-9-]+)/i)?.[1]?.toLowerCase();
+			if (slug && store.posts.count(`WHERE ${shelf} AND ${hasSlug}`, slug, slug)) {
+				tests.push(hasSlug);
+				args.push(slug, slug);
+			} else {
+				tests.push(`(${searched.join(' OR ')})`);
+				args.push(...searched.map(() => q));
+			}
 		}
 		const where = `WHERE ${tests.join(' AND ')}`;
 		const sort = trashed ? 'deleted_at' : "data ->> 'updatedAt'";
@@ -452,6 +465,11 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 				)
 				.get(at);
 			return row?.at ? Date.parse(String(row.at)) : Infinity;
+		},
+		postBySlug(slug: string) {
+			return (
+				store.posts.list(`WHERE deleted_at IS NULL AND ${hasSlug}`, slug, slug)[0] ?? missing()
+			);
 		},
 		releaseSlug(id: string, slug: string, author: string) {
 			const post = getPost(id);
