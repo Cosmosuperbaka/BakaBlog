@@ -1,5 +1,5 @@
 <script lang="ts">
-import type { PostSummary } from '@bakablog/contract';
+import { limits, type PostSummary } from '@bakablog/contract';
 import History from '@lucide/svelte/icons/history';
 import PenLine from '@lucide/svelte/icons/pen-line';
 import Trash2 from '@lucide/svelte/icons/trash-2';
@@ -18,10 +18,7 @@ let { item, model }: { item: PostSummary; model: ReturnType<typeof posts> } = $p
 async function remove() {
 	const confirmed = await ask({
 		title: `把《${item.title}》移进回收站？`,
-		message:
-			item.status === 'published'
-				? '下次构建前台之后读者就看不到它了。三十天内可以从回收站恢复为草稿。'
-				: '三十天内可以从回收站恢复为草稿。',
+		message: `${item.status === 'published' ? '下次构建前台之后读者就看不到它了。' : ''}${limits.trashDays} 天内可以从回收站恢复为草稿。`,
 		confirm: '移进回收站',
 		danger: true,
 	});

@@ -1,5 +1,5 @@
 <script lang="ts">
-import type { PostSummary } from '@bakablog/contract';
+import { limits, type PostSummary } from '@bakablog/contract';
 import ArchiveRestore from '@lucide/svelte/icons/archive-restore';
 import Trash2 from '@lucide/svelte/icons/trash-2';
 import type { posts } from '../../lib/posts.svelte.ts';
@@ -11,10 +11,14 @@ import { ask, toast } from '../ui/overlays.svelte.ts';
 /** 回收站的一行：恢复为草稿，或者二次确认后永久删除。 */
 let { item, model }: { item: PostSummary; model: ReturnType<typeof posts> } = $props();
 
-// 回收站里的文章满三十天自动清除，提醒还剩几天。
+// 回收站里的文章到期自动清除，提醒还剩几天。
 const left = $derived(
 	item.deletedAt
-		? Math.max(0, 30 - Math.floor((Date.now() - new Date(item.deletedAt).getTime()) / 86_400_000))
+		? Math.max(
+				0,
+				limits.trashDays -
+					Math.floor((Date.now() - new Date(item.deletedAt).getTime()) / 86_400_000),
+			)
 		: null,
 );
 

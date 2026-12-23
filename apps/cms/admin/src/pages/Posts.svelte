@@ -1,5 +1,5 @@
 <script lang="ts">
-import { type PostStatus, postListQuerySchema } from '@bakablog/contract';
+import { limits, type PostStatus, postListQuerySchema } from '@bakablog/contract';
 import { onMount } from 'svelte';
 import Feedback from '../components/Feedback.svelte';
 import Pager from '../components/Pager.svelte';
@@ -74,7 +74,7 @@ function clear() {
 	{#if !trash}<div class="search"><SearchBox {list} label="搜索文章" placeholder="标题、正文或网址" /></div>{/if}
 </div>
 
-{#if trash}<p class="lead">文章在回收站里保留三十天，期间可以恢复为草稿；到期连同历史版本一起清除。</p>{/if}
+{#if trash}<p class="lead">文章在回收站里保留 {limits.trashDays} 天，期间可以恢复为草稿；到期连同历史版本一起清除。</p>{/if}
 <Feedback task={action} quiet />
 
 <div class="list" bind:this={top} tabindex="-1" role="group" aria-label={`第 ${list.page} 页`}>
@@ -106,7 +106,7 @@ function clear() {
 		<Skeleton rows={6} label="正在读取文章" />
 	{:else if !list.error}
 		{#if trash}
-			<EmptyState title="回收站是空的" description="删掉的文章会先放在这里，三十天内都能拿回来。" />
+			<EmptyState title="回收站是空的" description={`删掉的文章会先放在这里，${limits.trashDays} 天内都能拿回来。`} />
 		{:else if list.applied.status || list.applied.q}
 			<EmptyState title="没有符合条件的文章" description="换个状态或关键词，或者看看全部文章。">
 				{#snippet actions()}<Button onclick={clear}>看全部文章</Button>{/snippet}

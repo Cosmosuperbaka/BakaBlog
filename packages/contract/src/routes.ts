@@ -69,7 +69,6 @@ export const routes = {
 		'content:write',
 	),
 
-	/** 回收站里的文章保留 30 天，到期由服务端清除。 */
 	trashPostList: route('GET', '/api/trash/posts', 'content:read'),
 	/** 恢复为草稿。 */
 	trashPostRestore: route('POST', '/api/trash/posts/:id/restore', 'content:write'),

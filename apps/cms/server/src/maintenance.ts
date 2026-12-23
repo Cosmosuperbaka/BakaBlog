@@ -1,3 +1,4 @@
+import { limits } from '@bakablog/contract';
 import type { content } from './content.ts';
 import type { deployments } from './deploy.ts';
 import { type Dependencies, timer } from './deps.ts';
@@ -42,7 +43,7 @@ export function maintenance(
 		}
 		if (time >= nextCleanup)
 			attempt('清理过期内容', () => {
-				const cutoff = new Date(time - 30 * day).toISOString();
+				const cutoff = new Date(time - limits.trashDays * day).toISOString();
 				deploy.run('系统', () => {
 					db.prepare('DELETE FROM submission_receipts WHERE received_at<=?').run(time - day);
 					for (const { id } of db.prepare('SELECT id FROM posts WHERE deleted_at<=?').all(cutoff))
