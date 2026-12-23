@@ -115,6 +115,8 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 	}
 	function getPost(id: string, trashed = false) {
 		const post = store.posts.get(id);
+		if (post.deletedAt && !trashed)
+			throw new ApiError('not_found', '这篇文章在回收站里，先恢复再打开');
 		return Boolean(post.deletedAt) === trashed ? post : missing();
 	}
 	function currentPost(id: string, expectedVersion: number, actor?: Actor) {
@@ -141,8 +143,6 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 				owner.deleted_at ? '这个地址被回收站里的文章占用' : '文章地址已被使用',
 			);
 	}
-	function requireNonDraftWrite(actor: Actor, item: Post) {
-		if (item.status !== 'draft') requireAccess(actor, 'content:publish');
 	/** 全部占用中的地址，包括旧地址与回收站里的文章。 */
 	function occupiedSlugs() {
 		const rows = db
@@ -151,6 +151,8 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 			.all();
 		return new Set(rows.map((row) => String(row.value)));
 	}
+	function requireNonDraftWrite(actor: Actor, item: Post) {
+		if (item.status !== 'draft') requireAccess(actor, 'content:publish');
 	}
 	function pruneRevisions(postId: string) {
 		// 最近一次发布的版本即使落在保留窗口外，也要留下。

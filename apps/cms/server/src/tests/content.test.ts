@@ -59,6 +59,9 @@ it('没填地址时从标题里取英文，取不到就编号，避开旧地址�
 	);
 	expect((await f.request('postDelete', { params })).status).toBe(204);
 	expect((await make('又一篇')).slug).toBe('post-4');
+	const gone = await failure(f.request('postGet', { params }), 404, 'not_found');
+	expect(gone.message).toContain('在回收站里');
+	await failure(f.request('postGet', { params: { id: 'none' } }), 404, 'not_found');
 });
 
 it('同一操作者恢复旧版会保留恢复前的全文，相同内容仅递增序号且不可跨文章恢复', async () => {
