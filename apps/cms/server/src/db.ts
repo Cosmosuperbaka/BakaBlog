@@ -23,6 +23,7 @@ import {
 	siteSettingsSchema,
 	writingGuideInputSchema,
 } from '@bakablog/contract';
+import { readBody } from '@bakablog/markdown/reading';
 import type { z } from 'zod';
 import type { Dependencies } from './deps.ts';
 import { missing } from './errors.ts';
@@ -47,6 +48,7 @@ export const migrations = [
 	'003-post-version',
 	'004-content-version',
 	'005-paper',
+	'006-query-indexes',
 ];
 
 function databaseVersion(db: DatabaseSync) {
@@ -91,6 +93,19 @@ function backupBeforeUpgrade(db: DatabaseSync, version: number) {
 	}
 }
 
+/** 字数的算法改过，文章与它最近一版修订按现在的算法重算；更早的修订只是历史，照旧。 */
+function recountWords(db: DatabaseSync) {
+	const post = db.prepare('UPDATE posts SET words=? WHERE id=?');
+	const revision = db.prepare(
+		'UPDATE revisions SET words=? WHERE rowid=(SELECT max(rowid) FROM revisions WHERE post_id=?)',
+	);
+	for (const { id, body } of db.prepare("SELECT id,data->>'body' AS body FROM posts").all()) {
+		const { words } = readBody(String(body)).stats;
+		post.run(words, String(id));
+		revision.run(words, String(id));
+	}
+}
+
 export function initialize({ db, now }: Pick<Dependencies, 'db' | 'now'>) {
 	db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
 	backupBeforeUpgrade(db, databaseVersion(db));
@@ -125,6 +140,7 @@ export function initialize({ db, now }: Pick<Dependencies, 'db' | 'now'>) {
 				JSON.stringify(defaults),
 			);
 		}
+		if (version < 6) recountWords(db);
 		db.exec(`PRAGMA user_version=${migrations.length}`);
 	});
 }

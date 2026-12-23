@@ -1,5 +1,5 @@
 import * as contract from '@bakablog/contract';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { draft, failure, fixture, success } from './fixture.ts';
 
 it('文章 slug 全局唯一，分页筛选与子串搜索保留过滤后总数', async () => {
@@ -244,4 +244,26 @@ it('首次读取关于页和站点设置有初值，重新装配保留修改与�
 			(friend) => friend.id,
 		),
 	).toEqual([two.id]);
+});
+
+it('文章列表与统计走索引，不逐篇读整张表', async () => {
+	const f = await fixture();
+	await f.login();
+	const prepare = vi.spyOn(f.db, 'prepare');
+	await success(contract.postListResponseSchema, f.request('postList'));
+	await success(contract.statsResponseSchema, f.request('stats'));
+	const queries = prepare.mock.calls
+		.map(([sql]) => sql)
+		.filter((sql) => sql.includes('FROM posts'));
+	prepare.mockRestore();
+	expect(queries.length).toBeGreaterThan(3);
+	for (const sql of queries) {
+		const plan = f.db
+			.prepare(`EXPLAIN QUERY PLAN ${sql}`)
+			.all(...Array.from(sql.matchAll(/\?/g), () => 1))
+			.map((step) => String(step.detail));
+		expect(plan.join('；'), sql).not.toMatch(/SCAN posts(?! USING)|TEMP B-TREE/);
+		// 按状态数篇数、加字数时，索引里就有答案，不必读正文。
+		if (sql.includes('status=')) expect(plan.join('；'), sql).toContain('posts_words');
+	}
 });

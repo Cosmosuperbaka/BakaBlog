@@ -117,8 +117,11 @@ export function comments(
 			const targets = JSON.stringify([...new Set(page.map((item) => item.postId))]);
 			const roots = db
 				.prepare(`SELECT comments.id,post_id,data->>'createdAt' AS time
-				FROM json_each(?) AS target JOIN comments ON post_id IS target.value
-				WHERE parent_id IS NULL AND ${publicFilter} ORDER BY comments.rowid`)
+				FROM json_each(?) AS target
+				CROSS JOIN comments ON post_id IS target.value AND status='approved'
+				WHERE parent_id IS NULL AND (target.value IS NULL OR EXISTS (
+					SELECT 1 FROM posts WHERE id=target.value AND status='published' AND deleted_at IS NULL
+				)) ORDER BY comments.rowid`)
 				.all(targets);
 			const numbers = new Map<string, number>();
 			for (const group of Map.groupBy(roots, (row) => row.post_id).values()) {

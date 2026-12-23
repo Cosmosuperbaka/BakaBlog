@@ -78,9 +78,13 @@ function oldDatabase(db: DatabaseSync, version: number) {
 	insert(db, 'settings', 'site', {
 		...site,
 		...(version >= 2 && { commentsEnabled: false, guestbookEnabled: false }),
+		...(version >= 5 && { categories, friendApplyEnabled: true }),
 	});
+	const { channel, series, pinned, ...paper } = original;
 	insert(db, 'posts', 'first', {
-		...original,
+		...(version >= 5
+			? { ...paper, category: '技术', origin: 'manual' }
+			: { ...paper, channel, series, pinned }),
 		id: 'first',
 		slug: 'first',
 		version: version >= 3 ? 7 : undefined,
@@ -112,7 +116,7 @@ it('新库使用默认站名、空关于页和默认开关，重开保留修改'
 	expect(readdirSync(dir.path).some((name) => name.endsWith('.bak'))).toBe(false);
 });
 
-it.each([1, 2, 3, 4])('从文件库版本 %i 直接升级，备份仍是原版且不会覆盖', (version) => {
+it.each([1, 2, 3, 4, 5])('从文件库版本 %i 直接升级，备份仍是原版且不会覆盖', (version) => {
 	using dir = mkdtempDisposableSync(join(tmpdir(), 'blog-old-'));
 	const path = join(dir.path, 'cms.sqlite');
 	using db = new DatabaseSync(path);
@@ -142,10 +146,34 @@ it.each([1, 2, 3, 4])('从文件库版本 %i 直接升级，备份仍是原版�
 	const backup = `${path}.v${version}.bak`;
 	using before = new DatabaseSync(backup, { readOnly: true });
 	expect(before.prepare('PRAGMA user_version').get()?.user_version).toBe(version);
-	expect(before.prepare("SELECT data->>'channel' AS ch FROM posts").get()?.ch).toBe('tech');
+	expect(before.prepare("SELECT data->>'channel' AS ch FROM posts").get()?.ch).toBe(
+		version < 5 ? 'tech' : null,
+	);
 	expect(before.prepare('PRAGMA integrity_check').get()?.integrity_check).toBe('ok');
 	initialize({ db, now });
 	expect(readdirSync(dir.path).filter((name) => name.endsWith('.bak'))).toHaveLength(1);
+});
+
+it('升级时按现在的算法重算文章与最近一版修订的字数，更早的修订照旧', () => {
+	using db = new DatabaseSync(':memory:');
+	oldDatabase(db, 5);
+	const revise = db.prepare(
+		"INSERT INTO revisions(id,data,words,actor_key,opened_at) VALUES(?,?,99,'x',?)",
+	);
+	for (const id of ['早', '晚'])
+		revise.run(id, JSON.stringify({ ...original, id, postId: 'first' }), time);
+	db.exec('UPDATE posts SET words=99');
+	const words = (table: string) =>
+		db
+			.prepare(`SELECT words FROM ${table} ORDER BY rowid`)
+			.all()
+			.map((row) => row.words);
+	initialize({ db, now });
+	expect(words('posts')).toEqual([3]);
+	expect(words('revisions')).toEqual([99, 3]);
+	db.exec('UPDATE posts SET words=99');
+	initialize({ db, now });
+	expect(words('posts')).toEqual([99]);
 });
 
 it.each(['目录', '损坏', '版本不符'])('备份路径已有%s时保留原文件并停止升级', (state) => {
