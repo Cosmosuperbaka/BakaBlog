@@ -2,7 +2,7 @@ import { buildPath, floors, type PublicComment } from '@bakablog/contract';
 import type { Content, PostItem } from './render.ts';
 import { absolute, urls } from './urls.ts';
 
-export function redirectsFor(entries: Content['posts']) {
+function redirectsFor(entries: Content['posts']) {
 	const occupied = new Set(entries.map(({ item }) => item.slug));
 	const redirects = [];
 	for (const { item, previousSlugs } of entries) {

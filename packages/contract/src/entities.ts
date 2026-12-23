@@ -21,7 +21,6 @@ export type PostStatus = z.infer<typeof postStatusSchema>;
 
 /** 文章由谁新建：站长在管理界面里写的，或 Agent 经令牌写的。之后由谁修改都不变。 */
 export const postOriginSchema = z.enum(['manual', 'agent']);
-export type PostOrigin = z.infer<typeof postOriginSchema>;
 
 export const tagSchema = z.string().trim().min(1).max(24);
 
@@ -356,7 +355,6 @@ export const deploySettingsSchema = z.strictObject({
 	/** 公开内容变化后自动触发。 */
 	autoDeploy: z.boolean(),
 });
-export type DeploySettings = z.infer<typeof deploySettingsSchema>;
 export const deploySettingsUpdateSchema = deploySettingsSchema
 	.omit({ version: true })
 	.extend(contentPreconditionSchema.shape);

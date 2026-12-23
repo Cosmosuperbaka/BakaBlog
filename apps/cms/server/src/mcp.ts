@@ -55,10 +55,11 @@ export function mcpEndpoint(
 			token: Token,
 		) => ToolResult | Promise<ToolResult>;
 	} = {
-		list_comments: (q) => ({
-			warning: contract.untrustedCommentWarning,
-			untrustedReaderContent: cms.comments.list(q),
-		}),
+		list_comments: (q) =>
+			({
+				warning: contract.untrustedCommentWarning,
+				untrustedReaderContent: cms.comments.list(q),
+			}) satisfies contract.McpCommentListResult,
 		approve_comment: ({ id }, t) => ({ changed: cms.comments.moderate(id, 'approved', t.name) }),
 		spam_comment: ({ id }, t) => ({ changed: cms.comments.moderate(id, 'spam', t.name) }),
 		reply_comment: ({ id, body }, t) => ({ id: cms.comments.reply(id, body, t.name).id }),

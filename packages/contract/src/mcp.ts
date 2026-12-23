@@ -73,6 +73,7 @@ export const mcpCommentListResultSchema = z.strictObject({
 	warning: z.literal(untrustedCommentWarning),
 	untrustedReaderContent: commentListResponseSchema,
 });
+export type McpCommentListResult = z.infer<typeof mcpCommentListResultSchema>;
 
 /** MCP 工具的唯一清单。服务端据此注册并鉴权，管理界面据此说明权限。 */
 export const mcpTools = {

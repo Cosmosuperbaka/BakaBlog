@@ -328,7 +328,7 @@ const cjk =
 	/(?=[\p{L}\p{N}])[\p{Script_Extensions=Han}\p{Script_Extensions=Hiragana}\p{Script_Extensions=Katakana}\p{Script_Extensions=Hangul}]|(?=[\u3000-\u303f\uff01-\uff60])[\p{P}\p{S}]/u;
 
 // 只看边界字素的基字符。软换行还接受写法说明中点名的标点。
-export function cjkBoundary(cluster: string | undefined, soft: boolean) {
+function cjkBoundary(cluster: string | undefined, soft: boolean) {
 	const base = /[^\p{M}]/u.exec(cluster ?? '')?.[0] ?? '';
 	return cjk.test(base) || (soft && /[・·‧—‘’“”…]/u.test(base));
 }

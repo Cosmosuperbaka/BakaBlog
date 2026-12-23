@@ -252,7 +252,7 @@ export function createApp(deps: Dependencies) {
 					authenticated(identity),
 				),
 		),
-		tagList: endpoint(empty, contract.tagListResponseSchema, cms.managementTags),
+		tagList: endpoint(empty, contract.tagListResponseSchema, cms.tags),
 		mediaList: endpoint(
 			paging(contract.mediaListQuerySchema),
 			contract.mediaListResponseSchema,

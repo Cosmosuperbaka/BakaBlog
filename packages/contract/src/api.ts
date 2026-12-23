@@ -48,7 +48,6 @@ export const errorResponseSchema = z.strictObject({
 		fields: z.record(z.string(), z.string()).optional(),
 	}),
 });
-export type ErrorResponse = z.infer<typeof errorResponseSchema>;
 
 const searchSchema = z.string().trim().max(limits.search);
 

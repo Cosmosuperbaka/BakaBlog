@@ -311,11 +311,11 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 			total: store.posts.count(where, ...args),
 		};
 	}
-	function tagCounts(includeTrash = false) {
+	function tagCounts() {
 		const items = db
 			.prepare(`SELECT tag,count(*) AS count FROM (
 			SELECT DISTINCT posts.id, tags.value AS tag FROM posts,json_each(posts.data,'$.tags') AS tags
-			${includeTrash ? '' : 'WHERE deleted_at IS NULL'}) GROUP BY tag ORDER BY count DESC,tag`)
+			WHERE deleted_at IS NULL) GROUP BY tag ORDER BY count DESC,tag`)
 			.all();
 		return tagListResponseSchema.parse({ items });
 	}
@@ -341,8 +341,7 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 		comments: discussion,
 		listPosts,
 		getPost,
-		tags: () => tagCounts(),
-		managementTags: () => tagCounts(true),
+		tags: tagCounts,
 		guide,
 		updateGuide({ expectedVersion, conventions }: WritingGuideUpdate, author: string) {
 			const saved = store.guide.get('guide');
