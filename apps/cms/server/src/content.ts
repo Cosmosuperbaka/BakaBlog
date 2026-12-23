@@ -143,6 +143,14 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 	}
 	function requireNonDraftWrite(actor: Actor, item: Post) {
 		if (item.status !== 'draft') requireAccess(actor, 'content:publish');
+	/** 全部占用中的地址，包括旧地址与回收站里的文章。 */
+	function occupiedSlugs() {
+		const rows = db
+			.prepare(`SELECT slug AS value FROM posts
+			UNION SELECT value FROM posts,json_each(data,'$.previousSlugs')`)
+			.all();
+		return new Set(rows.map((row) => String(row.value)));
+	}
 	}
 	function pruneRevisions(postId: string) {
 		// 最近一次发布的版本即使落在保留窗口外，也要留下。
@@ -344,8 +352,8 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 		},
 		createPost(input: PostCreate, actor: Actor) {
 			checkCategory(input.category);
-			const slug = input.slug ?? generatedSlug(input.title, 'post', (s) => Boolean(postOwner(s)));
-			checkSlug(slug);
+			if (input.slug) checkSlug(input.slug);
+			const slug = input.slug ?? generatedSlug(input.title, occupiedSlugs());
 			checkMedia(store, input.cover, 'cover.mediaId');
 			const time = now();
 			const post: Post = {

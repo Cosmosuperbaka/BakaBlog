@@ -40,6 +40,27 @@ it('文章 slug 全局唯一，分页筛选与子串搜索保留过滤后总数'
 		items: [{ tag: '日志', count: 2 }],
 	});
 });
+it('没填地址时从标题里取英文，取不到就编号，避开旧地址和回收站里的文章', async () => {
+	const f = await fixture();
+	await f.login();
+	const make = (title: string) =>
+		success(contract.postSchema, f.request('postCreate', { data: { ...draft, title } }), 201);
+	const first = await make('海边');
+	const params = { id: first.id };
+	expect([first.slug, (await make('雨天')).slug]).toEqual(['post', 'post-2']);
+	expect((await make(' Hello, 世界 World! ')).slug).toBe('hello-world');
+	await success(
+		contract.postSchema,
+		f.request('postPublish', { params, data: { expectedVersion: 1 } }),
+	);
+	await success(
+		contract.postSchema,
+		f.request('postUpdate', { params, data: { expectedVersion: 2, slug: 'post-3' } }),
+	);
+	expect((await f.request('postDelete', { params })).status).toBe(204);
+	expect((await make('又一篇')).slug).toBe('post-4');
+});
+
 it('同一操作者恢复旧版会保留恢复前的全文，相同内容仅递增序号且不可跨文章恢复', async () => {
 	const f = await fixture();
 	await f.login();
