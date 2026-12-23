@@ -374,6 +374,7 @@ describe('共享正文', () => {
 		expect(elements(section, 'a')[1]?.properties.ariaLabel).toBe(
 			'返回第 1 条注释的引用（第 2 处）',
 		);
+		expect(elements(section, 'a').map(plainText)).toEqual(['↑', '↑2', '↑']);
 	});
 	it('图片与卡片在列表中仍按独占段落处理，源码行号对应可见的块', async () => {
 		const tree = fragment(

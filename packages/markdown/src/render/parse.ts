@@ -316,6 +316,8 @@ export function parse(markdown: string, forExcerpt = false) {
 		footnoteLabelProperties: {},
 		footnoteBackLabel: (index, again) =>
 			`返回第 ${index + 1} 条注释的引用${again > 1 ? `（第 ${again} 处）` : ''}`,
+		// 默认的「↩」正文字体里没有，在有的手机上还会变成表情。
+		footnoteBackContent: (_, again) => [text('↑'), ...(again > 1 ? [h('sup', String(again))] : [])],
 	})(md, file);
 	// 临时元素保住 Markdown 链接的边界，让嵌套关系能在净化后统一整理。
 	if (hasRaw)

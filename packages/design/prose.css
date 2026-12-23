@@ -1054,15 +1054,16 @@
 .prose .md-footnotes p {
 	margin: 0;
 }
-/* 返回链接原文是「↩」，正文字体里没有这个字；藏起原文，画一个箭头。 */
 .prose [data-footnote-backref] {
-	font-size: 0;
+	position: relative;
+	color: var(--red);
 	text-decoration: none;
 }
+/* 箭头也窄，热区向左右扩开；上下不越过行，免得盖住邻行的箭头。 */
 .prose [data-footnote-backref]::after {
-	content: "↑";
-	color: var(--red);
-	font-size: var(--prose-small);
+	content: "";
+	position: absolute;
+	inset: -0.15em -0.35em;
 }
 
 /* ── 窄屏 ────────────────────────────────────────────── */

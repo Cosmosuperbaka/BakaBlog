@@ -52,7 +52,7 @@ const proseClasses: Record<string, Han | 'mono'> = {
 	cjk_fallback: 'serif',
 };
 /** 正文样式用 content 画出来的字，不在文本节点里。 */
-const generated = '—■↑图表源码（）+·　';
+const generated = '—■图表源码（）+·　';
 
 /** 脚本写进页面的字：取脚本里的字符串，免得另维护一份清单。 */
 function scriptText(...names: string[]) {

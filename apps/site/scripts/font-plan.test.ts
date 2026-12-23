@@ -19,7 +19,7 @@ it('正文里的标题、加粗、大字引文和代码按正文样式取字面'
 	expect([...usage.black].sort()).toEqual([...'标#首引'].sort());
 	expect([...usage.bold].sort()).toEqual([...'小重头已复制'].sort());
 	expect(usage.mono).toBe('码Shel');
-	for (const char of '外段码式↑■') expect(usage.serif).toContain(char);
+	for (const char of '外段码式■') expect(usage.serif).toContain(char);
 	expect(usage.serif).not.toContain('标');
 });
 
@@ -44,7 +44,7 @@ it('共享片与本页片互斥，没用到的字面不出片，西文字面整�
 
 it('搜索只收索引区内的正文与主标题，跳过忽略区', () => {
 	const page = textFor(
-		'<nav>导航</nav><article data-pagefind-body data-pagefind-meta="kind:文章 · 生活"><h1>题</h1>甲<aside data-pagefind-ignore>乙</aside><a data-footnote-backref>↩</a></article>',
+		'<nav>导航</nav><article data-pagefind-body data-pagefind-meta="kind:文章 · 生活"><h1>题</h1>甲<aside data-pagefind-ignore>乙</aside><a data-footnote-backref>↑</a></article>',
 	);
 	expect(page.indexed).toBe('文章 ·生活题甲');
 	expect(page.titles).toBe('题');

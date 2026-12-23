@@ -119,7 +119,7 @@ it('单行公式之后的段落从下一行开始', async () => {
 it('保留标题前缀与脚注的完整结构，原始 HTML 在场时也移出脚注上标', async () => {
 	const source = '[章节[^1]](/read)\n\n[^1]: 注';
 	const expected =
-		'<p><a href="/read">章节</a><sup><a href="#fn-1" id="fnref-1" data-footnote-ref aria-describedby="fn-label">1</a></sup></p>\n<section data-footnotes class="md-footnotes"><h2 id="fn-label">注释</h2>\n<ol>\n<li id="fn-1"> <p>注 <a href="#fnref-1" data-footnote-backref aria-label="返回第 1 条注释的引用">↩</a></p> </li>\n</ol>\n</section>';
+		'<p><a href="/read">章节</a><sup><a href="#fn-1" id="fnref-1" data-footnote-ref aria-describedby="fn-label">1</a></sup></p>\n<section data-footnotes class="md-footnotes"><h2 id="fn-label">注释</h2>\n<ol>\n<li id="fn-1"> <p>注 <a href="#fnref-1" data-footnote-backref aria-label="返回第 1 条注释的引用">↑</a></p> </li>\n</ol>\n</section>';
 	same((await render(source)).html, expected);
 	same(
 		(await render(source.replace('章节', '<kbd>节</kbd>'))).html,
