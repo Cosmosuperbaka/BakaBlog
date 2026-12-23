@@ -435,7 +435,7 @@ img[data-arrived] {
 	pointer-events: none;
 }
 /* 列表上的题目：折行时也是一整块，才能整块滑到文章页的题头。 */
-[data-title] {
+a[data-post] [data-title] {
 	display: inline-block;
 }
 /* 从首页进来时导航还在路上，当前项的红线等它到了再亮；离开时先收。 */
