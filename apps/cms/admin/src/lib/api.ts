@@ -101,7 +101,11 @@ export function createClient(options: { fetch?: Transport; onExpired?: () => voi
 						: !contract.mediaMimeSchema.safeParse(mime).success
 				)
 					throw invalid;
-				data = await result.blob();
+				const file = await result.blob();
+				data =
+					name === 'backupDownload'
+						? { file, missing: Number(result.headers.get(contract.MISSING_MEDIA_HEADER)) }
+						: file;
 			} else if (status !== 204) {
 				const text = await result.text();
 				try {
@@ -162,6 +166,7 @@ export function createClient(options: { fetch?: Transport; onExpired?: () => voi
 	}
 	const empty = z.void();
 	const binary = z.instanceof(Blob);
+	const archive = z.strictObject({ file: binary, missing: z.int().nonnegative() });
 	return {
 		login: write('login', contract.loginRequestSchema, contract.authResponseSchema),
 		logout: read('logout', contract.authResponseSchema),
@@ -299,7 +304,7 @@ export function createClient(options: { fetch?: Transport; onExpired?: () => voi
 			contract.activityListQuerySchema,
 			contract.activityListResponseSchema,
 		),
-		backupDownload: read('backupDownload', binary),
+		backupDownload: read('backupDownload', archive),
 		stats: read('stats', contract.statsResponseSchema),
 		exportSnapshot: read('exportSnapshot', contract.exportSnapshotSchema),
 	} satisfies Record<contract.RouteName, unknown>;

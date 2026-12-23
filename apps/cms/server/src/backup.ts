@@ -12,7 +12,14 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { type About, mediaSchema, type Post, postSchema, routes } from '@bakablog/contract';
+import {
+	type About,
+	MISSING_MEDIA_HEADER,
+	mediaSchema,
+	type Post,
+	postSchema,
+	routes,
+} from '@bakablog/contract';
 import { activity } from './activity.ts';
 import { type Documents, transaction } from './db.ts';
 import type { Dependencies } from './deps.ts';
@@ -67,20 +74,17 @@ export function cleanupBackups(deps: Dependencies) {
 	});
 }
 
-function pinMedia(source: string, path: string) {
+/** 固定一个媒体文件。文件丢了，或者大小与记录对不上，就给 false：缺一张图不该让整份备份下不了。 */
+function pinMedia(source: string, path: string, size: number) {
 	try {
 		linkSync(source, path);
 	} catch (error) {
-		if (
-			!(
-				error instanceof Error &&
-				'code' in error &&
-				['ENOTSUP', 'EPERM', 'EXDEV', 'EMLINK', 'ENOSYS'].includes(String(error.code))
-			)
-		)
-			throw error;
+		const code = error instanceof Error && 'code' in error ? String(error.code) : '';
+		if (code === 'ENOENT') return false;
+		if (!['ENOTSUP', 'EPERM', 'EXDEV', 'EMLINK', 'ENOSYS'].includes(code)) throw error;
 		copyFileSync(source, path, constants.COPYFILE_FICLONE);
 	}
+	return statSync(path).size === size;
 }
 
 export function backupDownload(
@@ -103,6 +107,7 @@ export function backupDownload(
 	};
 	if (head) return new Response(null, { headers });
 	const files: ArchiveFile[] = [];
+	const missing: string[] = [];
 	let dir: string | undefined;
 	let lock: DatabaseSync | undefined;
 	const clean = () => {
@@ -132,6 +137,7 @@ export function backupDownload(
 				const aboutText = markdown(about);
 				writeFileSync(aboutPath, aboutText);
 				files.push({ name: 'about.md', path: aboutPath, size: Buffer.byteLength(aboutText) });
+				let serial = 0;
 				for (const table of ['posts', 'revisions', 'comments', 'friends', 'media'] as const) {
 					writeFileSync(fd, `,"${table}":[`);
 					let first = true;
@@ -139,7 +145,7 @@ export function backupDownload(
 						const json = String(row.data);
 						writeFileSync(fd, (first ? '' : ',') + json);
 						first = false;
-						const path = join(dir, String(files.length));
+						const path = join(dir, String(serial++));
 						if (table === 'posts') {
 							const item = postSchema.parse(JSON.parse(json));
 							const text = markdown(item);
@@ -148,8 +154,10 @@ export function backupDownload(
 						} else if (table === 'media') {
 							const item = mediaSchema.parse(JSON.parse(json));
 							// 媒体内容不可变；在事务内固定文件，允许下载期间继续编辑和删除。
-							pinMedia(join(deps.mediaDir, item.id), path);
-							files.push({ name: `media/${item.id}/${item.filename}`, path, size: item.size });
+							const name = `media/${item.id}/${item.filename}`;
+							if (pinMedia(join(deps.mediaDir, item.id), path, item.size))
+								files.push({ name, path, size: item.size });
+							else missing.push(name);
 						}
 					}
 					writeFileSync(fd, ']');
@@ -159,13 +167,34 @@ export function backupDownload(
 				closeSync(fd);
 			}
 			files.unshift({ name: 'content.json', path: content, size: statSync(content).size });
+			if (missing.length) {
+				const path = join(dir, 'missing.txt');
+				const text = [
+					'下面的媒体文件在服务器上找不到或不完整，没有打进这份备份：',
+					'',
+					...missing,
+					'',
+				];
+				writeFileSync(path, text.join('\n'));
+				files.push({ name: 'missing.txt', path, size: statSync(path).size });
+			}
 			activity(deps, 'backup.download', author);
 		});
+		if (missing.length)
+			(deps.logger ?? console).error({
+				method: 'GET',
+				path: routes.backupDownload.path,
+				cause: `${missing.length} 个媒体文件找不到或不完整`,
+				location: missing.slice(0, 5).join('、'),
+			});
 		const archive = zip(files, time);
+		let cancelled = false;
 		const body = new ReadableStream<Uint8Array>({
 			async pull(controller) {
 				try {
 					const part = await archive.next();
+					// 等数据的时候下载被取消了，流已经关上，不能再往里放。
+					if (cancelled) return;
 					if (part.done) {
 						clean();
 						controller.close();
@@ -179,6 +208,7 @@ export function backupDownload(
 				}
 			},
 			async cancel() {
+				cancelled = true;
 				try {
 					await archive.return(undefined);
 				} catch (error) {
@@ -188,7 +218,9 @@ export function backupDownload(
 				}
 			},
 		});
-		return new Response(body, { headers });
+		return new Response(body, {
+			headers: { ...headers, [MISSING_MEDIA_HEADER]: String(missing.length) },
+		});
 	} catch (error) {
 		clean();
 		throw error;

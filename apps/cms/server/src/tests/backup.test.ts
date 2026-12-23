@@ -1,31 +1,65 @@
-import { existsSync, mkdtempSync, readdirSync, rmSync, unlinkSync } from 'node:fs';
+import {
+	existsSync,
+	linkSync,
+	mkdtempSync,
+	readdirSync,
+	rmSync,
+	truncateSync,
+	unlinkSync,
+	writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { crc32 } from 'node:zlib';
 import * as c from '@bakablog/contract';
 import { expect, it, vi } from 'vitest';
 import { cleanupBackups } from '../backup.ts';
+import { zip } from '../zip.ts';
 import { draft, failure, fixture, picture, success } from './fixture.ts';
 
 vi.mock('node:fs', async (original) => {
 	const fs = await original<typeof import('node:fs')>();
-	return { ...fs, rmSync: vi.fn(fs.rmSync) };
+	return { ...fs, rmSync: vi.fn(fs.rmSync), linkSync: vi.fn(fs.linkSync) };
 });
 
 // 从中央目录定位每个文件，逐项验证名称、长度与 CRC，不依赖生成器的条目遍历。
-function unpack(bytes: Buffer) {
+// 改用 ZIP64 扩展的字段记进 extended。
+function unpack(bytes: Buffer, extended: string[] = []) {
 	const end = bytes.length - 22;
 	expect(bytes.readUInt32LE(end)).toBe(0x06054b50);
-	const count = bytes.readUInt16LE(end + 10);
+	const long = (at: number) => Number(bytes.readBigUInt64LE(at));
+	let count = bytes.readUInt16LE(end + 10);
 	let offset = bytes.readUInt32LE(end + 16);
+	let limit = end;
+	// 字段写满就去 ZIP64 的记录里找。
+	if (offset === 0xffffffff) {
+		expect(count).toBe(0xffff);
+		expect(bytes.readUInt32LE(end - 20)).toBe(0x07064b50);
+		limit = long(end - 12);
+		expect(bytes.readUInt32LE(limit)).toBe(0x06064b50);
+		expect(long(limit + 4)).toBe(44);
+		count = long(limit + 32);
+		offset = long(limit + 48);
+		expect(long(limit + 40)).toBe(limit - offset);
+	}
 	const entries = new Map<string, Buffer>();
 	for (let i = 0; i < count; i++) {
 		expect(bytes.readUInt32LE(offset)).toBe(0x02014b50);
 		expect(bytes.readUInt16LE(offset + 10)).toBe(0);
-		const size = bytes.readUInt32LE(offset + 24),
-			length = bytes.readUInt16LE(offset + 28);
+		const length = bytes.readUInt16LE(offset + 28);
+		let extra = offset + 46 + length + 4;
+		const value = (at: number, field: string) => {
+			const short = bytes.readUInt32LE(at);
+			if (short !== 0xffffffff) return short;
+			extra += 8;
+			extended.push(`${i} ${field}`);
+			return long(extra - 8);
+		};
+		const size = value(offset + 24, '大小');
+		expect(value(offset + 20, '压缩后')).toBe(size);
 		const name = bytes.toString('utf8', offset + 46, offset + 46 + length);
-		const local = bytes.readUInt32LE(offset + 42);
+		const local = value(offset + 42, '位置');
 		expect(bytes.readUInt32LE(local)).toBe(0x04034b50);
 		const start = local + 30 + bytes.readUInt16LE(local + 26) + bytes.readUInt16LE(local + 28);
 		const data = bytes.subarray(start, start + size);
@@ -34,7 +68,7 @@ function unpack(bytes: Buffer) {
 		entries.set(name, data);
 		offset += 46 + length + bytes.readUInt16LE(offset + 30) + bytes.readUInt16LE(offset + 32);
 	}
-	expect(offset).toBe(end);
+	expect(offset).toBe(limit);
 	return entries;
 }
 
@@ -258,4 +292,102 @@ it('备份目录删除失败仍释放锁，下一次启动回收残留', async (
 	expect(logger.error).toHaveBeenCalledWith(expect.objectContaining({ cause: 'EBUSY' }));
 	await f.restart();
 	expect(readdirSync(f.mediaDir)).toEqual([]);
+});
+
+it('丢了的和不完整的媒体不打进备份，另列清单并记日志，其余照常；取图回 404', async () => {
+	const logger = { error: vi.fn() };
+	const f = await fixture({}, { logger });
+	await f.login();
+	const upload = (n: number) =>
+		success(c.mediaSchema, f.request('mediaUpload', { form: picture(n) }), 201);
+	const [gone, cut, kept] = [await upload(1), await upload(2), await upload(3)];
+	const whole = await f.request('backupDownload');
+	expect(whole.headers.get(c.MISSING_MEDIA_HEADER)).toBe('0');
+	expect(unpack(Buffer.from(await whole.arrayBuffer())).has('missing.txt')).toBe(false);
+	unlinkSync(join(f.mediaDir, gone.id));
+	truncateSync(join(f.mediaDir, cut.id), 10);
+	const response = await f.request('backupDownload');
+	expect(response.headers.get(c.MISSING_MEDIA_HEADER)).toBe('2');
+	const entries = unpack(Buffer.from(await response.arrayBuffer()));
+	const name = ({ id, filename }: c.Media) => `media/${id}/${filename}`;
+	expect([...entries.keys()].filter((key) => key.startsWith('media/'))).toEqual([name(kept)]);
+	expect(entries.get('missing.txt')?.toString().split('\n').slice(2, 4)).toEqual([
+		name(gone),
+		name(cut),
+	]);
+	expect(logger.error).toHaveBeenCalledTimes(1);
+	expect(logger.error.mock.lastCall?.[0]).toMatchObject({ cause: expect.stringContaining('2 个') });
+
+	for (const { id, filename } of [gone, cut])
+		for (const method of ['GET', 'HEAD'])
+			expect(
+				(await f.app.request(c.buildPath('mediaFile', { id, filename }), { method })).status,
+			).toBe(404);
+	const params = { id: kept.id, filename: kept.filename };
+	expect((await f.request('mediaFile', { params })).status).toBe(200);
+});
+
+it('磁盘不支持硬链接时改为复制，别的错误照旧报出来', async () => {
+	const f = await fixture({}, { logger: { error: vi.fn() } });
+	await f.login();
+	const media = await success(c.mediaSchema, f.request('mediaUpload', { form: picture(1) }), 201);
+	const refuse = (code: string) =>
+		vi.mocked(linkSync).mockImplementationOnce(() => {
+			throw Object.assign(new Error('不行'), { code });
+		});
+	refuse('EXDEV');
+	const entries = unpack(Buffer.from(await (await f.request('backupDownload')).arrayBuffer()));
+	expect(entries.get(`media/${media.id}/${media.filename}`)?.length).toBe(media.size);
+	refuse('EACCES');
+	await failure(f.request('backupDownload'), 500, 'internal');
+	expect(readdirSync(f.mediaDir)).toEqual([media.id]);
+});
+
+it('等数据时取消下载不算出错', async () => {
+	const logger = { error: vi.fn() };
+	const f = await fixture({}, { logger });
+	await f.login();
+	const response = await f.request('backupDownload');
+	const reader = response.body?.getReader();
+	await reader?.read();
+	const pending = reader?.read();
+	await reader?.cancel();
+	await pending;
+	await new Promise(setImmediate);
+	expect(logger.error).not.toHaveBeenCalled();
+	expect(readdirSync(f.mediaDir)).toEqual([]);
+});
+
+it('文件太大或太多时改用 ZIP64，读出来仍是原样', async () => {
+	const dir = mkdtempSync(join(tmpdir(), 'bakablog-zip-'));
+	try {
+		const files = ['一', '二'.repeat(40), '三'].map((text, i) => {
+			const path = join(dir, String(i));
+			writeFileSync(path, text);
+			return { name: `${i}.txt`, path, size: Buffer.byteLength(text) };
+		});
+		const pack = async (limits?: Parameters<typeof zip>[2]) => {
+			const parts: Uint8Array[] = [];
+			for await (const part of zip(files, new Date(), limits)) parts.push(part);
+			return Buffer.concat(parts);
+		};
+		const plain = await pack();
+		expect(plain.readUInt32LE(plain.length - 6)).not.toBe(0xffffffff);
+		for (const [limits, fields] of [
+			[{ many: 3 }, []],
+			[{ large: 100 }, ['1 大小', '1 压缩后', '2 位置']],
+			[
+				{ large: 1, many: 1 },
+				['0 大小', '0 压缩后', '1 大小', '1 压缩后', '1 位置', '2 大小', '2 压缩后', '2 位置'],
+			],
+		] as const) {
+			const bytes = await pack(limits);
+			const extended: string[] = [];
+			expect(unpack(bytes, extended)).toEqual(unpack(plain));
+			expect(extended).toEqual(fields);
+			expect(bytes.readUInt32LE(bytes.length - 6)).toBe(0xffffffff);
+		}
+	} finally {
+		rmSync(dir, { recursive: true });
+	}
 });

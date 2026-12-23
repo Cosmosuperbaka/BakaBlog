@@ -104,11 +104,18 @@ function downloadZip(blob: Blob) {
 
 export function backup(api: Client, download = downloadZip) {
 	const task = new Task();
+	let missing = $state(0);
 	return {
 		task,
+		/** 上一次下载的备份里缺了几个媒体文件。 */
+		get missing() {
+			return missing;
+		},
 		download: () =>
 			task.run(async () => {
-				download(await api.backupDownload());
+				const archive = await api.backupDownload();
+				missing = archive.missing;
+				download(archive.file);
 			}),
 	};
 }

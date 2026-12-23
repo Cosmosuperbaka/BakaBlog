@@ -1,4 +1,10 @@
-import { type CommentListItem, type DeployRecord, limits, type Media } from '@bakablog/contract';
+import {
+	type CommentListItem,
+	type DeployRecord,
+	limits,
+	type Media,
+	MISSING_MEDIA_HEADER,
+} from '@bakablog/contract';
 import { expect, it, vi } from 'vitest';
 import { ApiError, createClient } from '../lib/api.ts';
 import { canReply, comments } from '../lib/comments.svelte.ts';
@@ -559,4 +565,25 @@ it('概览与备份失败不伪造结果', async () => {
 	await model.download();
 	expect(model.task.error?.code).toBe('network');
 	expect(download).not.toHaveBeenCalled();
+});
+
+it('备份缺了媒体文件时说出缺几个，下一份齐全就不再提', async () => {
+	const missing = ['2', '0'];
+	const api = createClient({
+		fetch: async () =>
+			new Response('zip', {
+				headers: {
+					'Content-Type': 'application/zip',
+					[MISSING_MEDIA_HEADER]: missing.shift() ?? '',
+				},
+			}),
+	});
+	const download = vi.fn();
+	const model = backup(api, download);
+	expect(model.missing).toBe(0);
+	await model.download();
+	expect(model.missing).toBe(2);
+	expect(await download.mock.lastCall?.[0].text()).toBe('zip');
+	await model.download();
+	expect(model.missing).toBe(0);
 });

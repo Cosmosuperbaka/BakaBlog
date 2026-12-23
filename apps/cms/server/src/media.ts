@@ -6,6 +6,7 @@ import {
 	mkdirSync,
 	openSync,
 	rmSync,
+	statSync,
 	writeFileSync,
 } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -233,6 +234,8 @@ export function mediaFiles(deps: Dependencies, store: Documents) {
 			const record = store.media.get(id);
 			if (record.filename !== name) missing();
 			const path = filePath(record.id);
+			// 文件丢了或不完整都当作没有：前台构建遇到 404 会跳过这张图，不会整站中断。
+			if (statSync(path, { throwIfNoEntry: false })?.size !== record.size) missing();
 			const stream = head
 				? null
 				: (Readable.toWeb(

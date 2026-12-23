@@ -39,6 +39,11 @@ async function download() {
 			<Button variant="primary" icon={Download} busy={model.task.busy} onclick={download}>下载内容与媒体备份</Button>
 			<span class="note">整站恢复需要同时还原数据库与媒体卷。</span>
 		</div>
+		{#if model.missing}
+			<Notice tone="warn">
+				有 {model.missing} 个媒体文件在服务器上找不到或不完整，没有打进这份备份。是哪几个，见压缩包里的 missing.txt。
+			</Notice>
+		{/if}
 		<Feedback task={model.task} quiet retry={download} />
 	</Panel>
 

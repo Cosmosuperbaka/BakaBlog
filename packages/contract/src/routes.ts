@@ -131,6 +131,9 @@ export type RouteName = keyof typeof routes;
 /** MCP 端点（Streamable HTTP），只接受令牌；每个工具各自声明所需的权限范围。 */
 export const MCP_PATH = '/mcp';
 
+/** 备份的响应头：有几个媒体文件在服务器上找不到或不完整，没能打进压缩包。 */
+export const MISSING_MEDIA_HEADER = 'X-Missing-Media';
+
 /** 把 `:param` 占位符替换成实际值，生成请求路径。 */
 export function buildPath(name: RouteName, params: Record<string, string> = {}): string {
 	return routes[name].path.replace(/:([A-Za-z]+)/g, (_, key: string) => {
