@@ -1,7 +1,7 @@
 ---
 /**
  * 留言区：已批准的留言按楼层静态渲染，回复挂在楼下。提交表单只有读者主动按下时才向 CMS 发请求。
- * 读者写的东西一律按纯文本输出：昵称放进 <bdi>，正文保留换行、长串在任意处折行，网址加 nofollow ugc。
+ * 读者写的东西一律按纯文本输出：昵称放进 <bdi>，正文的换行变成 <br>、长串在任意处折行，网址加 nofollow ugc。
  * 文章与关于页底部的留言板共用：postId 为 null 时就是留言板。
  */
 import { dateParts, fullDate } from '../data/dates.ts';
@@ -34,7 +34,7 @@ const entries = (floor: Floor) => [floor as Entry, ...floor.replies];
 						{entry.isOwner && <span class="note__owner">站主</span>}
 						<time datetime={entry.createdAt}>{fullDate(dateParts(entry.createdAt, site.timezone))}</time>
 					</header>
-					<p class="note__body">{entry.body}</p>
+					<p class="note__body ui-text">{entry.body.split('\n').map((line, row) => <>{row > 0 && <br />}{line}</>)}</p>
 				</article>)}
 				{discussion.endpoint && <button type="button" class="floor__reply" data-reply={floor.id} data-floor={floor.floor} data-needs-js><span class="ui-ink">回复</span></button>}
 			</div>
@@ -137,8 +137,6 @@ const entries = (floor: Floor) => [floor as Entry, ...floor.replies];
 	.note__body {
 		margin-block-start: 0.25rem;
 		line-height: 1.85;
-		overflow-wrap: anywhere;
-		white-space: pre-line;
 	}
 	.note--reply {
 		margin-block-start: 1.125rem;

@@ -2,8 +2,11 @@
 import type { Plan, Position } from './model.ts';
 
 const number = (n: number) => Number(n.toFixed(2));
-const endMarks = { soft: '↝', forced: '↵', source: '⏎', end: '¶' };
-/** 每条物理行只输出一行；原文的空白和控制符用可见记号表示。 */
+const signed = (n: number) => `${n > 0 ? '+' : ''}${number(n)}`;
+const marks = { wrap: '↵', source: '⏎', end: '¶' };
+const symbols = { atom: '▣', break: '↲', opportunity: '¦' };
+
+/** 每条物理行输出一行：原文加间距标记，后面跟宽度与代价。空白和控制符用可见记号表示。 */
 export function explain(plan: Plan): string {
 	const offsets = [0];
 	const source = plan.fragments
@@ -11,47 +14,35 @@ export function explain(plan: Plan): string {
 			const value =
 				f.kind === 'text'
 					? f.text
-					: f.kind === 'atom'
-						? '▣'
-						: f.kind === 'break'
-							? '↲'
-							: f.side === 'start'
-								? '‹'
-								: '›';
+					: f.kind === 'edge'
+						? f.side === 'start'
+							? '‹'
+							: '›'
+						: symbols[f.kind];
 			offsets.push(offsets.at(-1)! + value.length);
 			return value;
 		})
 		.join('');
 	const at = (p: Position) => offsets[p.fragment]! + p.offset;
 	return plan.lines
-		.map((l) => {
-			const notes = new Map<number, string[]>();
-			for (const a of l.adjustments) {
-				const before = a.side === 'left' || a.kind === 'full-width',
-					index = at(before ? a.start : a.end);
-				const tag =
-					a.kind === 'full-width'
-						? '全'
-						: a.kind === 'insert'
-							? '距'
-							: a.kind === 'space'
-								? '空'
-								: before
-									? '左'
-									: '右';
-				const marks = notes.get(index) ?? [];
-				marks.push(
-					'〔' +
-						tag +
-						(a.kind === 'full-width' ? '' : (a.delta > 0 ? '+' : '') + number(a.delta)) +
-						'〕',
+		.map((line) => {
+			const notes = new Map<number, string>();
+			const note = (index: number, text: string) =>
+				notes.set(index, (notes.get(index) ?? '') + text);
+			for (const run of line.runs) {
+				note(
+					at(run.start),
+					`〔${run.fullWidth ? '全' : ''}${run.before ? `前${signed(run.before)}` : ''}`,
 				);
-				notes.set(index, marks);
+				note(
+					at(run.end),
+					`${run.letter ? `字${signed(run.letter)}` : ''}${run.word ? `词${signed(run.word)}` : ''}〕`,
+				);
 			}
 			let body = '';
-			const end = at(l.end);
-			for (let i = at(l.start); i <= end; i++) {
-				body += (notes.get(i) ?? []).join('');
+			const end = at(line.end);
+			for (let i = at(line.start); i <= end; i++) {
+				body += notes.get(i) ?? '';
 				if (i < end)
 					body += source
 						.charAt(i)
@@ -59,24 +50,16 @@ export function explain(plan: Plan): string {
 						.replaceAll(' ', '␠')
 						.replace(/[\u200b\u2060\ufeff\u00ad]/gu, '¦');
 			}
+			const squeeze = line.compression.some(Boolean)
+				? `  挤 ${line.compression.map(number).join('/')}`
+				: '';
 			return (
-				body +
-				endMarks[l.break] +
-				'  自然/版心 ' +
-				number(l.natural) +
-				'/' +
-				number(l.available) +
-				'  挤 ' +
-				l.compression.map(number).join('/') +
-				'  余 ' +
-				number(l.slack) +
-				'/' +
-				l.slots +
-				'  价 ' +
-				number(Object.values(l.costs).reduce((a, b) => a + b, 0)) +
-				(l.overflow ? `  溢 ${number(l.overflow)}` : '') +
-				(l.orphan ? '  孤字' : '') +
-				(l.rules.length ? `  ${l.rules.join('、')}` : '')
+				`${body}${line.hyphen ? '‐' : ''}${marks[line.break]}` +
+				`  ${number(line.natural)}/${number(line.available)}` +
+				`  松 ${signed(line.looseness)}${squeeze}  价 ${number(line.cost + line.pairCost)}` +
+				(line.overflow ? `  溢 ${number(line.overflow)}` : '') +
+				(line.orphan ? '  孤字' : '') +
+				(line.rules.length ? `  ${line.rules.join('、')}` : '')
 			);
 		})
 		.join('\n');

@@ -9,7 +9,7 @@ import {
 	sharedText,
 	subsetPlan,
 	withPreload,
-	writeStyles,
+	writeStyle,
 } from './font-plan.ts';
 
 const data = getData();
@@ -25,7 +25,7 @@ if (process.argv.includes('--dev')) {
 		output,
 		subsetPlan({ serif: text, bold: text, black: text, mono: text }),
 	);
-	for (const { url } of data.routes) writeStyles(output, url, fonts);
+	for (const { url } of data.routes) writeStyle(output, url, fonts.css);
 } else {
 	const pages = pageTexts(data);
 	const shared = sharedText(data, pages);
@@ -33,7 +33,7 @@ if (process.argv.includes('--dev')) {
 		const plan =
 			url === urls.search ? searchPlan(usage, pages.values()) : subsetPlan(usage, shared);
 		const fonts = await emitFonts(dist, plan);
-		writeStyles(dist, url, fonts);
+		writeStyle(dist, url, fonts.css);
 		const file = builtFile(url);
 		writeFileSync(file, withPreload(readFileSync(file, 'utf8'), fonts.files));
 	}

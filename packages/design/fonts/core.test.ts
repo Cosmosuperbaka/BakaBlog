@@ -1,7 +1,6 @@
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { advanceOf } from '@bakablog/typeset/font';
 import { create } from 'fontkit';
 import fontverter from 'fontverter';
 import { afterEach, expect, test, vi } from 'vitest';
@@ -10,7 +9,6 @@ import { common, planChunks, points, unicodeRange } from './charset.ts';
 import { type Face, faces } from './faces.ts';
 import { checksum, rewriteSfnt, roleNames } from './sfnt.ts';
 import { digest, ensureSource, sourcePath } from './sources.ts';
-import { encodeWidths, groupTables } from './widths.ts';
 
 const temporary: string[] = [];
 async function temp() {
@@ -267,34 +265,6 @@ test('请求码位忽略控制和格式字符，保留可排版的邻近字符',
 	expect(
 		points(`${controls}${formatting}𠀀 A\u00a0\u00ac\u00ae\u200a\u2010\u2027\u202f\ufe00`),
 	).toEqual([0x20, 0x41, 0xa0, 0xac, 0xae, 0x200a, 0x2010, 0x2027, 0x202f, 0xfe00, 0x20000]);
-});
-test('完整行程保留缺口，站点行程只跨越未请求的码位', () => {
-	const widths = new Map([
-		[0x41, 20],
-		[0x42, 20],
-		[0x46, 20],
-		[0x49, 10],
-	]);
-	expect(encodeWidths(100, widths).advances).toEqual([
-		[0x41, 2, 20],
-		[0x46, 1, 20],
-		[0x49, 1, 10],
-	]);
-	expect(encodeWidths(100, widths, [0x41, 0x42, 0x46, 0x49]).advances).toEqual([
-		[0x41, 6, 20],
-		[0x49, 1, 10],
-	]);
-	expect(advanceOf(encodeWidths(100, widths, [0x41, 0x42, 0x43, 0x46]), 0x43)).toBeUndefined();
-	const aroundSoftHyphen = new Map([
-		[0xac, 20],
-		[0xae, 20],
-	]);
-	expect(encodeWidths(100, aroundSoftHyphen, [0xac, 0xae]).advances).toEqual([
-		[0xac, 1, 20],
-		[0xae, 1, 20],
-	]);
-	const run = (face: Face, n: number) => ({ face, table: encodeWidths(100, new Map([[65, n]])) });
-	expect(() => groupTables([run(mono, 50), run(mono, 60)])).toThrow(/U\+41.*50.*60/);
 });
 test('整份等宽源保留原始文字和版面特性，改名后可读，表目录校验和正确', async () => {
 	const raw = await readFile(sourcePath(mono, ''));

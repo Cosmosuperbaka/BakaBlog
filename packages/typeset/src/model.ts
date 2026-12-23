@@ -1,10 +1,7 @@
-import type { FontTable } from './font.ts';
-
 export interface FontSource {
-	/** 同一标识代表相同的字体栈、字重与塑形特性。 */
+	/** 同一标识代表相同的字体栈、字重、语言与塑形特性，量宽结果按它缓存。 */
 	id: string;
-	tables: readonly FontTable[];
-	/** 用指定字号测整串，返回 px。紧急拆词假设同一串文字在字素边界处的前缀宽度单调不减。 */
+	/** 量整串在指定字号下的宽度，单位 px。西文按词量，字偶与连字都算在内。 */
 	measure(text: string, size: number): number;
 }
 export interface TextFragment {
@@ -12,14 +9,25 @@ export interface TextFragment {
 	text: string;
 	size: number;
 	font: FontSource;
-	/** 字体能用 fwid 生成全宽弯引号与间隔号；需结合语境决定是否启用。 */
-	fullWidth?: boolean;
+	/** BCP 47 语言标签，决定西文按哪种语言断词。 */
+	lang?: string;
+	/** 页面自带的字距（px），每个字素之后都有一份。 */
+	tracking?: number;
+	/** 页面自带的词距（px），加在每个空格上。 */
+	spacing?: number;
+	/** 同一编号的相邻文字之间不断行，对应 `white-space: nowrap` 的行内元素。 */
+	nowrap?: number;
+	/** 字体能换成全宽字形的弯引号与破折号，中文语境里才启用，例如 `“”‘’—`。 */
+	fullWidth?: string;
+	/** 行内代码：不挤标点、不加中西间距、不断词。 */
 	code?: boolean;
 }
 export type Fragment =
 	| TextFragment
 	| { kind: 'atom'; width: number; attachPrevious?: boolean }
 	| { kind: 'edge'; side: 'start' | 'end'; width: number; barrier: boolean }
+	/** 可断点，对应 `<wbr>`。 */
+	| { kind: 'opportunity' }
 	| { kind: 'break' };
 
 /** 片段从零计数。文本内偏移用 UTF-16；非文本片段占一个虚拟码元。末端用 (片段数, 0)。 */
@@ -31,131 +39,205 @@ export interface Span {
 	start: Position;
 	end: Position;
 }
-export type Tiers = [number, number, number, number];
+
+/** 中文为主与西文为主的段落各用一套：两种文字的参照物不同，代价不能共用。 */
+export interface Tone {
+	/** 补连字符断开一个词。 */
+	hyphen: number;
+	/** 相邻两行相对放宽之差的平方乘此系数。西文每行本来就有松有紧，读者比较的是相邻两行。 */
+	contrast: number;
+	/** 相邻两行都松到看得出来时加价。中文的底色是密排，孤立一行稍松不显眼，连成一片才刺眼。 */
+	streak: number;
+	/** 相邻两行行首、行尾是同一个字或词。 */
+	repeatStart: number;
+	repeatEnd: number;
+	/** 相邻两行词距上下重叠，每 em 重叠宽度的代价。 */
+	river: number;
+	/** 末行过短。中文只看有没有短过首行缩进，西文看占版心的比例。 */
+	shortLast: number;
+	/** 字母之间最多加宽多少 em，词距放宽到 1.25 倍后开始分担。 */
+	tracking: number;
+}
+
+/**
+ * 代价的尺度：两端对齐时一行的相对放宽 x 定义为「多出来的宽度 ÷ 行内各缝自然留白之和」，
+ * 放宽的代价是 x³。x = 1 表示每道缝都宽了一倍，代价恰为 1，其余罚分都照这把尺子定。
+ */
 export interface Parameters {
-	/** 中西间距的设计值、下限（按中文一侧的 em），以及西文词距下限（按空格的 em）。 */
+	/** 相邻两个汉字之间看得见的自然留白（em），来自字面两侧的空白。各缝按自己的留白分摊余量。 */
+	hanGap: number;
+	/** 中西之间的间距与下限（按中文一侧的 em）。 */
 	mixedGap: number;
 	mixedMin: number;
+	/** 西文词距最多缩到自然宽度的几成。 */
 	wordMin: number;
-	/** 开始夹注在行首时是否默认收左半，包括段落首行。 */
+	/** 开始夹注在行首时收掉左半，包括段落首行。 */
 	trimOpening: boolean;
-	/** 控制句末点号的全部挤压，包括相邻标点与行尾削半。 */
+	/** 句末点号参与挤压，包括相邻标点与行尾削半。 */
 	shrinkStops: boolean;
-	/** 可行性及普通断点判断的像素容差。 */
+	/** 西文标点与连字符在行缘外凸的比例系数，0 为关闭。 */
+	protrusion: number;
+	/** 可行性判断的像素容差。 */
 	tolerance: number;
-	/** 每行基价与各档每收一个参考 em 的代价。 */
-	lineCost: number;
-	compression: readonly [number, number, number, number];
-	/** 非末行每份空余按 em 计算，三次方乘此权重。 */
-	stretch: number;
-	/** 无法均排时没有伸展份额，空余作为一个完整的行尾缺口计价。 */
-	allowStretch: boolean;
-	/** 达到此单份空余（em）为松行；松行与挤压行相邻时加 jump。 */
-	looseAt: number;
-	jump: number;
-	/** 在成对破折号或省略号前断开。 */
-	dashStart: number;
-	/** 数字与后续汉字分行。 */
-	digitHan: number;
-	/** 正文、标题在网址或连字符词的分隔符后断开的罚分。 */
-	separatorBreak: number;
-	/** 行内代码在分隔符后断开的罚分。 */
-	codeBreak: number;
-	/** 超长西文词逐字素应急断开的每次罚分。 */
-	emergency: number;
-	/** 已折行的小段末行至多剩一个非标点字素。 */
-	orphan: number;
-	/** 均衡模式中偏离目标宽度一个 em 的平方代价、非标点断点与非分词边界的罚分。 */
-	balance: number;
-	nonPunctuation: number;
+
+	/** 每行基价，只用来在其余相同时选行数少的。 */
+	line: number;
+	/**
+	 * 一行放不下时各类空白一起收，权重越小收得越多：西文词距、夹注与中西间距、句内点号、
+	 * 句末点号。代价是权重 × 可收宽度（em）× 收掉比例的平方。
+	 */
+	squeeze: readonly [number, number, number, number];
+	/** 不拉满、在右侧留白的代价：固定一份，加上空余占行宽的比例乘系数。比拉满便宜时才用。 */
+	shortfall: readonly [number, number];
+	/** 相对放宽超过这个数才算看得出来，只用于连续松行。 */
+	noticeable: number;
+
+	/** 在汉语词内部断开。 */
 	insideWord: number;
+	/** 结构助词、语气词落在行首。 */
+	particle: number;
+	/** 数字与后面的汉字分行。 */
+	digitHan: number;
+	/** 成对破折号或省略号落在行首。 */
+	dashStart: number;
+	/** 网址、连字符词的分隔符之后；行内代码的分隔符之后；代码里大小写交界处。 */
+	separator: number;
+	codeSeparator: number;
+	codeHump: number;
+	/** 断开首字母大写的词另加；与上一行连续断词另加；断开段落最后一个词另加。 */
+	hyphenCapital: number;
+	hyphenLadder: number;
+	hyphenLast: number;
+	/** 放不进一行的长词逐字素拆开。 */
+	emergency: number;
+	/** 每一处超宽，另按超出的 em 数加价。 */
+	overflow: number;
+	/** 末行只剩一个字。 */
+	orphan: number;
+
+	/** 均衡模式：偏离目标宽度一个 em 的平方代价、不在标点后断开、断在词内。 */
+	balance: number;
+	balanceBreak: number;
+	balanceWord: number;
+
+	han: Tone;
+	latin: Tone;
 }
+export type ParameterOverrides = Partial<Omit<Parameters, 'han' | 'latin'>> & {
+	han?: Partial<Tone>;
+	latin?: Partial<Tone>;
+};
 export const defaults: Readonly<Parameters> = {
-	mixedGap: 0.25,
+	hanGap: 0.1,
+	mixedGap: 0.2,
 	mixedMin: 0.125,
-	wordMin: 0.25,
+	wordMin: 0.75,
 	trimOpening: true,
 	shrinkStops: true,
+	protrusion: 1,
 	tolerance: 0.02,
-	lineCost: 1,
-	compression: [1, 4, 12, 36],
-	stretch: 512,
-	allowStretch: true,
-	looseAt: 0.125,
-	jump: 3,
-	dashStart: 8,
-	digitHan: 2,
-	separatorBreak: 6,
-	codeBreak: 12,
-	emergency: 100000,
-	orphan: 80,
+	line: 0.004,
+	squeeze: [0.17, 0.03, 0.06, 0.4],
+	shortfall: [2, 30],
+	noticeable: 0.3,
+	insideWord: 0.04,
+	particle: 0.012,
+	digitHan: 0.03,
+	dashStart: 0.05,
+	separator: 0.08,
+	codeSeparator: 0.15,
+	codeHump: 0.4,
+	hyphenCapital: 0.3,
+	hyphenLadder: 0.12,
+	hyphenLast: 0.3,
+	emergency: 30,
+	overflow: 10000,
+	orphan: 1,
 	balance: 0.5,
-	nonPunctuation: 1.5,
-	insideWord: 6,
+	balanceBreak: 1.5,
+	balanceWord: 6,
+	han: {
+		hyphen: 0.3,
+		contrast: 0,
+		streak: 0.7,
+		repeatStart: 0.008,
+		repeatEnd: 0.008,
+		river: 0.04,
+		shortLast: 0.1,
+		tracking: 0,
+	},
+	latin: {
+		hyphen: 0.08,
+		contrast: 0.5,
+		streak: 0,
+		repeatStart: 0.1,
+		repeatEnd: 0.05,
+		river: 0.075,
+		shortLast: 0.5,
+		tracking: 0.007,
+	},
 };
+
 export interface PrepareOptions {
-	parameters?: Partial<Parameters>;
+	parameters?: ParameterOverrides;
 	/** 默认使用 Intl.Segmenter。缺少原生支持且未注入字素切分器时抛错。 */
 	segmenter?: Pick<Intl.Segmenter, 'segment'>;
-	/** 均衡模式建议的词尾位置；省略时关闭分词罚分。 */
-	wordEnds?: readonly Position[];
+	/** 汉语分词器，默认使用 Intl.Segmenter；传 null 关闭词界偏好。 */
+	words?: Pick<Intl.Segmenter, 'segment'> | null;
+	/** 返回词内可断处的字母下标；省略时只认原文里的软连字符。 */
+	hyphenate?: (word: string, lang: string | undefined) => readonly number[];
 	/** 可跨段共享；字体加载或更换后丢弃。 */
 	measureCache?: Map<string, Map<string, number>>;
 	/** 代价换算用的参考字号，默认取首个文字片段字号，无文字时取 16。 */
 	em?: number;
 }
+/** justify 两端对齐；ragged 只选断点、不拉不挤；balance 用最少的行数并让各行一样长。 */
+export type Mode = 'justify' | 'ragged' | 'balance';
 export interface LayoutOptions {
 	/** 前几行可变，末值重复；遇到原有换行仍按物理行号取宽。 */
 	widths: number | readonly number[];
-	mode?: 'justify' | 'balance';
+	mode?: Mode;
 }
-export interface Adjustment extends Span {
-	/** insert 指向承载补距的前一个完整字素，和原有空格一样调右侧字距。 */
-	kind: 'full-width' | 'punctuation' | 'space' | 'insert';
-	side: 'left' | 'right';
-	/** 相对字体自然宽度的差值；全宽特性直接由字形实现，不能再叠加 delta。 */
-	delta: number;
-	reason: 'context' | 'adjacent' | 'line-start' | 'line-end' | 'mixed' | 'compression';
-	tier: 0 | 1 | 2 | 3 | 4;
-}
-export interface Costs {
-	base: number;
-	compression: number;
-	stretch: number;
-	breakpoint: number;
-	jump: number;
-	orphan: number;
-	balance: number;
+
+/** 同一文字片段里连续的一串，间距相同。渲染端把它包成一个盒，不必理解任何排版规则。 */
+export interface Run extends Span {
+	/** 每个字符之后加的字距；负值用来收掉标点右侧的空白。 */
+	letter: number;
+	/** 每个空格另加的词距。 */
+	word: number;
+	/** 整串之前的外边距；负值用来收掉标点左侧的空白，或把西文标点推出版心。 */
+	before: number;
+	fullWidth: boolean;
 }
 export interface Line extends Span {
-	break: 'soft' | 'forced' | 'source' | 'end';
-	/** 折叠及去除行缘空白后，原字形、原词距与元素边的总宽度（px）。 */
-	intrinsic: number;
-	/** 自然宽度已包含默认挤压与中西间距；used 为四档调整后的宽度。 */
+	/** wrap 为引擎折的行，source 为原有换行，end 为段末。 */
+	break: 'wrap' | 'source' | 'end';
+	/** 行尾需要补一个不进入原文的连字符，outdent 是它伸出版心的宽度。 */
+	hyphen?: { outdent: number };
+	/** 不拉不挤的宽度，已含默认收掉的标点空白与中西间距。 */
 	natural: number;
 	available: number;
+	/** 排完后的宽度，两端对齐的行等于 available。 */
 	used: number;
-	compression: Tiers;
-	slack: number;
-	slots: number;
-	perSlot: number;
-	/** 容差内记 0，此时 used 仍可能略大于 available；实际超出量看 used − available。 */
+	/** 行尾标点伸出 used 之外的宽度。 */
+	outdent: number;
+	/** 相对放宽，负值表示缩紧。 */
+	looseness: number;
+	/** 西文字母之间加宽了多少 em。 */
+	tracking: number;
+	/** 各类空白收掉的宽度：西文词距、夹注与中西间距、句内点号、句末点号。 */
+	compression: [number, number, number, number];
+	/** 容差内记 0。 */
 	overflow: number;
 	orphan: boolean;
-	costs: Costs;
+	/** 本行自身的代价，和与上一行相邻的代价。 */
+	cost: number;
+	pairCost: number;
 	rules: string[];
-	adjustments: Adjustment[];
+	runs: Run[];
 }
 export interface Plan {
 	fragments: readonly Fragment[];
 	lines: Line[];
 	cost: number;
-	/** 松紧离散为每份净伸缩量的总体标准差（px），maxPerSlot 仅计实际均排的行，tierLines 按物理行计数。 */
-	quality: {
-		tightnessDeviation: number;
-		maxPerSlot: number;
-		tierLines: Tiers;
-		tierSites: Tiers;
-		orphans: number;
-	};
 }

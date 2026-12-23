@@ -1,6 +1,13 @@
 /** biome-ignore-all lint/style/noNonNullAssertion: 列下标由同一次切分或已检查的区间给出。 */
-import { type Edges, emergencyEdges, exhausted, greedySection } from './emergency.ts';
-import { cube, Evaluation, evaluate, Geometry, materialize } from './line.ts';
+import {
+	adjacency,
+	Evaluation,
+	evaluate,
+	Geometry,
+	type Goal,
+	materialize,
+	type Shape,
+} from './line.ts';
 import type { Fragment, LayoutOptions, Line, Plan, PrepareOptions } from './model.ts';
 import { position, readParagraph } from './prepare.ts';
 
@@ -8,7 +15,8 @@ const data = Symbol('排版准备结果');
 export function prepareParagraph(fragments: readonly Fragment[], options: PrepareOptions = {}) {
 	const p = readParagraph(fragments, options);
 	if (!(p.em > 0) || !Number.isFinite(p.em)) throw new RangeError('参考字号必须为正有限数');
-	for (const value of Object.values(p.params).flat()) {
+	const { han, latin, ...shared } = p.params;
+	for (const value of [shared, han, latin].flatMap((group) => Object.values(group).flat())) {
 		if (typeof value === 'number' && (!Number.isFinite(value) || value < 0))
 			throw new RangeError('排版参数须为非负有限数');
 	}
@@ -16,284 +24,347 @@ export function prepareParagraph(fragments: readonly Fragment[], options: Prepar
 }
 export type PreparedParagraph = ReturnType<typeof prepareParagraph>;
 
-/** 只在浏览器不能均排时展开已选行的字缝。与评分共用份额，不重新分类或拆字素。 */
-export function* stretchSlots(prepared: PreparedParagraph, plan: Plan) {
+/** 逐个给出量过宽度的词与字，渲染端据此在真实版面里复核。 */
+export function* measuredUnits(prepared: PreparedParagraph) {
 	const { paragraph: p, geometry } = prepared[data];
-	let section = 0,
-		start = 0;
-	for (const line of plan.lines) {
-		if (line.break === 'source' || line.break === 'end') {
-			section++;
-			start = 0;
-			continue;
+	for (const { a } of geometry)
+		for (const [start, end] of a.units) {
+			const style = a.style[start]!;
+			if (
+				a.full[start] ||
+				a.end[end - 1]! - a.at[start]! !== a.text.slice(start, end).join('').length
+			)
+				continue;
+			yield {
+				text: a.text.slice(start, end).join(''),
+				style,
+				start: position(p.offsets, a.at[start]!),
+			};
 		}
-		const { a, shares } = geometry[section]!;
-		const limit = p.offsets[line.end.fragment]! + line.end.offset;
-		const gap = line.perSlot;
-		for (let i = start + 1; i < a.text.length; i++) {
-			if (a.cut[i]! >= limit) {
-				start = i;
-				break;
+}
+
+interface Context {
+	g: Geometry;
+	points: number[];
+	widths: readonly number[];
+	goal: Goal;
+	/** 第一行在 widths 里的位置，原有换行之后接着数。 */
+	first: number;
+}
+const next = ({ widths }: Context, phase: number) => Math.min(phase + 1, widths.length - 1);
+
+/** 从每个断点取放得下的最远一行，只用来给全局最优一个上界。 */
+function greedy(c: Context) {
+	const { g, points } = c,
+		out = new Evaluation(),
+		path = [0];
+	let phase = c.first,
+		i = 0;
+	while (i < points.length - 1) {
+		const s = points[i]!,
+			width = c.widths[phase]!;
+		let j = i + 1;
+		while (j + 1 < points.length && g.least(s, points[j + 1]!) <= width + g.p.em) j++;
+		for (; j > i + 1; j--) {
+			evaluate(g, s, points[j]!, width, c.goal, out);
+			if (!out.overflow) break;
+		}
+		path.push(j);
+		i = j;
+		phase = next(c, phase);
+	}
+	return path;
+}
+
+function price(c: Context, path: readonly number[]) {
+	const out = new Evaluation();
+	let phase = c.first,
+		total = 0,
+		upper: Shape | undefined;
+	for (let k = 1; k < path.length; k++) {
+		const s = c.points[path[k - 1]!]!,
+			e = c.points[path[k]!]!;
+		evaluate(c.g, s, e, c.widths[phase]!, c.goal, out);
+		const line = { s, e, x: out.looseness, ragged: out.ragged };
+		total += out.cost + (upper ? adjacency(c.g, upper, line) : 0);
+		upper = line;
+		phase = next(c, phase);
+	}
+	return total;
+}
+
+/**
+ * 候选行，按起点状态归组。状态是「行宽档位 × 断点」：前几行宽度各不相同，各占一档，
+ * 其余共用最后一档。只列放宽代价不超过 cap 的行，更短的行记在 rest 里，按代价恰为 cap 估下界。
+ */
+class Graph {
+	readonly rows: number[][];
+	/** 还没列出的最远终点，0 表示都列完了。 */
+	readonly rest: Int32Array;
+	readonly to: number[] = [];
+	readonly cost: number[] = [];
+	private readonly looseness: number[] = [];
+	private readonly ragged: boolean[] = [];
+	private readonly from: number[] = [];
+	readonly stride: number;
+	private readonly c: Context;
+	private readonly out = new Evaluation();
+
+	constructor(c: Context, cap: number) {
+		const { g, points, widths, first } = c,
+			m = points.length - 1,
+			stride = m + 1;
+		this.c = c;
+		this.stride = stride;
+		this.rows = Array.from({ length: widths.length * stride }, () => []);
+		this.rest = new Int32Array(this.rows.length);
+		const open = new Uint8Array(this.rows.length);
+		open[first * stride] = 1;
+		for (let phase = first; phase < widths.length; phase++) {
+			const width = widths[phase]!,
+				after = next(c, phase) * stride;
+			let far = 0;
+			for (let i = 0; i < m; i++) {
+				const at = phase * stride + i;
+				if (!open[at]) continue;
+				far = Math.max(far, i + 1);
+				while (far < m && g.least(points[i]!, points[far + 1]!) <= width + g.p.em) far++;
+				let missed = 0;
+				for (let j = far; j > i; j--) {
+					open[after + j] = 1;
+					if (missed > 1) continue;
+					const { out } = this;
+					evaluate(g, points[i]!, points[j]!, width, c.goal, out);
+					if (out.overflow && j > i + 1) continue;
+					// 只有放宽的代价随行变短而递增；收紧的行再贵也列进来，后面还有更合适的。
+					if (out.looseness >= 0 && !out.overflow && out.strain > cap) {
+						// 断词要补连字符，相邻两个断点的宽度偶尔会倒挂，多看一个再停。
+						if (!missed++) this.rest[at] = j;
+						continue;
+					}
+					this.add(at, i, j);
+				}
 			}
-			if (!gap || !shares[i]) continue;
-			const space = a.space[i]! >= 0;
-			if (shares[i]! > Number(space))
-				yield {
-					start: position(p.offsets, a.at[i - 1]!),
-					end: position(p.offsets, a.end[i - 1]!),
-					gap,
-				};
-			if (space)
-				yield {
-					start: position(p.offsets, a.space[i]!),
-					end: position(p.offsets, a.spaceEnd[i]!),
-					gap,
-				};
 		}
+	}
+	private add(at: number, i: number, j: number) {
+		const { out } = this;
+		this.rows[at]!.push(this.to.length);
+		this.from.push(i);
+		this.to.push(j);
+		this.cost.push(out.cost);
+		this.looseness.push(out.looseness);
+		this.ragged.push(out.ragged);
+	}
+	/** 补上当初没列、但按上下界算仍可能最优的行。 */
+	extend(cap: number, head: Float64Array, tail: Float64Array, bound: number) {
+		const { c, out, stride } = this;
+		for (let at = 0; at < this.rows.length; at++) {
+			const phase = Math.floor(at / stride),
+				i = at % stride,
+				after = next(c, phase) * stride;
+			let missed = 0;
+			for (let j = this.rest[at]!; j > i && missed < 2; j--) {
+				if (head[at]! + cap + tail[after + j]! > bound) continue;
+				evaluate(c.g, c.points[i]!, c.points[j]!, c.widths[phase]!, c.goal, out);
+				if (head[at]! + out.strain > bound) missed++;
+				else if (head[at]! + out.cost + tail[after + j]! <= bound) this.add(at, i, j);
+			}
+		}
+	}
+	shape(l: number): Shape {
+		const { points } = this.c;
+		return {
+			s: points[this.from[l]!]!,
+			e: points[this.to[l]!]!,
+			x: this.looseness[l]!,
+			ragged: this.ragged[l]!,
+		};
 	}
 }
 
-interface Tail {
-	violation: number;
-	rank: number;
-	cost: Float64Array;
-}
-/** 原有换行是必经断点；后缀接到下一物理行对应的版心和前行松紧状态。 */
-function solveSection(
-	g: Geometry,
-	widths: readonly number[],
-	target: number,
-	scale: number,
-	suffix: readonly Tail[] | undefined,
-	edges?: Edges,
-) {
-	const { a, p } = g,
-		n = a.text.length,
-		q = p.params,
-		balanced = target >= 0;
-	const extra = new Set<number>();
-	if (edges)
-		for (const row of edges) for (const s of row.keys()) if (g.penalties[s] === 4) extra.add(s);
-	const points = extra.size ? [...g.points, ...extra].sort((a, b) => a - b) : g.points;
-	const indices = extra.size ? new Map(points.map((at, i) => [at, i])) : undefined;
-	const previousRegular: number[] = [],
-		nextRegular: number[] = [];
-	if (indices) {
-		let left = 0,
-			right = points.length - 1;
-		for (let i = 0; i < points.length; i++) {
-			if (g.penalties[points[i]!]! < 4) left = i;
-			previousRegular[i] = left;
-			const j = points.length - 1 - i;
-			if (g.penalties[points[j]!]! < 4) right = j;
-			nextRegular[j] = right;
+/**
+ * 二阶动态规划：状态是整行，相邻两行的代价可以任意定义。先忽略相邻代价跑一遍前向与后向，
+ * 得到每一行所在路径的下界，再用上界剪掉不可能最优的行，剩下的才逐对比较。
+ */
+function solve(c: Context) {
+	const { g, points, first } = c,
+		m = points.length - 1;
+	if (m === 1) return [0, 1];
+	let path = greedy(c),
+		bound = price(c, path) + 1e-9;
+	const cap = c.goal.mode === 'justify' ? Math.min(bound, 1) : bound,
+		graph = new Graph(c, cap),
+		{ rows, rest, to, cost, stride } = graph,
+		states = rows.length,
+		start = first * stride;
+	const after = (at: number) => next(c, Math.floor(at / stride)) * stride;
+	const head = new Float64Array(states).fill(Infinity),
+		tail = new Float64Array(states).fill(Infinity),
+		real = new Float64Array(states).fill(Infinity),
+		choice = new Int32Array(states).fill(-1);
+	head[start] = 0;
+	for (let at = start; at < states; at++) {
+		if (head[at] === Infinity) continue;
+		const base = after(at);
+		for (const l of rows[at]!)
+			head[base + to[l]!] = Math.min(head[base + to[l]!]!, head[at]! + cost[l]!);
+		for (let j = rest[at]!; j > at % stride; j--)
+			head[base + j] = Math.min(head[base + j]!, head[at]! + cap);
+	}
+	for (let at = states - 1; at >= start; at--) {
+		if (at % stride === m) {
+			tail[at] = real[at] = 0;
+			continue;
+		}
+		const base = after(at);
+		for (const l of rows[at]!) {
+			const end = base + to[l]!;
+			tail[at] = Math.min(tail[at]!, cost[l]! + tail[end]!);
+			if (cost[l]! + real[end]! < real[at]!) {
+				real[at] = cost[l]! + real[end]!;
+				choice[at] = l;
+			}
+		}
+		for (let j = rest[at]!; j > at % stride; j--)
+			tail[at] = Math.min(tail[at]!, cap + tail[base + j]!);
+	}
+	if (real[start]! < Infinity) {
+		const relaxed = [0];
+		for (let at = start; at % stride !== m; ) {
+			const l = choice[at]!;
+			relaxed.push(to[l]!);
+			at = after(at) + to[l]!;
+		}
+		const value = price(c, relaxed) + 1e-9;
+		if (value < bound) {
+			bound = value;
+			path = relaxed;
 		}
 	}
-	const tails: Tail[] = [];
-	const count = points.length,
-		phases = widths.length;
-	const paths: Int32Array[] = [];
-	let futureCost: Float64Array | undefined,
-		futureRank: Float64Array | undefined,
-		futureViolation: Float64Array | undefined;
-	const out = new Evaluation();
-	for (let phase = phases - 1; phase >= 0; phase--) {
-		const w = widths[phase]!,
-			cost = new Float64Array(count * 3).fill(Infinity),
-			rank = new Float64Array(balanced ? count : 0),
-			violation = new Float64Array(count);
-		const nextCost = futureCost ?? cost,
-			nextRank = futureRank ?? rank,
-			nextViolation = futureViolation ?? violation;
-		const path = new Int32Array(count * 3);
-		paths[phase] = path;
-		const tail = suffix?.[phase];
-		if (balanced) rank[count - 1] = tail?.rank ?? 0;
-		if (tail) cost.set(tail.cost, (count - 1) * 3);
-		else cost.fill(0, (count - 1) * 3);
-		violation[count - 1] = tail?.violation ?? 0;
-		const cheapest = new Int32Array(count);
-		let front = 0,
-			back = 0,
-			hi = count - 1;
-		for (let i = count - 2; i >= 0; i--) {
-			const s = points[i]!,
-				base = i * 3;
-			while (hi > i + 1 && g.min[points[hi]!]! - g.min[s]! > w + q.tolerance) hi--;
-			// 窗口左右端都只向左移动。单调队列给出所有可达后缀的代价下界。
-			// 前行中性时没有跳变罚分，因此它也是三种松紧状态共同的下界。
-			while (front < back && cheapest[front]! > hi) front++;
-			const entering = (i + 1) * 3;
-			while (front < back && nextCost[cheapest[back - 1]! * 3]! >= nextCost[entering]!) back--;
-			cheapest[back++] = i + 1;
-			const tailFloor = nextCost[cheapest[front]! * 3]!;
-			const splits = edges?.[phase]?.get(s);
-			// 别的阶段到达的词内断点不能从这里直测整个剩余后缀。
-			if (indices && g.penalties[s] === 4 && !splits) continue;
-			const first = indices ? nextRegular[i + 1]! : i + 1;
-			const last = Math.max(first, indices ? previousRegular[hi]! : hi);
-			// 词内候选在第一个普通断点之前，说明连这段也放不下。否则前文仍可单独成行。
-			let k = splits?.length ?? 0;
-			const mustSplit = !!k && splits![0]! < points[first]!;
-			let bestViolation = Infinity,
-				bestRank = Infinity;
-			for (let j = mustSplit ? i : last; j >= first || k; ) {
-				let candidate = j;
-				if (k) candidate = indices!.get(splits![--k]!)!;
-				else j = indices ? previousRegular[j - 1]! : j - 1;
-				const e = points[candidate]!;
-				// 后退只会降低自然宽度的上界并减少可分份数；加上后缀下界仍超价才剪枝。
-				if (!balanced && e < n && !indices && bestViolation === 0) {
-					const slack = w - (g.upper[e]! - g.upper[s]!);
-					if (
-						slack > 0 &&
-						q.lineCost +
-							tailFloor +
-							q.stretch * cube(slack / (Math.max(1, g.slots[e]! - g.slots[s]!) * p.em)) >
-							Math.max(cost[base]!, cost[base + 1]!, cost[base + 2]!)
-					)
-						break;
-				}
-				evaluate(g, s, e, w, target, out);
-				if (out.overflow && candidate !== first && !mustSplit) continue;
-				const next = candidate * 3 + out.fitness;
-				// 依次最少溢出、紧急断点；均衡时再最少行数、孤字行数，最后比较美观代价。
-				const v =
-					nextViolation[candidate]! + (out.overflow ? scale : 0) + Number(g.penalties[e] === 4);
-				const r = balanced ? nextRank[candidate]! + scale + Number(out.orphan) : 0;
-				if (v > bestViolation || (v === bestViolation && r > bestRank)) continue;
-				const better = v < bestViolation || r < bestRank;
-				bestViolation = v;
-				bestRank = r;
-				const c = nextCost[next]! + out.cost;
-				for (let prev = 0; prev < 3; prev++) {
-					const index = base + prev,
-						sum = c + (prev * out.fitness === 2 ? q.jump : 0);
-					if (better || sum < cost[index]!) {
-						cost[index] = sum;
-						path[index] = candidate;
+	if (bound > cap) graph.extend(cap, head, tail, bound);
+
+	const best = new Float64Array(cost.length).fill(Infinity),
+		previous = new Int32Array(cost.length).fill(-1),
+		incoming = new Map<number, number[]>();
+	let winner = -1;
+	for (let at = start; at < states; at++) {
+		const base = after(at),
+			uppers = incoming.get(at);
+		if (at !== start && !uppers) continue;
+		for (const l of rows[at]!) {
+			const end = base + to[l]!,
+				floor = cost[l]! + tail[end]!;
+			if (head[at]! + floor > bound) continue;
+			if (at === start) best[l] = cost[l]!;
+			else {
+				const lower = graph.shape(l);
+				for (const u of uppers!) {
+					// uppers 按到达代价升序，后面的更贵，连相邻代价都不用算。
+					if (best[u]! + cost[l]! >= best[l]! || best[u]! + floor > bound) break;
+					const value = best[u]! + cost[l]! + adjacency(g, graph.shape(u), lower);
+					if (value < best[l]!) {
+						best[l] = value;
+						previous[l] = u;
 					}
 				}
 			}
-			violation[i] = bestViolation;
-			if (balanced) rank[i] = bestRank;
+			if (best[l] === Infinity) continue;
+			if (to[l] === m) {
+				if (winner < 0 || best[l]! < best[winner]!) winner = l;
+				continue;
+			}
+			const row = incoming.get(end);
+			if (!row) incoming.set(end, [l]);
+			else {
+				let k = row.length;
+				while (k && best[row[k - 1]!]! > best[l]!) k--;
+				row.splice(k, 0, l);
+			}
 		}
-		tails[phase] = { cost: cost.slice(0, 3), rank: rank[0] ?? 0, violation: violation[0]! };
-		futureViolation = violation;
-		futureCost = cost;
-		futureRank = rank;
 	}
-	return { points, paths, tails };
+	if (winner < 0 || best[winner]! > bound) return path;
+	const result: number[] = [];
+	for (let l = winner; l >= 0; l = previous[l]!) result.push(to[l]!);
+	result.push(0);
+	return result.reverse();
 }
 
-function solve(
-	geometry: readonly Geometry[],
-	widths: readonly number[],
-	target: number,
-	scale: number,
-	edges?: Edges[],
-) {
-	const sections: ReturnType<typeof solveSection>[] = [];
-	for (let i = geometry.length - 1; i >= 0; i--)
-		sections[i] = solveSection(
-			geometry[i]!,
-			widths,
-			target,
-			scale,
-			sections[i + 1]?.tails,
-			edges?.[i],
-		);
-	return sections;
+export interface LineFit {
+	/** 渲染端量到某一行比规划宽了多少，按行号给出，只重新分配间距，不改断行。 */
+	corrections?: readonly number[];
+	/** 沿用上一次的断行。 */
+	keep?: Plan;
 }
 
-/** widths 必须非空，每项均为非负有限数，否则抛出 RangeError。适配层应在调用前过滤非法行宽。 */
-export function planParagraph(prepared: PreparedParagraph, options: LayoutOptions): Plan {
+/** widths 必须非空，每项均为非负有限数，否则抛出 RangeError。 */
+export function planParagraph(
+	prepared: PreparedParagraph,
+	options: LayoutOptions,
+	fit: LineFit = {},
+): Plan {
 	const { paragraph: p, geometry } = prepared[data],
-		lines: Line[] = [];
+		mode = options.mode ?? 'justify';
 	const widths = typeof options.widths === 'number' ? [options.widths] : [...options.widths];
 	if (!widths.length || widths.some((w) => !Number.isFinite(w) || w < 0))
 		throw new RangeError('行宽须为非负有限数');
 	while (widths.length > 1 && widths.at(-1) === widths.at(-2)) widths.pop();
-	const scale = 1 + geometry.reduce((sum, g) => sum + g.a.text.length, 0);
-	const balanced = options.mode === 'balance';
-	let target = balanced ? 0 : -1;
-	let sections = solve(geometry, widths, target, scale);
-	const emergency = sections[0]!.tails[0]!.violation > 0;
-	let edges: Edges[] | undefined, greedy: number[][] | undefined;
-	if (emergency) {
-		try {
-			edges = geometry.map((g, i) => emergencyEdges(g, widths, i === 0));
-			sections = solve(geometry, widths, target, scale, edges);
-		} catch (error) {
-			if (error !== exhausted) throw error;
-			let line = 0;
-			greedy = geometry.map((g) => {
-				const path = greedySection(g, widths, line);
-				line += path.length - 1;
-				return path;
-			});
+	const narrowest = Math.min(...widths),
+		out = new Evaluation(),
+		lines: Line[] = [];
+	let kept = 0;
+	for (const g of geometry) {
+		const c: Context = {
+			g,
+			points: g.points(narrowest),
+			widths,
+			goal: { mode, target: 0, indent: Math.max(0, widths.at(-1)! - widths[0]!) },
+			first: Math.min(lines.length, widths.length - 1),
+		};
+		if (mode === 'balance') c.goal.target = g.natural[g.a.text.length]! / (greedy(c).length - 1);
+		let cuts: number[];
+		if (fit.keep) {
+			// 断行不变时直接从上一次的结果取回断点。
+			cuts = [0];
+			for (; kept < fit.keep.lines.length; kept++) {
+				const { end, break: kind } = fit.keep.lines[kept]!,
+					at = p.offsets[end.fragment]! + end.offset;
+				if (kind !== 'wrap') {
+					cuts.push(g.a.text.length);
+					kept++;
+					break;
+				}
+				cuts.push(g.a.cut.indexOf(at, cuts.at(-1)! + 1));
+			}
+		} else cuts = solve(c).map((at) => c.points[at]!);
+		let upper: Shape | undefined;
+		for (let k = 1; k < cuts.length; k++) {
+			const s = cuts[k - 1]!,
+				e = cuts[k]!,
+				width = widths[Math.min(lines.length, widths.length - 1)]!;
+			const line = materialize(
+				g,
+				s,
+				e,
+				width,
+				c.goal,
+				upper,
+				fit.corrections?.[lines.length],
+				fit.keep?.lines[lines.length]?.tracking,
+			);
+			evaluate(g, s, e, width, c.goal, out);
+			const lower: Shape = { s, e, x: out.looseness, ragged: out.ragged };
+			lines.push({ ...line, pairCost: upper ? adjacency(g, upper, lower) : 0 });
+			upper = lower;
 		}
 	}
-	if (balanced) {
-		const minimum =
-			greedy?.reduce((n, path) => n + path.length - 1, 0) ??
-			Math.floor(sections[0]!.tails[0]!.rank / scale);
-		target = geometry.reduce((sum, g) => sum + g.natural[g.a.text.length]!, 0) / minimum;
-		if (!greedy) sections = solve(geometry, widths, target, scale, edges);
-	}
-	let prev = 0;
-	for (const [section, g] of geometry.entries()) {
-		const { paths } = sections[section]!;
-		const points = greedy?.[section] ?? sections[section]!.points;
-		let i = 0;
-		const evaluation = new Evaluation();
-		while (i < points.length - 1) {
-			const phase = Math.min(lines.length, widths.length - 1),
-				index = i * 3 + prev;
-			const j = greedy ? i + 1 : paths[phase]![index]!;
-			if (j <= i) throw new Error('断行路径不连续');
-			const s = points[i]!;
-			const line = materialize(g, s, points[j]!, widths[phase]!, target, prev, evaluation);
-			const preceding = lines.at(-1);
-			if (
-				preceding?.break === 'soft' &&
-				preceding.slack + p.params.tolerance >= line.used + g.original[s]!
-			)
-				preceding.break = 'forced';
-			lines.push(line);
-			prev = evaluation.fitness;
-			i = j;
-		}
-	}
-	let cost = 0,
-		sum = 0,
-		squared = 0,
-		samples = 0;
-	const quality: Plan['quality'] = {
-		tightnessDeviation: 0,
-		maxPerSlot: 0,
-		tierLines: [0, 0, 0, 0],
-		tierSites: [0, 0, 0, 0],
-		orphans: 0,
+	return {
+		fragments: p.fragments,
+		lines,
+		cost: lines.reduce((sum, line) => sum + line.cost + line.pairCost, 0),
 	};
-	for (const line of lines) {
-		cost += Object.values(line.costs).reduce((a, b) => a + b, 0);
-		if (line.orphan) quality.orphans++;
-		for (const a of line.adjustments) if (a.tier && a.delta < 0) quality.tierSites[a.tier - 1]!++;
-		if (line.break === 'forced') line.perSlot = 0;
-		quality.maxPerSlot = Math.max(quality.maxPerSlot, line.perSlot);
-		for (let t = 0; t < 4; t++) if (line.compression[t]! > 0) quality.tierLines[t]!++;
-		if (line.break === 'soft' || line.compression.some((v) => v > 0)) {
-			const density = (line.used - line.natural) / Math.max(1, line.slots) + line.perSlot;
-			sum += density;
-			squared += density * density;
-			samples++;
-		}
-	}
-	if (samples)
-		quality.tightnessDeviation = Math.sqrt(Math.max(0, squared / samples - (sum / samples) ** 2));
-	return { fragments: p.fragments, lines, cost, quality };
 }
+
 /** 一次完成准备与规划。行宽非法时与 planParagraph 一样抛出 RangeError。 */
 export function typeset(
 	fragments: readonly Fragment[],

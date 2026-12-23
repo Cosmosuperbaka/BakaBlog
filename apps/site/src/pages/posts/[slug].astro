@@ -1,10 +1,10 @@
 ---
 import '@bakablog/design/prose.css';
-import '@bakablog/typeset/typeset.css';
 import Discussion from '../../components/Discussion.astro';
 import Picture from '../../components/Picture.astro';
 import { decoratePost } from '../../data/body.ts';
 import { absolute, getData, urls } from '../../data/index.ts';
+import { phrased } from '../../data/words.ts';
 import Page from '../../layouts/Page.astro';
 
 export function getStaticPaths() {
@@ -20,6 +20,7 @@ export function getStaticPaths() {
 const { slug, redirect } = Astro.props;
 const data = getData();
 const post = redirect ? null : data.post(slug);
+const body = decoratePost(post?.body.html ?? '');
 const cover = post?.cover && !post.body.html.includes(post.cover.src) ? post.cover : null;
 ---
 {redirect && <html lang="zh-CN">
@@ -35,24 +36,24 @@ const cover = post?.cover && !post.body.html.includes(post.cover.src) ? post.cov
 	<div class="sheet">
 		<article data-pagefind-body data-pagefind-meta={`kind:文章 · ${post.category}`}>
 			<nav class="crumbs ui-rise" aria-label="所在位置" data-pagefind-ignore><a class="ui-ink" href={urls.posts}>文章</a><span aria-hidden="true">/</span><span class="crumbs__here" data-font="bold">{post.category}</span></nav>
-			<h1 class="title ui-rise" data-font="black" data-post-title style="--i: 1">{post.title}</h1>
+			<h1 class="title ui-rise" data-font="black" data-post-title data-phrases style="--i: 1" set:html={phrased(post.title)} />
 			<p class="facts ui-rise ui-rule" style="--i: 2" data-pagefind-ignore>
 				<time datetime={post.publishedAt}>{post.dateText}</time>
 				<span>{post.words} 字</span>
 				<span>{post.readingMinutes} 分钟</span>
 			</p>
 			{cover && <figure class="cover ui-rise" style="--i: 3"><Picture image={cover} sizes="(width < 48rem) 100vw, 45rem" /></figure>}
-			<div class="prose ui-rise" style="--i: 4" data-post-body set:html={decoratePost(post.body.html)} />
+			<div class="prose ui-rise" style="--i: 4" data-post-body data-hyphens={body.hyphens || undefined} set:html={body.html} />
 			{post.tags.length > 0 && <ul class="tags ui-rise" role="list" aria-label="标签" style="--i: 5">
 				{post.tags.map((tag) => <li>#{tag}</li>)}
 			</ul>}
 		</article>
 		<nav class="beside ui-rise" aria-label="前后文章" style="--i: 6">
 			{post.previous
-				? <a href={post.previous.url} data-post><small><span class="ui-arrow ui-arrow--back">←</span> 上一篇</small><span data-font="bold" data-title><span class="ui-ink">{post.previous.title}</span></span></a>
+				? <a href={post.previous.url} data-post><small><span class="ui-arrow ui-arrow--back">←</span> 上一篇</small><span data-font="bold" data-title><span class="ui-ink" data-phrases set:html={phrased(post.previous.title)} /></span></a>
 				: <a href={urls.posts}><small>这是第一篇</small><span data-font="bold"><span class="ui-arrow ui-arrow--back">←</span> <span class="ui-ink">回到全部文章</span></span></a>}
 			{post.next
-				? <a class="beside__next" href={post.next.url} data-post><small>下一篇 <span class="ui-arrow">→</span></small><span data-font="bold" data-title><span class="ui-ink">{post.next.title}</span></span></a>
+				? <a class="beside__next" href={post.next.url} data-post><small>下一篇 <span class="ui-arrow">→</span></small><span data-font="bold" data-title><span class="ui-ink" data-phrases set:html={phrased(post.next.title)} /></span></a>
 				: <a class="beside__next" href={urls.posts}><small>这是最新一篇</small><span data-font="bold"><span class="ui-ink">回到全部文章</span> <span class="ui-arrow">→</span></span></a>}
 		</nav>
 		<Discussion discussion={post.discussion} postId={post.id} />

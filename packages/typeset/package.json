@@ -7,14 +7,15 @@
 		".": "./src/index.ts",
 		"./dom": "./src/dom/index.ts",
 		"./typeset.css": "./src/dom/typeset.css",
-		"./font": "./src/font.ts",
+		"./hyphens/en-us": "./src/hyphens/en-us.ts",
 		"./punctuation": "./src/punctuation.ts"
 	},
 	"scripts": {
-		"typecheck": "tsc -p tsconfig.json",
+		"typecheck": "tsc -p tsconfig.json && tsc -p dev/tsconfig.json",
 		"test": "vitest run"
 	},
 	"devDependencies": {
+		"@types/node": "^26.6.12",
 		"esbuild": "^0.28.2",
 		"happy-dom": "^21.0.4",
 		"typescript": "^7.0.2",

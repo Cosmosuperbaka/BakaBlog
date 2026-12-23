@@ -38,3 +38,37 @@ export const NUMBER_SUFFIX = '%％‰°℃℉';
 export const NUMBER_SIGN = '+-−±＋－';
 export const NUMBER_SEPARATOR = '.,．，';
 export const WORD_BREAK_AFTER = '/.-_?&=#@\\';
+/** 西文语境里的破折号，后面可以断行。 */
+export const WESTERN_DASH = '—–';
+
+/**
+ * 西文标点在行缘外凸的比例（占自身宽度）。边缘的小符号墨色轻，收进版心会显得缺一块，
+ * 数值取自 pdfTeX microtype 的默认表。汉字标点不外凸，行尾改收半个字宽。
+ */
+export const PROTRUDE_END: Readonly<Record<string, number>> = {
+	'.': 0.7,
+	',': 0.5,
+	':': 0.5,
+	';': 0.3,
+	'!': 0.1,
+	'?': 0.1,
+	'-': 0.5,
+	'–': 0.2,
+	'—': 0.15,
+	'’': 0.4,
+	'”': 0.3,
+	"'": 0.4,
+	'"': 0.3,
+	')': 0.2,
+	'/': 0.2,
+};
+export const PROTRUDE_START: Readonly<Record<string, number>> = {
+	'‘': 0.3,
+	'“': 0.3,
+	"'": 0.3,
+	'"': 0.3,
+	'(': 0.1,
+	'-': 0.5,
+	'–': 0.2,
+	'—': 0.15,
+};

@@ -2,6 +2,7 @@
 import PageTitle from '../../components/PageTitle.astro';
 import { dotDate, monthName } from '../../data/dates.ts';
 import { getData, urls } from '../../data/index.ts';
+import { phrased } from '../../data/words.ts';
 import Page from '../../layouts/Page.astro';
 
 const { archive } = getData();
@@ -21,7 +22,7 @@ const order = (index: number) => `--i: ${Math.min(index, 8) + 1}`;
 						{posts.map((post, index) => (
 							<li class="row ui-rise ui-line ui-line--live" style={order(index + 1)}>
 								<time class="row__date" data-font="latin" datetime={post.publishedAt}>{dotDate(post.date)}</time>
-								<a class="row__title" data-font="bold" href={post.url} data-post><span data-title>{post.title}</span></a>
+								<a class="row__title" data-font="bold" href={post.url} data-post><span data-title data-phrases set:html={phrased(post.title)} /></a>
 								<span class="row__meta">{post.category} · {post.readingMinutes} 分钟</span>
 							</li>
 						))}

@@ -1,10 +1,10 @@
 ---
 import '@bakablog/design/prose.css';
-import '@bakablog/typeset/typeset.css';
 import Discussion from '../components/Discussion.astro';
 import PageTitle from '../components/PageTitle.astro';
 import { splitAbout } from '../data/body.ts';
 import { getData, urls } from '../data/index.ts';
+import { phrased } from '../data/words.ts';
 import Page from '../layouts/Page.astro';
 
 /*
@@ -23,12 +23,12 @@ const showGuestbook = guestbook.enabled || guestbook.floors.length > 0;
 <Page url={urls.about} math={about.body.features.math}>
 	<article data-pagefind-body data-pagefind-meta="kind:页面">
 		<PageTitle title="关于" aside="About" />
-		{lead && <blockquote class="quote ui-rise" data-font="black" style="--i: 1">{lead}</blockquote>}
+		{lead && <blockquote class="quote ui-rise" data-font="black" data-phrases style="--i: 1" set:html={phrased(lead)} />}
 		<div data-about>
 			{sections.map((section, index) => (
 				<section class="part ui-rise ui-line" style={`--i: ${Math.min(index, 6) + 2}`}>
 					{section.title && <h2 class="part__title" data-font="black" id={section.id}>{section.title}</h2>}
-					<div class="part__body prose" set:html={section.html} />
+					<div class="part__body prose" data-hyphens={section.hyphens || undefined} set:html={section.html} />
 				</section>
 			))}
 			<section class="part ui-rise ui-line" style="--i: 4" data-pagefind-ignore>

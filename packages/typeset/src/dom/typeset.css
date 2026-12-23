@@ -1,74 +1,39 @@
-@media screen {
+/*
+ * 引擎接管的段落不让浏览器自己折行：行尾由 .bt-break 的生成内容换行，行内间距写在各串的
+ * 行内样式里。生成内容不进入选区与复制，删掉这些元素就是原来的段落。
+ * 打印时行宽另算，整段交还给浏览器排。
+ */
+@media not print {
+	/* 都标成 important：页面给段落写的 text-wrap、hyphens 之类只要盖过一条，断行就全错了。 */
 	.bt-set {
-		white-space: nowrap;
-		text-align: justify;
-		text-spacing-trim: space-all;
-		text-autospace: no-autospace;
-		/* 字宽表逐字相加，字偶与连字会让实际行宽对不上。 */
-		font-kerning: none;
-		font-variant-ligatures: none;
+		white-space: nowrap !important;
+		text-align-last: auto !important;
+		hyphens: manual !important;
+		/* 标点空白与中西间距都由引擎给出，浏览器再加一份就会重复。 */
+		text-spacing-trim: space-all !important;
+		text-autospace: no-autospace !important;
 	}
-	.bt-manual {
-		text-align: start;
-	}
-	.bt-cut {
-		display: var(--bt-marker, inline);
-		white-space: normal;
-		font-size: 0;
-		line-height: 0;
-	}
-	.bt-cut::before {
-		content: " ";
+	/* 断在哪里由引擎决定，留着它浏览器可能在行首再断一次。 */
+	.bt-set wbr {
+		display: none;
 	}
 	.bt-break::before {
-		content: var(--bt-cut, "\A");
+		content: "\A";
 		white-space: pre;
 	}
-	.bt-adjust {
-		letter-spacing: var(--bt-spacing, var(--bt-gap, normal));
-		margin-inline-start: var(--bt-margin, var(--bt-left, 0));
-	}
-	.bt-start {
-		--bt-left: -0.5em;
-	}
-	.bt-end {
-		--bt-gap: -0.5em;
+	.bt-hyphen::before {
+		content: "-\A";
+		/* biome-ignore lint/suspicious/noDuplicateProperties: 不认识替代文字写法的浏览器退回上一行 */
+		content: "-\A" / "";
 	}
 	.bt-full {
-		font-variant-east-asian: var(--bt-variant, full-width);
-	}
-	.bt-manual .bt-adjust,
-	.bt-full[data-bt-glyph]:not(:empty) {
-		letter-spacing: var(
-			--bt-spacing,
-			calc(var(--bt-advance, 0px) + var(--bt-gap, 0px) + var(--bt-stretch, 0px))
-		);
-	}
-	/* 单字不走全宽替换时，让生成内容以一串文字塑形。原文保留选择与查找，
-	   只用它占位。空的启动样本直接测量生成内容自身的宽度。 */
-	.bt-full[data-bt-glyph]::before {
-		content: attr(data-bt-glyph) / "";
-		display: var(--bt-marker, inline);
-		letter-spacing: normal;
-		/* 绝对定位的字形会另起行盒，不能再吃一次段首缩进。 */
-		text-indent: 0;
-		text-align: start;
-		-webkit-text-fill-color: currentColor;
-		pointer-events: none;
-	}
-	.bt-full[data-bt-glyph]:not(:empty) {
-		position: relative;
-		-webkit-text-fill-color: var(--bt-fill, transparent);
-	}
-	.bt-full[data-bt-glyph]:not(:empty)::before {
-		position: absolute;
-		inset-inline-start: 0;
+		font-variant-east-asian: full-width;
 	}
 }
-
 @media print {
-	.bt-cut,
-	.bt-break {
-		display: none;
+	.bt-run {
+		margin-inline-start: 0 !important;
+		letter-spacing: inherit !important;
+		word-spacing: inherit !important;
 	}
 }

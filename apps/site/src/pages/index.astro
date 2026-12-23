@@ -1,6 +1,7 @@
 ---
 import { monthDay } from '../data/dates.ts';
 import { getData, urls } from '../data/index.ts';
+import { hyphenated, phrased } from '../data/words.ts';
 import Page from '../layouts/Page.astro';
 
 /* 首页只按时间排：最新一篇作头条，其后几篇编号列出，其余去文章页看。 */
@@ -13,8 +14,8 @@ const recent = rest.slice(0, recentCount);
 	{lead ? (
 		<article class="lead ui-rule">
 			<p class="lead__meta ui-rise"><span class="lead__new" data-font="bold">最新</span><time datetime={lead.publishedAt}>{monthDay(lead.date)}</time> · {lead.category}</p>
-			<h2 class="lead__title ui-rise" data-font="black" style="--i: 1"><a href={lead.url} data-post><span data-title><span class="ui-ink">{lead.title}</span></span></a></h2>
-			{lead.summary && <p class="lead__summary ui-rise" style="--i: 2">{lead.summary}</p>}
+			<h2 class="lead__title ui-rise" data-font="black" style="--i: 1"><a href={lead.url} data-post><span data-title><span class="ui-ink" data-phrases set:html={phrased(lead.title)} /></span></a></h2>
+			{lead.summary && <p class="lead__summary ui-text ui-rise" data-hyphens={hyphenated(lead.summary) || undefined} style="--i: 2">{lead.summary}</p>}
 			<p class="ui-rise" style="--i: 3"><a class="lead__more" data-font="bold" href={lead.url} aria-label={`阅读全文：${lead.title}`}><span class="ui-ink">阅读全文 <span class="ui-arrow">→</span></span></a></p>
 		</article>
 	) : <p class="ui-empty">还没有文章。{site.author.name}写下的第一篇会出现在这里。</p>}
@@ -25,7 +26,7 @@ const recent = rest.slice(0, recentCount);
 				<li class="recent__item ui-rise ui-line ui-line--live" style={`--i: ${index + 5}`}>
 					<span class="recent__no" data-font="latin" aria-hidden="true">{String(index + 2).padStart(2, '0')}</span>
 					<div>
-						<h3 class="recent__title" data-font="bold"><a href={post.url} data-post><span data-title>{post.title}</span></a></h3>
+						<h3 class="recent__title" data-font="bold"><a href={post.url} data-post><span data-title data-phrases set:html={phrased(post.title)} /></a></h3>
 						<p class="recent__meta"><time datetime={post.publishedAt}>{monthDay(post.date)}</time> · {post.category}</p>
 					</div>
 				</li>

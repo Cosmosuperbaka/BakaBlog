@@ -77,6 +77,8 @@ export function rewriteSfnt(subset: Buffer, name: Buffer, face: Face) {
 	const os2 = Buffer.from(entries.get('OS/2') ?? []);
 	os2.writeUInt16BE(face.weight, 4);
 	entries.set('OS/2', os2);
+	// 样式属性表引用的名字已经随改名去掉，留着它浏览器会逐个文件报错；单一字面用不到这张表。
+	entries.delete('STAT');
 
 	const tags = [...entries.keys()].sort();
 	const count = tags.length;

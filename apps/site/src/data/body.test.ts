@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest';
-import { decoratePost, splitAbout } from './body.ts';
+import { decoratePost as decorate, splitAbout } from './body.ts';
+
+const decoratePost = (html: string) => decorate(html).html;
 
 const end = '<span class="md-end" aria-hidden="true" data-pagefind-ignore=""> ■</span>';
 
@@ -29,7 +31,7 @@ it('标题补锚点，注释标题不补；文字即网址的链接加 md-url', 
 		'<h2 id="整段">整段</h2><h5 id="x">小</h5><p><a href="https://example.com/a">https://example.com/a</a> <a class="k" href="https://example.com/b">说明</a></p><section class="md-footnotes"><h2 id="fn-label">注释</h2></section>',
 	);
 	expect(html).toContain(
-		'<h2 id="整段">整段<a class="md-anchor" href="#整段" aria-label="本节链接" data-pagefind-ignore="">#</a></h2>',
+		'<h2 id="整段" data-phrases="">整段<a class="md-anchor" href="#整段" aria-label="本节链接" data-pagefind-ignore="">#</a></h2>',
 	);
 	expect(html).not.toContain('href="#x"');
 	expect(html).not.toContain('href="#fn-label"');
@@ -61,9 +63,34 @@ it('关于页拆成引文与左题右文的几节，标题前的内容不丢', (
 	);
 	expect(lead).toBe('记下来。');
 	expect(sections).toEqual([
-		{ id: '', title: '', html: '<p>开场。</p>' },
-		{ id: 'me', title: '关于我', html: '<p>甲。</p><p>乙。</p>' },
-		{ id: 'site', title: '博客', html: '' },
+		{ id: '', title: '', html: '<p>开场。</p>', hyphens: '' },
+		{ id: 'me', title: '关于我', html: '<p>甲。</p><p>乙。</p>', hyphens: '' },
+		{ id: 'site', title: '博客', html: '', hyphens: '' },
 	]);
 	expect(splitAbout('')).toEqual({ lead: '', sections: [] });
+});
+
+it('标题与图注只在词界留折行点，代码与网址不动', () => {
+	expect(decoratePost('<h2 id="a">给博客写<code>排版引擎</code>和说明</h2>')).toContain(
+		'<h2 id="a" data-phrases="">给<wbr>博客<wbr>写<code>排版引擎</code>和<wbr>说明',
+	);
+	expect(decoratePost('<figure><figcaption>长沙的傍晚</figcaption></figure>')).toBe(
+		'<figure><figcaption data-phrases="">长沙的<wbr>傍晚</figcaption></figure>',
+	);
+	expect(decoratePost('<p>甲乙丙丁。</p>')).not.toContain('wbr');
+});
+
+it('紧凑列表里带子列表的项，自己那一句单独成段', () => {
+	expect(decoratePost('<ul><li>外层<ul><li>里层</li></ul></li><li>只有一句</li></ul>')).toBe(
+		'<ul><li><p class="md-tight">外层</p><ul><li>里层</li></ul></li><li>只有一句</li></ul>',
+	);
+	const loose = '<ol><li><p>甲</p><p>乙</p></li></ol>';
+	expect(decoratePost(loose)).toBe(loose);
+});
+
+it('长西文词的断词点随正文给出，代码、公式与网址不算', () => {
+	const { hyphens } = decorate(
+		'<p>讲 Typography 与 <code>internationalization</code>，见 <a href="https://example.com/configuration">https://example.com/configuration</a>。</p><pre><code>implementation</code></pre>',
+	);
+	expect(hyphens).toBe('ty-pog-ra-phy');
 });

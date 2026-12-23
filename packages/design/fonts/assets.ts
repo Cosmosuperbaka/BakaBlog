@@ -1,21 +1,26 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { FontTable } from '@bakablog/typeset/font';
 import fontverter from 'fontverter';
+import { Blob, Font, Face as HbFace } from 'harfbuzzjs';
 import subsetFont from 'subset-font';
-import { compactChunks, planChunks, selectors, unicodeRange } from './charset.ts';
+import {
+	compactChunks,
+	includesIgnoredCodePoint,
+	planChunks,
+	selectors,
+	unicodeRange,
+} from './charset.ts';
 import type { Face } from './faces.ts';
 import { rewriteSfnt, roleNames } from './sfnt.ts';
 import { atomicFile, digest, isMissing, sourcePath } from './sources.ts';
-import { encodeWidths, readWidths } from './widths.ts';
 
 interface Asset {
 	name: string;
 	bytes: number;
 	range?: string;
 }
-// 修改子集、度量、分层规则、字表或转换器后提升版本，避免复用旧的二进制产物。
-const version = 'fonts-v4';
+// 修改子集、分层规则、字表或转换器后提升版本，避免复用旧的二进制产物。
+const version = 'fonts-v5';
 function faceCache(face: Face, cacheDir: string) {
 	return join(cacheDir, version, face.id, face.sha256);
 }
@@ -27,22 +32,30 @@ function fontError(face: Face, cause: unknown) {
 		cause,
 	});
 }
-/** 同一份源字体的全量度量只提取一次，分片前即可发现所有字宽冲突。 */
-export async function measureFace(face: Face, cacheDir: string) {
+/** 源字体里有字形的码位，升序。 */
+function coverage(sfnt: Buffer) {
+	const face = new HbFace(new Blob(sfnt));
+	const font = new Font(face);
+	const codePoints = [...face.collectUnicodes()]
+		.filter((cp) => !includesIgnoredCodePoint(cp) && font.nominalGlyph(cp) !== undefined)
+		.sort((left, right) => left - right);
+	if (!codePoints.length) throw new Error('字体没有可读取的 cmap');
+	return codePoints;
+}
+/** 同一份源字体只解析一次，之后从缓存里读，缺字报告据此列出。 */
+export async function codePoints(face: Face, cacheDir: string): Promise<ReadonlySet<number>> {
 	const dir = faceCache(face, cacheDir);
-	const path = join(dir, 'metrics.json');
+	const path = join(dir, 'coverage.json');
 	try {
-		const table: FontTable = JSON.parse(await readFile(path, 'utf8'));
-		return { face, table };
+		return new Set<number>(JSON.parse(await readFile(path, 'utf8')));
 	} catch (error) {
 		if (!isMissing(error)) throw error;
 	}
 	try {
-		const { unitsPerEm, widths } = readWidths(await sfntSource(face, cacheDir));
-		const table = encodeWidths(unitsPerEm, widths);
+		const list = coverage(await sfntSource(face, cacheDir));
 		await mkdir(dir, { recursive: true });
-		await atomicFile(path, (tmp) => writeFile(tmp, JSON.stringify(table)));
-		return { face, table };
+		await atomicFile(path, (tmp) => writeFile(tmp, JSON.stringify(list)));
+		return new Set(list);
 	} catch (cause) {
 		throw fontError(face, cause);
 	}
@@ -67,7 +80,7 @@ export async function prepareFace(
 		const sfnt = await sfntSource(face, cacheDir);
 		const name = roleNames(sfnt, face);
 		const plan = requested === 'compact' ? compactChunks : planChunks;
-		const chunks = full ? plan([...readWidths(sfnt).widths.keys()], face) : [requested];
+		const chunks = full ? plan(coverage(sfnt), face) : [requested];
 		const assets: Asset[] = [];
 		for (const chars of chunks) {
 			const text = face.whole

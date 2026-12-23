@@ -2,8 +2,6 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { exportSnapshotSchema } from '@bakablog/contract';
-import { probeText } from '@bakablog/typeset';
-import { advanceOf } from '@bakablog/typeset/font';
 import { XMLParser } from 'fast-xml-parser';
 import { fromHtml } from 'hast-util-from-html';
 import sharp from 'sharp';
@@ -70,7 +68,7 @@ for (const url of paths) {
 		opened > 0 && opened < html.indexOf('rel="stylesheet"'),
 		`${url} 的换页过渡开关没有排在样式表之前`,
 	);
-	// 少了引擎自己的样式，自检会判定字宽不符，整页悄悄退回原生排版。
+	// 少了引擎自己的样式，换行标记不起作用，接管过的段落会断错行。
 	if (prose)
 		assert.ok(
 			styles.some((style) => style.includes('.bt-set')),
@@ -92,13 +90,6 @@ for (const url of paths) {
 	assert.match(html, /<link rel="preload" as="font"/u, url);
 	for (const [, path] of css.matchAll(/url\("([^"]+)"\)/gu))
 		assert.ok(path && existsSync(builtFile(path)), path);
-	const tables = JSON.parse(read(urls.tables(url)));
-	for (const group of ['serif', 'bold', 'black'])
-		for (const char of probeText)
-			assert.ok(
-				advanceOf(tables[group], char.charCodeAt(0)),
-				`${url} ${group} 自检字宽缺少 ${char}`,
-			);
 }
 for (const { from, to } of data.redirects) {
 	assert.ok(read(from).includes(`href="${absolute(to, data.origin)}"`), from);

@@ -1,14 +1,11 @@
-import { advanceOf, type FontTable } from '@bakablog/typeset/font';
-import { measureFace, prepareFace, sfntSource } from './assets.ts';
+import { codePoints, prepareFace, sfntSource } from './assets.ts';
 import { points, unicodeRange } from './charset.ts';
-import { type Face, type FamilyName, faces, type Weight, type WidthGroup } from './faces.ts';
+import { type Face, type FamilyName, faces, type Weight } from './faces.ts';
 import { fallbackCss, publisher } from './output.ts';
 import { defaultCache, ensureSource, ensureSources } from './sources.ts';
-import { groupTables, type Tables, widthGroups } from './widths.ts';
 
 export { baseChars } from './charset.ts';
-export type { Face, FamilyName, Weight, WidthGroup } from './faces.ts';
-export type { Tables } from './widths.ts';
+export type { Face, FaceGroup, FamilyName, Weight } from './faces.ts';
 export { ensureSources, faces };
 
 export interface BuildOptions {
@@ -24,7 +21,7 @@ export interface SubsetSpec {
 	/** 调用方自定的标识，原样带回结果。 */
 	id: string;
 	face: Face;
-	/** 整份输出的西文字面不看它取子集，只用于缺字报告和字宽表。 */
+	/** 整份输出的西文字面不看它取子集，只用于缺字报告。 */
 	text?: string;
 	/** 只为请求的码位声明 unicode-range，让浏览器按需下载同一字面的各片。 */
 	ranged?: boolean;
@@ -47,58 +44,33 @@ export interface FullFonts {
 	/** 完整样式表，含回退族。 */
 	css: string;
 	fallbackCss: string;
-	tables: Tables;
 }
 
-/** 按输入顺序返回各子集。字宽表只对各组请求过的码位有效。 */
+/** 按输入顺序返回各子集。 */
 export async function buildSubsets(
 	options: BuildOptions & { subsets: readonly SubsetSpec[] },
-): Promise<{
-	files: readonly SubsetFile[];
-	fallbackCss: string;
-	tables: Tables;
-}> {
+): Promise<{ files: readonly SubsetFile[]; fallbackCss: string }> {
 	const cacheDir = options.cacheDir ?? defaultCache;
-	const requests = options.subsets.map((spec) => ({
-		spec,
-		face: spec.face,
-		chars: points(spec.text ?? ''),
-	}));
-	const measured = new Map<Face, FontTable>();
-	for (const face of new Set(requests.map((r) => r.face))) {
+	const covered = new Map<Face, ReadonlySet<number>>();
+	for (const face of new Set(options.subsets.map((spec) => spec.face))) {
 		await ensureSource(face, cacheDir);
-		measured.set(face, (await measureFace(face, cacheDir)).table);
+		covered.set(face, await codePoints(face, cacheDir));
 	}
-	const sets = () =>
-		Object.fromEntries(widthGroups.map((group) => [group, new Set<number>()])) as Record<
-			WidthGroup,
-			Set<number>
-		>;
-	const requested = sets();
-	const holes = sets();
 	const publish = await publisher(options);
 	const files: SubsetFile[] = [];
-	for (const { spec, face, chars } of requests) {
-		const table = measured.get(face) as FontTable;
-		let missing = '';
-		for (const cp of chars) {
-			if (face.widthGroup) requested[face.widthGroup].add(cp);
-			if (advanceOf(table, cp) === undefined) {
-				missing += String.fromCodePoint(cp);
-				if (face.widthGroup) holes[face.widthGroup].add(cp);
-			}
-		}
+	for (const { id, face, text = '', ranged } of options.subsets) {
+		const chars = points(text);
+		const missing = chars.filter((cp) => !covered.get(face)?.has(cp));
 		const prepared = await prepareFace(face, cacheDir, chars);
 		const [asset] = prepared.assets;
-		if (!asset) throw new Error(`子集 ${spec.id} 缺少字体产物`);
+		if (!asset) throw new Error(`子集 ${id} 缺少字体产物`);
 		files.push({
-			id: spec.id,
-			missing,
-			...(await publish(prepared, spec.ranged ? { ...asset, range: unicodeRange(chars) } : asset)),
+			id,
+			missing: String.fromCodePoint(...missing),
+			...(await publish(prepared, ranged ? { ...asset, range: unicodeRange(chars) } : asset)),
 		});
 	}
-	const entries = Array.from(measured, ([face, table]) => ({ face, table }));
-	return { files, fallbackCss, tables: groupTables(entries, requested, holes) };
+	return { files, fallbackCss };
 }
 
 /** 整份源字体，转成不压缩的 SFNT；构建期画分享图用。 */
@@ -113,9 +85,6 @@ export async function buildFullFonts(
 ): Promise<FullFonts> {
 	const cacheDir = options.cacheDir ?? defaultCache;
 	await ensureSources({ cacheDir });
-	const measured = [];
-	for (const face of faces) measured.push(await measureFace(face, cacheDir));
-	const tables = groupTables(measured);
 	const publish = await publisher(options);
 	const rules = [];
 	for (const face of faces) {
@@ -126,5 +95,5 @@ export async function buildFullFonts(
 		);
 		for (const asset of prepared.assets) rules.push((await publish(prepared, asset)).rule);
 	}
-	return { tables, css: `${rules.join('\n\n')}\n\n${fallbackCss}`, fallbackCss };
+	return { css: `${rules.join('\n\n')}\n\n${fallbackCss}`, fallbackCss };
 }

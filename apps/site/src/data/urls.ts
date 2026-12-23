@@ -26,7 +26,6 @@ export const urls = {
 	media: '/media/',
 	fonts: fontRoot,
 	fontStyle: (url: string) => `${fontBase(url)}.css`,
-	tables: (url: string) => `${fontBase(url)}.json`,
 	tokens: `${fontRoot}tokens.css`,
 };
 

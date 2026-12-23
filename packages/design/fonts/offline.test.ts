@@ -1,13 +1,11 @@
 import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import { advanceOf } from '@bakablog/typeset/font';
 import { create } from 'fontkit';
 import { expect, test, vi } from 'vitest';
 import { includesIgnoredCodePoint, planChunks, unicodeRange } from './charset.ts';
 import { buildFullFonts, buildSubsets, faces } from './index.ts';
 import { sourcePath } from './sources.ts';
-import { widthGroups } from './widths.ts';
 
 // 各角色共用一份合法的小字体，可在无网络、无中文源文件的 CI 上跑通两个公开入口。
 vi.mock('./faces.ts', async (importOriginal) => {
@@ -40,20 +38,13 @@ test('公开入口冷构建、热构建换地址、精确分片和许可分发',
 		expect(site.files).toHaveLength(faces.length);
 		for (const file of site.files) expect(file.missing).toBe('');
 		const css = site.files.map((f) => f.rule).join('\n') + site.fallbackCss;
-		// 有字宽表的字面与本机回退各一条，Fraunces 保留原度量。
+		// 进正文的字面与本机回退各一条，Fraunces 保留原度量。
 		for (const metric of ['ascent-override: 88%', 'descent-override: 12%', 'line-gap-override: 0%'])
 			expect(css.match(new RegExp(metric, 'g'))).toHaveLength(
-				faces.filter((face) => face.widthGroup).length + 1,
+				faces.filter((face) => face.group).length + 1,
 			);
 		expect(css).not.toContain('unicode-range:');
 		const full = await buildFullFonts(options);
-		for (const group of widthGroups) {
-			for (const char of formatting) {
-				const cp = char.codePointAt(0) as number;
-				expect(advanceOf(site.tables[group], cp)).toBeUndefined();
-				expect(advanceOf(full.tables[group], cp)).toBeUndefined();
-			}
-		}
 		expect(full.css.endsWith(site.fallbackCss)).toBe(true);
 		expect(full.fallbackCss).toBe(site.fallbackCss);
 		const rules = full.css.split('@font-face').filter((s) => s.includes('url('));
@@ -95,8 +86,6 @@ test('公开入口冷构建、热构建换地址、精确分片和许可分发',
 			else expect(file.rule).not.toContain('unicode-range:');
 		}
 		const nextFull = await buildFullFonts(hot);
-		expect(next.tables).toEqual(site.tables);
-		expect(nextFull.tables).toEqual(full.tables);
 		expect(nextFull.css).toBe(full.css.replaceAll('/fonts/', '/static/fonts/'));
 		expect(next.files.map((f) => basename(f.url))).toEqual(site.files.map((f) => basename(f.url)));
 		expect(await list()).toEqual(timestamps);

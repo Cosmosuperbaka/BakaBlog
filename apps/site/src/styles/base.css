@@ -104,6 +104,22 @@ a:hover {
 	display: none !important;
 }
 
+/* 成段的文字。脚本就位后由排版引擎接管，在那之前用浏览器自带的能力把断行做好。 */
+.ui-text {
+	text-align: justify;
+	line-break: strict;
+	overflow-wrap: anywhere;
+	text-autospace: normal;
+	text-spacing-trim: normal;
+	text-wrap: pretty;
+}
+/* 题名这类短文字：构建时已经在词与词之间放好 <wbr>，只许在那里折行。 */
+[data-phrases] {
+	line-break: strict;
+	overflow-wrap: anywhere;
+	word-break: keep-all;
+}
+
 .ui-sr {
 	position: absolute;
 	inline-size: 1px;

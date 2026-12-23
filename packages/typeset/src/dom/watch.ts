@@ -3,17 +3,18 @@ let sequence = 0;
 const margin = 480;
 const firstBatch = 24;
 
-export function watch(
-	root: Root,
-	selector: string,
-	batch: (
-		elements: HTMLElement[],
-		generation: string,
-		retry: (element: HTMLElement) => void,
-	) => void,
-	reset: (elements: Iterable<HTMLElement>) => void,
-	measuredWidth: (element: HTMLElement) => number | undefined,
-) {
+interface Engine {
+	batch(elements: HTMLElement[], generation: string, retry: (element: HTMLElement) => void): void;
+	reset(elements: Iterable<HTMLElement>): void;
+	/** 上一次排这一段时的宽度。 */
+	width(element: HTMLElement): number | undefined;
+	/** 新到的字体如果用在排过的段落里，就丢掉量过的字宽并返回 true。 */
+	forget(families: string[]): boolean;
+}
+const own = '.bt-run,.bt-break';
+
+export function watch(root: Root, selector: string, engine: Engine) {
+	const { batch, reset } = engine;
 	const managed = new Map<HTMLElement, { width?: number; near?: boolean }>();
 	const urgent = new Set<HTMLElement>();
 	const idle = new Set<HTMLElement>();
@@ -91,16 +92,19 @@ export function watch(
 			const item = managed.get(element);
 			if (!item) continue;
 			// 直接接管的段落可能在第一次尺寸通知前就换宽。
-			const previous = item.width ?? measuredWidth(element);
+			const previous = item.width ?? engine.width(element);
 			if (previous !== undefined && previous !== contentRect.width) changed = true;
 			item.width = contentRect.width;
 		}
-		if (!changed) return;
+		if (changed) renew();
+	});
+	/** 全部重排。还没轮到的段落先交还给浏览器折行，免得沿用旧宽度的断行。 */
+	function renew() {
 		const stale = `[data-bt^="${prefix}"]:not([data-bt="${prefix}${++version}"])`;
-		rule.textContent = `@media screen {${stale}{white-space:normal;text-align:revert;text-spacing-trim:normal;text-autospace:normal;--bt-cut:none;--bt-spacing:normal;--bt-margin:0;--bt-variant:normal;--bt-marker:none;--bt-fill:currentColor}}`;
+		rule.textContent = `@media not print {${stale}{white-space:normal!important}${stale} .bt-run{margin-inline-start:0!important;letter-spacing:inherit!important;word-spacing:inherit!important}${stale} .bt-break{display:none}}`;
 		for (const element of managed.keys()) enqueue(element);
 		schedule();
-	});
+	}
 	function add(element: HTMLElement) {
 		if (managed.has(element)) return;
 		managed.set(element, {});
@@ -111,16 +115,10 @@ export function watch(
 		let removed = false;
 		for (const record of records) {
 			for (const node of record.removedNodes) {
-				if (node instanceof HTMLElement && !node.matches('.bt-adjust,.bt-cut,.bt-break'))
-					removed = true;
+				if (node instanceof HTMLElement && !node.matches(own)) removed = true;
 			}
 			for (const node of record.addedNodes) {
-				if (
-					!(node instanceof HTMLElement) ||
-					node.matches('.bt-adjust,.bt-cut,.bt-break') ||
-					!root.contains(node)
-				)
-					continue;
+				if (!(node instanceof HTMLElement) || node.matches(own) || !root.contains(node)) continue;
 				if (node.matches(selector)) add(node);
 				node.querySelectorAll<HTMLElement>(selector).forEach(add);
 			}
@@ -158,7 +156,15 @@ export function watch(
 	if (initial.length) batch(initial, prefix + version, retry);
 	mutations.observe(root, { subtree: true, childList: true });
 	schedule();
+	// 正文字体晚到时，先前按回退字体量的宽度全部作废；无关的字体不必重排。
+	const fonts = (root.ownerDocument ?? document).fonts;
+	const refresh = (event: Event) => {
+		const { fontfaces = [] } = event as Partial<FontFaceSetLoadEvent>;
+		if (engine.forget(fontfaces.map(({ family }) => family.replace(/^["']|["']$/gu, '')))) renew();
+	};
+	fonts.addEventListener('loadingdone', refresh);
 	return () => {
+		fonts.removeEventListener('loadingdone', refresh);
 		mutations.disconnect();
 		resize.disconnect();
 		intersection.disconnect();

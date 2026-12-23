@@ -7,11 +7,12 @@
  * - 最后一段末尾由页面补 <span class="md-end">，标题的锚点补成 <a class="md-anchor">，
  *   代码块头补 <button class="md-copy">；渲染器不输出它们。
  * - 文字就是网址本身的链接由页面加上 class="md-url"，长网址才能贴着前文在任意处折行。
- * - 排版引擎接管断行时在 .prose 上设 data-typeset，「原生基线」那一段随之整体失效；
- *   字号、行高、版心与竖向节奏不随之改变。
+ * - 标题、图注这类短文字由页面在词与词之间放好 <wbr>，并在外层加 data-phrases，折行时不拆词；
+ *   没有这个标记就由浏览器自己选折行点。
+ * - 紧凑列表里带子列表的项，自己那一句由页面包成 <p class="md-tight">，引擎才能单独接管。
  *
- * 引擎按字宽表算行，所以段落里不设字距、词距与大小写变换，行内元素也不加左右内边距：
- * 需要底色时用同色的 box-shadow 向外扩，不占行宽。
+ * 段落的断行由排版引擎接管，它只动行内的间距与换行，字号、行高、版心与竖向节奏都不变，
+ * 所以接管前后版面高度基本一致。行内的底色用同色的 box-shadow 向外扩，不占行宽。
  */
 
 .prose {
@@ -39,8 +40,8 @@
 }
 
 /* ── 原生基线 ──────────────────────────────────────────
- * 引擎没有接管时，用浏览器自带的能力把断行做好；接管后整段失效。 */
-.prose:not([data-typeset]) {
+ * 引擎接管之前，用浏览器自带的能力把断行做好；接管的段落另有自己的设定。 */
+.prose {
 	text-align: justify;
 	line-break: strict;
 	text-spacing-trim: normal;
@@ -52,6 +53,10 @@
 	text-wrap: balance;
 	line-break: strict;
 	text-autospace: normal;
+}
+.prose [data-phrases] {
+	word-break: keep-all;
+	overflow-wrap: anywhere;
 }
 
 /* ── 版心与竖向节奏 ──────────────────────────────────── */
@@ -69,6 +74,8 @@
 	text-indent: 2em;
 }
 .prose > p:has(> .md-dropcap) {
+	/* 首段只有一行时，也不让首字伸进下一段。 */
+	display: flow-root;
 	text-indent: 0;
 }
 .prose
@@ -154,7 +161,8 @@
 /* 首字下沉正好两行。宽度连同右侧空隙不必是整字数，引擎会把余量分给前两行。 */
 .prose .md-dropcap {
 	float: inline-start;
-	block-size: calc(var(--prose-line) * 2);
+	/* 少一个像素：行高带小数时，浏览器取整后会让首字多压住第三行。 */
+	block-size: calc(var(--prose-line) * 2 - 1px);
 	margin-inline-end: calc(var(--fs-body) * 0.5);
 	color: var(--red);
 	font-family: var(--f-black);
@@ -315,6 +323,9 @@
 }
 .prose li > p {
 	margin-block: 0 0.4em;
+}
+.prose li > .md-tight {
+	margin-block: 0;
 }
 .prose li::marker {
 	color: var(--red);

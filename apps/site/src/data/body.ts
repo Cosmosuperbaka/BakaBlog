@@ -1,9 +1,11 @@
 /**
  * 正文的页面级装饰，都是纯函数。渲染器只给标题 id、只出文末注释；
- * 首字、终止符、锚点、复制按钮与网址折行由页面补上（约定见 prose.css 开头）。
+ * 首字、终止符、锚点、复制按钮与折行信息由页面补上（约定见 prose.css 开头）。
  */
+import { phrases } from '@bakablog/typeset';
 import { fromHtml } from 'hast-util-from-html';
 import { toHtml } from 'hast-util-to-html';
+import { hyphenated } from './words.ts';
 
 // 站点没有直接依赖 hast 的类型包，从解析器的返回值推出节点类型。
 type Root = ReturnType<typeof fromHtml>;
@@ -75,6 +77,65 @@ function urls(tree: Root) {
 	});
 }
 
+const short =
+	/^(?:h[234]|figcaption|summary)$|^md-(?:pull|callout-title|postcard-title|postcard-summary)$/u;
+/** 不拆成词、也不断词的元素。 */
+const verbatim =
+	/^(?:a\.md-url|code|pre|kbd|samp|svg|math)$|^\.(?:md-math|md-math-inline|md-mermaid)$/u;
+const matches = (node: Element, pattern: RegExp) =>
+	[
+		node.tagName,
+		...classes(node).flatMap((name) => [name, `.${name}`, `${node.tagName}.${name}`]),
+	].some((name) => pattern.test(name));
+
+/** 标题、图注这类短文字由浏览器均衡折行，先在词与词之间放好折行点。 */
+function phrase(tree: Root) {
+	function split(node: Element) {
+		node.children = node.children.flatMap((child): ElementContent[] => {
+			if (child.type === 'text')
+				return phrases(child.value).flatMap((value, i) => [
+					...(i ? [element('wbr', {}, [])] : []),
+					{ type: 'text', value },
+				]);
+			if (child.type === 'element' && !matches(child, verbatim)) split(child);
+			return [child];
+		});
+	}
+	walk(tree, (node) => {
+		if (!matches(node, short) || node.properties.dataPhrases !== undefined) return;
+		node.properties.dataPhrases = '';
+		split(node);
+	});
+}
+
+const block = /^(?:p|ul|ol|pre|blockquote|figure|table|div|details)$/u;
+/** 紧凑列表里带子列表的项，自己的文字没有包起来，排版引擎接管不了：单独包一段。 */
+function tight(tree: Root) {
+	walk(tree, (node) => {
+		if (node.tagName !== 'li') return;
+		const end = node.children.findIndex((child) => isElement(child) && block.test(child.tagName));
+		if (end <= 0) return;
+		const line = node.children.slice(0, end);
+		if (line.every((child) => child.type === 'text' && !child.value.trim())) return;
+		node.children.splice(0, end, element('p', { className: ['md-tight'] }, line));
+	});
+}
+
+/** 正文里长西文词的断词点。 */
+function hyphens(tree: Root) {
+	let text = '';
+	function collect(node: Root | Element) {
+		for (const child of node.children) {
+			if (child.type === 'text') text += child.value;
+			else if (isElement(child) && !matches(child, verbatim)) collect(child);
+			else text += ' ';
+		}
+		if (node.type === 'element' && block.test(node.tagName)) text += '\n';
+	}
+	collect(tree);
+	return hyphenated(text);
+}
+
 /** 第一段的首字下沉；开头是引号、括号时连同后一个字。第一块不是以汉字开头的段落就不做。 */
 function dropcap(tree: Root) {
 	const first = tree.children.find(isElement);
@@ -118,20 +179,23 @@ function decorate(tree: Root) {
 	searchExclusions(tree);
 	copyButtons(tree);
 	urls(tree);
+	tight(tree);
+	phrase(tree);
+	return { html: toHtml(tree), hyphens: hyphens(tree) };
 }
 
 export function decoratePost(html: string) {
 	const tree = fromHtml(html, { fragment: true });
 	dropcap(tree);
 	endmark(tree);
-	decorate(tree);
-	return toHtml(tree);
+	return decorate(tree);
 }
 
 export interface AboutSection {
 	id: string;
 	title: string;
 	html: string;
+	hyphens: string;
 }
 
 /**
@@ -154,9 +218,7 @@ export function splitAbout(html: string) {
 	return {
 		lead: lead ? textOf(lead).trim() : '',
 		sections: sections.map(({ id, title, blocks }): AboutSection => {
-			const part: Root = { type: 'root', children: blocks };
-			decorate(part);
-			return { id, title, html: toHtml(part) };
+			return { id, title, ...decorate({ type: 'root', children: blocks }) };
 		}),
 	};
 }

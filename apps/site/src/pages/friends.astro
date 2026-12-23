@@ -1,6 +1,7 @@
 ---
 import PageTitle from '../components/PageTitle.astro';
 import { absolute, getData, urls } from '../data/index.ts';
+import { phrased } from '../data/words.ts';
 import Page from '../layouts/Page.astro';
 
 const { friends, friendApply, site, origin } = getData();
@@ -25,7 +26,7 @@ const card = [
 						<span class="friend__text">
 							<strong class="friend__name" data-font="bold">{friend.name}</strong>
 							<span class="friend__host" data-font="latin">{new URL(friend.url).host}</span>
-							{friend.description && <span class="friend__note">{friend.description}</span>}
+							{friend.description && <span class="friend__note" data-phrases set:html={phrased(friend.description)} />}
 						</span>
 					</a>
 				</li>

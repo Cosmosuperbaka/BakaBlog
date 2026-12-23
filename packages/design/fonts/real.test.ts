@@ -2,7 +2,6 @@ import { existsSync } from 'node:fs';
 import { copyFile, mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import { advanceOf } from '@bakablog/typeset/font';
 import {
 	CLOSING,
 	FULL_WIDTH_BY_FEATURE,
@@ -145,7 +144,7 @@ describe.skipIf(missing.length > 0)('真实字体', () => {
 			for (const [i, spec] of subsets.entries()) {
 				const file = first.files[i];
 				const { face } = spec;
-				if (!file || !face.widthGroup) throw Error('缺少子集或源字面');
+				if (!file || !face.group) throw Error('缺少子集或源字面');
 				const bytes = await readFile(join(opts.outDir, basename(file.url)));
 				expect(file.url).toBe(`/fonts/${face.id}.${digest(bytes).slice(0, 10)}.woff2`);
 				expect(file.bytes).toBe(bytes.length);
@@ -163,9 +162,6 @@ describe.skipIf(missing.length > 0)('真实字体', () => {
 					const present = orig.hasGlyphForCodePoint(cp);
 					expect(out.hasGlyphForCodePoint(cp)).toBe(present);
 					if (!present) missing += String.fromCodePoint(cp);
-					expect(advanceOf(first.tables[face.widthGroup], cp)).toBe(
-						present ? orig.glyphForCodePoint(cp).advanceWidth / orig.unitsPerEm : undefined,
-					);
 				}
 				expect(file.missing).toBe(missing);
 				if (spec.id.startsWith('文章')) {

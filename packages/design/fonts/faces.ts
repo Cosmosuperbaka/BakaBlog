@@ -1,11 +1,11 @@
 /**
- * 各字重的西文前进宽不同，而排版引擎按族名取一张字宽表，所以思源宋体的三个字重各立一个族名。
- * 样式里要成对使用：族名与字重一起换，单写 font-weight 不会换到对应的字面。
+ * 思源宋体的三个字重各立一个族名，各自只裁自己用到的字。样式里要成对使用：族名与字重一起换，
+ * 单写 font-weight 不会换到对应的字面。
  */
 export type HanFamily = 'Baka Serif' | 'Baka Serif Bold' | 'Baka Serif Black';
 export type LatinFamily = 'Baka Fraunces' | 'Baka Mono';
 export type FamilyName = HanFamily | LatinFamily;
-export type WidthGroup = 'serif' | 'bold' | 'black' | 'mono';
+export type FaceGroup = 'serif' | 'bold' | 'black' | 'mono';
 export type Weight = 300 | 400 | 700 | 900;
 
 export interface Face {
@@ -14,8 +14,8 @@ export interface Face {
 	readonly family: FamilyName;
 	readonly weight: Weight;
 	readonly italic: boolean;
-	/** Fraunces 只作装饰与题名，不交给排版引擎，没有字宽表。 */
-	readonly widthGroup: WidthGroup | null;
+	/** 字面在正文里的角色，用字按它统计。Fraunces 只作装饰与题名，不进正文段落。 */
+	readonly group: FaceGroup | null;
 	/** 只含西文的小字面整份输出，不按文字取子集。 */
 	readonly whole: boolean;
 	/** 下载字体在缓存的 sources/ 下，仓库自带字体在 fonts/vendor/ 下。 */
@@ -33,14 +33,14 @@ export interface Face {
 const license = 'SIL Open Font License 1.1';
 export const styles = { 300: 'Light', 400: 'Regular', 700: 'Bold', 900: 'Black' } as const;
 
-function han(family: HanFamily, widthGroup: WidthGroup, weight: 400 | 700 | 900, sha256: string) {
+function han(family: HanFamily, group: FaceGroup, weight: 400 | 700 | 900, sha256: string) {
 	const source = `NotoSerifSC-${styles[weight]}.otf`;
 	return {
 		id: `serif-${weight}`,
 		family,
 		weight,
 		italic: false,
-		widthGroup,
+		group,
 		whole: false,
 		source,
 		downloadUrl: `https://raw.githubusercontent.com/notofonts/noto-cjk/Serif2.003/Serif/SubsetOTF/SC/${source}`,
@@ -61,7 +61,7 @@ function latin(family: LatinFamily, weight: Weight, italic: boolean, sha256: str
 		family,
 		weight,
 		italic,
-		widthGroup: mono ? 'mono' : null,
+		group: mono ? 'mono' : null,
 		whole: true,
 		source: `${id}.latin.woff2`,
 		downloadUrl: null,

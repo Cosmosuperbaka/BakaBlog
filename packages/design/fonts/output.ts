@@ -56,7 +56,7 @@ export async function publisher(options: BuildOptions) {
 			published.add(asset.name);
 		}
 		const url = prefix + asset.name;
-		const { family, weight, italic, whole, widthGroup } = prepared.face;
+		const { family, weight, italic, whole, group } = prepared.face;
 		const source = `url(${quoted(url)}) format("woff2")`;
 		return {
 			family,
@@ -66,7 +66,7 @@ export async function publisher(options: BuildOptions) {
 			bytes: asset.bytes,
 			rule: rule(family, { weight, italic }, source, {
 				range: whole ? undefined : asset.range,
-				metrics: widthGroup !== null,
+				metrics: group !== null,
 			}),
 		};
 	};

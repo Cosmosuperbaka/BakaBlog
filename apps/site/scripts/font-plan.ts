@@ -1,7 +1,6 @@
 import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { buildSubsets, type Face, faces, type SubsetSpec } from '@bakablog/design/fonts';
-import { probeText } from '@bakablog/typeset';
 import { fromHtml } from 'hast-util-from-html';
 import { urls } from '../src/data/urls.ts';
 import type { SiteData } from '../src/data/views.ts';
@@ -157,29 +156,27 @@ export function sharedText(data: SiteData, pages: ReadonlyMap<string, PageText>)
 		.join('');
 }
 
-const hanFaces = faces.filter((face): face is Face & { widthGroup: Han } => !face.whole);
+const hanFaces = faces.filter((face): face is Face & { group: Han } => !face.whole);
 const wholeFaces = faces.filter((face) => face.whole);
 
 export function subsetPlan(usage: Usage, shared = '') {
 	const subsets: SubsetSpec[] = [];
 	for (const face of hanFaces) {
-		const text = usage[face.widthGroup];
+		const text = usage[face.group];
 		if (!text) continue;
-		const base = face.widthGroup === 'serif' ? shared : '';
+		const base = face.group === 'serif' ? shared : '';
 		if (base) subsets.push({ id: 'shared', face, text: base, ranged: true });
-		// 字宽自检的样字必须真的随每一档出片，不能落到后备字体上。
-		const own = unique(text + probeText);
 		subsets.push({
 			id: 'page',
 			face,
-			text: [...own].filter((char) => !base.includes(char)).join(''),
+			text: [...text].filter((char) => !base.includes(char)).join(''),
 		});
 	}
 	for (const face of wholeFaces)
 		subsets.push({
 			id: 'whole',
 			face,
-			text: face.widthGroup && usage.mono ? ascii + usage.mono : '',
+			text: face.group && usage.mono ? ascii + usage.mono : '',
 		});
 	return subsets;
 }
@@ -202,7 +199,7 @@ export function searchPlan(usage: Usage, pages: Iterable<PageText>) {
 	};
 	const subsets = subsetPlan(usage);
 	for (const piece of [...subsets]) {
-		const group = piece.face.widthGroup;
+		const group = piece.face.group;
 		if (piece.id !== 'page' || !group || group === 'mono' || !later[group]) continue;
 		piece.ranged = true;
 		const base = new Set(piece.text);
@@ -221,26 +218,21 @@ export function searchPlan(usage: Usage, pages: Iterable<PageText>) {
 export async function emitFonts(folder: string, subsets: SubsetSpec[]) {
 	const outDir = mkdtempSync(join(cache, 'font-stage-'));
 	try {
-		const { files, tables, fallbackCss } = await buildSubsets({
+		const { files, fallbackCss } = await buildSubsets({
 			outDir,
 			publicPath: urls.fonts,
 			subsets,
 		});
 		cpSync(outDir, join(folder, urls.fonts), { recursive: true, force: false });
 		const rules = files.map((file) => file.rule);
-		return { files, tables, css: [...rules.reverse(), fallbackCss].join('\n') };
+		return { files, css: [...rules.reverse(), fallbackCss].join('\n') };
 	} finally {
 		rmSync(outDir, { recursive: true, force: true, maxRetries: 3 });
 	}
 }
 
-export function writeStyles(
-	folder: string,
-	url: string,
-	fonts: Awaited<ReturnType<typeof emitFonts>>,
-) {
-	save(join(folder, decodeURIComponent(urls.fontStyle(url))), fonts.css);
-	save(join(folder, decodeURIComponent(urls.tables(url))), JSON.stringify(fonts.tables));
+export function writeStyle(folder: string, url: string, css: string) {
+	save(join(folder, decodeURIComponent(urls.fontStyle(url))), css);
 }
 
 /** 预加载每页首屏都要的两片：正文宋体与站名。 */

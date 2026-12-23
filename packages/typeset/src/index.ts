@@ -1,5 +1,11 @@
 export { explain } from './explain.ts';
-export type { FontTable } from './font.ts';
+export { createHyphenator, type HyphenationData, type HyphenatorOptions } from './hyphenate.ts';
 export * from './model.ts';
-export { type PreparedParagraph, planParagraph, prepareParagraph, typeset } from './planner.ts';
-export { probeText } from './probe-text.ts';
+export { phrases } from './phrases.ts';
+export {
+	type LineFit,
+	type PreparedParagraph,
+	planParagraph,
+	prepareParagraph,
+	typeset,
+} from './planner.ts';

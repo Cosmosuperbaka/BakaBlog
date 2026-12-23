@@ -1,4 +1,3 @@
-import { probeText } from '@bakablog/typeset';
 import { expect, it } from 'vitest';
 import { searchPlan, subsetPlan, textFor, withPreload } from './font-plan.ts';
 
@@ -32,15 +31,13 @@ it('占位文字与表单脚本写进页面的提示也算用字', () => {
 	for (const char of '正在提交…') expect(usage.bold).toContain(char);
 });
 
-it('共享片与本页片互斥，各档都带自检样字，西文字面整份输出', () => {
+it('共享片与本页片互斥，没用到的字面不出片，西文字面整份输出', () => {
 	const usage = { serif: '甲乙', bold: '丙', black: '', mono: 'x' };
 	const plan = subsetPlan(usage, '甲天');
 	const [shared, page] = byFace(plan, 'serif-400');
 	expect(shared).toMatchObject({ id: 'shared', text: '甲天', ranged: true });
-	expect(new Set(page?.text)).toEqual(
-		new Set([...`乙${probeText}`].filter((char) => char !== '天')),
-	);
-	expect(new Set(byFace(plan, 'serif-700')[0]?.text)).toEqual(new Set(`丙${probeText}`));
+	expect(page?.text).toBe('乙');
+	expect(byFace(plan, 'serif-700')[0]?.text).toBe('丙');
 	expect(byFace(plan, 'serif-900')).toEqual([]);
 	expect(plan.filter((piece) => piece.id === 'whole').length).toBe(8);
 });

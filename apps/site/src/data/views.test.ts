@@ -200,7 +200,7 @@ it('文章整图排除搜索，订阅按原顺序还原成功和失败的图表�
 	const sample = createData(
 		await prepareContent({ ...snapshot, posts: [{ ...entry, body }] }, images, origin),
 	);
-	const page = decoratePost(sample.post(entry.slug).body.html);
+	const { html: page } = decoratePost(sample.post(entry.slug).body.html);
 	expect(page.match(/<figure class="md-mermaid"[^>]*data-pagefind-ignore/g)).toHaveLength(3);
 	expect(page.match(/<svg /g)).toHaveLength(2);
 	expect(page).not.toContain('graph LR');
@@ -246,8 +246,7 @@ it('文章改名时旧地址去重且现址优先，站点地图只列应索引�
 
 it('404 的字体样式不能产生供 Pagefind 误读的 HTML 目录', () => {
 	expect(urls.fontStyle(urls.notFound)).toBe('/fonts/pages/404.css');
-	expect(urls.tables(urls.notFound)).toBe('/fonts/pages/404.json');
-	const assets = data.routes.flatMap(({ url }) => [urls.fontStyle(url), urls.tables(url)]);
+	const assets = data.routes.map(({ url }) => urls.fontStyle(url));
 	expect(new Set(assets).size).toBe(assets.length);
 	for (const path of assets) expect(path).not.toMatch(/\.html\//iu);
 });
