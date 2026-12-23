@@ -11,7 +11,7 @@
 }
 
 /* 预览比前台窄，媒体至少不能撑破纸面。 */
-.prose :is(img, video, iframe, svg) {
+.prose :is(img, video, svg) {
 	max-inline-size: 100%;
 	block-size: auto;
 }

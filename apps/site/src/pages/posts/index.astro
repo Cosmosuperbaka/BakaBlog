@@ -48,6 +48,7 @@ const order = (index: number) => `--i: ${Math.min(index, 8) + 1}`;
 		flex-wrap: wrap;
 		gap: 0.5rem 2.5rem;
 		padding-block-start: 2.25rem;
+		align-items: baseline;
 	}
 	.month__name {
 		flex: 0 0 10rem;
@@ -85,6 +86,18 @@ const order = (index: number) => `--i: ${Math.min(index, 8) + 1}`;
 		min-inline-size: 0;
 		font-size: 1.3125rem;
 		line-height: 1.45;
+		text-wrap: balance;
+	}
+	/* 折行时日期对着第一行，不跟到最后一行去。 */
+	.row__title [data-title] {
+		display: block;
+		inline-size: fit-content;
+	}
+	/* 悬停时整条都有反应，点哪里就都算点了题名。 */
+	.row__title::after {
+		content: "";
+		position: absolute;
+		inset: 0;
 	}
 	.row__meta {
 		color: var(--ink-soft);

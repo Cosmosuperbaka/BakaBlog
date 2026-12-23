@@ -224,14 +224,14 @@
 	box-decoration-break: clone;
 }
 .prose kbd {
+	margin-inline: 0.15em;
+	padding: 0.12em 0.4em;
+	border: 1px solid var(--ink);
 	font-family: var(--f-mono);
 	font-size: 0.8em;
 	line-height: 1;
+	white-space: nowrap;
 	background: var(--paper-hi);
-	box-shadow:
-		0 0 0 0.22em var(--paper-hi),
-		0 0 0 calc(0.22em + 1px) var(--ink);
-	box-decoration-break: clone;
 }
 .prose mark {
 	color: inherit;
@@ -305,12 +305,19 @@
 	content: "\2060";
 }
 .prose [data-footnote-ref] {
+	position: relative;
 	color: var(--red);
 	font-family: var(--f-latin);
 	text-decoration: none;
 }
 .prose [data-footnote-ref]:hover {
 	text-decoration: underline 1px;
+}
+/* 注释号只有几个像素宽，热区向四周扩开。 */
+.prose [data-footnote-ref]::after {
+	content: "";
+	position: absolute;
+	inset: -1em -0.7em;
 }
 
 /* ── 列表 ────────────────────────────────────────────── */
@@ -483,10 +490,10 @@
 }
 .prose .md-details > summary::after {
 	content: "+" / "";
-	color: var(--red);
+	color: var(--ink);
 	font-family: var(--f-latin);
 	font-size: 1.4em;
-	font-weight: 300;
+	font-weight: 400;
 	line-height: 1.4;
 	transition: rotate var(--t-2) var(--ease-rise);
 }
@@ -540,7 +547,7 @@
 }
 .prose .md-table td:not([data-align]),
 .prose .md-table td[data-align="left"] {
-	min-inline-size: 5em;
+	min-inline-size: 8em;
 }
 .prose .md-table [data-align="right"] {
 	text-align: end;
@@ -619,9 +626,8 @@
 	}
 }
 
-/* ── 视频：读者点按后才加载 ──────────────────────────── */
+/* ── 视频：只放一张去原站看的牌子，不内嵌播放器 ──────── */
 .prose .md-video {
-	position: relative;
 	display: grid;
 	place-items: center;
 	aspect-ratio: 16 / 9;
@@ -643,13 +649,6 @@
 	block-size: 3.6em;
 	background: var(--red);
 	clip-path: polygon(22% 8%, 92% 50%, 22% 92%);
-}
-.prose .md-video iframe {
-	position: absolute;
-	inset: 0;
-	inline-size: 100%;
-	block-size: 100%;
-	border: 0;
 }
 
 /* ── 文章卡片 ────────────────────────────────────────── */
@@ -914,6 +913,10 @@
 	stroke: var(--ink);
 	stroke-width: 1;
 }
+.prose .md-mermaid-participant rect {
+	rx: 0;
+	ry: 0;
+}
 .prose .md-mermaid-participant .md-mermaid-text {
 	fill: var(--paper);
 }
@@ -1060,10 +1063,50 @@
 		--prose-code: 0.875rem;
 		--prose-wide: var(--prose-bleed, 0px);
 	}
-	/* 代码在窄屏上铺满纸面，把两侧留白也让给代码。 */
-	.prose > .md-code {
+	/* 能横滑的块在窄屏上铺满纸面：内容切在屏幕边缘，一眼看得出后面还有。 */
+	.prose > :is(.md-code, .md-mermaid, .md-table, .md-math) {
 		margin-inline: calc(var(--prose-bleed, 0px) * -1);
 		border-inline: 0;
+	}
+	.prose > :is(.md-table, .md-math) {
+		padding-inline: var(--prose-bleed, 0px);
+	}
+}
+
+/* 横滑的块在还有内容的那一侧渐隐，滑到头就收掉；滑不动的块没有滚动进度，动画不生效。 */
+@property --prose-fade-start {
+	syntax: "<length>";
+	inherits: false;
+	initial-value: 0px;
+}
+@property --prose-fade-end {
+	syntax: "<length>";
+	inherits: false;
+	initial-value: 0px;
+}
+@keyframes prose-fade {
+	from {
+		--prose-fade-end: 2rem;
+	}
+	12%,
+	88% {
+		--prose-fade-start: 2rem;
+		--prose-fade-end: 2rem;
+	}
+	to {
+		--prose-fade-start: 2rem;
+	}
+}
+@supports (animation-timeline: scroll(self inline)) {
+	.prose :is(.md-table, .md-math, .md-mermaid) {
+		mask-image: linear-gradient(
+			to right,
+			transparent,
+			#000 var(--prose-fade-start) calc(100% - var(--prose-fade-end)),
+			transparent
+		);
+		animation: prose-fade linear both;
+		animation-timeline: scroll(self inline);
 	}
 }
 
@@ -1081,10 +1124,15 @@
 		--prose-code: 9pt;
 		--prose-bleed: 0px;
 		max-inline-size: none;
-		color-scheme: light;
 	}
 	.prose :is(h2, h3, h4) {
 		break-after: avoid;
+	}
+	.prose :is(.md-table, .md-math, .md-mermaid) {
+		mask-image: none;
+	}
+	.prose :is(.md-figure, .md-gallery) img {
+		filter: none !important;
 	}
 	.prose p {
 		orphans: 3;

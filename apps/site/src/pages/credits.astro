@@ -1,4 +1,5 @@
 ---
+import '@bakablog/design/prose.css';
 import { readFileSync } from 'node:fs';
 import PageTitle from '../components/PageTitle.astro';
 import { urls } from '../data/index.ts';
@@ -74,12 +75,14 @@ const software = [
 			))}
 		</ul>
 		<p>三套字体都以 SIL 开源字体许可 1.1 发布，可以自由使用、嵌入网页和再分发，也可以修改。网页上用的是转成 WOFF2 的版本，思源宋体另按每页的用字裁切，都没有改动字形。</p>
-		{fonts.map((font) => (
-			<details class="license ui-line" id={`license-${font.id}`}>
-				<summary data-font="bold">{font.name}的许可全文</summary>
-				<pre data-font="mono">{licenseText(font.file)}</pre>
-			</details>
-		))}
+		<div class="licenses prose">
+			{fonts.map((font) => (
+				<details class="md-details" id={`license-${font.id}`}>
+					<summary data-font="bold">{font.name.replace(/(?<=[a-z])$/iu, ' ')}的许可全文</summary>
+					<pre class="md-details-body" data-font="mono">{licenseText(font.file)}</pre>
+				</details>
+			))}
+		</div>
 	</section>
 	<section class="block" aria-labelledby="software">
 		<h2 class="ui-rise" data-font="black" id="software">开源软件</h2>
@@ -126,19 +129,11 @@ const software = [
 	.fonts h3 {
 		font-size: 1.125rem;
 	}
-	.license {
-		margin-block-start: 0.75rem;
+	.licenses {
+		max-inline-size: none;
+		margin-block-start: 1.5rem;
 	}
-	.license summary {
-		padding-block: 0.625rem;
-		cursor: pointer;
-		transition: color var(--t-1);
-	}
-	.license summary:hover {
-		color: var(--red);
-	}
-	.license pre {
-		margin: 0 0 1rem;
+	.licenses pre {
 		font-size: 0.8125rem;
 		line-height: 1.6;
 		overflow-wrap: anywhere;

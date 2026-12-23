@@ -69,8 +69,8 @@
 	--t-1: 140ms;
 	--t-2: 260ms;
 	--t-3: 420ms;
-	--t-rise: 800ms;
-	--t-step: 60ms;
+	--t-rise: 640ms;
+	--t-step: 45ms;
 }
 
 :root[data-theme="light"] {
@@ -95,5 +95,13 @@
 		--t-3: 0ms;
 		--t-rise: 0ms;
 		--t-step: 0ms;
+	}
+}
+
+/* 纸是白的：打印一律按日间取色，读者手动选过夜间也一样。 */
+@media print {
+	:root,
+	:root[data-theme] {
+		color-scheme: light;
 	}
 }
