@@ -1,13 +1,14 @@
 import { lintIssueSchema } from '@bakablog/contract';
 import { describe, expect, it } from 'vitest';
-import { lintPost, lintPostForPublish } from './lint.ts';
+import { lintDiagrams, lintPost } from './lint.ts';
+import { readBody } from './reading.ts';
 
 const context = {
 	mediaPaths: new Set(['/media/m1/sea.jpg']),
 	postSlugs: new Set(['hello']),
 };
 const lint = (body: string, extra: { summary?: string; tags?: string[] } = {}) =>
-	lintPost({ summary: '摘要', tags: ['标签'], body, ...extra }, context);
+	lintPost({ summary: '摘要', tags: ['标签'], ...extra }, readBody(body), context);
 const codes = (body: string) => lint(body).map((issue) => issue.code);
 
 describe('发布前检查', () => {
@@ -32,7 +33,7 @@ describe('发布前检查', () => {
 			'甲 --> 乙',
 			'~~~',
 		].join('\r\n');
-		const issues = await lintPostForPublish({ summary: '简介', tags: ['图表'], body }, context);
+		const issues = await lintDiagrams(readBody(body));
 		expect(issues).toEqual([
 			{
 				level: 'warning',
@@ -56,9 +57,9 @@ describe('发布前检查', () => {
 
 	it('空正文、缺摘要与缺标签', () => {
 		expect(lint('', { summary: ' ', tags: [] }).map((issue) => [issue.level, issue.code])).toEqual([
-			['error', 'body-empty'],
 			['warning', 'summary-missing'],
 			['hint', 'tags-missing'],
+			['error', 'body-empty'],
 		]);
 	});
 
@@ -99,15 +100,80 @@ describe('发布前检查', () => {
 		expect(codes('Hello, world. 版本 1.2.3，时间 10:30，比例 1:2。')).toEqual([]);
 	});
 
-	it('代码、公式与地址里的内容不检查', () => {
+	it('代码、公式与地址里的内容不检查，代码块写在哪里都一样', () => {
+		const code = ['```md', '# 一级标题', '![](/media/none/x.png)', '你好,世界', '```'];
 		const body = [
-			'```md',
-			'# 一级标题',
-			'![](/media/none/x.png)',
-			'你好,世界',
-			'```',
+			...code,
 			'行内`你好,世界`与 $a,b$ 都不算，[链接](https://example.com/?a=你,好)也不算。',
+			'',
+			...code.map((line, i) => (i ? `  ${line}` : `- ${line}`)),
+			'',
+			...code.map((line) => `> ${line}`),
+			'',
+			'    ![](/media/none/x.png)',
+			'',
+			'<!-- 你好,世界',
+			'![](/media/none/x.png) -->',
+			'',
+			'\\[图](/media/none/x.png)',
 		].join('\n');
 		expect(lint(body)).toEqual([]);
+	});
+
+	it('列表里的代码块、引用式地址与下划线标题之后照常检查', () => {
+		const body = [
+			'- ```js',
+			'  a',
+			'  ```',
+			'',
+			'![图][p] ![图](</media/none/a b.png>) [看[这里]](/posts/gone/)',
+			'',
+			'大标题',
+			'===',
+			'',
+			'你好,**世界**',
+			'',
+			'[p]: /media/none/x.png',
+		].join('\n');
+		expect(lint(body).map(({ code, line }) => [code, line])).toEqual([
+			['media-missing', 5],
+			['media-missing', 5],
+			['link-broken', 5],
+			['heading-h1', 7],
+			['punct-halfwidth', 10],
+		]);
+	});
+
+	it('行号落在出问题的那一行，不是段落开头', () => {
+		const body = [
+			'第一行',
+			'第二行 **第三行',
+			'你好,世界**',
+			'',
+			'<div>',
+			'你好,世界',
+			'<!-- a > 你好,世界 -->',
+			'</div>',
+		].join('\n');
+		expect(lint(body).map(({ line }) => line)).toEqual([3, 6]);
+	});
+
+	it('引用式地址写重了，以先写的为准', () => {
+		const body = '![图][p]\n\n[p]: /media/none/x.png\n[p]: https://example.com/x.png';
+		expect(codes(body)).toEqual(['media-missing']);
+	});
+
+	it('写得太复杂时说明会按原文显示，并指出是哪一行', () => {
+		expect(lint(`开头\n\n${'> '.repeat(200)}正文`)).toEqual([
+			{
+				level: 'error',
+				code: 'body-plain',
+				message: '这里套了太多层，前台会把整篇按原文显示。',
+				line: 3,
+			},
+		]);
+		expect(lint(`开头\n\n${'*a_'.repeat(20_000)}`)).toMatchObject([
+			{ code: 'body-plain', line: 3 },
+		]);
 	});
 });

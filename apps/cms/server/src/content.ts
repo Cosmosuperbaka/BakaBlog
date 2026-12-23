@@ -21,8 +21,8 @@ import {
 	tagListResponseSchema,
 } from '@bakablog/contract';
 import { syntaxGuide } from '@bakablog/markdown/guide';
-import { lintPostForPublish } from '@bakablog/markdown/lint';
-import { measureText } from '@bakablog/markdown/stats';
+import { lintDiagrams, lintPost } from '@bakablog/markdown/lint';
+import { readBody } from '@bakablog/markdown/reading';
 import { activity } from './activity.ts';
 import { type Actor, requireAccess } from './auth.ts';
 import { comments } from './comments.ts';
@@ -141,7 +141,7 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 				createdAt: time.toISOString(),
 			}),
 		);
-		const words = bodyChanged || !last ? measureText(post.body).words : Number(last.words);
+		const words = bodyChanged || !last ? readBody(post.body).stats.words : Number(last.words);
 		if (bodyChanged) db.prepare('UPDATE posts SET words=? WHERE id=?').run(words, post.id);
 		if (merge) {
 			db.prepare('UPDATE revisions SET data=?,words=? WHERE id=?').run(data, words, id);
@@ -312,8 +312,9 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 				},
 				false,
 			);
-			const issues = await lintPostForPublish(post, { postSlugs, mediaPaths });
-			return { issues, stats: measureText(post.body) };
+			const reading = readBody(post.body);
+			const issues = lintPost(post, reading, { postSlugs, mediaPaths });
+			return { issues: [...issues, ...(await lintDiagrams(reading))], stats: reading.stats };
 		},
 		createPost(input: PostCreate, actor: Actor) {
 			checkCategory(input.category);

@@ -8,6 +8,7 @@ import { ApiError } from '../lib/api.ts';
 import { admin, api } from '../lib/app.ts';
 import { postBackup } from '../lib/post-backup.ts';
 import { postEditor } from '../lib/post-editor.svelte.ts';
+import { siteIndex } from '../lib/site-index.svelte.ts';
 import PostEdit from '../pages/PostEdit.svelte';
 import { resetStage } from './motion-stage.ts';
 import { original, published, site } from './post.ts';
@@ -255,4 +256,38 @@ it('保存状态里要人处理的几种，按下去就到说明那里', () => {
 	expect(explain).toHaveBeenCalledOnce();
 	if (app) void unmount(app);
 	expect(words('idle').tagName).toBe('SPAN');
+});
+
+/** 不另开线程，直接在这里跑线程里的代码；数据照样按线程之间的规矩复制一份。 */
+class InlineWorker {
+	onmessage?: (event: { data: unknown }) => void;
+	constructor() {
+		vi.stubGlobal('postMessage', (data: unknown) => this.onmessage?.({ data }));
+	}
+	postMessage(data: unknown) {
+		self.onmessage?.({ data: structuredClone(data) } as MessageEvent);
+	}
+	terminate() {}
+}
+
+it('停笔后数字数、列大纲并检查；链接到正在写的这一篇不算失效', async () => {
+	await import('../lib/review.worker.ts');
+	vi.stubGlobal('Worker', InlineWorker);
+	const { type } = await open(original);
+	siteIndex.ready = true;
+	type('slug', 'being-written');
+	type('body', '## 海边\n\n见[这篇](/posts/being-written/)与[旧文](/posts/gone/)。');
+	await vi.waitFor(() => {
+		flushSync();
+		expect(query('.count').textContent).toContain('8 字');
+	});
+	expect(query('[aria-current="true"]').textContent).toBe('海边');
+	const issues = () =>
+		[...drawer().querySelectorAll('[data-level="error"]')].map((node) => node.textContent);
+	expect(issues()).toEqual([expect.stringContaining('gone 不存在')]);
+	type('body', '改好了');
+	await vi.waitFor(() => {
+		flushSync();
+		expect(issues()).toEqual([]);
+	});
 });

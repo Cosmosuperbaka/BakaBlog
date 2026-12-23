@@ -7,11 +7,14 @@ import Tick from '../ui/Tick.svelte';
 let {
 	issues,
 	ready = true,
+	error = '',
 	onlocate,
 }: {
 	issues: readonly LintIssue[];
 	/** 站内索引还没读到时先不下结论。 */
 	ready?: boolean;
+	/** 没能检查的原因。 */
+	error?: string;
 	onlocate: (line: number) => void;
 } = $props();
 
@@ -32,7 +35,9 @@ const marks = { error: '✗', warning: '!', hint: '·' };
 const names = { error: '要改', warning: '建议', hint: '提示' };
 </script>
 
-{#if !ready && !sorted.length}
+{#if error}
+	<p class="wait" role="status">{error}。接着写，停笔后会再试一次。</p>
+{:else if !ready && !sorted.length}
 	<p class="wait">正在读取站内的图片与文章……</p>
 {:else}
 	<ul {@attach flow}>

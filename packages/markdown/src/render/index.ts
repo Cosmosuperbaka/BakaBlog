@@ -1,9 +1,9 @@
 /// <reference lib="webworker" />
-import GithubSlugger, { slug } from 'github-slugger';
 import type { Element, ElementContent, Root } from 'hast';
 import { h } from 'hastscript';
 import rehypeStringify from 'rehype-stringify';
 import { unified } from 'unified';
+import { anchors } from './anchors.ts';
 import { cjkBoundary, graphemes, isTag } from './inline.ts';
 import { decorateLink, external, images, postcard, siteHostname } from './media.ts';
 import { parse, type Slot } from './parse.ts';
@@ -109,7 +109,7 @@ export function createRenderer(options: RenderOptions = {}) {
 			const { tree, slots, hasFootnotes } = parse(markdown);
 			const headings: Heading[] = [];
 			const mermaidSources: string[] = [];
-			const slugger = new GithubSlugger();
+			const anchor = anchors();
 			const rewriteFootnote = hasFootnotes ? footnotes(tree) : undefined;
 			const features: Features = {
 				code: false,
@@ -129,9 +129,7 @@ export function createRenderer(options: RenderOptions = {}) {
 				const { tagName, properties: p } = node;
 				if (/^h[1-6]$/.test(tagName) && p.id !== 'fn-label') {
 					const label = headingText(node, slots);
-					const base = slug(label) || 'section';
-					let id = slugger.slug(base);
-					if (/^(?:ui|fn|fnref)-/.test(id)) id = slugger.slug(`section-${id}`);
+					const id = anchor(label);
 					p.id = id;
 					const depth = Number(tagName.slice(1));
 					if (depth === 2 || depth === 3 || depth === 4) headings.push({ depth, id, text: label });

@@ -7,7 +7,7 @@
 		"./render": "./src/render/index.ts",
 		"./address": "./src/address.ts",
 		"./source": "./src/source.ts",
-		"./stats": "./src/stats.ts",
+		"./reading": "./src/reading.ts",
 		"./languages": "./src/languages.ts",
 		"./lint": "./src/lint.ts",
 		"./guide": "./src/guide.ts",

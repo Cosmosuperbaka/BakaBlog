@@ -1,12 +1,12 @@
+/** 发布前检查的规则。只看 readBody 读好的结果，自己不解析正文。 */
 import type { LintIssue } from '@bakablog/contract';
-import { inlineLinks, inlineText, stripInlineVerbatim } from './inline.ts';
-import { sourceLines } from './lines.ts';
+import type { Reading } from './reading.ts';
+import type { Excess } from './render/budget.ts';
 
-/** 要检查的文章；只取检查用得到的字段。 */
+/** 文章里除正文以外要检查的部分。 */
 export interface LintInput {
 	summary: string;
 	tags: readonly string[];
-	body: string;
 }
 
 /** 检查失效引用所需的站内现状。 */
@@ -17,9 +17,17 @@ export interface LintContext {
 	postSlugs: ReadonlySet<string>;
 }
 
+const excess: Record<Excess, string> = {
+	depth: '这里套了太多层',
+	marks: '这一段的标记太密',
+	footnotes: '脚注引用太多',
+	'footnote-candidates': '脚注引用太多',
+	definitions: '链接定义太多',
+};
+
 const POST_LINK = /^\/posts\/([^/#?]+)\/?(?:[#?].*)?$/;
-const HALFWIDTH_BETWEEN_HAN = /(?<=\p{Script=Han})[,;:!?](?=\p{Script=Han})/u;
-const DOT_ELLIPSIS = /(?<=\p{Script=Han})\.{3,}|。{3,}/u;
+const HALFWIDTH_BETWEEN_HAN = /(?<=\p{Script=Han})[,;:!?](?=\p{Script=Han})/gu;
+const DOT_ELLIPSIS = /(?<=\p{Script=Han})\.{3,}|。{3,}/gu;
 
 /** 去掉地址里的查询与片段，剩下的才是媒体路径。 */
 function mediaPath(target: string): string {
@@ -36,131 +44,125 @@ function quote(value: string): string {
 }
 
 /**
- * 即时文字检查。只报能确定的问题：失效的引用报 error，影响读者的缺漏报 warning，写法上的建议报 hint。
- * 代码与公式里的内容不检查。
+ * 检查一篇正文。只报能确定的问题：失效的引用报 error，影响读者的缺漏报 warning，写法上的建议报 hint。
+ * 代码与公式里的内容不检查。结果按行号排。
  */
-export function lintPost(input: LintInput, context: LintContext): LintIssue[] {
+export function lintBody(reading: Reading, context: LintContext): LintIssue[] {
 	const issues: LintIssue[] = [];
-	const report = (level: LintIssue['level'], code: string, message: string, line: number | null) =>
-		issues.push({ level, code, message, line });
+	const report = (
+		level: LintIssue['level'],
+		code: string,
+		message: string,
+		line: number | null = null,
+	) => issues.push({ level, code, message, line });
 
-	if (input.body.trim() === '') report('error', 'body-empty', '正文是空的。', null);
-	if (input.summary.trim() === '') {
-		report('warning', 'summary-missing', '没有写摘要，列表与分享卡片会直接截取正文开头。', null);
-	}
-	if (input.tags.length === 0) {
-		report('hint', 'tags-missing', '没有标签，文末的标签栏会空着，订阅与搜索也少一条线索。', null);
-	}
+	if (reading.empty) report('error', 'body-empty', '正文是空的。');
+	if (reading.plain)
+		report(
+			'error',
+			'body-plain',
+			`${excess[reading.plain.reason]}，前台会把整篇按原文显示。`,
+			reading.plain.line,
+		);
 
-	let lastLevel = 0;
-	for (const line of sourceLines(input.body)) {
-		if (line.verbatim) continue;
-		const source = stripInlineVerbatim(line.text);
-
-		const heading = /^ {0,3}(#{1,6})\s+\S/.exec(source)?.[1];
-		if (heading) {
-			const level = heading.length;
-			if (level === 1) {
-				report(
-					'warning',
-					'heading-h1',
-					'正文里用了一级标题，会和文章标题重复；章节请从二级标题起。',
-					line.number,
-				);
-			} else if (lastLevel > 0 && level > lastLevel + 1) {
-				report(
-					'hint',
-					'heading-skip',
-					`标题从 ${lastLevel} 级直接跳到了 ${level} 级。`,
-					line.number,
-				);
-			}
-			lastLevel = level;
-		}
-
-		const links = inlineLinks(source).filter((link) => link.target !== '');
-		for (const { image, label, target } of links) {
-			if (!image) {
-				const slug = POST_LINK.exec(target)?.[1];
-				if (slug !== undefined && !context.postSlugs.has(slug)) {
-					report(
-						'error',
-						'link-broken',
-						`站内链接指向的文章 ${quote(slug)} 不存在或尚未发布。`,
-						line.number,
-					);
-				}
-				if (target.startsWith('/media/') && !context.mediaPaths.has(mediaPath(target))) {
-					report(
-						'error',
-						'media-missing',
-						`链接的文件 ${quote(mediaPath(target))} 不在媒体库里。`,
-						line.number,
-					);
-				}
-				continue;
-			}
-			if (label.trim() === '') {
-				report(
-					'warning',
-					'image-alt-missing',
-					'图片没有替代文字，读屏软件读不到它，图片加载失败时也没有说明。',
-					line.number,
-				);
-			}
-			if (target.startsWith('/media/')) {
-				const path = mediaPath(target);
-				if (!context.mediaPaths.has(path)) {
-					report('error', 'media-missing', `图片 ${quote(path)} 不在媒体库里。`, line.number);
-				}
-			} else if (/^https?:\/\//.test(target)) {
-				report(
-					'warning',
-					'image-external',
-					'图片引用了站外地址，对方失效后图片会丢失；建议先上传到媒体库。',
-					line.number,
-				);
-			}
-		}
-
-		// 标点检查只看文字本身：图片、链接地址、标签与裸网址都不算。
-		const text = inlineText(source, links);
-		const halfwidth = HALFWIDTH_BETWEEN_HAN.exec(text)?.[0];
-		if (halfwidth) {
+	let previous = 0;
+	for (const { depth, line } of reading.sections) {
+		if (depth === 1)
 			report(
-				'hint',
-				'punct-halfwidth',
-				`汉字之间用了半角的「${halfwidth}」，建议改成全角标点。`,
-				line.number,
+				'warning',
+				'heading-h1',
+				'正文里用了一级标题，会和文章标题重复；章节请从二级标题起。',
+				line,
 			);
-		}
-		if (DOT_ELLIPSIS.test(text)) {
-			report('hint', 'punct-ellipsis', '省略号建议写成「……」。', line.number);
-		}
+		else if (previous > 0 && depth > previous + 1)
+			report('hint', 'heading-skip', `标题从 ${previous} 级直接跳到了 ${depth} 级。`, line);
+		previous = depth;
 	}
 
-	return issues;
+	for (const { url, alt, line } of reading.images) {
+		if (!alt.trim())
+			report(
+				'warning',
+				'image-alt-missing',
+				'图片没有替代文字，读屏软件读不到它，图片加载失败时也没有说明。',
+				line,
+			);
+		const path = mediaPath(url);
+		if (url.startsWith('/media/')) {
+			if (!context.mediaPaths.has(path))
+				report('error', 'media-missing', `图片 ${quote(path)} 不在媒体库里。`, line);
+		} else if (/^https?:\/\//.test(url))
+			report(
+				'warning',
+				'image-external',
+				'图片引用了站外地址，对方失效后图片会丢失；建议先上传到媒体库。',
+				line,
+			);
+	}
+
+	for (const { url, line } of reading.links) {
+		const slug = POST_LINK.exec(url)?.[1];
+		if (slug !== undefined && !context.postSlugs.has(slug))
+			report('error', 'link-broken', `站内链接指向的文章 ${quote(slug)} 不存在或尚未发布。`, line);
+		const path = mediaPath(url);
+		if (url.startsWith('/media/') && !context.mediaPaths.has(path))
+			report('error', 'media-missing', `链接的文件 ${quote(path)} 不在媒体库里。`, line);
+	}
+
+	// 同一行里同一类标点问题只提一次。
+	const noted = new Set<string>();
+	for (const passage of reading.passages) {
+		const each = (code: string, pattern: RegExp, message: (found: string) => string) => {
+			for (const match of passage.text.matchAll(pattern)) {
+				const line = passage.lineAt(match.index);
+				if (noted.has(`${code}:${line}`)) continue;
+				noted.add(`${code}:${line}`);
+				report('hint', code, message(match[0]), line);
+			}
+		};
+		each(
+			'punct-halfwidth',
+			HALFWIDTH_BETWEEN_HAN,
+			(found) => `汉字之间用了半角的「${found}」，建议改成全角标点。`,
+		);
+		each('punct-ellipsis', DOT_ELLIPSIS, () => '省略号建议写成「……」。');
+	}
+	return issues.sort((a, b) => (a.line ?? 0) - (b.line ?? 0));
 }
 
-/** 发布前在服务端额外试画。编辑器主线程只做同步检查，图表由预览线程处理。 */
-export async function lintPostForPublish(
-	input: LintInput,
-	context: LintContext,
-): Promise<LintIssue[]> {
-	const issues = lintPost(input, context);
-	if (!/(?:`{3,}|~{3,})/.test(input.body)) return issues;
-	const { parse } = await import('./render/parse.ts');
+/** 检查一篇文章：摘要与标签，加上正文。 */
+export function lintPost(input: LintInput, reading: Reading, context: LintContext): LintIssue[] {
+	const issues: LintIssue[] = [];
+	if (!input.summary.trim())
+		issues.push({
+			level: 'warning',
+			code: 'summary-missing',
+			message: '没有写摘要，列表与分享卡片会直接截取正文开头。',
+			line: null,
+		});
+	if (!input.tags.length)
+		issues.push({
+			level: 'hint',
+			code: 'tags-missing',
+			message: '没有标签，文末的标签栏会空着，订阅与搜索也少一条线索。',
+			line: null,
+		});
+	return [...issues, ...lintBody(reading, context)];
+}
+
+/** 发布前在服务端额外试画图表。编辑器里的图表由预览线程处理。 */
+export async function lintDiagrams({ diagrams }: Reading): Promise<LintIssue[]> {
+	if (!diagrams.length) return [];
 	const { drawDiagram } = await import('./render/diagram.ts');
-	const { slots } = parse(input.body);
-	for (const slot of slots) {
-		if (slot.type !== 'code' || slot.lang?.toLowerCase() !== 'mermaid') continue;
-		const result = await drawDiagram(slot.value);
+	const issues: LintIssue[] = [];
+	for (const { value, line } of diagrams) {
+		const result = await drawDiagram(value);
 		if ('error' in result)
 			issues.push({
 				level: 'warning',
 				code: 'mermaid-render',
 				message: `${result.error}，将显示源码。`,
-				line: slot.position ? slot.position.start.line + (result.line ?? 0) : null,
+				line: line + (result.line ?? 0),
 			});
 	}
 	return issues;

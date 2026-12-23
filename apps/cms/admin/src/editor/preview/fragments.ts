@@ -1,7 +1,7 @@
 /**
  * 可视编辑里原文块（表格、公式、折叠……）的小预览：各块共用一个渲染线程，逐个排队。
  */
-import { RenderClient, type WorkerFactory } from './client.ts';
+import { RenderClient } from './client.ts';
 import type { RenderRequest } from './protocol.ts';
 
 interface Job {
@@ -16,15 +16,11 @@ export class FragmentRenderer {
 	private current: Job | null = null;
 	private readonly client: RenderClient;
 
-	constructor(factory?: WorkerFactory) {
-		this.client = new RenderClient(
-			{
-				result: ({ html }) => this.settle(html),
-				error: () => this.settle(null),
-				busy: () => {},
-			},
-			factory,
-		);
+	constructor() {
+		this.client = new RenderClient({
+			result: ({ html }) => this.settle(html),
+			error: () => this.settle(null),
+		});
 	}
 
 	/** 画不出来时给 null，由调用方退回原文。返回取消函数。 */

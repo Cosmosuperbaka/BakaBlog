@@ -1,7 +1,5 @@
 <script lang="ts">
-import { type LintIssue, limits } from '@bakablog/contract';
-import { lintPost } from '@bakablog/markdown/lint';
-import { measureText } from '@bakablog/markdown/stats';
+import { limits } from '@bakablog/contract';
 import { onMount, untrack } from 'svelte';
 import { MediaQuery } from 'svelte/reactivity';
 import Body from '../components/Body.svelte';
@@ -25,10 +23,11 @@ import Notice from '../components/ui/Notice.svelte';
 import { ask, toast } from '../components/ui/overlays.svelte.ts';
 import Segmented from '../components/ui/Segmented.svelte';
 import Skeleton from '../components/ui/Skeleton.svelte';
-import { currentSection, outline } from '../editor/outline.ts';
+import { currentSection } from '../editor/outline.ts';
 import type { EditorMode } from '../editor/types.ts';
 import { revisionPath } from '../lib/admin.svelte.ts';
 import { admin } from '../lib/app.ts';
+import { Review } from '../lib/review.svelte.ts';
 import { siteIndex } from '../lib/site-index.svelte.ts';
 
 const { model, load, close } = admin.openEditor();
@@ -103,30 +102,19 @@ function carryOn() {
 	else title?.focus();
 }
 
-/* ── 目录、字数与发布前检查：停笔一会儿再算；服务器复核过就以复核结果为准 ── */
-let live = $state.raw<LintIssue[]>([]);
-let sections = $state.raw(outline(''));
-let stats = $state.raw({ words: 0, readingMinutes: 1 });
-$effect(() => {
-	const text = form.body;
-	const timer = setTimeout(() => {
-		sections = outline(text);
-		stats = measureText(text);
-	}, 160);
-	return () => clearTimeout(timer);
-});
-$effect(() => {
-	const input = { summary: form.summary, tags: [...form.tags], body: form.body };
-	const context = {
-		mediaPaths: siteIndex.mediaPaths,
-		postSlugs: new Set([...siteIndex.postSlugs, form.slug]),
-	};
-	if (!siteIndex.ready) return;
-	const timer = setTimeout(() => (live = lintPost(input, context)), 500);
-	return () => clearTimeout(timer);
-});
-const section = $derived(currentSection(sections, line));
-const issues = $derived(model.check ? model.check.issues : live);
+/* ── 目录、字数与发布前检查；服务器复核过就以复核结果为准 ── */
+const review = new Review(() => ({
+	body: form.body,
+	post: { summary: form.summary, tags: [...form.tags] },
+	context: siteIndex.ready
+		? {
+				mediaPaths: siteIndex.mediaPaths,
+				postSlugs: new Set([...siteIndex.postSlugs, form.slug]),
+			}
+		: undefined,
+}));
+const section = $derived(currentSection(review.sections, line));
+const issues = $derived(model.check ? model.check.issues : review.issues);
 const blocking = $derived(issues.filter((issue) => issue.level === 'error').length);
 
 /** 保存快捷键：草稿立即保存，已发布文章就是「更新」。 */
@@ -216,9 +204,9 @@ function onkeydown(event: KeyboardEvent) {
 
 		<nav class="outline" aria-label="目录">
 			<p class="caption">目录</p>
-			{#if sections.length}
+			{#if review.sections.length}
 				<ul {@attach flow} {@attach glide('outline', '::before')}>
-					{#each sections as item, index (index)}
+					{#each review.sections as item, index (index)}
 						<li>
 							<button type="button" class={index === section ? 'on' : undefined} data-depth={item.depth} aria-current={index === section ? 'true' : undefined} onclick={() => body?.locate(item.line)}>{item.text}</button>
 						</li>
@@ -227,7 +215,7 @@ function onkeydown(event: KeyboardEvent) {
 			{:else}
 				<p class="none">加上标题后，这里会列出各节。</p>
 			{/if}
-			<p class="count"><span class="latin">{stats.words.toLocaleString('zh-CN')}</span> 字<br />约 {stats.readingMinutes} 分钟读完</p>
+			<p class="count"><span class="latin">{review.stats.words.toLocaleString('zh-CN')}</span> 字<br />约 {review.stats.readingMinutes} 分钟读完</p>
 		</nav>
 
 		<main class="writing" inert={settings && phone.current && !locked}>
@@ -288,6 +276,7 @@ function onkeydown(event: KeyboardEvent) {
 				<CheckPanel
 					{issues}
 					ready={siteIndex.ready || !!model.check}
+					error={model.check ? '' : review.error}
 					onlocate={(at) => {
 						settings = false;
 						body?.locate(at);

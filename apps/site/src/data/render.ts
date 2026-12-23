@@ -1,4 +1,5 @@
 import type { ExportSnapshot } from '@bakablog/contract';
+import { readBody } from '@bakablog/markdown/reading';
 import {
 	createRenderer,
 	excerpt,
@@ -6,7 +7,6 @@ import {
 	type RenderContext,
 	type RenderOptions,
 } from '@bakablog/markdown/render';
-import { measureText } from '@bakablog/markdown/stats';
 import { visit } from 'unist-util-visit';
 import { dateParts, fullDate } from './dates.ts';
 import { type ImageRecord, imageLibrary } from './images.ts';
@@ -52,7 +52,7 @@ export async function prepareContent(
 			summary: entry.summary || excerpt(entry.body, 140),
 			url: urls.post(slug),
 			cover: cover(entry.cover),
-			...measureText(entry.body),
+			...readBody(entry.body).stats,
 		};
 	});
 	const cards = new Map<string, PostCard>(articles.map((item) => [item.slug, item]));
