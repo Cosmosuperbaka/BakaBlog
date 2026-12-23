@@ -159,7 +159,7 @@ async function discard(key: string, name: string) {
 		color: var(--ink);
 	}
 	.none {
-		color: var(--ink-faint);
+		color: var(--ink-soft);
 	}
 	.warn {
 		color: var(--red);

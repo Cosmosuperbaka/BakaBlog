@@ -146,7 +146,7 @@ const statusText = {
 		font-size: var(--fs--1);
 	}
 	.hint {
-		color: var(--ink-faint);
+		color: var(--ink-soft);
 		font-size: var(--fs--2);
 		letter-spacing: 0.04em;
 	}

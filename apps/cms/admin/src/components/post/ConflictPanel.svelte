@@ -164,7 +164,7 @@ function arrive(panel: HTMLElement) {
 		color: var(--red);
 	}
 	.none {
-		color: var(--ink-faint);
+		color: var(--ink-soft);
 		font-size: var(--fs--1);
 	}
 	.warn {

@@ -114,10 +114,6 @@ const uid = $props.id();
 		opacity: 0.5;
 	}
 	.count {
-		color: var(--ink-faint);
 		font-size: var(--fs--2);
-	}
-	.on .count {
-		color: var(--paper-lo);
 	}
 </style>

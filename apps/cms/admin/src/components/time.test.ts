@@ -38,7 +38,7 @@ describe('bytes', () => {
 });
 
 describe('actionTone', () => {
-	it('删除与失败是朱砂，发布是石绿，撤回不算发布', () => {
+	it('删除与失败是朱红，发布是松绿，撤回不算发布', () => {
 		expect(actionTone('post.purge')).toBe('danger');
 		expect(actionTone('auth.login_failed')).toBe('danger');
 		expect(actionTone('post.publish')).toBe('ok');

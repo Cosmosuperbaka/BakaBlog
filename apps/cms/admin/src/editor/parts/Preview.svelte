@@ -150,7 +150,7 @@ const empty = $derived(value.trim() === '');
 	.state {
 		margin: 0;
 		padding: var(--s-7) var(--s-6);
-		color: var(--ink-faint);
+		color: var(--ink-soft);
 		font-family: var(--f-serif);
 		font-size: var(--fs-0);
 		text-align: center;
@@ -166,9 +166,8 @@ const empty = $derived(value.trim() === '');
 	.busy {
 		padding: 0.1rem 0.6rem;
 		border: 1px solid var(--line);
-		border-radius: 999px;
 		background: var(--paper-hi);
-		color: var(--ink-faint);
+		color: var(--ink-soft);
 		font-size: var(--fs--2);
 		animation: ui-appear var(--t-2) var(--ease-rise) var(--t-2) backwards;
 	}

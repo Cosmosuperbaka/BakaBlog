@@ -97,7 +97,7 @@ function key(event: KeyboardEvent) {
 	<span class="avatar" aria-hidden="true">{[...item.nickname][0]}</span>
 	<div class="main">
 		<header class="who">
-			{#if item.floor !== null && !item.parentId}<span class="floor" aria-label={`第 ${item.floor} 楼`}>{item.floor}</span>{/if}
+			{#if item.floor !== null && !item.parentId}<span class="floor" aria-hidden="true">{String(item.floor).padStart(2, '0')}</span><span class="sr-only">第 {item.floor} 楼</span>{/if}
 			<strong class="name">{item.nickname}</strong>
 			{#if item.isOwner}<Badge tone="info">站主</Badge>{/if}
 			{#if showStatus}<Badge tone={statusMeta[item.status].tone} dot>{statusMeta[item.status].label}</Badge>{/if}
@@ -183,7 +183,7 @@ function key(event: KeyboardEvent) {
 	}
 	.spam .body,
 	.spam .avatar {
-		color: var(--ink-faint);
+		color: var(--ink-soft);
 	}
 	.pick {
 		padding-block-start: 0.35rem;
@@ -216,23 +216,14 @@ function key(event: KeyboardEvent) {
 	.name {
 		font-weight: 600;
 	}
-	/* 楼号与前台一致：一枚金线圈出的数字。 */
+	/* 楼号与前台一致：只是一个西文数字。 */
 	.floor {
-		display: grid;
-		place-items: center;
-		box-sizing: border-box;
-		min-inline-size: 1.6rem;
-		block-size: 1.6rem;
-		padding-inline: 0.3rem;
-		border: 1px solid var(--line);
-		border-radius: 999px;
-		color: var(--ink);
-		font-size: var(--fs--2);
+		color: var(--ink-soft);
+		font-family: var(--f-latin);
 		font-variant-numeric: tabular-nums;
-		line-height: 1;
 	}
 	.trashed {
-		color: var(--ink-faint);
+		color: var(--ink-soft);
 		cursor: help;
 	}
 	.site {
@@ -264,7 +255,7 @@ function key(event: KeyboardEvent) {
 	}
 	.where a {
 		color: var(--ink-soft);
-		text-decoration: underline dotted color-mix(in oklab, var(--ochre) 70%, transparent);
+		text-decoration: underline dotted var(--ink-faint);
 		text-underline-offset: 0.25em;
 	}
 	.where a:hover {

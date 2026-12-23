@@ -318,7 +318,7 @@ function key(event: KeyboardEvent) {
 		font-size: var(--fs--1);
 	}
 	.dim {
-		color: var(--ink-faint);
+		color: var(--ink-soft);
 	}
 	.batch {
 		display: flex;
