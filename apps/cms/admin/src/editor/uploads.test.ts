@@ -1,6 +1,6 @@
 import { ChangeSet } from '@codemirror/state';
 import { describe, expect, it } from 'vitest';
-import { imageMarkdown, mapPending, placeImage } from './upload';
+import { imageMarkdown, mapPending, placeBlock } from './uploads.ts';
 
 /** 模拟两张图都放在 at 处、先后传完，返回最终正文。 */
 function finishInOrder(doc: string, at: number, order: readonly number[]) {
@@ -12,7 +12,7 @@ function finishInOrder(doc: string, at: number, order: readonly number[]) {
 	for (const id of order) {
 		const item = pending.find((p) => p.id === id);
 		if (!item) throw new Error('占位丢了');
-		const insert = placeImage(text, item.pos, `![${item.name}](/${item.name}.png)`);
+		const insert = placeBlock(text, item.pos, `![${item.name}](/${item.name}.png)`);
 		const changes = ChangeSet.of({ from: item.pos, insert }, text.length);
 		text = text.slice(0, item.pos) + insert + text.slice(item.pos);
 		pending = mapPending(pending, changes, id);
@@ -22,15 +22,15 @@ function finishInOrder(doc: string, at: number, order: readonly number[]) {
 
 describe('图片落下的位置', () => {
 	it('自成一段，和前后的段落各空一行', () => {
-		expect(placeImage('甲\n乙', 2, 'IMG')).toBe('\nIMG\n\n');
-		expect(placeImage('甲\n\n乙', 3, 'IMG')).toBe('IMG\n\n');
-		expect(placeImage('甲', 1, 'IMG')).toBe('\n\nIMG');
+		expect(placeBlock('甲\n乙', 2, 'IMG')).toBe('\nIMG\n\n');
+		expect(placeBlock('甲\n\n乙', 3, 'IMG')).toBe('IMG\n\n');
+		expect(placeBlock('甲', 1, 'IMG')).toBe('\n\nIMG');
 	});
 
 	it('文首、文末不补多余的换行', () => {
-		expect(placeImage('', 0, 'IMG')).toBe('IMG');
-		expect(placeImage('甲', 0, 'IMG')).toBe('IMG\n\n');
-		expect(placeImage('甲\n', 2, 'IMG')).toBe('\nIMG');
+		expect(placeBlock('', 0, 'IMG')).toBe('IMG');
+		expect(placeBlock('甲', 0, 'IMG')).toBe('IMG\n\n');
+		expect(placeBlock('甲\n', 2, 'IMG')).toBe('\nIMG');
 	});
 
 	it('同时传的两张保持放入时的顺序，不论哪张先传完', () => {
@@ -63,9 +63,9 @@ describe('图片写法', () => {
 		);
 	});
 
-	it('路径里的空格与圆括号转成百分号形式', () => {
+	it('路径里有空格与圆括号时用尖括号括住', () => {
 		expect(imageMarkdown({ path: '/media/a (1).png', alt: '窗' }, 'x.png')).toBe(
-			'![窗](/media/a%20%281%29.png)',
+			'![窗](</media/a (1).png>)',
 		);
 	});
 });

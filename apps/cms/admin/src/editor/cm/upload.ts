@@ -4,33 +4,11 @@
  */
 import { StateEffect, StateField } from '@codemirror/state';
 import { Decoration, EditorView, WidgetType } from '@codemirror/view';
-import type { PickedImage, SurfaceHost } from '../types.ts';
-
-export interface Pending {
-	id: number;
-	pos: number;
-	name: string;
-}
+import type { SurfaceHost } from '../types.ts';
+import { imageMarkdown, mapPending, type Pending, placeBlock } from '../uploads.ts';
 
 const addPending = StateEffect.define<readonly Pending[]>();
 const finishPending = StateEffect.define<number>();
-
-/**
- * 占位跟着改动移动。完成第 id 张时它的图片写法插在占位处：排在它前面的占位留在插入点之前，
- * 排在后面的挪到之后，所以先传完的图不会插到前一张的前面。
- */
-export function mapPending(
-	list: readonly Pending[],
-	changes: { mapPos(pos: number, side: -1 | 1): number },
-	finishing: number | null,
-): Pending[] {
-	return list
-		.filter((p) => p.id !== finishing)
-		.map((p) => ({
-			...p,
-			pos: changes.mapPos(p.pos, finishing !== null && p.id < finishing ? -1 : 1),
-		}));
-}
 
 class UploadWidget extends WidgetType {
 	readonly name: string;
@@ -82,39 +60,6 @@ export const pendingField = StateField.define<readonly Pending[]>({
 		),
 });
 
-/** 图片写法；替代文字里的方括号要转义，不然会提前结束。 */
-export function imageMarkdown(result: PickedImage, fileName: string): string {
-	const alt = (result.alt ?? fileName.replace(/\.[^.]+$/, '')).replace(/[[\]\\]/g, (c) => `\\${c}`);
-	// encodeURIComponent 不编码圆括号，这里手动转成百分号形式。
-	const path = result.path.replace(
-		/[()\s]/g,
-		(c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`,
-	);
-	return `![${alt}](${path})`;
-}
-
-/**
- * 插在 pos 处时前后要补的换行：图片自成一段，前后各空一行，免得和相邻的段落连成一段
- * （连成一段时图片会跟着首行缩进挤出版心）。文首、文末不补。
- */
-export function placeImage(doc: string, pos: number, markdown: string): string {
-	const before = doc.slice(Math.max(0, pos - 2), pos);
-	const after = doc.slice(pos, pos + 2);
-	const lead =
-		pos === 0 || before === '\n\n' || (pos === 1 && before === '\n')
-			? ''
-			: before.endsWith('\n')
-				? '\n'
-				: '\n\n';
-	const trail =
-		pos === doc.length || after === '\n\n' || (after === '\n' && pos + 1 === doc.length)
-			? ''
-			: after.startsWith('\n')
-				? '\n'
-				: '\n\n';
-	return lead + markdown + trail;
-}
-
 let seq = 0;
 
 export function startUploads(
@@ -133,7 +78,7 @@ export function startUploads(
 			(result) => {
 				const current = view.state.field(pendingField, false)?.find((p) => p.id === item.id);
 				if (!current) return;
-				const insert = placeImage(
+				const insert = placeBlock(
 					view.state.doc.toString(),
 					current.pos,
 					imageMarkdown(result, item.name),

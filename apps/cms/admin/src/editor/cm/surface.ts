@@ -2,11 +2,12 @@
 import { Compartment, EditorSelection, EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import type { Active, BlockStyle, Command, Surface, SurfaceHost } from '../types.ts';
+import { imageMarkdown, placeBlock } from '../uploads.ts';
 import { insertTemplate } from './commands.ts';
 import { setIssues } from './issues.ts';
 import { createExtensions, formatCommands } from './setup.ts';
 import { closeSlash, slashField } from './slash-trigger.ts';
-import { imageMarkdown, placeImage, startUploads } from './upload.ts';
+import { startUploads } from './upload.ts';
 
 /** 源码里格式就写在字面上，只看这一行开头的标记，不去推断行内格式。 */
 function active(line: string): Active {
@@ -51,7 +52,7 @@ export function sourceSurface(parent: HTMLElement, text: string, host: SurfaceHo
 		insertImage(image) {
 			const { from, to } = view.state.selection.main;
 			const doc = view.state.doc.toString();
-			const insert = placeImage(doc.slice(0, from) + doc.slice(to), from, imageMarkdown(image, ''));
+			const insert = placeBlock(doc.slice(0, from) + doc.slice(to), from, imageMarkdown(image, ''));
 			view.dispatch({
 				changes: { from, to, insert },
 				selection: EditorSelection.cursor(from + insert.length),

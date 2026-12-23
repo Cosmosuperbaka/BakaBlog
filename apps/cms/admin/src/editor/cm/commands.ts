@@ -12,6 +12,7 @@ import {
 	type TransactionSpec,
 } from '@codemirror/state';
 import { destination } from '../escape.ts';
+import { nextFootnote } from '../footnote.ts';
 import { linkFromPaste } from '../link.ts';
 import { expandTemplate } from '../slash.ts';
 import { parseListLine } from './lists.ts';
@@ -236,14 +237,6 @@ export function templateCommand(template: string, block = false): StateCommand {
 		dispatch(state.update(insertTemplate(state, template, { block })));
 		return true;
 	};
-}
-
-/** 下一个没用过的脚注编号。 */
-export function nextFootnote(doc: string): string {
-	const used = new Set([...doc.matchAll(/\[\^(\d+)\]/g)].map((m) => Number(m[1])));
-	let n = 1;
-	while (used.has(n)) n++;
-	return String(n);
 }
 
 /** 在光标处插入脚注引用，并在文末补上对应的定义，光标落到定义里。 */

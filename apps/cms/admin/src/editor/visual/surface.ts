@@ -28,14 +28,14 @@ import {
 	type Transaction,
 } from 'prosemirror-state';
 import { Decoration, DecorationSet, EditorView } from 'prosemirror-view';
-import { nextFootnote } from '../cm/commands.ts';
-import { levelName, sortIssues } from '../cm/issues.ts';
-import { mapPending, type Pending } from '../cm/upload.ts';
+import { nextFootnote } from '../footnote.ts';
+import { levelName, sortIssues } from '../issues.ts';
 import { linkFromPaste } from '../link.ts';
 import { FragmentRenderer } from '../preview/fragments.ts';
 import { keys } from '../shortcuts.ts';
 import type { SlashItem } from '../slash.ts';
 import type { Command, PickedImage, Surface, SurfaceHost } from '../types.ts';
+import { altText, mapPending, type Pending } from '../uploads.ts';
 import {
 	actions,
 	active,
@@ -203,10 +203,7 @@ function gapAt(doc: Node, pos: number) {
 }
 
 const imageNode = (image: PickedImage, name = '') =>
-	nodes.figure.create({
-		src: image.path,
-		alt: image.alt ?? name.replace(/\.[^.]+$/, ''),
-	});
+	nodes.figure.create({ src: image.path, alt: altText(image, name) });
 
 const imagesIn = (list: FileList | null | undefined) =>
 	list ? [...list].filter((file) => file.type.startsWith('image/')) : [];
