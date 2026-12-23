@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { z } from 'zod';
 import {
 	activityListQuerySchema,
 	buildPath,
@@ -9,13 +10,16 @@ import {
 	friendApplyEnvelopeSchema,
 	friendApplySchema,
 	friendInputSchema,
+	friendSchema,
 	limits,
 	mcpTools,
 	postCreateSchema,
+	postPatchSchema,
 	postScheduleSchema,
 	postUpdateSchema,
 	routes,
 	siteSettingsSchema,
+	siteSettingsUpdateSchema,
 	slugSchema,
 } from './index.ts';
 
@@ -196,11 +200,76 @@ describe('MCP 工具', () => {
 	});
 });
 
-it('表单提示沿用字段限制，友链仍接受其他协议的网址', () => {
+it('表单提示沿用字段限制', () => {
 	const title = siteSettingsSchema.pick({ title: true });
 	expect(title.safeParse({ title: '  ' }).error?.issues[0]?.message).toBe('请填写标题');
-	const friend = friendInputSchema.pick({ name: true, url: true });
-	expect(friend.safeParse({ name: '字'.repeat(40), url: 'ftp://example.com' }).success).toBe(true);
+	const friend = friendInputSchema.pick({ name: true });
+	expect(friend.safeParse({ name: '字'.repeat(40) }).success).toBe(true);
+	expect(friend.safeParse({ name: '字'.repeat(41) }).error?.issues[0]?.message).toBe(
+		'最多 40 个字',
+	);
+});
+
+it('读者会点开的网址只收网页地址，已经存下的照样读得出来', () => {
+	const friend = {
+		name: '友',
+		url: 'https://example.com',
+		avatarUrl: null,
+		description: '',
+		sort: 0,
+	};
+	const accepted = {
+		友链: (url: string) => friendInputSchema.safeParse({ ...friend, url }),
+		友链头像: (avatarUrl: string) => friendInputSchema.safeParse({ ...friend, avatarUrl }),
+		规范链接: (canonicalUrl: string) => postPatchSchema.safeParse({ canonicalUrl }),
+		新文章的规范链接: (canonicalUrl: string) =>
+			postCreateSchema.safeParse({ title: '标题', body: '', category: '生活', canonicalUrl }),
+		作者链接: (url: string) =>
+			siteSettingsUpdateSchema.shape.author.safeParse({
+				name: '博主',
+				bio: '',
+				avatar: null,
+				links: [{ label: '链接', url }],
+			}),
+		统计脚本: (scriptUrl: string) =>
+			siteSettingsUpdateSchema.shape.analytics.safeParse({
+				provider: 'umami',
+				scriptUrl,
+				siteId: 'a',
+			}),
+	};
+	for (const [name, check] of Object.entries(accepted)) {
+		for (const url of ['https://example.com/a?b=1', 'http://example.com'])
+			expect(check(url).success, `${name} ${url}`).toBe(true);
+		for (const url of [
+			'javascript:alert(1)',
+			'JavaScript:alert(1)',
+			'data:text/html,1',
+			'ftp://a.b',
+			// 少了两道斜线的，浏览器当成站内的相对地址。
+			'https:example.com',
+		])
+			expect(check(url).success, `${name} ${url}`).toBe(false);
+		expect(check('mailto:me@example.com').success, name).toBe(name === '作者链接');
+	}
+	const stored = { ...friend, id: 'a', version: 1, url: 'ftp://example.com' };
+	expect(friendSchema.safeParse(stored).success).toBe(true);
+
+	const hint = (check: (url: string) => z.ZodSafeParseResult<unknown>, url: string) =>
+		check(url).error?.issues[0]?.message;
+	expect(
+		['', 'example.com', 'ftp://a.b', 'https://a b'].map((v) => hint(accepted.友链, v)),
+	).toEqual([
+		'请填写网址',
+		'网址要以 http:// 或 https:// 开头',
+		'网址要以 http:// 或 https:// 开头',
+		'网址格式不对，例如 https://example.com',
+	]);
+	expect(['', 'me@example.com', 'ftp://a.b'].map((v) => hint(accepted.作者链接, v))).toEqual([
+		'请填写网址',
+		'网址要以 https:// 开头，邮箱要以 mailto: 开头',
+		'网址要以 https:// 开头，邮箱要以 mailto: 开头',
+	]);
 });
 
 it('筛选和批量操作严格校验', () => {

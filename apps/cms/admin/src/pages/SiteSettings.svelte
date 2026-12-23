@@ -82,7 +82,7 @@ function removeLink(index: number) {
 								<Input name={`author.links.${index}.label`} placeholder="例如 GitHub" bind:value={link.label} />
 							</Field>
 							<Field label="网址" error={errors[`author.links.${index}.url`]}>
-								<Input name={`author.links.${index}.url`} placeholder="https://" bind:value={link.url} />
+								<Input name={`author.links.${index}.url`} placeholder="https:// 或 mailto:" bind:value={link.url} />
 							</Field>
 							<Button variant="ghost" size="sm" icon={X} label={`移除第 ${index + 1} 条链接`} onclick={() => removeLink(index)} />
 						</div>

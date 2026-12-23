@@ -38,12 +38,19 @@ export const inputError: z.core.$ZodErrorMap = (issue) => {
 				return `${issue.inclusive ? '不能大于' : '要小于'} ${issue.maximum}`;
 			break;
 		case 'invalid_format':
-			if (issue.format === 'url')
-				return issue.input?.trim() ? '网址格式不对，例如 https://example.com' : empty;
+			if (
+				issue.format === 'url' ||
+				(issue.format === 'regex' && ['website', 'url', 'avatarUrl'].includes(field))
+			) {
+				if (!issue.input?.trim()) return empty;
+				// 带 note 的是地址本身没写坏，只是开头不合要求。
+				if (issue.format === 'url' && !issue.note) return '网址格式不对，例如 https://example.com';
+				return issue.pattern?.includes('mailto')
+					? '网址要以 https:// 开头，邮箱要以 mailto: 开头'
+					: '网址要以 http:// 或 https:// 开头';
+			}
 			if (issue.format === 'regex' && field === 'slug')
 				return issue.input ? '请用小写字母或数字，词之间可以用一个连字符连接' : empty;
-			if (issue.format === 'regex' && ['website', 'url', 'avatarUrl'].includes(field))
-				return '网址要以 http:// 或 https:// 开头';
 			if (issue.format === 'datetime') return '请填写有效的日期和时间';
 			break;
 		case 'invalid_type':

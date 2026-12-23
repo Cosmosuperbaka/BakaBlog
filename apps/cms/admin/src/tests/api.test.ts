@@ -37,7 +37,7 @@ it('表单提示指出缺少的内容、网址写法和当前字段的字数上�
 	const api = createClient({ fetch: send });
 	const friend = { name: '  ', url: 'example.com', avatarUrl: null, description: '', sort: 0 };
 	await expect(api.friendCreate(friend)).rejects.toMatchObject({
-		fields: { name: '请填写名字', url: '网址格式不对，例如 https://example.com' },
+		fields: { name: '请填写名字', url: '网址要以 http:// 或 https:// 开头' },
 	});
 	await expect(
 		api.friendCreate({ ...friend, name: '字'.repeat(41), url: '' }),

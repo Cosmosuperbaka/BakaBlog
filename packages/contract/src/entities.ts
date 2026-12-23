@@ -83,6 +83,9 @@ export const mediaUsageSchema = z.strictObject({
 });
 export type MediaUsage = z.infer<typeof mediaUsageSchema>;
 
+/** 新填的网址只收网页地址：`javascript:` 之类的，读者一点就会在博客域名下执行。读出已存的不看协议，免得一条旧的让整份读不出来。 */
+const webUrl = z.url({ protocol: /^https?$/ });
+
 const postFields = {
 	commentsEnabled: z.boolean(),
 	slug: slugSchema,
@@ -98,7 +101,10 @@ const postFields = {
 	canonicalUrl: z.url().nullable(),
 };
 
-export const postFormSchema = z.strictObject(postFields);
+export const postFormSchema = z.strictObject({
+	...postFields,
+	canonicalUrl: webUrl.nullable(),
+});
 export type PostForm = z.infer<typeof postFormSchema>;
 
 export const postSchema = z.strictObject({
@@ -137,7 +143,7 @@ export const postCreateSchema = z.strictObject({
 	tags: postFields.tags.optional(),
 	cover: postFields.cover.optional(),
 	commentsEnabled: postFields.commentsEnabled.optional(),
-	canonicalUrl: postFields.canonicalUrl.optional(),
+	canonicalUrl: postFormSchema.shape.canonicalUrl.optional(),
 });
 export type PostCreate = z.infer<typeof postCreateSchema>;
 
@@ -219,7 +225,11 @@ export const friendSchema = z.strictObject({
 	...friendFields,
 });
 export type Friend = z.infer<typeof friendSchema>;
-export const friendInputSchema = z.strictObject(friendFields);
+export const friendInputSchema = z.strictObject({
+	...friendFields,
+	url: webUrl,
+	avatarUrl: webUrl.nullable(),
+});
 export type FriendInput = z.infer<typeof friendInputSchema>;
 export const friendUpdateSchema = friendInputSchema.extend(contentPreconditionSchema.shape);
 export type FriendUpdate = z.infer<typeof friendUpdateSchema>;
@@ -313,8 +323,20 @@ export const siteSettingsSchema = z.strictObject({
 	}),
 });
 export type SiteSettings = z.infer<typeof siteSettingsSchema>;
+const { author, analytics } = siteSettingsSchema.shape;
+const authorLink = author.shape.links.element;
+/** 作者的联系方式：网页，或 `mailto:` 开头的邮箱。 */
+const contactUrl = z
+	.string()
+	.trim()
+	.regex(/^(?:https?:\/\/|mailto:)/i)
+	.pipe(z.url());
 export const siteSettingsUpdateSchema = siteSettingsSchema.omit({ version: true }).extend({
 	...contentPreconditionSchema.shape,
+	author: author.extend({
+		links: z.array(authorLink.extend({ url: contactUrl })).max(limits.authorLinks),
+	}),
+	analytics: analytics.unwrap().extend({ scriptUrl: webUrl }).nullable(),
 	/** 改了名的分类，旧名对新名。用着旧名的文章会一起改，不给就当作去掉旧的、另加新的。 */
 	categoryRenames: z.record(categorySchema, categorySchema).default({}),
 });
