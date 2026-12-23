@@ -8,7 +8,9 @@ it('只有会话能配置钩子，触发受来源限制并记录成功与失败'
 	const upstream = vi
 		.fn<typeof fetch>()
 		.mockResolvedValueOnce(new Response(null, { status: 202 }))
-		.mockRejectedValueOnce(new Error(settings.hookUrl));
+		.mockRejectedValueOnce(new Error(settings.hookUrl))
+		.mockResolvedValueOnce(new Response(settings.hookUrl, { status: 404 }))
+		.mockResolvedValueOnce(new Response(settings.hookUrl, { status: 502 }));
 	const f = await fixture(
 		{ hookOrigins: [origin, 'http://hooks.example.com'] },
 		{ fetch: upstream },
@@ -34,11 +36,16 @@ it('只有会话能配置钩子，触发受来源限制并记录成功与失败'
 	expect(first).toMatchObject({ actor: '发文助手', ok: true, httpStatus: 202, trigger: 'manual' });
 	const last = await success(c.deployRecordSchema, f.request('deployTrigger'));
 	expect(last).toMatchObject({ actor: '管理界面', ok: false, httpStatus: null });
-	expect(last.message).not.toContain(settings.hookUrl);
-	expect((await success(c.deployListResponseSchema, f.request('deployList'))).items).toEqual([
-		last,
-		first,
-	]);
+	expect(last.message).toContain('没有连上平台');
+	const refused = await success(c.deployRecordSchema, f.request('deployTrigger'));
+	expect(refused).toMatchObject({ ok: false, httpStatus: 404 });
+	expect(refused.message).toContain('钩子地址可能已经失效');
+	const broken = await success(c.deployRecordSchema, f.request('deployTrigger'));
+	expect(broken).toMatchObject({ ok: false, httpStatus: 502 });
+	expect(broken.message).toContain('稍后再试');
+	const { items } = await success(c.deployListResponseSchema, f.request('deployList'));
+	expect(items).toEqual([broken, refused, last, first]);
+	expect(JSON.stringify(items)).not.toContain(settings.hookUrl);
 	const [url, init] = upstream.mock.calls[0] ?? [];
 	expect(String(url)).toBe(settings.hookUrl);
 	expect(init).toMatchObject({

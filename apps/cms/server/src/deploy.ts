@@ -4,6 +4,12 @@ import { type Documents, transaction } from './db.ts';
 import { type Dependencies, timer } from './deps.ts';
 import { ApiError, invalid, report } from './errors.ts';
 
+/** 平台的回话与异常里可能带着完整的钩子地址，只按状态码给出固定的说法。 */
+function refusal(status: number | null) {
+	if (status === null) return '没有连上平台，检查网络与钩子地址';
+	return status >= 500 ? '平台那边出了错，稍后再试' : '平台没有接受，钩子地址可能已经失效';
+}
+
 export function deployments(deps: Dependencies, store: Documents) {
 	const { db } = deps;
 	const settings = () => store.deploySettings.get('deploy');
@@ -47,7 +53,7 @@ export function deployments(deps: Dependencies, store: Documents) {
 			ok = response.ok;
 			await response.body?.cancel();
 		} catch {
-			/* 上游异常可能包含完整地址，只保存固定结果。 */
+			/* 没连上、超时、被转去别处都算没有结果。 */
 		}
 		const record = {
 			id: deps.newId(),
@@ -55,7 +61,7 @@ export function deployments(deps: Dependencies, store: Documents) {
 			actor,
 			ok,
 			httpStatus,
-			message: ok ? '钩子已接受请求' : '钩子请求失败',
+			message: ok ? '平台已接受请求' : refusal(httpStatus),
 			createdAt: deps.now().toISOString(),
 		};
 		return transaction(db, () => {
