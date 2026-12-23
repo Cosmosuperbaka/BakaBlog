@@ -59,9 +59,19 @@ if (form && input && state && list) {
 		return engine;
 	};
 
+	/** 索引里的正文以题名开头，摘要不再重复一遍。查询结果里可能夹着 <mark>，比较时跳过标签。 */
+	const dropTitle = (html: string, title = '') => {
+		let at = 0;
+		for (const char of title) {
+			while (html[at] === '<') at = html.indexOf('>', at) + 1;
+			if (!html.startsWith(char, at)) return html;
+			at += char.length;
+		}
+		return html.slice(at).replace(/^(?:<\/mark>)?[.\s]*/u, '');
+	};
 	/** 围绕整串查询词截一段正文，命中处加 mark；整串只在标题里时取正文开头。 */
-	const snippet = (content: string, whole: string) => {
-		const text = clean(content);
+	const snippet = ({ content, meta }: PagefindResult, whole: string) => {
+		const text = clean(dropTitle(content, meta.title));
 		const lower = text.toLowerCase();
 		const needle = fold(whole);
 		const at = lower.length === text.length ? lower.indexOf(needle) : -1;
@@ -104,8 +114,11 @@ if (form && input && state && list) {
 		}
 		const excerpt = document.createElement('span');
 		excerpt.className = 'hit__excerpt';
-		if (whole) excerpt.append(snippet(result.content, whole));
-		else excerpt.innerHTML = tidyEnd(result.excerpt.replace(/<(?!\/?mark>)[^>]*>/giu, ''));
+		if (whole) excerpt.append(snippet(result, whole));
+		else
+			excerpt.innerHTML = tidyEnd(
+				dropTitle(result.excerpt.replace(/<(?!\/?mark>)[^>]*>/giu, ''), result.meta.title),
+			);
 		link.append(excerpt);
 		item.append(link);
 		return item;
@@ -192,8 +205,14 @@ if (form && input && state && list) {
 		event.preventDefault();
 		void run(input.value.trim());
 	});
-	input.addEventListener('input', () => void run(input.value.trim()));
+	// 输入法组字途中框里是半截拼音，等选定了字再查。
+	input.addEventListener('input', (event) => {
+		if (!(event as InputEvent).isComposing) void run(input.value.trim());
+	});
+	input.addEventListener('compositionend', () => void run(input.value.trim()));
 	const initial = new URLSearchParams(location.search).get('q')?.trim() ?? '';
 	input.value = initial;
 	if (initial) void run(initial);
+	// 触屏上聚焦会弹出键盘盖住半屏，留给读者自己点。
+	else if (matchMedia('(pointer: fine)').matches) input.focus();
 }
