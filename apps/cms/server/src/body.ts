@@ -32,6 +32,10 @@ export async function readBytes(c: Context, limit: number) {
 			}
 			chunks.push(part.value);
 		}
+	} catch (error) {
+		// 对方传到一半断开了，没有人在等答复，不算服务端出错，不记日志。
+		if (c.req.raw.signal.aborted) throw new ApiError('invalid_input', '请求没有传完');
+		throw error;
 	} finally {
 		reader.releaseLock();
 	}

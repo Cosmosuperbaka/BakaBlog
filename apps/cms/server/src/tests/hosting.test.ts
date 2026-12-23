@@ -1,9 +1,14 @@
+import { once } from 'node:events';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
+import { type AddressInfo, connect } from 'node:net';
 import { join } from 'node:path';
+import { serve } from '@hono/node-server';
 import { expect, it, vi } from 'vitest';
 import { createApp } from '../app.ts';
 import { configuration } from '../config.ts';
-import { failure, fixture } from './fixture.ts';
+import { shutdown } from '../shutdown.ts';
+import { failure, fixture, origin } from './fixture.ts';
 
 it('管理页面回退、缓存、安全响应头和保留路径', async () => {
 	const f = await fixture();
@@ -23,12 +28,6 @@ it('管理页面回退、缓存、安全响应头和保留路径', async () => {
 	expect(await asset.text()).toBe('void 0');
 	for (const path of ['/api/missing', '/media/missing', '/mcp/missing'])
 		await failure(app.request(path), 404, 'not_found');
-	await failure(app.request('/..%2fprivate'), 400, 'invalid_input');
-	await failure(app.request('/..%5cprivate'), 400, 'invalid_input');
-	await failure(f.app.request('/posts/edit/1'), 404, 'not_found');
-});
-it('内部异常记录请求方法、路由与栈位置，响应不泄露细节', async () => {
-	const error = vi.fn();
 	// 升级后还开着的旧页面来要旧脚本，不能拿首页顶替；没有登记过的发现地址也一样。
 	for (const path of [
 		'/app-Old12345.js',
@@ -36,6 +35,12 @@ it('内部异常记录请求方法、路由与栈位置，响应不泄露细节'
 		'/.well-known/oauth-protected-resource',
 	])
 		await failure(app.request(path), 404, 'not_found');
+	await failure(app.request('/..%2fprivate'), 400, 'invalid_input');
+	await failure(app.request('/..%5cprivate'), 400, 'invalid_input');
+	await failure(f.app.request('/posts/edit/1'), 404, 'not_found');
+});
+it('内部异常记录请求方法、路由与栈位置，响应不泄露细节', async () => {
+	const error = vi.fn();
 	const f = await fixture({}, { logger: { error } });
 	await f.login();
 	f.db.exec('DROP TABLE posts');
@@ -83,5 +88,49 @@ it('启动配置写错时说清楚是哪一项，不把钩子地址写进错误�
 	] as const) {
 		expect(() => configuration(env, 80)).toThrow(message);
 		expect(() => configuration(env, 80)).not.toThrow('secret');
+	}
+});
+
+const port = (server: Server) => (server.address() as AddressInfo).port;
+
+it('停机时等传得完的请求，到点还没传完的断开，然后才收尾', async () => {
+	const answers = new Map<string, () => void>();
+	const server = createServer((request, response) => {
+		answers.set(request.url ?? '', () => response.end('好'));
+	}).listen(0, '127.0.0.1');
+	await once(server, 'listening');
+	const quick = fetch(`http://127.0.0.1:${port(server)}/quick`);
+	const stuck = fetch(`http://127.0.0.1:${port(server)}/stuck`);
+	const failed = expect(stuck).rejects.toThrow();
+	await vi.waitFor(() => expect(answers.size).toBe(2));
+	const finish = vi.fn(async () => {});
+	const stopped = shutdown(server, finish, 50);
+	answers.get('/quick')?.();
+	expect(await (await quick).text()).toBe('好');
+	expect(finish).not.toHaveBeenCalled();
+	await stopped;
+	await failed;
+	expect(finish).toHaveBeenCalledTimes(1);
+});
+
+it('请求传到一半断开，不当作服务端出错', async () => {
+	const error = vi.fn();
+	const f = await fixture({}, { logger: { error } });
+	const server = serve({ fetch: f.app.fetch, port: 0, hostname: '127.0.0.1' }) as Server;
+	try {
+		await once(server, 'listening');
+		const socket = connect(port(server), '127.0.0.1');
+		const seen = once(server, 'request');
+		socket.write(
+			`POST /api/auth/login HTTP/1.1\r\nHost: x\r\nOrigin: ${origin}\r\nContent-Type: application/json\r\nContent-Length: 99\r\n\r\n{`,
+		);
+		const [, response] = await seen;
+		const closed = once(response, 'close');
+		socket.destroy();
+		await closed;
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		expect(error).not.toHaveBeenCalled();
+	} finally {
+		server.close();
 	}
 });

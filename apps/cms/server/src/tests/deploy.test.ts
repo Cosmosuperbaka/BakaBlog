@@ -66,7 +66,8 @@ it('提交后合并公开变更，失败保留待部署状态，新变更不会�
 		{
 			fetch: upstream,
 			schedule: (job, delay) => {
-				if (delay === 86400000) return () => {};
+				// 每日维护与停机期限不归这里管。
+				if ([86_400_000, 5000].includes(delay)) return () => {};
 				// 停笔一秒后发，或失败一分钟后重试。
 				expect([1000, 60_000]).toContain(delay);
 				jobs.add(job);
@@ -551,4 +552,22 @@ it('已发布的文章移入回收站，也算未同步并触发部署', async (
 	expect(pendingChanges).toBe(1);
 	await f.advance(1000);
 	expect(calls).toHaveLength(2);
+});
+
+it('停机时钩子一直不回，最多再等五秒', async () => {
+	let hung: AbortSignal | null | undefined;
+	const { f, publish } = await automatic(() => 200);
+	f.deps.fetch = (_url, init) =>
+		new Promise((_resolve, reject) => {
+			hung = init?.signal;
+			hung?.addEventListener('abort', () => reject(hung?.reason));
+		});
+	await publish();
+	const closed = f.app.close();
+	await vi.waitFor(() => expect(hung).toBeDefined());
+	await f.advance(4999);
+	expect(hung?.aborted).toBe(false);
+	await f.advance(1);
+	expect(hung?.aborted).toBe(true);
+	await closed;
 });

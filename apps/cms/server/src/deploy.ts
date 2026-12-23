@@ -45,6 +45,8 @@ export function deployments(deps: Dependencies, store: Documents) {
 	const schedule = deps.schedule ?? timer;
 	const active = new Set<Promise<void>>();
 	let closing = false;
+	/** 停机后在途的请求最多再等五秒，没送到的重启后会补发。 */
+	const stopping = new AbortController();
 	function target(value: string) {
 		const url = new URL(value);
 		if (
@@ -76,7 +78,7 @@ export function deployments(deps: Dependencies, store: Documents) {
 				const response = await deps.fetch(url, {
 					method: 'POST',
 					redirect: 'error',
-					signal: AbortSignal.timeout(10000),
+					signal: AbortSignal.any([AbortSignal.timeout(10_000), stopping.signal]),
 				});
 				httpStatus = response.status;
 				ok = response.ok;
@@ -219,11 +221,13 @@ export function deployments(deps: Dependencies, store: Documents) {
 		},
 		async close() {
 			closing = true;
+			const cancel = schedule(async () => stopping.abort(), 5000);
 			for (const [key, batch] of pending) {
 				batch.cancel();
 				await sendPending(key);
 			}
 			await Promise.all(active);
+			cancel();
 		},
 	};
 }

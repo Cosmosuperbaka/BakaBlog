@@ -1,10 +1,12 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
+import type { Server } from 'node:http';
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { serve } from '@hono/node-server';
 import { createApp } from './app.ts';
 import { configuration } from './config.ts';
+import { shutdown } from './shutdown.ts';
 
 const { env } = process;
 const dataDir = resolve(env.CMS_DATA_DIR ?? 'data');
@@ -21,15 +23,15 @@ const app = createApp({
 	randomBytes,
 	config,
 });
-const server = serve({ fetch: app.fetch, port });
+const server = serve({ fetch: app.fetch, port }) as Server;
 let stopping = false;
-function shutdown() {
+function stop() {
 	if (stopping) return;
 	stopping = true;
-	server.close(async () => {
+	void shutdown(server, async () => {
 		await app.close();
 		db.close();
 	});
 }
-process.on('SIGTERM', shutdown);
-process.on('SIGINT', shutdown);
+process.on('SIGTERM', stop);
+process.on('SIGINT', stop);
