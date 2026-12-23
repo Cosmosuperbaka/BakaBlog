@@ -1,4 +1,5 @@
-import type { ActivityAction, DeployRecord } from '@bakablog/contract';
+import type { Activity, ActivityAction, DeployRecord } from '@bakablog/contract';
+import { editPath } from '../lib/admin.svelte.ts';
 
 export { actionLabel } from '@bakablog/contract';
 
@@ -7,6 +8,11 @@ export function actionTone(action: ActivityAction): 'danger' | 'ok' | 'neutral' 
 	if (/delete|purge|failed/.test(action)) return 'danger';
 	if (/publish$/.test(action) && !action.endsWith('unpublish')) return 'ok';
 	return 'neutral';
+}
+
+/** 对着文章做的事，给出那篇的编辑页；移进回收站和永久删除的打不开，不给。 */
+export function subjectLink({ action, subjectId }: Pick<Activity, 'action' | 'subjectId'>) {
+	return subjectId && /^post\.(?!trash|purge)/.test(action) ? editPath(subjectId) : null;
 }
 
 export const deployTrigger: Record<DeployRecord['trigger'], string> = {

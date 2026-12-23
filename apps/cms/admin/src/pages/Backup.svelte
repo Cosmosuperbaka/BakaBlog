@@ -3,16 +3,21 @@ import Download from '@lucide/svelte/icons/download';
 import FileJson from '@lucide/svelte/icons/file-json';
 import FileText from '@lucide/svelte/icons/file-text';
 import Images from '@lucide/svelte/icons/images';
+import { onMount } from 'svelte';
 import Feedback from '../components/Feedback.svelte';
+import { bytes } from '../components/time.ts';
 import Button from '../components/ui/Button.svelte';
 import Notice from '../components/ui/Notice.svelte';
 import { toast } from '../components/ui/overlays.svelte.ts';
 import Panel from '../components/ui/Panel.svelte';
 import { paths } from '../lib/admin.svelte.ts';
-import { api } from '../lib/app.ts';
+import { admin, api } from '../lib/app.ts';
 import { backup } from '../lib/operations.svelte.ts';
 
 const model = backup(api);
+const stats = $derived(admin.summary.stats);
+// 刚传过图的，概况里的张数还是旧的。
+onMount(() => void admin.summary.load());
 
 async function download() {
 	if (await model.download()) toast('备份已生成，浏览器正在保存');
@@ -32,7 +37,7 @@ async function download() {
 			</li>
 			<li>
 				<Images size={20} strokeWidth={1.5} aria-hidden="true" />
-				<div><strong>媒体文件</strong><span>上传过的全部图片，保持原文件。</span></div>
+				<div><strong>媒体文件</strong><span>上传过的全部图片，保持原文件。{#if stats?.media}共 {stats.media}&nbsp;张，{bytes(stats.mediaBytes)}。{/if}</span></div>
 			</li>
 		</ul>
 		<div class="act">

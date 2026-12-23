@@ -2,7 +2,7 @@
 import { activityListQuerySchema } from '@bakablog/contract';
 import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 import { onMount } from 'svelte';
-import { actionLabel, actionTone } from '../components/activity.ts';
+import { actionLabel, actionTone, subjectLink } from '../components/activity.ts';
 import Feedback from '../components/Feedback.svelte';
 import Pager from '../components/Pager.svelte';
 import SearchBox from '../components/SearchBox.svelte';
@@ -44,11 +44,12 @@ onMount(() => {
 						<tr><th>时间</th><th>操作者</th><th>做了什么</th><th>对象</th></tr>
 					{/snippet}
 					{#each list.items as item (item.id)}
+						{@const link = subjectLink(item)}
 						<tr>
 							<td class="nowrap muted"><time datetime={item.createdAt} title={fullTime(item.createdAt)}>{when(item.createdAt)}</time></td>
 							<td class="nowrap">{item.actor}</td>
 							<td class={['nowrap act', actionTone(item.action)]}>{actionLabel[item.action]}</td>
-							<td class="subject">{#if item.subject}「{item.subject}」{:else}<span class="none">—</span>{/if}</td>
+							<td class="subject">{#if link}<a href={link}>{item.subject || '（无标题）'}</a>{:else if item.subject}{item.subject}{:else}<span class="none">—</span>{/if}</td>
 						</tr>
 					{/each}
 				</Table>

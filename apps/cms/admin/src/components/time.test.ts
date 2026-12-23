@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { actionTone } from './activity.ts';
+import { actionTone, subjectLink } from './activity.ts';
 import { bytes, stamp, when } from './time.ts';
 
 describe('when', () => {
@@ -34,6 +34,17 @@ describe('bytes', () => {
 		expect(bytes(512)).toBe('512 B');
 		expect(bytes(73097)).toBe('71 KB');
 		expect(bytes(5 * 1024 * 1024 + 300 * 1024)).toBe('5.3 MB');
+	});
+});
+
+describe('subjectLink', () => {
+	it('还打得开的文章给编辑页，移走了的和别的对象不给', () => {
+		expect(subjectLink({ action: 'post.update', subjectId: 'a' })).toBe('/posts/a');
+		expect(subjectLink({ action: 'post.revision_restore', subjectId: 'a' })).toBe('/posts/a');
+		expect(subjectLink({ action: 'post.trash', subjectId: 'a' })).toBeNull();
+		expect(subjectLink({ action: 'post.purge', subjectId: 'a' })).toBeNull();
+		expect(subjectLink({ action: 'friend.update', subjectId: 'a' })).toBeNull();
+		expect(subjectLink({ action: 'post.update', subjectId: null })).toBeNull();
 	});
 });
 
