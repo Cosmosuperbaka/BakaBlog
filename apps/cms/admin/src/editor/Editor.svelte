@@ -3,13 +3,13 @@ import type { Snippet } from 'svelte';
 import { untrack } from 'svelte';
 import '@bakablog/design/prose.css';
 import './visual/visual.css';
-import { sourceSurface } from './cm/surface.ts';
 import { linkTarget } from './link.ts';
 import LinkBox from './parts/LinkBox.svelte';
 import PreviewDialog from './parts/PreviewDialog.svelte';
 import SlashMenu from './parts/SlashMenu.svelte';
 import Toolbar from './parts/Toolbar.svelte';
 import { filterSlash, type SlashItem, slashItems, slashMenuId, slashOptionId } from './slash.ts';
+import type { MakeSurface } from './surfaces.ts';
 import type {
 	Active,
 	EditorMode,
@@ -22,15 +22,15 @@ import type {
 	Surface,
 	SurfaceHost,
 } from './types.ts';
-import { visualSurface } from './visual/surface.ts';
 
 /**
  * 正文编辑器：可视与 Markdown 两种编辑面共用工具条、插入菜单与预览，值始终是 Markdown。
- * 切换模式时由当前的正文重建编辑面，光标留在同一行。
+ * 换了编辑面就由当前的正文重建，光标留在同一行。编辑面由外面取好送进来。
  */
 let {
 	value = $bindable(),
-	mode = 'visual',
+	mode,
+	make,
 	previewing = $bindable(false),
 	attributes,
 	placeholder = '',
@@ -47,7 +47,8 @@ let {
 	online,
 }: {
 	value: string;
-	mode?: EditorMode;
+	mode: EditorMode;
+	make: MakeSurface;
 	previewing?: boolean;
 	/** 写在可编辑元素上的属性：字段名与标签关联。 */
 	attributes: Record<string, string>;
@@ -124,13 +125,13 @@ const host: SurfaceHost = {
 };
 
 $effect(() => {
-	const make = mode === 'visual' ? visualSurface : sourceSurface;
+	const build = make;
 	return untrack(() => {
 		const again = line > 1;
 		const at = line;
 		// ProseMirror 销毁后会把类名与 contenteditable 留在挂载的元素上，所以每次都给一个新的。
 		const target = place.appendChild(document.createElement('div'));
-		const made = make(target, value, host);
+		const made = build(target, value, host);
 		emitted = value;
 		surface = made;
 		if (again) made.reveal(at);

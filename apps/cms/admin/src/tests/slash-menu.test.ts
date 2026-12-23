@@ -4,8 +4,10 @@ import { runScopeHandlers, EditorView as SourceView } from '@codemirror/view';
 import type { EditorView as VisualView } from 'prosemirror-view';
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { sourceSurface } from '../editor/cm/surface.ts';
 import Editor from '../editor/Editor.svelte';
 import type { EditorMode } from '../editor/types.ts';
+import { visualSurface } from '../editor/visual/surface.ts';
 
 // 测试进程默认解析到服务端入口，挂载组件需要客户端的生命周期。
 vi.mock('svelte', async () => {
@@ -80,6 +82,7 @@ describe.each<EditorMode>(['visual', 'source'])('%s 模式的斜杠菜单', (mod
 			props: {
 				value: '',
 				mode,
+				make: mode === 'visual' ? visualSurface : sourceSurface,
 				attributes: { role: 'textbox' },
 				media: new Map(),
 				posts: new Map(),

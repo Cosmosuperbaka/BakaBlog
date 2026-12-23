@@ -1,6 +1,7 @@
 <script lang="ts">
 import type { LintIssue } from '@bakablog/contract';
 import { onMount, type Snippet } from 'svelte';
+import { loadSurface, type MakeSurface, prefetchSurface } from '../editor/surfaces.ts';
 import type { EditorMode, PickedImage } from '../editor/types.ts';
 import { admin } from '../lib/app.ts';
 import { mediaIndex } from '../lib/media-index.svelte.ts';
@@ -55,9 +56,35 @@ const modes: { value: EditorMode; label: string }[] = [
 	{ value: 'source', label: 'Markdown' },
 ];
 
-// 动态加载编辑器模块；失败（断网、发布后旧分块已换）时给出重试，而不是留一块空白。
-const load = () => import('../editor/Editor.svelte');
+const other = (now: EditorMode): EditorMode => (now === 'visual' ? 'source' : 'visual');
+/** 正在用的编辑面。mode 是想要的方式，新的取回来以前两者可以不同，原来的一直能写。 */
+let current = $state.raw<{ mode: EditorMode; make: MakeSurface }>();
+// 动态加载编辑器与编辑面；失败（断网、发布后旧分块已换）时给出重试，而不是留一块空白。
+async function load() {
+	const now = mode;
+	const [{ default: Editor }, make] = await Promise.all([
+		import('../editor/Editor.svelte'),
+		loadSurface(now),
+	]);
+	current = { mode: now, make };
+	prefetchSurface(other(now));
+	return Editor;
+}
 let editor = $state(load());
+$effect(() => {
+	const next = mode;
+	if (!current || next === current.mode) return;
+	loadSurface(next).then(
+		(make) => {
+			if (mode === next) current = { mode: next, make };
+		},
+		() => {
+			if (mode !== next || !current) return;
+			mode = current.mode;
+			toast('另一种编辑方式没有载入，先留在这里。检查网络后再切一次。', 'danger');
+		},
+	);
+});
 let instance = $state<{ locate(line: number): void; focus(): void }>();
 
 export function locate(line: number) {
@@ -95,26 +122,29 @@ onMount(() => {
 	</div>
 	{#await editor}
 		<Skeleton block="24rem" label="正在载入编辑器" />
-	{:then { default: Editor }}
-		<Editor
-			bind:this={instance}
-			bind:value
-			bind:previewing
-			{mode}
-			attributes={{ name, role: 'textbox', 'aria-multiline': 'true', 'aria-labelledby': `${uid}-label` }}
-			{placeholder}
-			{issues}
-			{title}
-			{status}
-			{header}
-			{online}
-			{pickMedia}
-			upload={mediaIndex.upload}
-			notify={(message) => toast(message, 'danger')}
-			media={siteIndex.media}
-			posts={siteIndex.posts}
-			readerOrigin={admin.readerOrigin}
-		/>
+	{:then Editor}
+		{#if current}
+			<Editor
+				bind:this={instance}
+				bind:value
+				bind:previewing
+				mode={current.mode}
+				make={current.make}
+				attributes={{ name, role: 'textbox', 'aria-multiline': 'true', 'aria-labelledby': `${uid}-label` }}
+				{placeholder}
+				{issues}
+				{title}
+				{status}
+				{header}
+				{online}
+				{pickMedia}
+				upload={mediaIndex.upload}
+				notify={(message) => toast(message, 'danger')}
+				media={siteIndex.media}
+				posts={siteIndex.posts}
+				readerOrigin={admin.readerOrigin}
+			/>
+		{/if}
 	{:catch}
 		<Notice tone="danger" title="编辑器没有载入">
 			<p>网络不太稳，或者后台刚刚更新过。重试一次，仍不行就刷新页面。</p>
