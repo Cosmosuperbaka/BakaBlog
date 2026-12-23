@@ -14,6 +14,7 @@ export const scopeInfo: Record<TokenScope, { label: string; hint: string }> = {
 	'media:write': { label: '上传媒体', hint: '只上传图片，不能改动文章。' },
 	'comments:read': { label: '读取留言', hint: '查看留言列表，不能审核。' },
 	'comments:write': { label: '审核留言', hint: '批准、标为垃圾、以站主身份回复。' },
+	'site:build': { label: '构建前台', hint: '给构建前台用：只取得到已公开的内容，读不到草稿。' },
 	'site:deploy': { label: '触发部署', hint: '读取部署记录并手动触发部署。' },
 };
 

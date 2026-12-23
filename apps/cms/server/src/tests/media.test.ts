@@ -204,7 +204,7 @@ it('快照只导出当前公开版本的内容及其引用，管理端删除检�
 			},
 		}),
 	);
-	const auth = `Bearer ${(await f.token(['content:read'])).token}`;
+	const auth = `Bearer ${(await f.token(['site:build'])).token}`;
 	const snapshot = await success(
 		contract.exportSnapshotSchema,
 		f.request('exportSnapshot', { auth }),

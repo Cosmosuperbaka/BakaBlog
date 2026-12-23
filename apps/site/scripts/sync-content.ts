@@ -13,12 +13,18 @@ import { cache, output, save } from './files.ts';
 import { publishImages } from './images.ts';
 import { publishCards } from './share.ts';
 
+const reasons: Record<number, string> = {
+	401: 'CMS_TOKEN 抄错了、已经到期或被吊销',
+	403: 'CMS_TOKEN 没有「构建前台」权限，请到后台新建一枚带这项权限的',
+};
+
 async function fromCms(base: string, token?: string) {
-	if (!token) throw new Error('配置了 CMS_URL 时还需要 CMS_TOKEN（只读令牌）');
+	if (!token) throw new Error('配置了 CMS_URL 时还需要 CMS_TOKEN，用只带「构建前台」权限的令牌');
 	const response = await buildFetch(new URL(buildPath('exportSnapshot'), base), {
 		headers: { Authorization: `Bearer ${token}` },
 	});
-	if (!response.ok) throw new Error(`拉取内容快照失败：HTTP ${response.status}`);
+	if (!response.ok)
+		throw new Error(`拉取内容快照失败：${reasons[response.status] ?? `HTTP ${response.status}`}`);
 	return exportSnapshotSchema.parse(await response.json());
 }
 

@@ -383,6 +383,7 @@ export const tokenScopeSchema = z.enum([
 	'content:write',
 	'content:publish',
 	'media:write',
+	'site:build',
 	'site:deploy',
 ]);
 export type TokenScope = z.infer<typeof tokenScopeSchema>;

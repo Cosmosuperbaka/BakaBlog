@@ -145,6 +145,21 @@ it('换口令或重新生成散列后，旧的会话和设备凭据都失效', a
 	expect(await stats(jar(next))).toBe(200);
 });
 
+it('构建前台的令牌只取得到公开内容的快照，别的令牌取不到', async () => {
+	const f = await fixture();
+	await f.login();
+	const build = `Bearer ${(await f.token(['site:build'])).token}`;
+	await success(contract.exportSnapshotSchema, f.request('exportSnapshot', { auth: build }));
+	for (const [name, { access }] of Object.entries(contract.routes)) {
+		if (access === 'public' || access === 'site:build') continue;
+		const params = { id: 'unknown', revisionId: 'unknown', slug: 'unknown', key: 'about' };
+		const send = f.request(name as contract.RouteName, { params, auth: build });
+		await failure(send, 403, 'forbidden');
+	}
+	const agent = `Bearer ${(await f.token(['content:read'])).token}`;
+	await failure(f.request('exportSnapshot', { auth: agent }), 403, 'forbidden');
+});
+
 it('哈希里写着算它的代价，调高以后旧的照样能验证；格式不对就不启动', async () => {
 	const { verifyPassword: verify } =
 		await vi.importActual<typeof import('../password.ts')>('../password.ts');

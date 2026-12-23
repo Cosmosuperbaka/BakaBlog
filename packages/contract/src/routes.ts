@@ -127,7 +127,8 @@ export const routes = {
 	backupDownload: route('GET', '/api/backup', 'session'),
 
 	stats: route('GET', '/api/stats', 'content:read'),
-	exportSnapshot: route('GET', '/api/export', 'content:read'),
+	/** 构建前台用的令牌放在托管平台上，只给它看得到公开内容的权限。 */
+	exportSnapshot: route('GET', '/api/export', 'site:build'),
 } as const satisfies Record<string, RouteDef>;
 
 export type RouteName = keyof typeof routes;
