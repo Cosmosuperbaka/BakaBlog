@@ -1,5 +1,5 @@
-import { createHash } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 export function digest(input: Buffer | string) {
@@ -14,7 +14,14 @@ export function builtFile(url: string) {
 	return join(dist, decodeURIComponent(url), url.endsWith('/') ? 'index.html' : '');
 }
 
+/** 写完整了才换上正式的文件名。缓存只看文件在不在，写到一半的不能留下来冒充。 */
 export function save(path: string, data: string | Buffer) {
 	mkdirSync(dirname(path), { recursive: true });
-	writeFileSync(path, data);
+	const temporary = `${path}.${randomUUID()}.tmp`;
+	try {
+		writeFileSync(temporary, data);
+		renameSync(temporary, path);
+	} finally {
+		rmSync(temporary, { force: true });
+	}
 }
