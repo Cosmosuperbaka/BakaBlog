@@ -23,9 +23,11 @@ import Select from '../components/ui/Select.svelte';
 import Skeleton from '../components/ui/Skeleton.svelte';
 import { admin, api } from '../lib/app.ts';
 import { canReply, comments } from '../lib/comments.svelte.ts';
+import { guardUnsaved } from '../lib/leave-guard.svelte.ts';
 
 const model = comments(api, admin.summary);
 const { list, action } = model;
+guardUnsaved(() => model.unsent);
 
 let loaded = $state(false);
 let listElement = $state<HTMLElement>();

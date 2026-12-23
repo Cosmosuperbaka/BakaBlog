@@ -7,8 +7,10 @@ import Reply from '@lucide/svelte/icons/reply';
 import Send from '@lucide/svelte/icons/send';
 import Trash2 from '@lucide/svelte/icons/trash-2';
 import Undo2 from '@lucide/svelte/icons/undo-2';
+import { tick } from 'svelte';
 import { editPath } from '../../lib/admin.svelte.ts';
 import { canReply, type comments } from '../../lib/comments.svelte.ts';
+import Feedback from '../Feedback.svelte';
 import { fullTime, when } from '../time.ts';
 import Badge from '../ui/Badge.svelte';
 import Button from '../ui/Button.svelte';
@@ -49,20 +51,35 @@ const statusMeta = {
 const replying = $derived(model.replyTo === item.id);
 const busy = $derived(model.locked);
 const selected = $derived(model.selected.includes(item.id));
+let row = $state<HTMLLIElement>();
 let editor = $state<HTMLTextAreaElement>();
 // 展开回复时把光标放进去，省一次点击。
 $effect(() => {
 	if (replying) editor?.focus();
 });
-const reason = $derived(replying ? model.action.fields.body : undefined);
-
-function send(event: KeyboardEvent) {
+/** 回复框收起后焦点回到这条留言，键盘可以接着往下过；已经转去别处的就不抢。 */
+async function back() {
+	await tick();
+	const active = document.activeElement;
+	if (!active || active === document.body || row?.contains(active))
+		row?.focus({ preventScroll: true });
+}
+function close() {
+	model.startReply(null);
+	void back();
+}
+async function send() {
+	if (await model.reply()) await back();
+}
+function key(event: KeyboardEvent) {
+	// 输入法正在选字，这些键是给它的。
+	if (event.isComposing) return;
 	if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
 		event.preventDefault();
-		void model.reply();
+		void send();
 	} else if (event.key === 'Escape') {
 		event.stopPropagation();
-		model.startReply(null);
+		close();
 	}
 }
 </script>
@@ -71,6 +88,7 @@ function send(event: KeyboardEvent) {
 <li
 	class={['comment', item.status, selected && 'selected']}
 	data-comment={item.id}
+	bind:this={row}
 	tabindex={current ? 0 : -1}
 	aria-label={`${item.nickname}的留言，${statusMeta[item.status].label}`}
 	out:leave
@@ -110,7 +128,7 @@ function send(event: KeyboardEvent) {
 				<Button size="sm" icon={Ban} disabled={busy} onclick={() => moderate('spam')}>拒绝</Button>
 			{/if}
 			{#if canReply(item)}
-				<Button size="sm" icon={Reply} disabled={busy} onclick={() => model.startReply(replying ? null : item.id)}>回复</Button>
+				<Button size="sm" icon={Reply} disabled={busy} onclick={() => (replying ? close() : model.startReply(item.id))}>{!replying && model.drafted(item.id) ? '接着回复' : '回复'}</Button>
 			{/if}
 			{#if item.status !== 'pending'}
 				<Button size="sm" variant="ghost" icon={Undo2} disabled={busy} onclick={() => moderate('pending')}>退回待审</Button>
@@ -124,12 +142,13 @@ function send(event: KeyboardEvent) {
 
 		{#if replying}
 			<div class="reply" transition:fold>
-				<Field label="以站主身份回复" hint="Ctrl + Enter 发送，Esc 取消" error={reason}>
-					<Textarea name="body" rows={3} bind:element={editor} bind:value={model.body} onkeydown={send} />
+				<Field label="以站主身份回复" hint="Ctrl + Enter 发送；Esc 收起，写的字留着" error={model.sending.fields.body}>
+					<Textarea name="body" rows={3} readonly={model.sending.busy} bind:element={editor} bind:value={model.body} onkeydown={key} />
 				</Field>
+				<Feedback task={model.sending} quiet inline />
 				<div class="send">
-					<Button size="sm" variant="ghost" disabled={busy} onclick={() => model.startReply(null)}>取消</Button>
-					<Button size="sm" variant="primary" icon={Send} busy={busy} onclick={() => model.reply()}>发送回复</Button>
+					<Button size="sm" variant="ghost" disabled={model.sending.busy} onclick={close}>收起</Button>
+					<Button size="sm" variant="primary" icon={Send} disabled={busy} busy={model.sending.busy} onclick={send}>发送回复</Button>
 				</div>
 			</div>
 		{/if}

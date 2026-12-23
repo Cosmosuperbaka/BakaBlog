@@ -153,6 +153,58 @@ it('回复限于有公开楼层的已批准读者留言，文章必须仍在发�
 		expect(canReply({ ...post, postStatus })).toBe(false);
 });
 
+it('写到一半的回复按留言记着，刷新、翻页与审核别的留言都不丢，处理掉那条才作废', async () => {
+	const api = createClient();
+	const guest = { ...comment, status: 'approved' as const, floor: 1 };
+	const pages = [[guest, { ...guest, id: 'two' }], [{ ...guest, id: 'three' }]];
+	api.commentList = vi.fn(async (query) => ({
+		items: pages[query?.offset ? 1 : 0] ?? [],
+		total: 21,
+	}));
+	api.stats = vi.fn().mockResolvedValue({ pendingComments: 0 });
+	api.commentStatus = vi.fn();
+	api.commentReply = vi
+		.fn<typeof api.commentReply>()
+		.mockRejectedValueOnce(new ApiError(409, 'conflict', '文章已经撤下'));
+	api.commentDelete = vi.fn().mockResolvedValue({ count: 1 });
+	const model = comments(api, overview(api));
+	await model.apply();
+	model.startReply('one');
+	model.body = '写到一半';
+	expect(model.unsent).toBe(true);
+	await model.apply();
+	await model.moderate('two', 'pending');
+	expect(model.replyTo).toBe('one');
+	expect(model.body).toBe('写到一半');
+	model.startReply('two');
+	expect(model.body).toBe('');
+	model.body = '另一条';
+	await model.go(2);
+	expect(model.replyTo).toBeNull();
+	await model.go(1);
+	expect(['one', 'two', 'three'].map(model.drafted)).toEqual([true, true, false]);
+
+	model.startReply('one');
+	expect(await model.reply()).toBe(false);
+	expect(model.sending.error?.message).toBe('文章已经撤下');
+	expect(model.action.error).toBeNull();
+	expect(model.body).toBe('写到一半');
+	model.startReply(null);
+	expect(model.sending.error).toBeNull();
+	model.startReply('one');
+	expect(await model.reply()).toBe(true);
+	expect(api.commentReply).toHaveBeenLastCalledWith('one', { body: '写到一半' });
+	expect(model.replyTo).toBeNull();
+	expect(model.drafted('one')).toBe(false);
+
+	await model.moderate('two', 'spam');
+	expect(model.unsent).toBe(false);
+	model.startReply('two');
+	model.body = '再写';
+	await model.remove('two');
+	expect(model.unsent).toBe(false);
+});
+
 it('操作记录重新筛选失败时保留原页、总数及错误原因，并提示结果仍属上次查询', async () => {
 	const send = vi.fn().mockImplementation(() =>
 		Response.json({

@@ -20,6 +20,8 @@ export function comments(api: Client, summary: Overview) {
 		const page = await api.commentList(query);
 		if (current !== request) return page;
 		selected = [];
+		// 换了一页，正在回复的那条不在了就收起；写的字按留言记着，回来还在。
+		if (!page.items.some(({ id }) => id === replyTo)) replyTo = null;
 		posts = (page.posts ?? []).map(({ id, title }) => ({
 			value: id,
 			label: title || '（无标题）',
@@ -27,14 +29,17 @@ export function comments(api: Client, summary: Overview) {
 		return page;
 	});
 	const action = new Task();
+	/** 发回复另记一件事：没发出去的原因显示在回复框里，不和审核的混在一起。 */
+	const sending = new Task();
 	let selected = $state.raw<string[]>([]);
 	let replyTo = $state<string | null>(null);
-	let body = $state('');
+	/** 写到一半的回复，按留言记。 */
+	const drafts = $state<Record<string, string>>({});
 	let result = $state<{ kind: 'deleted' | 'approved' | 'spam'; count: number } | null>(null);
 	let owner = $state<'all' | 'guestbook' | 'post'>('all');
 	let postId = $state('');
 	function locked() {
-		return list.busy || action.busy;
+		return list.busy || action.busy || sending.busy;
 	}
 	function validSelection() {
 		if (locked() || !selected.length) return false;
@@ -44,33 +49,36 @@ export function comments(api: Client, summary: Overview) {
 	function batch(status: 'approved' | 'spam') {
 		if (!validSelection()) return Promise.resolve(false);
 		return mutate(async () => {
-			result = { kind: status, ...(await api.commentBatchStatus({ ids: selected, status })) };
+			const ids = selected;
+			result = { kind: status, ...(await api.commentBatchStatus({ ids, status })) };
+			if (status === 'spam') discard(ids);
 		});
 	}
-	function reset() {
-		selected = [];
-		replyTo = null;
-		body = '';
+	/** 留言已经处理掉，写到一半的回复不再需要。 */
+	function discard(ids: readonly string[]) {
+		for (const id of ids) delete drafts[id];
+		if (replyTo && ids.includes(replyTo)) replyTo = null;
 	}
 	function apply() {
-		reset();
+		selected = [];
 		result = null;
 		list.filters.guestbook = owner === 'guestbook' ? 'true' : undefined;
 		// 还没选定文章时保留下拉框的选择，查询不限来源。
 		list.filters.postId = owner === 'post' && postId ? postId : undefined;
 		return list.apply();
 	}
-	function mutate(change: () => Promise<unknown>) {
-		return action.run(async () => {
+	function mutate(change: () => Promise<unknown>, task = action) {
+		return task.run(async () => {
 			result = null;
 			await change();
-			reset();
+			selected = [];
 			await Promise.all([list.load(), summary.load()]);
 		});
 	}
 	return {
 		list,
 		action,
+		sending,
 		apply,
 		get result() {
 			return result;
@@ -96,11 +104,16 @@ export function comments(api: Client, summary: Overview) {
 		get replyTo() {
 			return replyTo;
 		},
+		/** 正在写的那条回复。 */
 		get body() {
-			return body;
+			return (replyTo && drafts[replyTo]) || '';
 		},
 		set body(value) {
-			body = value;
+			if (replyTo) drafts[replyTo] = value;
+		},
+		drafted: (id: string) => !!drafts[id]?.trim(),
+		get unsent() {
+			return Object.values(drafts).some((text) => text.trim());
 		},
 		get owner() {
 			return owner;
@@ -115,7 +128,7 @@ export function comments(api: Client, summary: Overview) {
 			postId = value;
 		},
 		go(page: number) {
-			reset();
+			selected = [];
 			return list.go(page);
 		},
 		select(id: string, checked: boolean) {
@@ -132,22 +145,31 @@ export function comments(api: Client, summary: Overview) {
 			selected = all ? list.items.map(({ id }) => id) : [];
 		},
 		moderate: (id: string, status: CommentStatus) =>
-			mutate(() => api.commentStatus(id, { status })),
+			mutate(async () => {
+				await api.commentStatus(id, { status });
+				if (status === 'spam') discard([id]);
+			}),
+		/** 打开哪一条的回复框，null 是收起。 */
 		startReply(id: string | null) {
-			body = '';
+			sending.error = null;
 			replyTo = id;
 		},
 		reply() {
 			const id = replyTo;
-			if (id) return mutate(() => api.commentReply(id, { body }));
+			if (!id) return Promise.resolve(false);
+			const body = drafts[id] ?? '';
+			return mutate(async () => {
+				await api.commentReply(id, { body });
+				discard([id]);
+			}, sending);
 		},
 		remove(id?: string) {
 			if (!id && !validSelection()) return Promise.resolve(false);
 			return mutate(async () => {
-				const response = id
-					? await api.commentDelete(id)
-					: await api.commentBatchDelete({ ids: selected });
-				result = { kind: 'deleted', count: response.count };
+				const ids = id ? [id] : selected;
+				const { count } = await (id ? api.commentDelete(id) : api.commentBatchDelete({ ids }));
+				result = { kind: 'deleted', count };
+				discard(ids);
 			});
 		},
 		approve: () => batch('approved'),
