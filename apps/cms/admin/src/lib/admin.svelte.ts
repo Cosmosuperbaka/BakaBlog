@@ -61,8 +61,8 @@ export function createAdmin(browser: Window, transport?: Transport) {
 	let version = $state(0);
 	let index = history.state?.index ?? 0;
 	let editor: ReturnType<typeof postEditor> | null = null;
-	let retained: ReturnType<typeof postEditor> | null = null;
-	let retainedPath = '';
+	/** 用着用着会话没了，页面与没存的内容都留着：asking 是登录框开着，later 是站主先把它关上了。 */
+	let lapsed = $state<'asking' | 'later' | null>(null);
 	const api = createClient({ ...(transport && { fetch: transport }), onExpired: expire });
 	const summary = overview(api);
 	const deploy = deployments(api, summary);
@@ -80,17 +80,18 @@ export function createAdmin(browser: Window, transport?: Transport) {
 		sync(remount);
 	}
 	function expire() {
-		if (authenticated && editor?.needsConfirmation) {
-			retained = editor;
-			retainedPath = address();
-			editor.pause();
+		if (authenticated) {
+			// 关上过登录框的，自动保存被拒时不再弹出来打断写作；别的操作被拒才再问。
+			if (lapsed !== 'later' || !editor?.autosaving) lapsed = 'asking';
+			return;
 		}
 		authenticated = false;
-		readerOrigin = null;
 		if (match(location.pathname).page !== 'login')
 			replace(`${paths.login}?next=${encodeURIComponent(address())}`);
 	}
 	function enter() {
+		const returning = lapsed !== null;
+		lapsed = null;
 		authenticated = true;
 		if (route.page === 'login') {
 			const next = new URLSearchParams(location.search).get('next');
@@ -100,10 +101,10 @@ export function createAdmin(browser: Window, transport?: Transport) {
 					? target.pathname + target.search + target.hash
 					: paths.posts,
 			);
-		}
-		if (retained && address() !== retainedPath) {
-			retained.dispose();
-			retained = null;
+		} else if (returning) {
+			// 手上有没存的就原样接着用；没有就把这一页重读一遍，补上刚才没读出来的。
+			if (editor?.needsConfirmation) void editor.resume();
+			else if (!hasUnsaved()) version++;
 		}
 		void summary.load();
 		void deploy.loadStatus();
@@ -127,7 +128,7 @@ export function createAdmin(browser: Window, transport?: Transport) {
 		index = next;
 		sync();
 		if (authenticated === false) expire();
-		else if (authenticated && route.page === 'login') enter();
+		else if (authenticated && !lapsed && route.page === 'login') enter();
 	}
 	function click(event: MouseEvent) {
 		if (
@@ -153,7 +154,7 @@ export function createAdmin(browser: Window, transport?: Transport) {
 	}
 	function beforeUnload(event: BeforeUnloadEvent) {
 		editor?.flushBackup();
-		if (editor?.needsConfirmation || retained?.needsConfirmation || hasUnsaved()) {
+		if (editor?.needsConfirmation || hasUnsaved()) {
 			event.preventDefault();
 			event.returnValue = true;
 		}
@@ -163,10 +164,15 @@ export function createAdmin(browser: Window, transport?: Transport) {
 		if (session.authenticated) {
 			readerOrigin = session.readerOrigin;
 			enter();
-		} else expire();
+		} else if (!lapsed) expire();
 	}
 	function check() {
 		return auth.run(refreshSession);
+	}
+	/** 回到这个标签页：别处可能已经登录、退出，或改动了内容。 */
+	function wake() {
+		if (lapsed) void check();
+		else if (authenticated) void summary.load();
 	}
 	return {
 		api,
@@ -178,6 +184,7 @@ export function createAdmin(browser: Window, transport?: Transport) {
 		pop,
 		beforeUnload,
 		check,
+		wake,
 		get route() {
 			return route;
 		},
@@ -186,6 +193,16 @@ export function createAdmin(browser: Window, transport?: Transport) {
 		},
 		get authenticated() {
 			return authenticated;
+		},
+		/** 登录过期、正等着重新输入密码。 */
+		get expired() {
+			return lapsed === 'asking';
+		},
+		/** 先关上登录框，接着看、接着写。 */
+		postpone() {
+			lapsed = 'later';
+			password = '';
+			auth.error = null;
 		},
 		get readerOrigin() {
 			return readerOrigin;
@@ -213,28 +230,21 @@ export function createAdmin(browser: Window, transport?: Transport) {
 			return auth.run(async () => {
 				await api.logout();
 				authenticated = false;
+				lapsed = null;
 				readerOrigin = null;
 				replace(paths.login);
 			});
 		},
 		openEditor() {
-			const resume = retained && retainedPath === address() ? retained : null;
-			const model =
-				resume ??
-				postEditor(api, route.id ?? null, {
-					created: (id) => replace(editPath(id), false),
-					counted: () => void summary.load(),
-				});
+			const model = postEditor(api, route.id ?? null, {
+				created: (id) => replace(editPath(id), false),
+				counted: () => void summary.load(),
+			});
 			editor = model;
-			retained = null;
 			browser.addEventListener('storage', model.onStorage);
 			return {
 				model,
 				async load() {
-					if (resume) {
-						model.resume();
-						return;
-					}
 					if ((await model.load()) && route.page === 'revisions') {
 						await model.listRevisions();
 						if (route.revisionId) await model.view(route.revisionId);
@@ -243,7 +253,7 @@ export function createAdmin(browser: Window, transport?: Transport) {
 				close() {
 					browser.removeEventListener('storage', model.onStorage);
 					if (editor === model) editor = null;
-					if (retained !== model) model.dispose();
+					model.dispose();
 				},
 			};
 		},

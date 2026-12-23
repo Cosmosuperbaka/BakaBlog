@@ -2,11 +2,13 @@
 import { type Component, onMount } from 'svelte';
 import { MediaQuery } from 'svelte/reactivity';
 import Feedback from './components/Feedback.svelte';
+import LoginForm from './components/LoginForm.svelte';
 import { type Screen, sectionOf, settingsTabs, titles } from './components/shell/nav.ts';
 import PageHead from './components/shell/PageHead.svelte';
 import Sidebar from './components/shell/Sidebar.svelte';
 import Button from './components/ui/Button.svelte';
 import Confirmer from './components/ui/Confirmer.svelte';
+import Dialog from './components/ui/Dialog.svelte';
 import EmptyState from './components/ui/EmptyState.svelte';
 import Skeleton from './components/ui/Skeleton.svelte';
 import Tabs from './components/ui/Tabs.svelte';
@@ -93,7 +95,7 @@ onMount(() => {
 </script>
 
 <svelte:document onclick={admin.click} />
-<svelte:window onpopstate={admin.pop} onbeforeunload={admin.beforeUnload} onfocus={() => admin.authenticated && admin.summary.load()} />
+<svelte:window onpopstate={admin.pop} onbeforeunload={admin.beforeUnload} onfocus={admin.wake} />
 
 {#snippet body()}
 	{#if Current}
@@ -145,7 +147,7 @@ onMount(() => {
 		{/if}
 		<main class="main">
 			<div class="alerts">
-				<Feedback task={admin.auth} quiet />
+				{#if !admin.expired}<Feedback task={admin.auth} quiet />{/if}
 				<Feedback task={admin.summary.task} quiet />
 			</div>
 			{#if inSettings && current}
@@ -164,6 +166,16 @@ onMount(() => {
 		</main>
 	</div>
 {/if}
+<!-- 中途过期：盖在原来的页面上，写到一半的东西都还在下面。 -->
+<Dialog
+	bind:open={() => admin.expired, (open) => open || admin.postpone()}
+	size="sm"
+	title="登录已过期"
+	description="页面还在原处，没保存的也没有丢。重新登录后接着用。"
+	busy={admin.auth.busy}
+>
+	{#if admin.expired}<LoginForm action="登录" />{/if}
+</Dialog>
 <Confirmer />
 <Toaster />
 

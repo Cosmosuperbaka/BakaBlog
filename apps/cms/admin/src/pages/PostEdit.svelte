@@ -138,8 +138,7 @@ function onkeydown(event: KeyboardEvent) {
 	{onkeydown}
 	ononline={() => {
 		offline = false;
-		// 断网时没存上的马上补存，不等下一次敲字。
-		if (model.dirty) model.autosave();
+		void model.resume();
 	}}
 	onoffline={() => (offline = true)}
 />

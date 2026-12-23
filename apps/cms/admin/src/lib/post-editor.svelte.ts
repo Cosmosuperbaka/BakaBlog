@@ -98,6 +98,7 @@ export function postEditor(
 	let categories = $state.raw<string[]>([]);
 	let timer: (() => void) | undefined;
 	let pending: Promise<boolean> | null = null;
+	let autosaving = false;
 	let disposed = false;
 	const changes = $derived(changedKeys(baseline, form));
 	const dirty = $derived(changes.length > 0);
@@ -242,7 +243,17 @@ export function postEditor(
 	function autosave() {
 		if (conflict || untitled || post?.status === 'published') flushBackup();
 		// 发布、定时、撤回途中先不存，免得两次写入撞上同一个序号；动作结束后会再排一次。
-		else if (!action.busy) void save();
+		else if (!action.busy) {
+			autosaving = true;
+			void save().finally(() => {
+				autosaving = false;
+			});
+		}
+	}
+	/** 断过之后接着用（网络恢复、重新登录）：没读出来的先读，没存上的马上补存。 */
+	async function resume() {
+		if (loading.error) await load();
+		if (dirty) autosave();
 	}
 	/** 没存上的在本机留底；连不上服务器时隔一会儿自己再试，不等人发现。 */
 	function rescue() {
@@ -352,7 +363,8 @@ export function postEditor(
 		}
 		return save(intent);
 	}
-	function pause() {
+	/** 关上编辑页：没存上的在本机留底，之后不再写服务端。 */
+	function dispose() {
 		disposed = true;
 		timer?.();
 		flushBackup();
@@ -380,6 +392,7 @@ export function postEditor(
 				? save('updatePublished')
 				: Promise.resolve(false),
 		autosave,
+		resume,
 		flushBackup,
 		onStorage,
 		discardBackup,
@@ -417,6 +430,10 @@ export function postEditor(
 		},
 		get dirty() {
 			return dirty;
+		},
+		/** 正在进行的保存是自动触发的，不是站主按的。 */
+		get autosaving() {
+			return autosaving;
 		},
 		get needsConfirmation() {
 			return dirty || saving.busy || action.busy;
@@ -486,11 +503,6 @@ export function postEditor(
 				return next;
 			});
 		},
-		pause,
-		resume() {
-			disposed = false;
-			changed();
-		},
-		dispose: pause,
+		dispose,
 	};
 }

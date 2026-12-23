@@ -4,9 +4,9 @@ import { buildPath } from '@bakablog/contract';
 import { flushSync, tick } from 'svelte';
 import { expect, it, vi } from 'vitest';
 import { createAdmin, editPath, match, paths, revisionPath } from '../lib/admin.svelte.ts';
-import type { Transport } from '../lib/api.ts';
+import { ApiError, type Transport } from '../lib/api.ts';
 import { leaveMessage } from '../lib/leave-guard.svelte.ts';
-import { published, site } from './post.ts';
+import { original, published, site } from './post.ts';
 import { localBackups } from './storage.ts';
 import { watchEditor, watchGuard } from './watch.svelte.ts';
 
@@ -34,7 +34,7 @@ function environment(path: string, readerOrigin: string | null = null) {
 		},
 	};
 	let authenticated = false;
-	const send: Transport = async (url) => {
+	const send: Transport = async (url, { body, method }) => {
 		if (url === buildPath('login')) authenticated = true;
 		if (url === buildPath('logout')) authenticated = false;
 		if (url === buildPath('session'))
@@ -43,6 +43,8 @@ function environment(path: string, readerOrigin: string | null = null) {
 			return Response.json({ authenticated });
 		if (authenticated && [buildPath('stats'), buildPath('deploySettingsGet')].includes(url))
 			return Response.json({});
+		if (authenticated && url === buildPath('postCreate') && method === 'POST')
+			return Response.json({ ...original, ...JSON.parse(String(body)) });
 		if (url === buildPath('siteSettingsGet')) return Response.json(site);
 		if (url === buildPath('postGet', { id: published.id })) return Response.json(published);
 		return Response.json(
@@ -57,7 +59,17 @@ function environment(path: string, readerOrigin: string | null = null) {
 		admin.password = '测试';
 		await admin.login();
 	}
-	return { admin, confirm, history, location, login, browser, transport };
+	return {
+		admin,
+		confirm,
+		history,
+		location,
+		login,
+		browser,
+		transport,
+		expire: () => (authenticated = false),
+		restore: () => (authenticated = true),
+	};
 }
 
 it('静态与动态路由双向匹配，拒绝额外路径和损坏的转义', () => {
@@ -124,21 +136,109 @@ it('未保存时阻止跳转与关闭，可取消后退，确认后支持前进'
 	expect(admin.route.page).toBe('edit');
 });
 
-it('任一受保护请求失效后只跳一次，重新登录恢复本页未保存的表单', async () => {
-	const { admin, location, login } = environment(editPath(null));
+it('用着用着登录过期：页面与没存的内容留在原处，重新登录后接着用并马上补存', async () => {
+	const readerOrigin = 'https://blog.example.com';
+	const { admin, location, login, expire, transport } = environment(editPath(null), readerOrigin);
 	await admin.start();
 	await login();
-	const first = admin.openEditor();
-	first.model.form.body = '保留我';
+	const editor = admin.openEditor();
+	await editor.load();
+	editor.model.form.title = '写到一半';
+	const { version } = admin;
+	expire();
 	await Promise.allSettled([admin.api.tagList(), admin.api.postList()]);
-	expect(location.searchParams.get('next')).toBe(editPath(null));
-	expect(admin.authenticated).toBe(false);
-	first.close();
+	expect(admin.expired).toBe(true);
+	expect(admin.authenticated).toBe(true);
+	expect(admin.readerOrigin).toBe(readerOrigin);
+	expect(location.pathname).toBe(editPath(null));
+	transport.mockClear();
 	await login();
-	const second = admin.openEditor();
-	await second.load();
-	expect(second.model.form.body).toBe('保留我');
-	second.close();
+	expect(admin.expired).toBe(false);
+	expect(admin.version).toBe(version);
+	await vi.waitFor(() => expect(editor.model.post?.title).toBe('写到一半'));
+	expect(editor.model.dirty).toBe(false);
+	expect(location.pathname).toBe(editPath(original.id));
+	expect(admin.version).toBe(version);
+	editor.close();
+});
+
+it('先关上登录框接着写：自动保存被拒不再弹出来，自己按保存才再问', async () => {
+	const { admin, login, expire } = environment(editPath(null));
+	await admin.start();
+	await login();
+	const editor = admin.openEditor();
+	await editor.load();
+	editor.model.form.title = '写到一半';
+	expire();
+	editor.model.autosave();
+	await vi.waitFor(() => expect(admin.expired).toBe(true));
+	admin.postpone();
+	editor.model.form.body = '接着写';
+	editor.model.autosave();
+	await vi.waitFor(() => expect(editor.model.status).toBe('failed'));
+	expect(admin.expired).toBe(false);
+	expect(await editor.model.save()).toBe(false);
+	expect(admin.expired).toBe(true);
+	editor.close();
+});
+
+it('登录过期时连默认分类都没读到，重新登录后先补读再补存', async () => {
+	const { admin, login, expire } = environment(editPath(null));
+	await admin.start();
+	await login();
+	expire();
+	const settings = admin.api.siteSettingsGet;
+	admin.api.siteSettingsGet = vi
+		.fn(settings)
+		.mockRejectedValueOnce(new ApiError(401, 'unauthenticated', '请登录'));
+	const editor = admin.openEditor();
+	await editor.load();
+	expect(editor.model.categories).toEqual([]);
+	editor.model.form.title = '写到一半';
+	await admin.summary.load();
+	expect(admin.expired).toBe(true);
+	await login();
+	await vi.waitFor(() => expect(editor.model.post?.category).toBe(site.categories[0]));
+	expect(editor.model.dirty).toBe(false);
+	editor.close();
+});
+
+it('登录过期时手上没有要保的内容，登录后把这一页重读一遍；表单没存就不动它', async ({
+	onTestFinished,
+}) => {
+	const { admin, login, expire } = environment(paths.site);
+	await admin.start();
+	await login();
+	const { version } = admin;
+	expire();
+	await admin.summary.load();
+	expect(admin.expired).toBe(true);
+	await login();
+	expect(admin.version).toBe(version + 1);
+	onTestFinished(watchGuard(() => true));
+	await tick();
+	expire();
+	await admin.summary.load();
+	await login();
+	expect(admin.expired).toBe(false);
+	expect(admin.version).toBe(version + 1);
+});
+
+it('登录框可以先关上，下一次被拒时再问；别处登录好了，回到这一页就不用再输', async () => {
+	const { admin, expire, login, restore } = environment(paths.posts);
+	await admin.start();
+	await login();
+	expire();
+	await admin.summary.load();
+	admin.password = '打错了';
+	admin.postpone();
+	expect(admin.expired).toBe(false);
+	expect(admin.password).toBe('');
+	await admin.summary.load();
+	expect(admin.expired).toBe(true);
+	restore();
+	admin.wake();
+	await vi.waitFor(() => expect(admin.expired).toBe(false));
 });
 
 it('登录回跳仅接受本站路径', async () => {
