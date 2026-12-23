@@ -30,7 +30,6 @@ let {
 	status = '',
 	error,
 	header,
-	onsave,
 	online,
 }: {
 	value: string;
@@ -46,7 +45,6 @@ let {
 	/** 正文字段的服务端错误，显示在编辑区下面。 */
 	error?: string | undefined;
 	header?: Snippet | undefined;
-	onsave?: (() => void) | undefined;
 	online?: ((line: number) => void) | undefined;
 } = $props();
 
@@ -108,7 +106,6 @@ onMount(() => {
 			{title}
 			{status}
 			{header}
-			{onsave}
 			{online}
 			{pickMedia}
 			upload={mediaIndex.upload}

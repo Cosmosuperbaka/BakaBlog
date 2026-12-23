@@ -48,21 +48,20 @@ async function reload() {
 	<Notice tone="warn" title="关于页在别处被改过">
 		你写的还在下面，没有丢。可以载入最新的内容重新改，也可以用你的这一份盖过去。
 		{#snippet actions()}
-			<Button size="sm" disabled={model.task.busy} onclick={reload}>重新载入</Button>
-			<Button size="sm" danger busy={model.task.busy} onclick={overwrite}>用我的覆盖</Button>
+			<Button size="sm" disabled={model.saving.busy} busy={model.loading.busy} onclick={reload}>重新载入</Button>
+			<Button size="sm" danger busy={model.saving.busy} disabled={model.loading.busy} onclick={overwrite}>用我的覆盖</Button>
 		{/snippet}
 	</Notice>
-{:else}
-	<Feedback task={model.task} quiet retry={model.form ? undefined : model.load} />
 {/if}
+<Feedback task={model.loading} quiet retry={model.form ? reload : model.load} />
 
 {#if model.form}
 	<p class="lead">
 		开头的引用排成题句，每个二级标题排成一节。{#if model.updatedAt}上次保存于 <time class="latin" datetime={model.updatedAt} title={fullTime(model.updatedAt)}>{stamp(model.updatedAt)}</time>。{/if}
 	</p>
 	<Body name="body" label="关于页正文" bind:value={model.form.body} />
-	<SaveBar dirty={model.dirty} saved={model.saved} busy={model.task.busy} onsave={save} onreset={reload} />
-{:else if !model.task.error}
+	<SaveBar dirty={model.dirty} saved={model.saved} task={model.saving} onsave={save} onreset={model.reset} />
+{:else if !model.loading.error}
 	<Skeleton rows={6} label="正在读取关于页" />
 {/if}
 

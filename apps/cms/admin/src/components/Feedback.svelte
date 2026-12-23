@@ -1,5 +1,6 @@
 <script lang="ts">
 import type { Task } from '../lib/state.svelte.ts';
+import { locateField } from './locate.ts';
 import Button from './ui/Button.svelte';
 import Notice from './ui/Notice.svelte';
 import Waiting from './ui/Waiting.svelte';
@@ -44,12 +45,6 @@ function hasErrorSlot(field: string) {
 			.some((id) => document.getElementById(id)?.classList.contains('error')),
 	);
 }
-
-function locate(field: string) {
-	const target = document.getElementsByName(field)[0];
-	target?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-	target?.focus({ preventScroll: true });
-}
 </script>
 
 {#if task.busy && !quiet}
@@ -68,7 +63,7 @@ function locate(field: string) {
 			<ul class="fields">
 				{#each fields as [field, message] (field)}
 					<li>
-						<button type="button" class="locate" onclick={() => locate(field)}>
+						<button type="button" class="locate" onclick={() => locateField(field)}>
 							<span>{message}</span><code>{field}</code>
 						</button>
 					</li>

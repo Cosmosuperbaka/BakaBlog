@@ -24,18 +24,18 @@ onMount(() => {
 
 <div class="page enter">
 	<p class="lede">这是写给 Agent 的说明书：Agent 在发文前会先读到你的约定，再加上下面由系统给出的写法与已有的标签。</p>
-	<Feedback task={model.task} quiet inline retry={model.load} />
+	<Feedback task={model.loading} quiet retry={model.load} />
 
 	{#if model.form}
 		<div class="layout">
 			<div class="main">
 				<Panel title="我的约定" description="语气、标签怎么用、哪些事要先问你。用 Markdown 写，最多 20000 字。">
-					<div class="editor" inert={model.task.busy}>
+					<div class="editor" inert={model.saving.busy}>
 						<Body name="conventions" label="约定正文" bind:value={model.form.conventions} />
 					</div>
-					{#if model.task.fields.conventions}<p class="error appear" role="alert">{model.task.fields.conventions}</p>{/if}
+					{#if model.saving.fields.conventions}<p class="error appear" role="alert">{model.saving.fields.conventions}</p>{/if}
 				</Panel>
-				<SaveBar dirty={tracker.dirty} saved={model.saved} busy={model.task.busy} label="保存约定" onsave={model.save} onreset={model.load} />
+				<SaveBar dirty={tracker.dirty} saved={model.saved} task={model.saving} label="保存约定" onsave={model.save} onreset={model.reset} />
 			</div>
 
 			<aside class="facts" aria-label="系统给出的事实">
@@ -60,7 +60,7 @@ onMount(() => {
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 			<pre class="syntax" role="region" aria-label="正文写法" tabindex="0">{model.form.syntax}</pre>
 		</Panel>
-	{:else if model.task.busy || !model.task.error}
+	{:else if !model.loading.error}
 		<Panel title="我的约定"><Skeleton rows={6} /></Panel>
 	{/if}
 </div>

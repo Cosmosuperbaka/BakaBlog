@@ -376,6 +376,35 @@ it('关于页冲突时保留输入，可以覆盖；保存途中接着写的字�
 	expect(model.form?.body).toBe('我的，接着写');
 	expect(model.dirty).toBe(true);
 	expect(model.saved).toBe(false);
+	model.reset();
+	expect(model.form?.body).toBe('我的');
+	expect(model.dirty).toBe(false);
+	expect(api.aboutGet).toHaveBeenCalledOnce();
+});
+
+it('设置没存上时重试只再存一次，放弃修改回到上次保存的内容，都不重新读取', async () => {
+	const api = createClient();
+	api.deploySettingsGet = vi.fn(async () => ({ autoDeploy: false, hookUrl: null }));
+	api.deploySettingsUpdate = vi
+		.fn<typeof api.deploySettingsUpdate>()
+		.mockRejectedValueOnce(new ApiError(0, 'network', '网络请求失败'))
+		.mockImplementation(async (data) => data);
+	const settings = deploySettings(api);
+	await settings.load();
+	if (!settings.form) throw new Error('缺少设置');
+	settings.form.autoDeploy = true;
+	expect(await settings.save()).toBe(false);
+	expect(settings.form.autoDeploy).toBe(true);
+	expect(await settings.save()).toBe(true);
+	expect(settings.saved).toBe(true);
+	settings.form.autoDeploy = false;
+	settings.reset();
+	expect(settings.form.autoDeploy).toBe(true);
+	// 放弃之后接着改，不能连「上次保存的内容」一起改掉。
+	settings.form.autoDeploy = false;
+	settings.reset();
+	expect(settings.form.autoDeploy).toBe(true);
+	expect(api.deploySettingsGet).toHaveBeenCalledOnce();
 });
 
 it('令牌必须选权限，部署表单保留服务端字段错误，约定只发送可写部分', async () => {
@@ -392,7 +421,8 @@ it('令牌必须选权限，部署表单保留服务端字段错误，约定只�
 	const settings = deploySettings(api);
 	await settings.load();
 	await settings.save();
-	expect(settings.task.fields.hookUrl).toBe('来源无效');
+	expect(settings.saving.fields.hookUrl).toBe('来源无效');
+	expect(settings.loading.error).toBeNull();
 	const guide = { conventions: '约定', syntax: '只读', tags: [], categories: [] };
 	api.writingGuideGet = async () => guide;
 	api.writingGuideUpdate = vi.fn(async () => guide);

@@ -42,7 +42,6 @@ let {
 	upload,
 	pickMedia,
 	notify,
-	onsave,
 	online,
 }: {
 	value: string;
@@ -63,7 +62,6 @@ let {
 	upload: (file: File) => Promise<PickedImage>;
 	pickMedia: () => Promise<PickedImage | null>;
 	notify: (message: string) => void;
-	onsave?: (() => void) | undefined;
 	online?: ((line: number) => void) | undefined;
 } = $props();
 
@@ -109,7 +107,6 @@ const host: SurfaceHost = {
 		else surface?.closeSlash();
 	},
 	link: (request) => (link = request),
-	save: () => onsave?.(),
 	preview: () => (previewing = !previewing),
 	upload: (file) => upload(file),
 	notify: (message) => notify(message),

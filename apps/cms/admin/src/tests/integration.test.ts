@@ -128,8 +128,8 @@ it('仍有文章在用的分类改名时被拦下，错误落在分类字段上'
 	await api.postCreate({ title: '占用', body: '', category: first });
 	site.form.categories[0] = '改了名字';
 	expect(await site.save()).toBe(false);
-	expect(Object.keys(site.task.fields).every((key) => key.startsWith('categories'))).toBe(true);
-	expect(Object.keys(site.task.fields)).not.toHaveLength(0);
+	expect(Object.keys(site.saving.fields).every((key) => key.startsWith('categories'))).toBe(true);
+	expect(Object.keys(site.saving.fields)).not.toHaveLength(0);
 });
 
 it('同样的冲突文案只在带版本时提供重新载入，重置后清除提示', async () => {

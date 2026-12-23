@@ -71,21 +71,21 @@ async function save() {
 		<Notice tone="warn" title="还没有配置部署钩子">没有钩子就没法通知平台构建，先在下面填好并保存。</Notice>
 	{/if}
 
-	<Feedback task={settings.task} quiet inline retry={settings.load} />
+	<Feedback task={settings.loading} quiet retry={settings.load} />
 	{#if settings.form}
-		<FormSection title="部署钩子" description="内容发布后，由它通知托管平台重新构建前台。" disabled={settings.task.busy}>
+		<FormSection title="部署钩子" description="内容发布后，由它通知托管平台重新构建前台。" disabled={settings.saving.busy}>
 			<OptionalText
 				name="hookUrl"
 				label="钩子地址"
 				placeholder="https://"
 				hint="托管平台给的构建钩子。它等同于密码，谁拿到都能触发构建；换到新的平台要先让服务端放行那个来源。"
-				error={settings.task.fields.hookUrl}
+				error={settings.saving.fields.hookUrl}
 				bind:value={settings.form.hookUrl}
 			/>
 			<Checkbox name="autoDeploy" bind:checked={settings.form.autoDeploy} hint="公开内容变化后自动通知平台，定时发布到点后也会触发。">自动构建</Checkbox>
 		</FormSection>
-		<SaveBar dirty={tracker.dirty} saved={settings.saved} busy={settings.task.busy} onsave={save} onreset={settings.load} />
-	{:else if !settings.task.error}
+		<SaveBar dirty={tracker.dirty} saved={settings.saved} task={settings.saving} onsave={save} onreset={settings.reset} />
+	{:else if !settings.loading.error}
 		<Panel title="部署钩子"><Skeleton rows={3} /></Panel>
 	{/if}
 

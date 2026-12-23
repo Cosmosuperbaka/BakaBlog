@@ -69,7 +69,6 @@ export interface SurfaceHost {
 	slashMove(delta: number): void;
 	slashAccept(): void;
 	link(request: LinkRequest): void;
-	save(): void;
 	preview(): void;
 	upload(file: File): Promise<PickedImage>;
 	notify(message: string): void;

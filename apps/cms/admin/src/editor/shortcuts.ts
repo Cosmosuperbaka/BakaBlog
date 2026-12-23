@@ -21,7 +21,6 @@ export const keys = {
 	quote: 'Mod-Shift-.',
 	codeBlock: 'Mod-Alt-c',
 	footnote: 'Mod-Alt-f',
-	save: 'Mod-s',
 	preview: 'Mod-\\',
 	find: 'Mod-f',
 	replace: 'Mod-h',

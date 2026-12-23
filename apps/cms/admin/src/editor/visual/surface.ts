@@ -427,7 +427,6 @@ export function visualSurface(parent: HTMLElement, text: string, host: SurfaceHo
 					[keys.quote]: actions.quote,
 					[keys.codeBlock]: actions.codeBlock,
 					[keys.footnote]: footnote,
-					[keys.save]: does(host.save),
 					[keys.preview]: does(host.preview),
 					[keys.undo]: undo,
 					[keys.redo]: redo,

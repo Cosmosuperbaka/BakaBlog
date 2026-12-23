@@ -25,7 +25,7 @@ import { siteSettings } from '../lib/settings.svelte.ts';
 const model = siteSettings(api);
 const { site } = model;
 const form = $derived(site.form);
-const errors = $derived(site.task.fields);
+const errors = $derived(site.saving.fields);
 const tracker = trackDirty(() => site.form);
 const linkKeys = rowKeys();
 const verificationKeys = siteSettingsSchema.shape.verification.keyof().options;
@@ -43,10 +43,10 @@ async function save() {
 </script>
 
 <div class="page enter">
-	<Feedback task={site.task} quiet inline retry={site.load} />
+	<Feedback task={site.loading} quiet retry={site.load} />
 
 	{#if form}
-		<FormSection title="站点" description="前台的名字与介绍，也是分享卡片上的文案。" columns={2} disabled={site.task.busy}>
+		<FormSection title="站点" description="前台的名字与介绍，也是分享卡片上的文案。" columns={2} disabled={site.saving.busy}>
 			<Field label="标题" required error={errors.title}><Input name="title" bind:value={form.title} /></Field>
 			<Field label="副标题" error={errors.subtitle}><Input name="subtitle" bind:value={form.subtitle} /></Field>
 			<div class="wide">
@@ -62,17 +62,17 @@ async function save() {
 			</Field>
 		</FormSection>
 
-		<FormSection title="分类" description="每篇文章归在一个分类下。" disabled={site.task.busy}>
+		<FormSection title="分类" description="每篇文章归在一个分类下。" disabled={site.saving.busy}>
 			<CategoryList bind:value={form.categories} {errors} />
 		</FormSection>
 
-		<FormSection title="互动" description="读者能在前台做什么。" columns={2} disabled={site.task.busy}>
+		<FormSection title="互动" description="读者能在前台做什么。" columns={2} disabled={site.saving.busy}>
 			<Checkbox name="commentsEnabled" bind:checked={form.commentsEnabled} hint="关闭后，各篇文章下都不再接收新留言。">允许文章留言</Checkbox>
 			<Checkbox name="guestbookEnabled" bind:checked={form.guestbookEnabled} hint="关于页底部的留言板是否接收新留言。">开放留言板</Checkbox>
 			<Checkbox name="friendApplyEnabled" bind:checked={form.friendApplyEnabled} hint="友链页底部的申请表单；关闭后只能由你手动添加。">接受友链申请</Checkbox>
 		</FormSection>
 
-		<FormSection title="作者" description="署名与简介，出现在文章末尾与关于页。" columns={2} disabled={site.task.busy}>
+		<FormSection title="作者" description="署名与简介，出现在文章末尾与关于页。" columns={2} disabled={site.saving.busy}>
 			<Field label="名字" required error={errors['author.name']}><Input name="author.name" bind:value={form.author.name} /></Field>
 			<Field label="简介" error={errors['author.bio']}><Input name="author.bio" bind:value={form.author.bio} /></Field>
 			<div class="wide"><MediaRef name="author.avatar" label="头像" bind:value={form.author.avatar} {errors} /></div>
@@ -100,7 +100,7 @@ async function save() {
 			</div>
 		</FormSection>
 
-		<FormSection title="页脚" description="留空的项不显示。" columns={2} disabled={site.task.busy}>
+		<FormSection title="页脚" description="留空的项不显示。" columns={2} disabled={site.saving.busy}>
 			<Field label="ICP 备案号" error={errors['footer.icp']}><Input name="footer.icp" bind:value={form.footer.icp} /></Field>
 			<Field label="公安联网备案号" error={errors['footer.police']}><Input name="footer.police" bind:value={form.footer.police} /></Field>
 			<Field label="建站年份" hint="版权年份从它算起。" error={errors['footer.since']}>
@@ -109,7 +109,7 @@ async function save() {
 			<Field label="附言" error={errors['footer.note']}><Input name="footer.note" bind:value={form.footer.note} /></Field>
 		</FormSection>
 
-		<FormSection title="访问统计" description="只在前台页面上加载所填的脚本。" columns={2} disabled={site.task.busy}>
+		<FormSection title="访问统计" description="只在前台页面上加载所填的脚本。" columns={2} disabled={site.saving.busy}>
 			<div class="wide">
 				<Checkbox checked={!!form.analytics} onchange={(event) => model.analytics(event.currentTarget.checked)} hint="关闭时前台不加载任何统计脚本。">启用访问统计</Checkbox>
 				{#if form.analytics}
@@ -128,7 +128,7 @@ async function save() {
 			</div>
 		</FormSection>
 
-		<FormSection title="搜索引擎验证" description="各站长平台给的验证码，留空即不输出对应标签。" columns={2} disabled={site.task.busy}>
+		<FormSection title="搜索引擎验证" description="各站长平台给的验证码，留空即不输出对应标签。" columns={2} disabled={site.saving.busy}>
 			{#each verificationKeys as key (key)}
 				<Field label={verificationLabels[key]} error={errors[`verification.${key}`]}>
 					<Input name={`verification.${key}`} bind:value={form.verification[key]} />
@@ -136,8 +136,8 @@ async function save() {
 			{/each}
 		</FormSection>
 
-		<SaveBar dirty={tracker.dirty} saved={site.saved} busy={site.task.busy} onsave={save} onreset={site.load} />
-	{:else if site.task.busy || !site.task.error}
+		<SaveBar dirty={tracker.dirty} saved={site.saved} task={site.saving} onsave={save} onreset={site.reset} />
+	{:else if !site.loading.error}
 		<FormSection title="站点"><Skeleton rows={4} /></FormSection>
 	{/if}
 </div>

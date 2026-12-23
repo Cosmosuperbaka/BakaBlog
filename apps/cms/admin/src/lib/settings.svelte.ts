@@ -2,12 +2,21 @@ import type { About, TokenScope } from '@bakablog/contract';
 import { ApiError, type Client } from './api.ts';
 import { Collection, Task, toTimestamp } from './state.svelte.ts';
 
+/** 读取与保存各记各的结果：保存失败后重试只能再存一次，不能变成重新读取，那会冲掉填好的表单。 */
 function settings<Value>(read: () => Promise<Value>, update: (value: Value) => Promise<Value>) {
-	const task = new Task();
+	const loading = new Task();
+	const saving = new Task();
 	let form = $state<Value | null>(null);
+	/** 服务端存着的内容，放弃修改时回到它。 */
+	let source: Value | null = null;
 	let saved = $state<string | null>(null);
+	function fill(value: Value) {
+		source = value;
+		form = structuredClone(value);
+	}
 	return {
-		task,
+		loading,
+		saving,
 		get form() {
 			return form;
 		},
@@ -15,17 +24,21 @@ function settings<Value>(read: () => Promise<Value>, update: (value: Value) => P
 			return saved !== null && saved === JSON.stringify(form);
 		},
 		load: () =>
-			task.run(async () => {
-				form = await read();
+			loading.run(async () => {
+				fill(await read());
 				saved = null;
 			}),
 		save: () =>
-			task.run(async () => {
+			saving.run(async () => {
 				if (!form) return;
 				saved = null;
-				form = await update(form);
+				fill(await update(form));
 				saved = JSON.stringify(form);
 			}),
+		reset() {
+			saving.error = null;
+			if (source) fill(source);
+		},
 	};
 }
 
@@ -61,7 +74,8 @@ export function writingGuide(api: Client) {
  * 由站主决定重新载入，还是以最新序号覆盖。
  */
 export function aboutPage(api: Client) {
-	const task = new Task();
+	const loading = new Task();
+	const saving = new Task();
 	let form = $state<Pick<About, 'body'> | null>(null);
 	let source = $state.raw<About | null>(null);
 	let saved = $state<string | null>(null);
@@ -72,7 +86,7 @@ export function aboutPage(api: Client) {
 		conflict = null;
 	}
 	function write(expectedVersion: number) {
-		return task.run(async () => {
+		return saving.run(async () => {
 			if (!form) return;
 			const { body } = form;
 			saved = null;
@@ -93,7 +107,8 @@ export function aboutPage(api: Client) {
 		});
 	}
 	return {
-		task,
+		loading,
+		saving,
 		get form() {
 			return form;
 		},
@@ -110,10 +125,15 @@ export function aboutPage(api: Client) {
 			return conflict !== null;
 		},
 		load: () =>
-			task.run(async () => {
+			loading.run(async () => {
 				fill(await api.aboutGet());
+				saving.error = null;
 				saved = null;
 			}),
+		reset() {
+			saving.error = null;
+			if (source) fill(source);
+		},
 		save: () => (source ? write(source.version) : Promise.resolve(false)),
 		overwrite: () => (conflict === null ? Promise.resolve(false) : write(conflict)),
 	};

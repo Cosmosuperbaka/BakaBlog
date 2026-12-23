@@ -6,6 +6,7 @@ import X from '@lucide/svelte/icons/x';
 import { onMount, untrack } from 'svelte';
 import Body from '../components/Body.svelte';
 import Feedback from '../components/Feedback.svelte';
+import { isSaveKey } from '../components/keys.ts';
 import BackupPanel from '../components/post/BackupPanel.svelte';
 import CheckPanel from '../components/post/CheckPanel.svelte';
 import ConflictPanel from '../components/post/ConflictPanel.svelte';
@@ -129,12 +130,7 @@ async function publish() {
 }
 
 function onkeydown(event: KeyboardEvent) {
-	if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 's') {
-		// 正文里的保存键由编辑器自己接，这里管标题与右栏。
-		if (event.defaultPrevented) return;
-		event.preventDefault();
-		commit();
-	}
+	if (isSaveKey(event)) commit();
 }
 </script>
 
@@ -233,7 +229,6 @@ function onkeydown(event: KeyboardEvent) {
 					{issues}
 					status={synced}
 					error={errors.body}
-					onsave={commit}
 					online={(at) => (line = at)}
 				>
 					{#snippet header()}

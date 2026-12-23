@@ -103,7 +103,6 @@ export function createExtensions(
 			{ key: keys.quote, run: formatCommands.quote },
 			{ key: keys.codeBlock, run: formatCommands.codeBlock },
 			{ key: keys.footnote, run: formatCommands.footnote },
-			{ key: keys.save, run: run(host.save), preventDefault: true },
 			{ key: keys.preview, run: run(host.preview), preventDefault: true },
 			{ key: keys.replace, run: openSearchPanel, preventDefault: true },
 		]),

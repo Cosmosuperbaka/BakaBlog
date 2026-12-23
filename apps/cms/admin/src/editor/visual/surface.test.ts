@@ -38,7 +38,6 @@ const host: SurfaceHost = {
 	slashMove() {},
 	slashAccept() {},
 	link: (request) => (link = request),
-	save() {},
 	preview() {},
 	upload,
 	notify,
