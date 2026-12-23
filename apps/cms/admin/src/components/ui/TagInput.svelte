@@ -5,7 +5,8 @@ import { useField } from './field.ts';
 import { flow, leave } from './motion.ts';
 
 /**
- * 标签输入：回车、逗号或顿号收下一个标签，退格删掉最后一个，点标签可以拿回来改。
+ * 标签输入：回车、逗号或顿号收下一个标签，从候选里选中的直接收下；退格删掉最后一个，点标签可以拿回来改。
+ * 没收下就去点别处或按保存键的，也先收下，不会漏掉手上这一个。
  * 每枚标签带 name="<name>.<序号>"，接口按 tags.2 这样的路径报错时 Feedback 能定位到它。
  */
 let {
@@ -31,18 +32,28 @@ const bad = $derived(invalid || !!field?.invalid);
 let draft = $state('');
 let input: HTMLInputElement;
 
+const separator = /[,，、\n]/;
 function commit(text = draft) {
 	const parts = text
-		.split(/[,，、\n]/)
+		.split(separator)
 		.map((part) => part.trim())
 		.filter((part) => part && !value.includes(part));
 	for (const part of new Set(parts)) value.push(part);
 	draft = '';
 }
+/** 分隔符看打出来的字，不看按键：中文输入法里的逗号、顿号不会以按键的名字出现。 */
+function typed({ inputType, isComposing }: InputEvent) {
+	if (isComposing) return;
+	// 点中候选时整段换掉；各浏览器报的类型不同，有的干脆不报。
+	const picked = !inputType || inputType === 'insertReplacementText';
+	if (separator.test(draft) || (picked && suggestions.includes(draft))) commit();
+}
 function keydown(event: KeyboardEvent) {
 	if (event.isComposing) return;
-	if (event.key === 'Enter' || event.key === ',' || event.key === '，') {
+	if (event.key === 'Enter') {
 		event.preventDefault();
+		commit();
+	} else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
 		commit();
 	} else if (event.key === 'Backspace' && !draft && value.length) {
 		value.pop();
@@ -79,11 +90,13 @@ function edit(index: number) {
 		placeholder={value.length ? '' : placeholder}
 		list={suggestions.length ? `tags-${uid}` : undefined}
 		autocomplete="off"
+		oninput={(event) => typed(event as unknown as InputEvent)}
+		oncompositionend={() => separator.test(draft) && commit()}
 		onkeydown={keydown}
 		onblur={() => commit()}
 		onpaste={(event) => {
 			const text = event.clipboardData?.getData('text') ?? '';
-			if (/[,，、\n]/.test(text)) {
+			if (separator.test(text)) {
 				event.preventDefault();
 				commit(draft + text);
 			}
@@ -142,8 +155,17 @@ function edit(index: number) {
 		outline: 2px solid var(--focus);
 		outline-offset: -1px;
 	}
+	/* 跟着打的字变宽：行尾还有空就接着排，放不下了才换行。 */
 	.tags .ui-input {
-		flex: 1 0 6rem;
+		flex: 1 1 4rem;
+		min-inline-size: 3rem;
+		max-inline-size: 100%;
 		block-size: 1.75rem;
+	}
+	@supports (field-sizing: content) {
+		.tags .ui-input {
+			flex-basis: auto;
+			field-sizing: content;
+		}
 	}
 </style>
