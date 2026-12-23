@@ -1,7 +1,7 @@
 import type { PostForm } from '@bakablog/contract';
 
 /** 文章表单各字段在界面上的叫法；冲突、备份、历史版本都按这份说。 */
-export const fieldNames = {
+const fieldNames = {
 	commentsEnabled: '开放留言',
 	slug: '地址',
 	title: '标题',

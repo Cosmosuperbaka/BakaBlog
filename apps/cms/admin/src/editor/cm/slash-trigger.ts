@@ -29,7 +29,7 @@ function opened(tr: Transaction): SlashState | null {
 	return found;
 }
 
-export function nextSlash(value: SlashState | null, tr: Transaction): SlashState | null {
+function nextSlash(value: SlashState | null, tr: Transaction): SlashState | null {
 	if (tr.effects.some((e) => e.is(closeSlash))) return null;
 	if (!value) return opened(tr);
 	const from = tr.changes.mapPos(value.from, 1);

@@ -297,7 +297,7 @@ export function insertTable(state: EditorState, markdown: string): TransactionSp
 }
 
 /** 一行里不在反斜杠之后的竖线位置。 */
-export function pipes(text: string): number[] {
+function pipes(text: string): number[] {
 	const out: number[] = [];
 	for (let i = 0; i < text.length; i++) {
 		if (text[i] === '\\') i++;

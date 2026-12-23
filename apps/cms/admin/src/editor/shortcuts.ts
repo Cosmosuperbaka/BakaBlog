@@ -1,6 +1,6 @@
 /** 快捷键：键位写成两种编辑面共用的格式（Mod 在 macOS 上是 Cmd，其余是 Ctrl），显示时再换成各平台的写法。 */
 
-export const isMac =
+const isMac =
 	typeof navigator !== 'undefined' &&
 	/Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent);
 

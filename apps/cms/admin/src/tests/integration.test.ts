@@ -3,11 +3,11 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { buildPath, routes } from '@bakablog/contract';
+import { buildPath, exportSnapshotSchema, type RouteName, routes } from '@bakablog/contract';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { createApp } from '../../../server/src/app.ts';
 import { hashPassword } from '../../../server/src/password.ts';
-import { ApiError, createClient } from '../lib/api.ts';
+import { ApiError, createClient, type Transport } from '../lib/api.ts';
 import { comments } from '../lib/comments.svelte.ts';
 import { friends } from '../lib/friends.svelte.ts';
 import { mediaLibrary } from '../lib/media.svelte.ts';
@@ -64,38 +64,49 @@ async function adminFixture() {
 	expect(await deepLink.text()).toContain('<div id="app">');
 	let cookie = '';
 	const seen = new Set<string>();
-	const api = createClient({
-		fetch: async (path, init) => {
-			const headers = new Headers(init.headers);
-			const reader = [buildPath('commentSubmit'), buildPath('friendApply')].includes(path);
-			if (init.method !== 'GET') headers.set('Origin', reader ? readerOrigin : origin);
-			if (!reader && cookie) headers.set('Cookie', cookie);
-			const response = await app.request(
-				path,
-				{ ...init, headers },
-				{ incoming: { socket: { remoteAddress: '192.0.2.1' } } },
-			);
-			const header = response.headers.get('set-cookie');
-			if (header) cookie = header.split(';')[0] ?? '';
-			if (response.ok) {
-				for (const [name, route] of Object.entries(routes)) {
-					if (
-						route.method === init.method &&
-						new RegExp(`^${route.path.replace(/:\w+/g, '[^/]+')}$`).test(
-							new URL(path, origin).pathname,
-						)
+	const transport: Transport = async (path, init) => {
+		const headers = new Headers(init.headers);
+		const reader = [buildPath('commentSubmit'), buildPath('friendApply')].includes(path);
+		if (init.method !== 'GET') headers.set('Origin', reader ? readerOrigin : origin);
+		if (!reader && cookie) headers.set('Cookie', cookie);
+		const response = await app.request(
+			path,
+			{ ...init, headers },
+			{ incoming: { socket: { remoteAddress: '192.0.2.1' } } },
+		);
+		const header = response.headers.get('set-cookie');
+		if (header) cookie = header.split(';')[0] ?? '';
+		if (response.ok) {
+			for (const [name, route] of Object.entries(routes)) {
+				if (
+					route.method === init.method &&
+					new RegExp(`^${route.path.replace(/:\w+/g, '[^/]+')}$`).test(
+						new URL(path, origin).pathname,
 					)
-						seen.add(name);
-				}
+				)
+					seen.add(name);
 			}
-			return response;
-		},
-	});
+		}
+		return response;
+	};
+	const api = createClient({ fetch: transport });
+	/** 读者投稿与构建前台的请求不走后台的接口层，在这里照样子发。 */
+	async function outside(name: RouteName, data?: object) {
+		const response = await transport(buildPath(name), {
+			method: routes[name].method,
+			...(data && {
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify(data),
+			}),
+		});
+		expect(response.ok, name).toBe(true);
+		return response.json();
+	}
 	expect((await api.session()).authenticated).toBe(false);
 	await expect(api.stats()).rejects.toMatchObject({ status: 401 });
 	expect((await api.login({ password })).authenticated).toBe(true);
 	expect((await api.session()).authenticated).toBe(true);
-	return { api, seen, backups, readerOrigin, hook, upstream };
+	return { api, outside, seen, backups, readerOrigin, hook, upstream };
 }
 
 it('友链在别处改过时保留输入，主动重新载入才替换表单与版本', async () => {
@@ -154,11 +165,10 @@ it('同样的冲突文案只在带版本时提供重新载入，重置后清除�
 });
 
 it('内存 CMS：同源会话、全部管理操作、读者投稿、媒体和备份逐路由联调', async () => {
-	const { api, seen, backups, readerOrigin, hook, upstream } = await adminFixture();
+	const { api, outside, seen, backups, readerOrigin, hook, upstream } = await adminFixture();
 	const media = mediaLibrary(api);
 	const bytes = Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64');
 	const picture = await api.mediaUpload(new File([bytes], '图.gif', { type: 'image/gif' }));
-	expect((await api.mediaFile(picture.id, picture.filename)).size).toBe(bytes.length);
 	await media.list.load();
 	expect(media.list.items[0]).toEqual(picture);
 	const editor = postEditor(api, null);
@@ -172,8 +182,6 @@ it('内存 CMS：同源会话、全部管理操作、读者投稿、媒体和备
 	});
 	expect(await editor.save()).toBe(true);
 	const id = editor.post?.id ?? '';
-	await editor.inspect();
-	expect(editor.check?.stats.words).toBeGreaterThan(0);
 	expect(await editor.publish()).toBe(true);
 	expect(editor.post?.status).toBe('published');
 	await media.remove(picture.id);
@@ -210,10 +218,9 @@ it('内存 CMS：同源会话、全部管理操作、读者投稿、媒体和备
 	await editor.schedule();
 	expect(editor.post?.status).toBe('scheduled');
 	await editor.publish();
-	await api.commentPreflight();
 	const summary = overview(api);
 	const review = comments(api, summary);
-	await api.commentSubmit({ postId: id, body: '你好', nickname: '读者' });
+	await outside('commentSubmit', { postId: id, body: '你好', nickname: '读者' });
 	await summary.load();
 	expect(summary.stats?.pendingComments).toBe(1);
 	review.owner = 'post';
@@ -232,11 +239,12 @@ it('内存 CMS：同源会话、全部管理操作、读者投稿、媒体和备
 		postTitle: editor.form.title,
 	});
 	expect(review.posts).toContainEqual({ value: id, label: editor.form.title });
-	expect((await api.exportSnapshot()).posts[0]?.comments).toHaveLength(2);
+	const snapshot = exportSnapshotSchema.parse(await outside('exportSnapshot'));
+	expect(snapshot.posts[0]?.comments).toHaveLength(2);
 	await review.remove(root);
 	expect(review.result).toEqual({ kind: 'deleted', count: 2 });
 	for (const body of ['留言一', '留言二'])
-		await api.commentSubmit({ postId: null, body, nickname: '访客' });
+		await outside('commentSubmit', { postId: null, body, nickname: '访客' });
 	review.owner = 'guestbook';
 	await review.apply();
 	await review.spamSource(review.list.items[0]?.id ?? '');
@@ -262,7 +270,6 @@ it('内存 CMS：同源会话、全部管理操作、读者投稿、媒体和备
 	await active.remove(id);
 	await trash.purge(id);
 	expect(trash.list.total).toBe(0);
-	await api.tagList();
 	const links = friends(api, summary);
 	Object.assign(links.edit.form, { name: '友链', url: readerOrigin });
 	expect(await links.edit.save()).toBe(true);
@@ -272,9 +279,8 @@ it('内存 CMS：同源会话、全部管理操作、读者投稿、媒体和备
 	expect(await links.edit.save()).toBe(true);
 	await links.edit.remove(friend.id);
 	expect(links.list.items).toEqual([]);
-	await api.friendApplyPreflight();
 	for (const name of ['甲', '乙'])
-		await api.friendApply({ name, url: `https://example.com/${name}`, description: '写作' });
+		await outside('friendApply', { name, url: `https://example.com/${name}`, description: '写作' });
 	await Promise.all([links.applications.load(), summary.load()]);
 	expect(summary.stats?.pendingFriendApplications).toBe(2);
 	const [one, two] = links.applications.items;
@@ -343,6 +349,5 @@ it('内存 CMS：同源会话、全部管理操作、读者投稿、媒体和备
 	expect(log.items[0]?.action).toBe('about.update');
 	expect((await api.logout()).authenticated).toBe(false);
 	expect((await api.session()).authenticated).toBe(false);
-	// 短时上传地址只给 Agent 的命令行用，后台不走这条。
-	expect(seen).toEqual(new Set(Object.keys(routes).filter((name) => name !== 'mediaReceive')));
+	expect(Object.keys(api).filter((name) => !seen.has(name))).toEqual([]);
 });

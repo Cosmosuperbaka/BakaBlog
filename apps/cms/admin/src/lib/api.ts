@@ -73,6 +73,18 @@ interface RequestOptions {
 	transport?: Transport;
 }
 
+/** 不由后台发的请求：读者投稿、构建前台、Agent 与脚本自查和传图；图片由浏览器直接按地址取。 */
+type Elsewhere =
+	| 'commentSubmit'
+	| 'commentPreflight'
+	| 'friendApply'
+	| 'friendApplyPreflight'
+	| 'exportSnapshot'
+	| 'postCheck'
+	| 'tagList'
+	| 'mediaReceive'
+	| 'mediaFile';
+
 export function createClient(options: { fetch?: Transport; onExpired?: () => void } = {}) {
 	const transport = options.fetch ?? fetch;
 	async function request<Output>(
@@ -99,19 +111,12 @@ export function createClient(options: { fetch?: Transport; onExpired?: () => voi
 				status >= 500 ? '服务器出错了，稍后再试' : '服务器的回应和这个页面对不上，刷新后再试',
 			);
 			let data: unknown;
-			if (result.ok && (name === 'mediaFile' || name === 'backupDownload')) {
-				const mime = result.headers.get('content-type')?.split(';')[0];
-				if (
-					name === 'backupDownload'
-						? mime !== 'application/zip'
-						: !contract.mediaMimeSchema.safeParse(mime).success
-				)
-					throw invalid;
-				const file = await result.blob();
-				data =
-					name === 'backupDownload'
-						? { file, missing: Number(result.headers.get(contract.MISSING_MEDIA_HEADER)) }
-						: file;
+			if (result.ok && name === 'backupDownload') {
+				if (result.headers.get('content-type')?.split(';')[0] !== 'application/zip') throw invalid;
+				data = {
+					file: await result.blob(),
+					missing: Number(result.headers.get(contract.MISSING_MEDIA_HEADER)),
+				};
 			} else if (status !== 204) {
 				const text = await result.text();
 				try {
@@ -171,26 +176,11 @@ export function createClient(options: { fetch?: Transport; onExpired?: () => voi
 			request(name, response, { params: { id }, init: json(schema, data) });
 	}
 	const empty = z.void();
-	const binary = z.instanceof(Blob);
-	const archive = z.strictObject({ file: binary, missing: z.int().nonnegative() });
+	const archive = z.strictObject({ file: z.instanceof(Blob), missing: z.int().nonnegative() });
 	return {
 		login: write('login', contract.loginRequestSchema, contract.authResponseSchema),
 		logout: read('logout', contract.authResponseSchema),
 		session: read('session', contract.sessionResponseSchema),
-		commentSubmit: write(
-			'commentSubmit',
-			contract.commentSubmitSchema,
-			contract.submissionReceivedSchema,
-		),
-		commentPreflight: () =>
-			request('commentPreflight', empty, {
-				init: {
-					headers: {
-						'Access-Control-Request-Method': contract.routes.commentSubmit.method,
-						'Access-Control-Request-Headers': 'content-type',
-					},
-				},
-			}),
 		commentList: list(
 			'commentList',
 			contract.commentListQuerySchema,
@@ -220,7 +210,6 @@ export function createClient(options: { fetch?: Transport; onExpired?: () => voi
 		postSlugRelease: (id: string, slug: string) =>
 			request('postSlugRelease', contract.postSchema, { params: { id, slug } }),
 		postSchedule: change('postSchedule', contract.postScheduleSchema, contract.postSchema),
-		postCheck: one('postCheck', contract.postCheckSchema),
 		postRevisionList: one('postRevisionList', contract.postRevisionListResponseSchema),
 		postRevisionGet: (id: string, revisionId: string) =>
 			request('postRevisionGet', contract.postRevisionSchema, { params: { id, revisionId } }),
@@ -244,20 +233,6 @@ export function createClient(options: { fetch?: Transport; onExpired?: () => voi
 		friendCreate: write('friendCreate', contract.friendInputSchema, contract.friendSchema),
 		friendUpdate: change('friendUpdate', contract.friendUpdateSchema, contract.friendSchema),
 		friendDelete: one('friendDelete', empty),
-		friendApply: write(
-			'friendApply',
-			contract.friendApplySchema,
-			contract.submissionReceivedSchema,
-		),
-		friendApplyPreflight: () =>
-			request('friendApplyPreflight', empty, {
-				init: {
-					headers: {
-						'Access-Control-Request-Method': contract.routes.friendApply.method,
-						'Access-Control-Request-Headers': 'content-type',
-					},
-				},
-			}),
 		friendApplicationList: read(
 			'friendApplicationList',
 			contract.friendApplicationListResponseSchema,
@@ -266,7 +241,6 @@ export function createClient(options: { fetch?: Transport; onExpired?: () => voi
 		friendApplicationReject: one('friendApplicationReject', empty),
 		aboutGet: read('aboutGet', contract.aboutSchema),
 		aboutUpdate: write('aboutUpdate', contract.aboutUpdateSchema, contract.aboutSchema),
-		tagList: read('tagList', contract.tagListResponseSchema),
 		mediaList: list('mediaList', contract.mediaListQuerySchema, contract.mediaListResponseSchema),
 		mediaUsage: one('mediaUsage', contract.mediaUsageResponseSchema),
 		mediaDelete: async (id: string, query: contract.MediaDeleteQuery = {}) =>
@@ -274,8 +248,6 @@ export function createClient(options: { fetch?: Transport; onExpired?: () => voi
 				params: { id },
 				query: validate(contract.mediaDeleteQuerySchema, query),
 			}),
-		mediaFile: (id: string, filename: string) =>
-			request('mediaFile', binary, { params: { id, filename } }),
 		async mediaUpload(file: File, { signal, progress }: UploadOptions = {}) {
 			const refused = refusal(file);
 			if (refused) throw new ApiError(0, 'invalid_input', refused);
@@ -320,9 +292,7 @@ export function createClient(options: { fetch?: Transport; onExpired?: () => voi
 		),
 		backupDownload: read('backupDownload', archive),
 		stats: read('stats', contract.statsResponseSchema),
-		exportSnapshot: read('exportSnapshot', contract.exportSnapshotSchema),
-		// 短时上传地址只给 Agent 的命令行用。
-	} satisfies Record<Exclude<contract.RouteName, 'mediaReceive'>, unknown>;
+	} satisfies Record<Exclude<contract.RouteName, Elsewhere>, unknown>;
 }
 
 export type Client = ReturnType<typeof createClient>;

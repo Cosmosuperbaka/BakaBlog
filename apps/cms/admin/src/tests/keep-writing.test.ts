@@ -141,21 +141,6 @@ describe('动作途中', () => {
 			['旧备份', '途中写的'].sort(),
 		);
 	});
-
-	it('检查途中改过字，旧的行号不再显示', async () => {
-		const { api, editor, type } = await open(original);
-		const gate = Promise.withResolvers<Awaited<ReturnType<typeof api.postCheck>>>();
-		api.postCheck = vi.fn(() => gate.promise);
-		const work = editor.inspect();
-		await vi.advanceTimersByTimeAsync(0);
-		type({ body: '第一行\n原文' });
-		gate.resolve({
-			stats: { words: 2, images: 0, readingMinutes: 1 },
-			issues: [{ level: 'error', code: 'media-missing', line: 1, message: '缺图' }],
-		});
-		await work;
-		expect(editor.check).toBeNull();
-	});
 });
 
 it('标题末尾的空格不被返回值吃掉，也不算没保存', async () => {

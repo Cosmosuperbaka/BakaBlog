@@ -200,7 +200,7 @@ it('用着用着登录过期：页面与没存的内容留在原处，重新登�
 	editor.model.form.title = '写到一半';
 	const { version } = admin;
 	expire();
-	await Promise.allSettled([admin.api.tagList(), admin.api.postList()]);
+	await Promise.allSettled([admin.api.stats(), admin.api.postList()]);
 	expect(admin.expired).toBe(true);
 	expect(admin.authenticated).toBe(true);
 	expect(admin.readerOrigin).toBe(readerOrigin);

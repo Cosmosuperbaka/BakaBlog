@@ -62,7 +62,7 @@ function fromIssues(doc: Text, issues: readonly LintIssue[]): IssueState {
 	return { markers: RangeSet.of(markers), lines: Decoration.set(lines) };
 }
 
-export const issueField = StateField.define<IssueState>({
+const issueField = StateField.define<IssueState>({
 	create: () => ({ markers: RangeSet.empty, lines: Decoration.none }),
 	update(value, tr) {
 		for (const effect of tr.effects)

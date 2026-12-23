@@ -58,7 +58,7 @@ function leading(text: string) {
 }
 
 /** 同一张列表里，从 `index` 这一项往上找到第一项，再往下数出全部同级项的行号（从 1 起）。 */
-export function siblingRun(doc: Text, lineNo: number): number[] {
+function siblingRun(doc: Text, lineNo: number): number[] {
 	const item = parseListLine(doc.line(lineNo).text);
 	if (!item) return [];
 	const same = (n: number) => {
@@ -89,7 +89,7 @@ export function siblingRun(doc: Text, lineNo: number): number[] {
 }
 
 /** 把一组同级的有序项按第一项的编号依次排下去，返回需要的改动。 */
-export function renumberRun(doc: Text, run: readonly number[]): ChangeSpec[] {
+function renumberRun(doc: Text, run: readonly number[]): ChangeSpec[] {
 	const changes: ChangeSpec[] = [];
 	const first = run[0];
 	if (first === undefined) return changes;
@@ -114,7 +114,7 @@ function leadingSpace(text: string, from: number) {
 }
 
 /** 改动波及的行附近有有序列表时，给出重编号的改动（行号按改动后的文档）。 */
-export function renumberAround(doc: Text, lines: Iterable<number>): ChangeSpec[] {
+function renumberAround(doc: Text, lines: Iterable<number>): ChangeSpec[] {
 	const seen = new Set<number>();
 	const changes: ChangeSpec[] = [];
 	for (const lineNo of lines) {
@@ -197,11 +197,6 @@ function selectedItemLines(state: EditorState): number[] {
 		for (let n = a; n <= b; n++) if (parseListLine(state.doc.line(n).text)) lines.add(n);
 	}
 	return [...lines].sort((x, y) => x - y);
-}
-
-/** 光标或选区里有没有列表项。 */
-export function inList(state: EditorState): boolean {
-	return selectedItemLines(state).length > 0;
 }
 
 function shiftItems(state: EditorState, dir: 1 | -1): TransactionSpec | null {

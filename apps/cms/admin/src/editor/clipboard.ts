@@ -126,7 +126,7 @@ interface Cell {
  * 写成 Markdown 的表格：第一行作表头，合并掉的格子留空，整行整列都空的略去。
  * 只有一列的、格子里还套着列表或标题的，是拿表格来排版，给 null。
  */
-export function tableMarkdown(table: HTMLTableElement): string | null {
+function tableMarkdown(table: HTMLTableElement): string | null {
 	if (table.querySelector('table, ul, ol, pre, blockquote, h1, h2, h3, h4, h5, h6')) return null;
 	const rows = [...table.rows].filter((row) => row.style.display !== 'none');
 	const grid = rows.map((): (Cell | null)[] => []);

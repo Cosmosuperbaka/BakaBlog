@@ -120,26 +120,6 @@ it.each([true, false])('同时间戳也能发现冲突，暂停自动保存，�
 	expect(editor.status).toBe('idle');
 });
 
-it('发布前检查区分有行号与全局问题，编辑后不沿用旧结果', async () => {
-	const api = client();
-	api.postGet = async () => original;
-	api.postCheck = async () => ({
-		stats: { words: 2, images: 1, readingMinutes: 1 },
-		issues: [
-			{ level: 'error', code: 'media-missing', line: 2, message: '缺图' },
-			{ level: 'hint', code: 'summary', line: null, message: '无摘要' },
-		],
-	});
-	const editor = postEditor(api, original.id);
-	await editor.load();
-	await editor.inspect();
-	expect(editor.issues.map((issue) => issue.label)).toEqual(['第 2 行：缺图', '无摘要']);
-	editor.form.body = '新正文';
-	editor.changed();
-	expect(editor.issues).toEqual([]);
-	editor.dispose();
-});
-
 const slot = 'bakablog:backup:post';
 function setup(current = published) {
 	vi.useFakeTimers();
@@ -174,10 +154,9 @@ it('定时中的文章照常自动保存，不生成本地备份', async () => {
 	expect(editor.status).toBe('idle');
 });
 
-it('已发布只在停顿一秒后按实例备份，保存、检查和状态动作不能暗中提交', async () => {
+it('已发布只在停顿一秒后按实例备份，保存和状态动作不能暗中提交', async () => {
 	const { data, storage, onlyBackup, onlyKey } = localBackups();
 	const { api, editor } = setup();
-	api.postCheck = vi.fn();
 	api.postUnpublish = vi.fn();
 	api.postPublish = vi.fn();
 	api.postRevisionRestore = vi.fn();
@@ -202,7 +181,6 @@ it('已发布只在停顿一秒后按实例备份，保存、检查和状态动�
 	});
 	for (const operation of [
 		editor.save,
-		editor.inspect,
 		editor.unpublish,
 		editor.publish,
 		() => editor.restore('rev'),
@@ -211,7 +189,6 @@ it('已发布只在停顿一秒后按实例备份，保存、检查和状态动�
 	await vi.runAllTimersAsync();
 	expect(api.postGet).toHaveBeenCalledTimes(1);
 	for (const method of [
-		api.postCheck,
 		api.postUnpublish,
 		api.postPublish,
 		api.postRevisionRestore,

@@ -1,7 +1,6 @@
 import {
 	type PostForm as Draft,
 	type Post,
-	type PostCheck,
 	type PostRevision,
 	type PostRevisionSummary,
 	postFormSchema,
@@ -11,7 +10,7 @@ import { ApiError, type Client } from './api.ts';
 import { type PostBackup, postBackup } from './post-backup.ts';
 import { type Schedule, schedule, Task, toTimestamp } from './state.svelte.ts';
 
-type Operation = (current: Post) => Promise<Post | undefined>;
+type Operation = (current: Post) => Promise<Post>;
 type SaveIntent = 'save' | 'updatePublished';
 type Conflict = { base: Draft; intent: SaveIntent | Operation };
 type Events = {
@@ -92,7 +91,6 @@ export function postEditor(
 	/** 当前要看的版本编号：读回来的已经不是它时就不显示。 */
 	let wanted: string | undefined;
 	let restoredId = $state<string | null>(null);
-	let check = $state.raw<PostCheck | null>(null);
 	let at = $state('');
 	/** 站点设置里的分类，供下拉选择。 */
 	let categories = $state.raw<string[]>([]);
@@ -113,12 +111,6 @@ export function postEditor(
 			title: form.title.trim(),
 			fields: compare(base, form, baseline),
 		})),
-	);
-	const issues = $derived(
-		check?.issues.map((issue) => ({
-			...issue,
-			label: `${issue.line === null ? '' : `第 ${issue.line} 行：`}${issue.message}`,
-		})) ?? [],
 	);
 
 	function openStorage(id: string) {
@@ -142,7 +134,6 @@ export function postEditor(
 		);
 		form = Object.assign(latest, kept, edits);
 		remote = null;
-		check = null;
 		saving.error = null;
 	}
 	function onStorage(event: StorageEvent) {
@@ -233,7 +224,6 @@ export function postEditor(
 	}
 	function changed() {
 		timer?.();
-		check = null;
 		if (!dirty && !conflict) saving.error = null;
 		if (disposed || candidates.length) return;
 		if (dirty) timer = later(autosave, 1000);
@@ -341,8 +331,7 @@ export function postEditor(
 			}
 			completed = true;
 		});
-		// 途中写了字就当作刚改过：停下的自动保存接着排，对不上行号的检查结果作废。
-		// 保存本身就没过的不重来，免得错误提示闪一下又出现。
+		// 途中写了字就当作刚改过，停下的自动保存接着排。保存本身就没过的不重来，免得错误提示闪一下又出现。
 		if (dirty && !disposed && !saving.error) changed();
 		return completed;
 	}
@@ -453,12 +442,6 @@ export function postEditor(
 		set at(value) {
 			at = value;
 		},
-		get check() {
-			return check;
-		},
-		get issues() {
-			return issues;
-		},
 		get revision() {
 			return revision;
 		},
@@ -477,11 +460,6 @@ export function postEditor(
 				api.postSchedule(id, { at: toTimestamp(scheduled), expectedVersion: version }),
 			);
 		},
-		inspect: () =>
-			perform(async ({ id }) => {
-				check = await api.postCheck(id);
-				return undefined;
-			}, false),
 		/** 看某个历史版本；不给编号就是都不看。 */
 		view(revisionId?: string) {
 			const id = post?.id;

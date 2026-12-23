@@ -102,7 +102,7 @@ function carryOn() {
 	else title?.focus();
 }
 
-/* ── 目录、字数与发布前检查；服务器复核过就以复核结果为准 ── */
+/* ── 目录、字数与发布前检查 ── */
 const review = new Review(() => ({
 	body: form.body,
 	post: { summary: form.summary, tags: [...form.tags], cover: form.cover && { ...form.cover } },
@@ -114,7 +114,7 @@ const review = new Review(() => ({
 		: undefined,
 }));
 const section = $derived(currentSection(review.sections, line));
-const issues = $derived(model.check ? model.check.issues : review.issues);
+const issues = $derived(review.issues);
 const blocking = $derived(issues.filter((issue) => issue.level === 'error').length);
 
 /** 保存快捷键：草稿立即保存，已发布文章就是「更新」。 */
@@ -290,12 +290,7 @@ function onkeydown(event: KeyboardEvent) {
 			</div>
 			<section>
 				<h3>发布前检查</h3>
-				<CheckPanel
-					{issues}
-					ready={siteIndex.ready || !!model.check}
-					error={model.check ? '' : review.error}
-					onlocate={goto}
-				/>
+				<CheckPanel {issues} ready={siteIndex.ready} error={review.error} onlocate={goto} />
 			</section>
 			<section>
 				<h3>发布</h3>
