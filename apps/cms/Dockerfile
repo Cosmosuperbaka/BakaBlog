@@ -4,6 +4,7 @@ WORKDIR /app
 FROM base AS workspace
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN npm install --global "$(node -p "require('./package.json').packageManager")"
+COPY patches/ patches/
 COPY packages/contract/package.json packages/contract/
 COPY packages/markdown/package.json packages/markdown/
 

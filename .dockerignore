@@ -3,6 +3,7 @@
 !pnpm-lock.yaml
 !pnpm-workspace.yaml
 !tsconfig.base.json
+!patches/**
 !apps/cms/admin/package.json
 !apps/cms/admin/index.html
 !apps/cms/admin/public/**
