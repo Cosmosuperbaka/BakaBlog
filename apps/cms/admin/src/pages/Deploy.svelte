@@ -5,7 +5,7 @@ import { deployTrigger } from '../components/activity.ts';
 import Feedback from '../components/Feedback.svelte';
 import OptionalText from '../components/OptionalText.svelte';
 import { trackDirty } from '../components/system/dirty.svelte.ts';
-import { rebuild } from '../components/system/rebuild.ts';
+import { reason, rebuild } from '../components/system/rebuild.ts';
 import SaveBar from '../components/system/SaveBar.svelte';
 import { fullTime, when } from '../components/time.ts';
 import Badge from '../components/ui/Badge.svelte';
@@ -46,7 +46,7 @@ async function save() {
 				<Skeleton lines={2} />
 			{:else if failed}
 				<h2 class="appear">上一次构建请求没有成功</h2>
-				<p class="appear">{failed.message}</p>
+				<p class="appear">{reason(failed)}</p>
 			{:else if stats.pendingChanges}
 				<h2 class="appear">有 <span class="latin red"><Count value={stats.pendingChanges} /></span> 处改动未同步到前台</h2>
 				<p class="appear">重新构建之后读者才看得到。</p>

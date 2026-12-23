@@ -31,13 +31,16 @@ import { siteIndex } from '../lib/site-index.svelte.ts';
 
 const { model, load, close } = admin.openEditor();
 model.watch();
-let heading = $state<HTMLTextAreaElement>();
 onMount(() => {
-	// 新写一篇，直接从标题写起。
-	heading?.focus();
 	void load();
 	return close;
 });
+/** 新写一篇，标题框一出现就能写。编辑器载入期间站主已经点进别处的，不抢焦点。 */
+let fresh = !admin.route.id;
+function begin(title: HTMLTextAreaElement) {
+	if (fresh && document.activeElement === document.body) title.focus();
+	fresh = false;
+}
 
 const form = $derived(model.form);
 const post = $derived(model.post);
@@ -236,7 +239,7 @@ function onkeydown(event: KeyboardEvent) {
 					{#snippet header()}
 						<div class="title">
 							<textarea
-								bind:this={heading}
+								{@attach begin}
 								name="title"
 								rows="1"
 								bind:value={form.title}

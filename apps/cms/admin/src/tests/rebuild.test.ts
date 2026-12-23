@@ -64,10 +64,10 @@ it.each([
 	};
 	await press({ ok: true });
 	expect(toaster.items.at(-1)).toMatchObject({ tone: 'ok', message: '平台已接受，正在构建' });
-	await press({ ok: false, message: '502 Bad Gateway' });
+	await press({ ok: false, httpStatus: 502, message: '平台那边出了错，稍后再试' });
 	expect(toaster.items.at(-1)).toMatchObject({
 		tone: 'danger',
-		message: '钩子请求失败：502 Bad Gateway',
+		message: '重新构建没有成功：平台那边出了错，稍后再试（502）',
 	});
 	await press(new ApiError(0, 'internal', '连不上后台'));
 	expect(toaster.items).toHaveLength(2);
