@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { create } from 'fontkit';
 import fontverter from 'fontverter';
 import { afterEach, expect, test, vi } from 'vitest';
-import { codePoints, prepareFace } from './assets.ts';
+import { codePoints, prepareFace, sweepCache, version } from './assets.ts';
 import { common, planChunks, points, unicodeRange } from './charset.ts';
 import { type Face, faces } from './faces.ts';
 import { checksum, rewriteSfnt, roleNames } from './sfnt.ts';
@@ -65,6 +65,21 @@ test('缓存里的清单或产物坏了，下次构建自己重新生成', async
 		expect(await readFile(file)).toEqual(whole);
 		expect(await codePoints(mono, dir)).toEqual(points);
 	}
+});
+test('构建时清掉旧版本的产物和换下来的源字体，在用的与正在下载的不动', async () => {
+	const dir = await temp();
+	const [face] = faces.filter((item) => item.downloadUrl);
+	if (!face) throw new Error('没有要下载的字体');
+	const kept = [`${version}/a.woff2`, `sources/${face.source}`, 'sources/换下来的.otf.1234.tmp'];
+	for (const path of [...kept, 'fonts-v1/a.woff2', 'sources/换下来的.otf', 'sources/旧.ttf']) {
+		await mkdir(join(dir, path, '..'), { recursive: true });
+		await writeFile(join(dir, path), '');
+	}
+	await sweepCache(dir);
+	const left = await readdir(dir, { recursive: true, withFileTypes: true });
+	const files = left.filter((entry) => entry.isFile()).map((entry) => entry.name);
+	expect(files.sort()).toEqual(kept.map((path) => path.split('/')[1]).sort());
+	await expect(sweepCache(join(dir, '还没有缓存'))).resolves.toBeUndefined();
 });
 test('目标被别的进程占着时隔一会儿再改名，别的错误马上抛出', async () => {
 	const dir = await temp();

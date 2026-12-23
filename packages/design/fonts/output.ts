@@ -1,9 +1,9 @@
 import { copyFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { prepareFace } from './assets.ts';
+import { type prepareFace, sweepCache } from './assets.ts';
 import { faces } from './faces.ts';
 import type { BuildOptions } from './index.ts';
-import { atomicFile } from './sources.ts';
+import { atomicFile, defaultCache } from './sources.ts';
 
 function quoted(value: string) {
 	return `"${value.replace(/["\\\n\r\f]/gu, (c) => `\\${c.charCodeAt(0).toString(16)} `)}"`;
@@ -40,6 +40,7 @@ export const fallbackCss = `${rule(
 
 type Prepared = Awaited<ReturnType<typeof prepareFace>>;
 export async function publisher(options: BuildOptions) {
+	await sweepCache(options.cacheDir ?? defaultCache);
 	const published = new Set<string>();
 	const prefix = options.publicPath.replace(/([^/])$/, '$1/');
 	await mkdir(options.outDir, { recursive: true });

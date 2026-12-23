@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import fontverter from 'fontverter';
 import { Blob, Font, Face as HbFace } from 'harfbuzzjs';
@@ -10,7 +10,7 @@ import {
 	selectors,
 	unicodeRange,
 } from './charset.ts';
-import type { Face } from './faces.ts';
+import { type Face, faces } from './faces.ts';
 import { rewriteSfnt, roleNames } from './sfnt.ts';
 import { atomicFile, digest, isMissing, sourcePath } from './sources.ts';
 
@@ -20,9 +20,25 @@ interface Asset {
 	range?: string;
 }
 // 修改子集、分层规则、字表或转换器后提升版本，避免复用旧的二进制产物。
-const version = 'fonts-v5';
+export const version = 'fonts-v5';
 function faceCache(face: Face, cacheDir: string) {
 	return join(cacheDir, version, face.id, face.sha256);
+}
+/** 旧版本的产物和换下来的源字体再也用不到，一份就有几十 MB。正在下载的临时文件不动。 */
+export async function sweepCache(cacheDir: string) {
+	const used = new Set(faces.map((face) => sourcePath(face, cacheDir)));
+	const list = async (dir: string) => {
+		const names = await readdir(dir).catch(() => []);
+		return names.map((name) => join(dir, name));
+	};
+	const stale = [
+		...(await list(cacheDir)).filter((path) => /fonts-v\d+$/.test(path) && !path.endsWith(version)),
+		...(await list(join(cacheDir, 'sources'))).filter(
+			(path) => /\.(?:otf|ttf)$/.test(path) && !used.has(path),
+		),
+	];
+	// 前台与管理界面会同时构建，两边抢着删时谁删成都行；这次没删掉，下次构建再来。
+	for (const path of stale) await rm(path, { recursive: true, force: true }).catch(() => {});
 }
 export async function sfntSource(face: Face, cacheDir: string) {
 	return fontverter.convert(await readFile(sourcePath(face, cacheDir)), 'sfnt');
