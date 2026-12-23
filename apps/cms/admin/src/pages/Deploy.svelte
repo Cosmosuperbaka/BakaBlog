@@ -5,6 +5,7 @@ import { deployTrigger } from '../components/activity.ts';
 import Feedback from '../components/Feedback.svelte';
 import OptionalText from '../components/OptionalText.svelte';
 import { trackDirty } from '../components/system/dirty.svelte.ts';
+import { rebuild } from '../components/system/rebuild.ts';
 import SaveBar from '../components/system/SaveBar.svelte';
 import { fullTime, when } from '../components/time.ts';
 import Badge from '../components/ui/Badge.svelte';
@@ -14,7 +15,6 @@ import Count from '../components/ui/Count.svelte';
 import EmptyState from '../components/ui/EmptyState.svelte';
 import FormSection from '../components/ui/FormSection.svelte';
 import Notice from '../components/ui/Notice.svelte';
-import { toast } from '../components/ui/overlays.svelte.ts';
 import Panel from '../components/ui/Panel.svelte';
 import Skeleton from '../components/ui/Skeleton.svelte';
 import Table from '../components/ui/Table.svelte';
@@ -34,15 +34,6 @@ onMount(() => {
 	void admin.summary.load();
 });
 
-async function trigger() {
-	if (!(await deploy.trigger())) return;
-	const result = deploy.last;
-	if (result)
-		toast(
-			result.ok ? '平台已接受，正在构建' : `钩子请求失败：${result.message}`,
-			result.ok ? 'ok' : 'danger',
-		);
-}
 async function save() {
 	if (await settings.save()) await deploy.loadStatus();
 }
@@ -64,9 +55,9 @@ async function save() {
 				<p class="appear">{stats.lastDeploy ? `上次构建请求在${when(stats.lastDeploy.createdAt)}。` : '还没有构建过。'}</p>
 			{/if}
 		</div>
-		<Button variant="primary" busy={deploy.action.busy} disabled={deploy.hooked === false || tracker.dirty} onclick={trigger}>重新构建前台</Button>
+		<Button variant="primary" busy={deploy.action.busy} disabled={deploy.hooked === false || tracker.dirty} onclick={rebuild}>重新构建前台</Button>
 	</section>
-	<Feedback task={deploy.action} quiet retry={trigger} />
+	<Feedback task={deploy.action} quiet retry={rebuild} />
 	{#if deploy.hooked === false}
 		<Notice tone="warn" title="还没有配置部署钩子">没有钩子就没法通知平台构建，先在下面填好并保存。</Notice>
 	{/if}

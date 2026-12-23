@@ -1,6 +1,7 @@
 <script lang="ts">
 import { paths } from '../../lib/admin.svelte.ts';
 import { admin } from '../../lib/app.ts';
+import { rebuild } from '../system/rebuild.ts';
 import Count from '../ui/Count.svelte';
 import { fold, glide } from '../ui/motion.ts';
 import ThemeToggle from '../ui/ThemeToggle.svelte';
@@ -48,9 +49,11 @@ const pending = $derived(stats?.pendingChanges ?? 0);
 	</nav>
 	<div class="sync">
 		<p class="state" role="status">
-			<span class={['dot', !stats ? 'idle' : !pending && 'done']} aria-hidden="true"></span>
+			<span class={['dot', !stats ? 'idle' : !pending && stats.lastDeploy?.ok !== false && 'done']} aria-hidden="true"></span>
 			{#if !stats}
 				<span class="appear">正在读取同步状态</span>
+			{:else if stats.lastDeploy?.ok === false}
+				<a class="appear" href={paths.deploy}>上一次构建请求没有成功</a>
 			{:else if pending}
 				<span class="appear">有 <Count value={pending} /> 处改动未同步到前台</span>
 			{:else}
@@ -63,7 +66,7 @@ const pending = $derived(stats?.pendingChanges ?? 0);
 			disabled={deploy.action.busy || deploy.hooked === false}
 			aria-busy={deploy.action.busy || undefined}
 			title={deploy.hooked === false ? '先在设置里填好部署钩子' : undefined}
-			onclick={deploy.trigger}
+			onclick={rebuild}
 		>{deploy.action.busy ? '正在通知构建…' : '重新构建前台'}</button>
 		{#if deploy.action.error}<p class="error" role="alert" transition:fold>{deploy.action.error.message}</p>{/if}
 		{#if deploy.hooked === false}<p class="hint" transition:fold>还没有部署钩子，<a href={paths.deploy}>去设置</a>。</p>{/if}

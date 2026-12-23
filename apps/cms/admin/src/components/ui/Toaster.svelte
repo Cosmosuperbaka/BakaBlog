@@ -5,11 +5,29 @@ import Info from '@lucide/svelte/icons/info';
 import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 import X from '@lucide/svelte/icons/x';
 import { flip } from 'svelte/animate';
+import { on } from 'svelte/events';
 import { fly } from 'svelte/transition';
 import { ms } from './motion.ts';
 import { dismissToast, type Toast, toaster } from './overlays.svelte.ts';
 
-/** toast() 的宿主，外壳里挂一次。整栏是常驻的读屏播报区，悬停或聚焦时暂停计时。 */
+/**
+ * toast() 的宿主，外壳里挂一次。整栏是常驻的读屏播报区，悬停或聚焦时暂停计时。
+ * 模态框开着时，框外的东西点不到也念不出来：提示跟进那个框里，框关上再回来。
+ * 用 popover 挂在顶层，框的缩放与裁切都牵连不到它。
+ */
+let box = $state<HTMLElement>();
+function follow() {
+	if (!box) return;
+	const host = [...document.querySelectorAll('dialog[open]')].at(-1) ?? document.body;
+	if (box.parentElement === host && box.matches(':popover-open')) return;
+	host.append(box);
+	box.showPopover();
+}
+$effect.pre(() => {
+	if (toaster.items.length) follow();
+});
+$effect(() => on(document, 'close', follow, { capture: true }));
+
 const icons = { ok: CircleCheck, info: Info, warn: TriangleAlert, danger: CircleAlert };
 
 function timer(node: HTMLElement, item: Toast) {
@@ -32,7 +50,7 @@ function timer(node: HTMLElement, item: Toast) {
 }
 </script>
 
-<div class="toaster" role="status" aria-live="polite">
+<div class="toaster" bind:this={box} popover="manual" role="status" aria-live="polite">
 	{#each toaster.items as item (item.id)}
 		{@const Icon = icons[item.tone]}
 		<div
@@ -54,14 +72,17 @@ function timer(node: HTMLElement, item: Toast) {
 <style>
 	.toaster {
 		position: fixed;
-		inset-block-end: var(--s-5);
-		inset-inline-end: var(--s-5);
-		z-index: var(--z-toast);
+		inset: auto var(--s-5) var(--s-5) auto;
 		display: flex;
 		flex-direction: column;
 		align-items: flex-end;
 		gap: var(--s-2);
 		inline-size: min(24rem, calc(100vw - 2rem));
+		margin: 0;
+		padding: 0;
+		border: 0;
+		overflow: visible;
+		background: none;
 		pointer-events: none;
 	}
 	.toast {

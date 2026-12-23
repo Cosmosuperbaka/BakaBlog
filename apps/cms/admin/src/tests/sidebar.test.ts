@@ -44,3 +44,20 @@ it('侧栏显示篇数、待审数与未同步的改动，没配钩子时不能�
 	expect(html).toMatch(/<button[^>]*class="rebuild[^>]*disabled/);
 	expect(html).toContain('还没有部署钩子');
 });
+
+it('上一次构建请求没成功时，侧栏一直写着，点它去部署页', () => {
+	const stats = {
+		posts: { draft: 0, scheduled: 0, published: 0, trashed: 0 },
+		pendingFriendApplications: 0,
+		pendingComments: 0,
+		pendingChanges: 0,
+		lastDeploy: { ok: false },
+	};
+	admin.summary.stats = stats;
+	const html = sidebar();
+	expect(html).toMatch(/<a[^>]*href="\/settings\/deploy"[^>]*>上一次构建请求没有成功</);
+	expect(html).not.toContain('前台已是最新');
+	expect(html).not.toMatch(/class="dot[^"]*done/);
+	admin.summary.stats = { ...stats, lastDeploy: { ok: true } };
+	expect(sidebar()).toContain('前台已是最新');
+});
