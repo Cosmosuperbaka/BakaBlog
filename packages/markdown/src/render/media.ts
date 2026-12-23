@@ -1,27 +1,9 @@
 import type { Element } from 'hast';
 import { h } from 'hastscript';
+import { webUrl } from '../address.ts';
 import { limits } from './budget.ts';
 import { isTag } from './inline.ts';
 import type { RenderContext } from './types.ts';
-
-export function webUrl(value: unknown, mail = false) {
-	if (
-		typeof value !== 'string' ||
-		!value.trim() ||
-		/\p{Cc}/u.test(value) ||
-		/^https?:(?!\/\/)/i.test(value.trim())
-	)
-		return;
-	try {
-		const url = new URL(value, 'https://example.com/');
-		if (
-			url.protocol === 'https:' ||
-			url.protocol === 'http:' ||
-			(mail && url.protocol === 'mailto:')
-		)
-			return url;
-	} catch {}
-}
 
 export function siteHostname(host: string | undefined) {
 	if (host) {

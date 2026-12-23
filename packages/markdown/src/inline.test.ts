@@ -23,6 +23,11 @@ describe('行内扫描', () => {
 		expect(inlineText(text, inlineLinks(text))).toBe('见旧文和 海 。');
 	});
 
+	it('裸网址去掉，紧跟着的中文留下', () => {
+		const text = '详见https://a.com/x，或 www.a.com。后面';
+		expect(inlineText(text, inlineLinks(text))).toBe('详见 ，或  。后面');
+	});
+
 	it('带链接的图片：图片与外层链接都认得', () => {
 		expect(
 			inlineLinks('[![海](/media/m1/sea.jpg)](/posts/sea/)').map((link) => [

@@ -1,8 +1,10 @@
 import type { ElementContent as Child, Element, Text } from 'hast';
 import { h } from 'hastscript';
-import type { Literal } from 'mdast';
+import type { Literal, PhrasingContent, Root } from 'mdast';
 import { htmlFlow } from 'micromark-core-commonmark';
 import type { Data, Processor } from 'unified';
+import { visit } from 'unist-util-visit';
+import { addressEnd, bareAddresses, canStart } from '../address.ts';
 
 declare module 'mdast' {
 	interface RootContentMap {
@@ -85,26 +87,31 @@ export function remarkMarks(this: Processor, source: string) {
 		},
 	};
 
-	// GFM 的裸地址会吃掉路径里的竖线。只在遮罩内把闭合符前的合法网址交给其链接处理器，
-	// 闭合符和后续文字留给正常分词，保留后续强调、实体和其他行内写法。
-	const prefix = /(?:https?:\/\/|www\.)(?:\\[^\s]|[^\s|\\<>]|\|(?!\|))+(?=\|\|)/iy;
-	const spoilerLink: Construct = {
+	// 裸网址换成自己的规则，见 address.ts。方括号还没合上时不认：里面可能是一个链接的文字。
+	const unlinked = new WeakSet<object>();
+	const inBrackets = (events: readonly (readonly [unknown, { type: string }, unknown])[]) => {
+		for (let i = events.length - 1; i >= 0; i--) {
+			const token = events[i]?.[1] as { type: string; _balanced?: boolean };
+			if ((token.type === 'labelLink' || token.type === 'labelImage') && !token._balanced)
+				return true;
+			if (unlinked.has(token)) break;
+		}
+		const last = events.at(-1)?.[1];
+		if (last) unlinked.add(last);
+		return false;
+	};
+	const address: Construct = {
 		tokenize(effects, ok, no) {
-			if (!openSpoilers.has(this)) return no;
-			const start = this.now().offset;
-			prefix.lastIndex = start;
-			const value = prefix.exec(source)?.[0];
-			if (!value) return no;
-			const www = /^www\./i.test(value);
-			try {
-				new URL(www ? `http://${value}` : value);
-			} catch {
-				return no;
-			}
-			const end = start + value.length;
 			const context = this;
-			const kind = (www ? 'literalAutolinkWww' : 'literalAutolinkHttp') as TokenType;
+			const start = this.now().offset;
+			const www = /w/i.test(source[start] as string);
+			// 前一个字符以解析器给的为准：在引用里，源码上的前一个字符可能是引用标记。
+			const before = this.previous && this.previous > 0 ? String.fromCodePoint(this.previous) : '';
+			if (!canStart(before, www)) return no;
+			const end = addressEnd(source, start, openSpoilers.has(this));
+			if (end === -1 || inBrackets(this.events)) return no;
 			const link = 'literalAutolink' as TokenType;
+			const kind = (www ? 'literalAutolinkWww' : 'literalAutolinkHttp') as TokenType;
 			return (code) => {
 				effects.enter(link);
 				effects.enter(kind);
@@ -124,7 +131,7 @@ export function remarkMarks(this: Processor, source: string) {
 	const data = this.data();
 	data.micromarkExtensions ??= [];
 	data.micromarkExtensions.push({
-		disable: { null: ['htmlFlow'] },
+		disable: { null: ['htmlFlow', 'protocolAutolink', 'wwwAutolink'] },
 		flow: {
 			58: rejectedDirective,
 			60: {
@@ -139,10 +146,10 @@ export function remarkMarks(this: Processor, source: string) {
 			},
 		},
 		text: {
-			72: spoilerLink,
-			104: spoilerLink,
-			87: spoilerLink,
-			119: spoilerLink,
+			72: address,
+			104: address,
+			87: address,
+			119: address,
 			61: delimiter,
 			123: delimiter,
 			124: delimiter,
@@ -150,6 +157,8 @@ export function remarkMarks(this: Processor, source: string) {
 		},
 	});
 	data.fromMarkdownExtensions ??= [];
+	// 要赶在 GFM 自己补链接之前，它会把后面的中文一起算进网址。
+	data.fromMarkdownExtensions.unshift({ transforms: [linkAddresses] });
 	data.fromMarkdownExtensions.push({
 		enter: {
 			literalDirectiveLine(token) {
@@ -170,6 +179,35 @@ export function remarkMarks(this: Processor, source: string) {
 	});
 }
 
+/** 没合上的方括号里，裸网址在分词时放过了；解析完确认它不在链接里，再按同样的规则补上。 */
+function linkAddresses(root: Root) {
+	visit(root, (node, index, parent) => {
+		if (node.type === 'link' || node.type === 'linkReference') return 'skip';
+		if (node.type !== 'text' || !parent || index === undefined) return;
+		const { value } = node;
+		const found = bareAddresses(value).filter(({ href }) => !href.startsWith('mailto:'));
+		if (!found.length) return;
+		const parts: PhrasingContent[] = [];
+		let last = 0;
+		const plain = (end: number) => {
+			if (end > last) parts.push({ type: 'text', value: value.slice(last, end) });
+		};
+		for (const { start, end, href } of found) {
+			plain(start);
+			parts.push({
+				type: 'link',
+				title: null,
+				url: href,
+				children: [{ type: 'text', value: value.slice(start, end) }],
+			});
+			last = end;
+		}
+		plain(value.length);
+		parent.children.splice(index, 1, ...(parts as typeof parent.children));
+		return index + parts.length;
+	});
+}
+
 export const text = (value: string): Text => ({ type: 'text', value });
 export const isTag = <T extends string>(
 	child: Child | undefined,
@@ -180,18 +218,26 @@ function symbol(node: Child | undefined) {
 	return isTag(node, 'md-delimiter') ? String(node.properties.symbol) : '';
 }
 
-export function resolveMarks(children: Child[]): Child[] {
-	if (!children.some(symbol)) return children;
+/** 一段行内内容里的一项：是分隔符时给出符号，是文字时给出文字。 */
+export interface Piece {
+	symbol: string;
+	text: string;
+}
+
+/**
+ * 给高亮、遮罩与注音的分隔符配对：键是开头那个的下标，值是结尾的下标与注音竖线的下标（没有就是 -1）。
+ * 落单的不在其中，按普通文字显示。
+ */
+export function pairMarks(pieces: readonly Piece[]) {
 	const open = new Map<string, number>();
 	const pairs = new Map<number, { end: number; bar: number }>();
 	let bar = -1;
-	for (const [i, child] of children.entries()) {
-		const token = symbol(child);
+	for (const [i, { symbol: token }] of pieces.entries()) {
 		if (!token) continue;
-		const before = children[i - 1];
-		const after = children[i + 1];
-		const canClose = before && !(before.type === 'text' && /\s$/u.test(before.value));
-		const canOpen = after && !(after.type === 'text' && /^\s/u.test(after.value));
+		const before = pieces[i - 1];
+		const after = pieces[i + 1];
+		const canClose = before && !/\s$/u.test(before.text);
+		const canOpen = after && !/^\s/u.test(after.text);
 		const key = token === '}' ? '{' : token;
 		const start = open.get(key);
 		if (token === '|') {
@@ -203,13 +249,24 @@ export function resolveMarks(children: Child[]): Child[] {
 			i > start + 1 &&
 			(token !== '}' || (bar > start + 1 && bar < i - 1))
 		) {
-			pairs.set(start, { end: i, bar });
+			pairs.set(start, { end: i, bar: token === '}' ? bar : -1 });
 			for (const [kind, index] of open) if (index >= start) open.delete(kind);
 		} else if (canOpen && token !== '}') {
 			open.set(key, i);
 			if (token === '{') bar = -1;
 		}
 	}
+	return pairs;
+}
+
+export function resolveMarks(children: Child[]): Child[] {
+	if (!children.some(symbol)) return children;
+	const pairs = pairMarks(
+		children.map((child) => ({
+			symbol: symbol(child),
+			text: child.type === 'text' ? child.value : '',
+		})),
+	);
 	function build(start: number, end: number): Child[] {
 		const out: Child[] = [];
 		for (let i = start; i < end; i++) {

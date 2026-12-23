@@ -1,3 +1,5 @@
+import { bareAddresses } from './address.ts';
+
 /**
  * 一行之内的行内结构扫描，供字数统计与发布前检查共用。
  * 正文长度由契约限制，但一行可以很长；这里的每个函数都只扫一遍，
@@ -183,5 +185,9 @@ export function inlineText(source: string, links: readonly InlineLink[]): string
 		text += source.slice(last, link.start) + (link.image ? ` ${link.label} ` : link.label);
 		last = link.end;
 	}
-	return stripTags(text + source.slice(last)).replace(/https?:\/\/\S+/g, ' ');
+	const plain = stripTags(text + source.slice(last));
+	return blank(
+		plain,
+		bareAddresses(plain).map(({ start, end }) => [start, end] as const),
+	);
 }

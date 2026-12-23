@@ -31,6 +31,24 @@ it.each([
 		'||https://example.com/a%7C%7Cb||**公开**',
 		`<p><span class="md-spoiler" tabindex="0"><a href="https://example.com/a%7C%7Cb" ${external}>https://example.com/a%7C%7Cb</a></span><strong>公开</strong></p>`,
 	],
+	[
+		'详见 https://example.com/x。**后面**的字',
+		`<p>详见 <a href="https://example.com/x" ${external}>https://example.com/x</a>。<strong>后面</strong>的字</p>`,
+	],
+	[
+		'**https://example.com/x**后面',
+		`<p><strong><a href="https://example.com/x" ${external}>https://example.com/x</a></strong>后面</p>`,
+	],
+	[
+		'>www.example.com，[注 https://example.com/x，见下]',
+		`<blockquote class="md-pull"><p><a href="http://www.example.com" ${external}>www.example.com</a>，[注 <a href="https://example.com/x" ${external}>https://example.com/x</a>，见下]</p></blockquote>`,
+	],
+	['以 https://开头', '<p>以 https://开头</p>'],
+	['[https://example.com/x，见](/read)', '<p><a href="/read">https://example.com/x，见</a></p>'],
+	[
+		'||[https://example.com/x](/read)||',
+		'<p><span class="md-spoiler" tabindex="0"><a href="/read">https://example.com/x</a></span></p>',
+	],
 	['[<https://example.com>](/read)', '<p><a href="/read">https://example.com</a></p>'],
 	['[<a href="/内">字</a>](/read)', '<p><a href="/read">&lt;a href="/内">字&lt;/a></a></p>'],
 	[

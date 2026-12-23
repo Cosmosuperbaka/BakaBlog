@@ -13,10 +13,10 @@ import remarkRehype, { defaultHandlers, type Options } from 'remark-rehype';
 import { unified } from 'unified';
 import { visit } from 'unist-util-visit';
 import { VFile } from 'vfile';
+import { webUrl } from '../address.ts';
 import { OverBudget, remarkBudget } from './budget.ts';
 import { clean, filterRaw } from './html.ts';
 import { foldLines, isTag, remarkMarks, resolveMarks, splitLines, text } from './inline.ts';
-import { webUrl } from './media.ts';
 
 export type Slot = Code | { type: 'math' | 'inlineMath'; value: string };
 const parser = unified()
