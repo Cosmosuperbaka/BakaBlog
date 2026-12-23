@@ -19,7 +19,7 @@ pnpm dev:site        # 只看前台：没配 CMS 时用仓库里的示例内容
 
 要连同 CMS 一起跑：
 
-1. 生成管理员密码的哈希：`pnpm --filter @bakablog/cms-server exec node src/cli/hash-password.ts`。
+1. 生成管理员密码的哈希：`pnpm --filter @bakablog/cms-server exec node src/cli/hash-password.ts`，密码至少 12 个字符。
 2. 照 `apps/cms/server/.env.example` 写一份 `.env.local`，填入哈希。
 3. `pnpm --filter @bakablog/cms-admin build` 构建管理界面，再启动服务端，浏览器打开服务端地址登录。
 4. 想先有点内容，可以在管理界面建一个带写入、发布、上传权限的令牌，然后在 `apps/site` 下带着 `CMS_URL` 与 `CMS_TOKEN` 运行 `pnpm seed`，把示例内容导进去。

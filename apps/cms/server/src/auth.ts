@@ -9,7 +9,7 @@ import { clientAddress, sourceRange } from './client-address.ts';
 import { transaction } from './db.ts';
 import type { Dependencies } from './deps.ts';
 import { ApiError, missing } from './errors.ts';
-import { passwordParts, verifyPassword } from './password.ts';
+import { readHash, verifyPassword } from './password.ts';
 
 export type Identity =
 	| { kind: 'guest' }
@@ -43,7 +43,7 @@ export function requireAccess(identity: Identity, access: RouteAccess) {
 
 export function authentication(deps: Dependencies) {
 	const { db, config, randomBytes, newId, now } = deps;
-	passwordParts(config.passwordHash);
+	readHash(config.passwordHash);
 	const cookie = config.production ? '__Host-bakablog' : 'bakablog';
 	const deviceCookie = `${cookie}-device`;
 	const cookieOptions = {

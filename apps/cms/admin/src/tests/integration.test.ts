@@ -49,7 +49,7 @@ async function adminFixture() {
 			production: true,
 			staticDir: join(import.meta.dirname, '../..'),
 			commentHashKey: randomBytes(32).toString('hex'),
-			passwordHash: await hashPassword(password),
+			passwordHash: await hashPassword(password, { N: 2 ** 10, r: 8, p: 1 }),
 			hookOrigins: [hook],
 		},
 	});

@@ -1,9 +1,11 @@
+import { spawnSync } from 'node:child_process';
+import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import * as contract from '@bakablog/contract';
 import { expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { hashPassword, verifyPassword } from '../password.ts';
-import { draft, failure, fixture, origin, readerOrigin, success } from './fixture.ts';
+import { cheap, draft, failure, fixture, origin, readerOrigin, success } from './fixture.ts';
 
 vi.mock('../password.ts', async (original) => {
 	const password = await original<typeof import('../password.ts')>();
@@ -134,13 +136,41 @@ it('换口令或重新生成散列后，旧的会话和设备凭据都失效', a
 	const stats = async (auth: string) => (await f.request('stats', { auth })).status;
 	await f.restart();
 	expect(await stats(old)).toBe(200);
-	f.deps.config.passwordHash = await hashPassword(right);
+	f.deps.config.passwordHash = await hashPassword(right, cheap);
 	await f.restart();
 	expect(await stats(old)).toBe(401);
 	const next = await login('192.0.2.1', right, old);
 	expect(next.status).toBe(200);
 	expect(jar(next).split('; ')[1]).not.toBe(old.split('; ')[1]);
 	expect(await stats(jar(next))).toBe(200);
+});
+
+it('哈希里写着算它的代价，调高以后旧的照样能验证；格式不对就不启动', async () => {
+	const { verifyPassword: verify } =
+		await vi.importActual<typeof import('../password.ts')>('../password.ts');
+	const strong = await hashPassword(right);
+	expect(strong).toMatch(/^scrypt:32768:8:3:[0-9a-f]{32}:[0-9a-f]{128}$/);
+	for (const hash of [strong, await hashPassword(right, cheap)]) {
+		expect(await verify(right, hash)).toBe(true);
+		expect(await verify(`${right}。`, hash)).toBe(false);
+	}
+	for (const passwordHash of ['', right, strong.slice(0, -1), strong.replaceAll(':', '$')])
+		await expect(fixture({ passwordHash })).rejects.toThrow('重新生成');
+});
+
+it('生成哈希的工具不收太短和太长的口令', () => {
+	const run = (typed: string) =>
+		spawnSync(process.execPath, ['src/cli/hash-password.ts'], {
+			cwd: join(import.meta.dirname, '../..'),
+			input: `${typed}\n`,
+			encoding: 'utf8',
+		});
+	expect(run('一共只有十一个字的口令')).toMatchObject({ status: 1, stdout: '' });
+	expect(run('一共只有十一个字的口令').stderr).toContain('至少 12 个字符');
+	expect(run('长'.repeat(201))).toMatchObject({ status: 1, stdout: '' });
+	const made = run('正好凑够了十二个字的口令');
+	expect(made.status).toBe(0);
+	expect(made.stdout).toMatch(/^scrypt:32768:8:3:[0-9a-f]{32}:[0-9a-f]{128}\n$/);
 });
 
 it('登录请求只收得下一句口令，大段内容直接拒绝', async () => {

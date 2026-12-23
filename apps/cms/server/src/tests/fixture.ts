@@ -10,7 +10,9 @@ import { createApp, type Dependencies } from '../app.ts';
 import { hashPassword } from '../password.ts';
 
 const password = '测试用密码';
-const hash = hashPassword(password);
+// 每条测试都要登录，用省事的代价算。
+export const cheap = { N: 2 ** 10, r: 8, p: 1 };
+const hash = hashPassword(password, cheap);
 export const readerOrigin = 'https://blog.example.com';
 export const commentHashKey = '09'.repeat(32);
 export const origin = 'https://example.com';
