@@ -1,4 +1,5 @@
 <script lang="ts">
+import { limits } from '@bakablog/contract';
 import ArrowDown from '@lucide/svelte/icons/arrow-down';
 import ArrowUp from '@lucide/svelte/icons/arrow-up';
 import X from '@lucide/svelte/icons/x';
@@ -10,11 +11,7 @@ import Input from './ui/Input.svelte';
 import { flow, leave } from './ui/motion.ts';
 
 /** 分类的增删、改名与排序。前台按这里的先后列出；改名或去掉仍有文章在用的分类，保存时会被服务端拦下。 */
-let {
-	value = $bindable(),
-	errors,
-	max = 20,
-}: { value: string[]; errors: Record<string, string>; max?: number } = $props();
+let { value = $bindable(), errors }: { value: string[]; errors: Record<string, string> } = $props();
 
 const uid = $props.id();
 let list = $state<HTMLElement>();
@@ -51,7 +48,7 @@ function remove(index: number) {
 <div class="categories" role="group" aria-labelledby={`${uid}-label`}>
 	<div class="head">
 		<span id={`${uid}-label`}>分类</span>
-		<Button size="sm" name="categories" aria-describedby={problems.length ? `${uid}-error` : undefined} disabled={value.length >= max} onclick={add}>添加分类</Button>
+		<Button size="sm" name="categories" aria-describedby={problems.length ? `${uid}-error` : undefined} disabled={value.length >= limits.categories} onclick={add}>添加分类</Button>
 	</div>
 	<ol bind:this={list} {@attach flow}>
 		{#each value as name, index (keys.at(index))}

@@ -1,5 +1,5 @@
 <script lang="ts">
-import { searchMaxLength } from '@bakablog/contract';
+import { limits } from '@bakablog/contract';
 import Search from '@lucide/svelte/icons/search';
 import { onDestroy } from 'svelte';
 import Input from './ui/Input.svelte';
@@ -36,7 +36,7 @@ onDestroy(hold);
 		type="search"
 		size="sm"
 		icon={Search}
-		maxlength={searchMaxLength}
+		maxlength={limits.search}
 		aria-label={label}
 		{placeholder}
 		bind:value={list.filters.q}

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { limits } from './limits.ts';
 
 // 时间一律是 UTC 的 ISO 8601 字符串；ID 由服务端生成，对外只当不透明字符串用。
 export const timestampSchema = z.iso.datetime();
@@ -25,12 +26,10 @@ export type PostOrigin = z.infer<typeof postOriginSchema>;
 export const tagSchema = z.string().trim().min(1).max(24);
 
 // 保留首次出现的顺序，历史数据读出时也去重。上限按去重前的输入计算。
-function tagsSchema(limit: number) {
-	return z
-		.array(tagSchema)
-		.max(limit)
-		.overwrite((tags) => [...new Set(tags)]);
-}
+const tagsSchema = z
+	.array(tagSchema)
+	.max(limits.tags)
+	.overwrite((tags) => [...new Set(tags)]);
 
 /** 每次成功写入加 1，与文章的历史修订无关。 */
 export const contentVersionSchema = z.int().positive();
@@ -86,20 +85,17 @@ export type MediaUsage = z.infer<typeof mediaUsageSchema>;
 const postFields = {
 	commentsEnabled: z.boolean(),
 	slug: slugSchema,
-	title: z.string().trim().min(1).max(120),
+	title: z.string().trim().min(1).max(limits.title),
 	/** 列表、搜索结果与分享卡片上的摘要。 */
-	summary: z.string().trim().max(300),
+	summary: z.string().trim().max(limits.summary),
 	category: categorySchema,
-	tags: tagsSchema(12),
+	tags: tagsSchema,
 	cover: mediaRefSchema.nullable(),
 	/** Markdown 正文。 */
 	body: z.string().max(400_000),
 	/** 文章首发在别处时填原文地址，前台的规范链接指向它。 */
 	canonicalUrl: z.url().nullable(),
 };
-
-/** 一篇文章最多记住这么多个旧地址，超出时丢掉最早的。 */
-export const PREVIOUS_SLUGS_LIMIT = 20;
 
 export const postFormSchema = z.strictObject(postFields);
 export type PostForm = z.infer<typeof postFormSchema>;
@@ -119,7 +115,7 @@ export const postSchema = z.strictObject({
 	/** 标题或正文最近一次改动的时间；前台据此显示「更新于」。 */
 	contentUpdatedAt: timestampSchema,
 	/** 发布后改过 slug 时，旧 slug 记在这里，前台为它们生成跳转页。 */
-	previousSlugs: z.array(slugSchema).max(PREVIOUS_SLUGS_LIMIT),
+	previousSlugs: z.array(slugSchema).max(limits.previousSlugs),
 	/** 移入回收站的时间；非空即在回收站里，不出现在普通列表与快照中。 */
 	deletedAt: timestampSchema.nullable(),
 	createdAt: timestampSchema,
@@ -152,9 +148,6 @@ export type PostUpdate = z.infer<typeof postUpdateSchema>;
 /** 定时发布的时间必须在将来。 */
 export const postScheduleSchema = contentPreconditionSchema.extend({ at: timestampSchema });
 export type PostSchedule = z.infer<typeof postScheduleSchema>;
-
-/** 每篇文章最多保留这么多个历史版本，超出时丢掉最早的；最近一次发布时的那个版本不受此限，始终保留。 */
-export const REVISIONS_PER_POST = 200;
 
 /**
  * 文章保存后留下的历史版本。
@@ -209,7 +202,7 @@ const friendFields = {
 	name: z.string().trim().min(1).max(40),
 	url: z.url(),
 	avatarUrl: z.url().nullable(),
-	description: z.string().trim().max(120),
+	description: z.string().trim().max(limits.friendDescription),
 	/** 升序排列。 */
 	sort: z.number().int(),
 };
@@ -269,12 +262,12 @@ export const siteSettingsSchema = z.strictObject({
 	categories: z
 		.array(categorySchema)
 		.min(1)
-		.max(20)
+		.max(limits.categories)
 		.refine((names) => new Set(names).size === names.length, '分类不能重名'),
 	title: z.string().trim().min(1).max(40),
 	subtitle: z.string().trim().max(80),
 	/** 首页的 meta description，也是分享卡片的默认文案。 */
-	description: z.string().trim().max(200),
+	description: z.string().trim().max(limits.siteDescription),
 	/** 前台显示日期所用的时区，IANA 名称，例如 Asia/Shanghai。 */
 	timezone: z.string().max(64).refine(isTimeZone, '不是有效的时区名称'),
 	author: z.strictObject({
@@ -283,7 +276,7 @@ export const siteSettingsSchema = z.strictObject({
 		avatar: mediaRefSchema.nullable(),
 		links: z
 			.array(z.strictObject({ label: z.string().trim().min(1).max(24), url: z.url() }))
-			.max(8),
+			.max(limits.authorLinks),
 	}),
 	/** 页脚的各项内容，留空即不显示。 */
 	footer: z.strictObject({

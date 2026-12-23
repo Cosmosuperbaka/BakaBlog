@@ -1,5 +1,5 @@
 <script lang="ts">
-import type { Post, PostForm } from '@bakablog/contract';
+import { limits, type Post, type PostForm } from '@bakablog/contract';
 import { siteIndex } from '../../lib/site-index.svelte.ts';
 import MediaRef from '../MediaRef.svelte';
 import OptionalText from '../OptionalText.svelte';
@@ -47,8 +47,8 @@ const slugHint = $derived(
 	<Input name="slug" bind:value={form.slug} placeholder="hello-world" class="slug" />
 </Field>
 <Field label="摘要" error={errors.summary}>
-	{#snippet aside()}{form.summary.length} / 300{/snippet}
-	<Textarea name="summary" rows={3} maxlength={300} placeholder="列表与分享卡片上显示，一两句即可" bind:value={form.summary} />
+	{#snippet aside()}{form.summary.length} / {limits.summary}{/snippet}
+	<Textarea name="summary" rows={3} maxlength={limits.summary} placeholder="列表与分享卡片上显示，一两句即可" bind:value={form.summary} />
 </Field>
 <MediaRef bind:value={form.cover} {errors} />
 <OptionalText

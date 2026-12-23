@@ -1,5 +1,5 @@
 <script lang="ts">
-import { siteSettingsSchema } from '@bakablog/contract';
+import { limits, siteSettingsSchema } from '@bakablog/contract';
 import Plus from '@lucide/svelte/icons/plus';
 import X from '@lucide/svelte/icons/x';
 import { onMount } from 'svelte';
@@ -50,7 +50,7 @@ async function save() {
 			<Field label="标题" required error={errors.title}><Input name="title" bind:value={form.title} /></Field>
 			<Field label="副标题" error={errors.subtitle}><Input name="subtitle" bind:value={form.subtitle} /></Field>
 			<div class="wide">
-				<Field label="描述" hint="首页的 meta description，最多 200 字。" error={errors.description}>
+				<Field label="描述" hint={`首页的 meta description，最多 ${limits.siteDescription} 字。`} error={errors.description}>
 					<Textarea name="description" rows={2} bind:value={form.description} />
 				</Field>
 			</div>
@@ -79,7 +79,7 @@ async function save() {
 			<div class="wide links">
 				<div class="links-head">
 					<span class="links-title">链接</span>
-					<Button size="sm" icon={Plus} name="author.links" disabled={form.author.links.length >= 8} onclick={model.addLink}>添加链接</Button>
+					<Button size="sm" icon={Plus} name="author.links" disabled={form.author.links.length >= limits.authorLinks} onclick={model.addLink}>添加链接</Button>
 				</div>
 				{#if errors['author.links']}<p class="error" role="alert" transition:fold>{errors['author.links']}</p>{/if}
 				<div class="rows" {@attach flow}>
@@ -94,7 +94,7 @@ async function save() {
 							<Button variant="ghost" size="sm" icon={X} label={`移除第 ${index + 1} 条链接`} onclick={() => removeLink(index)} />
 						</div>
 					{:else}
-						<p class="none">还没有链接。最多可以放 8 条。</p>
+						<p class="none">还没有链接。最多可以放 {limits.authorLinks} 条。</p>
 					{/each}
 				</div>
 			</div>

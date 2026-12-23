@@ -21,6 +21,7 @@ import {
 	timestampSchema,
 } from './entities.ts';
 import { friendApplicationSchema } from './friends.ts';
+import { limits } from './limits.ts';
 
 /** 所有非 2xx 响应的统一形状。 */
 export const errorCodeSchema = z.enum([
@@ -48,9 +49,7 @@ export const errorResponseSchema = z.strictObject({
 });
 export type ErrorResponse = z.infer<typeof errorResponseSchema>;
 
-/** 列表的搜索词；界面的搜索框按它限长。 */
-export const searchMaxLength = 80;
-const searchSchema = z.string().trim().max(searchMaxLength);
+const searchSchema = z.string().trim().max(limits.search);
 
 const pagingQuery = {
 	limit: z.coerce.number().int().min(1).max(100).default(20),
@@ -158,7 +157,7 @@ export const activityListResponseSchema = listResponseSchema(activitySchema);
  */
 export const writingGuideSchema = z.strictObject({
 	/** 站长写的约定，Markdown；例如语气、标签的用法、哪些事要先问。 */
-	conventions: z.string().max(20_000),
+	conventions: z.string().max(limits.conventions),
 	/** 正文支持的 Markdown 写法说明，由渲染器给出。 */
 	syntax: z.string(),
 	/** 文章可用的分类。 */

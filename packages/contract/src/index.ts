@@ -9,6 +9,7 @@ export * from './api.ts';
 export * from './comments.ts';
 export * from './entities.ts';
 export * from './friends.ts';
+export { limits } from './limits.ts';
 export * from './mcp.ts';
 export { submissionReceivedSchema } from './reader.ts';
 export * from './routes.ts';

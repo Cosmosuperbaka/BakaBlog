@@ -14,11 +14,10 @@ import type {
 } from '@bakablog/contract';
 import {
 	friendInputSchema,
-	PREVIOUS_SLUGS_LIMIT,
+	limits,
 	postRevisionListResponseSchema,
 	postRevisionSchema,
 	postSchema,
-	REVISIONS_PER_POST,
 	tagListResponseSchema,
 } from '@bakablog/contract';
 import { syntaxGuide } from '@bakablog/markdown/guide';
@@ -114,7 +113,7 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 			(SELECT rowid FROM revisions WHERE post_id=:postId ORDER BY rowid DESC LIMIT 1 OFFSET :limit)
 			AND rowid IS NOT (SELECT max(rowid) FROM revisions WHERE post_id=:postId AND sealed=1)`).run({
 			postId,
-			limit: REVISIONS_PER_POST,
+			limit: limits.revisions,
 		});
 	}
 	function revision(post: Post, actor: Actor, bodyChanged: boolean, restore = false) {
@@ -182,7 +181,7 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 			next.previousSlugs = [
 				...post.previousSlugs.filter((s) => s !== next.slug && s !== post.slug),
 				post.slug,
-			].slice(-PREVIOUS_SLUGS_LIMIT);
+			].slice(-limits.previousSlugs);
 		const saved = writePost(next);
 		if (contentChanged) revision(next, actor, bodyChanged, restore);
 		if (next.status === 'published') changed('post', next.id);

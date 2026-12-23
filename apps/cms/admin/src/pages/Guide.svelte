@@ -1,4 +1,5 @@
 <script lang="ts">
+import { limits } from '@bakablog/contract';
 import { onMount } from 'svelte';
 import Body from '../components/Body.svelte';
 import Feedback from '../components/Feedback.svelte';
@@ -29,7 +30,7 @@ onMount(() => {
 	{#if model.form}
 		<div class="layout">
 			<div class="main">
-				<Panel title="我的约定" description="语气、标签怎么用、哪些事要先问你。用 Markdown 写，最多 20000 字。">
+				<Panel title="我的约定" description={`语气、标签怎么用、哪些事要先问你。用 Markdown 写，最多 ${limits.conventions} 字。`}>
 					<div class="editor" inert={model.saving.busy}>
 						<Body name="conventions" label="约定正文" bind:value={model.form.conventions} />
 					</div>

@@ -1,5 +1,5 @@
 <script lang="ts">
-import type { LintIssue } from '@bakablog/contract';
+import { type LintIssue, limits } from '@bakablog/contract';
 import { lintPost } from '@bakablog/markdown/lint';
 import { measureText } from '@bakablog/markdown/stats';
 import { onMount, untrack } from 'svelte';
@@ -264,7 +264,7 @@ function onkeydown(event: KeyboardEvent) {
 								bind:value={form.title}
 								placeholder="标题"
 								aria-label="标题"
-								maxlength={120}
+								maxlength={limits.title}
 								aria-invalid={!!errors.title}
 								onkeydown={(event) => {
 									if (event.key !== 'Enter' || event.isComposing) return;

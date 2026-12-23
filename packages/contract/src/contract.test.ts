@@ -9,12 +9,12 @@ import {
 	friendApplyEnvelopeSchema,
 	friendApplySchema,
 	friendInputSchema,
+	limits,
 	mcpTools,
 	postCreateSchema,
 	postScheduleSchema,
 	postUpdateSchema,
 	routes,
-	searchMaxLength,
 	siteSettingsSchema,
 	slugSchema,
 } from './index.ts';
@@ -40,8 +40,7 @@ describe('文章输入', () => {
 	});
 
 	it('操作记录关键词上限与搜索框共用，刚好到上限可查', () => {
-		expect(searchMaxLength).toBe(80);
-		const q = '海'.repeat(searchMaxLength);
+		const q = '海'.repeat(limits.search);
 		expect(activityListQuerySchema.safeParse({ q }).success).toBe(true);
 		expect(activityListQuerySchema.safeParse({ q: `${q}边` }).success).toBe(false);
 	});

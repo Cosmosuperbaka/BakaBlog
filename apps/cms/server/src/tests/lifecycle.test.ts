@@ -65,9 +65,9 @@ it('发布过的地址在撤稿后继续保留，切回旧址、去重与契约�
 	version = (await success(c.postSchema, f.request('postUnpublish', { params }))).version;
 	expect((await rename('first')).previousSlugs).toEqual(['second']);
 	await failure(create('second'), 409, 'conflict');
-	for (let i = 0; i <= c.PREVIOUS_SLUGS_LIMIT; i++) await rename(`name-${i}`);
+	for (let i = 0; i <= c.limits.previousSlugs; i++) await rename(`name-${i}`);
 	expect((await rename('name-5')).previousSlugs).toEqual(
-		Array.from({ length: c.PREVIOUS_SLUGS_LIMIT + 1 }, (_, i) => `name-${i}`).filter(
+		Array.from({ length: c.limits.previousSlugs + 1 }, (_, i) => `name-${i}`).filter(
 			(s) => s !== 'name-5',
 		),
 	);
@@ -379,7 +379,7 @@ it.each([false, true])('版本上限按篇裁剪，仅最近发布版本受保�
 				f.request('postPublish', { params, data: { expectedVersion: version } }),
 			)
 		).version;
-	for (let i = 1; i <= c.REVISIONS_PER_POST + 1; i++) {
+	for (let i = 1; i <= c.limits.revisions + 1; i++) {
 		f.tick(600_001);
 		await success(
 			c.postSchema,
@@ -387,9 +387,9 @@ it.each([false, true])('版本上限按篇裁剪，仅最近发布版本受保�
 		);
 	}
 	const revisions = await history(a.id);
-	expect(revisions).toHaveLength(c.REVISIONS_PER_POST + Number(published));
-	expect(revisions[c.REVISIONS_PER_POST - 1]?.title).toBe('第2次');
-	expect(revisions[0]?.title).toBe(`第${c.REVISIONS_PER_POST + 1}次`);
+	expect(revisions).toHaveLength(c.limits.revisions + Number(published));
+	expect(revisions[c.limits.revisions - 1]?.title).toBe('第2次');
+	expect(revisions[0]?.title).toBe(`第${c.limits.revisions + 1}次`);
 	if (published) {
 		expect(await success(c.postRevisionSchema, getOriginal())).toMatchObject({
 			title: draft.title,
