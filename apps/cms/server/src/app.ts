@@ -411,6 +411,7 @@ export function createApp(deps: Dependencies) {
 		const problem = error instanceof ApiError ? error : new ApiError('internal', '服务端处理失败');
 		c.header('Cache-Control', 'no-store');
 		if (problem.retryAfter) c.header('Retry-After', String(problem.retryAfter));
+		if (problem.code === 'unauthenticated') c.header('WWW-Authenticate', 'Bearer');
 		return c.json(
 			contract.errorResponseSchema.parse(problemBody(problem)),
 			statusCodes[problem.code],

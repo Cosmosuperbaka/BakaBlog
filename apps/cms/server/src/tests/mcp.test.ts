@@ -187,6 +187,8 @@ it('SDK 初始化只接受 Bearer，工具按权限列出且调用时再次检�
 		await expect(connect(f, headers as Record<string, string>)).rejects.toMatchObject({
 			code: 401,
 		});
+	const refused = await f.app.request(c.MCP_PATH, { method: 'POST' });
+	expect(refused.headers.get('WWW-Authenticate')).toBe('Bearer');
 	const client = await connect(f, {
 		authorization: `Bearer ${(await f.token(['content:write'])).token}`,
 	});

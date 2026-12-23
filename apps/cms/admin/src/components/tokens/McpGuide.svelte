@@ -39,6 +39,7 @@ const tools = Object.entries(mcpTools).map(([name, tool]) => ({
 			<div class="head"><span class="ui-label">其他客户端的配置</span><CopyButton text={config} /></div>
 			<pre class="code">{config}</pre>
 			<p class="note">把 <code>&lt;令牌&gt;</code> 换成上面创建时显示的那串值。令牌只在创建时显示一次，请直接配进客户端，不要发在聊天里。</p>
+			<p class="note">客户端报 OAuth 或注册出错，多半是令牌抄错了、已经到期或被吊销，先看看上面的列表。</p>
 		</div>
 		<details class="tools">
 			<summary>可用的工具（{tools.length}）</summary>
