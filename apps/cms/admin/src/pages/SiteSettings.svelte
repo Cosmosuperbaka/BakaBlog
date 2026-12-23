@@ -72,7 +72,7 @@ async function save() {
 			<Checkbox name="friendApplyEnabled" bind:checked={form.friendApplyEnabled} hint="友链页底部的申请表单；关闭后只能由你手动添加。">接受友链申请</Checkbox>
 		</FormSection>
 
-		<FormSection title="作者" description="署名与简介，出现在文章末尾与关于页。" columns={2} disabled={site.saving.busy}>
+		<FormSection title="作者" description="名字用作署名，链接列在关于页的「联系」里，头像给交换友链的人用；简介只写进给搜索引擎看的资料。" columns={2} disabled={site.saving.busy}>
 			<Field label="名字" required error={errors['author.name']}><Input name="author.name" bind:value={form.author.name} /></Field>
 			<Field label="简介" error={errors['author.bio']}><Input name="author.bio" bind:value={form.author.bio} /></Field>
 			<div class="wide"><MediaRef name="author.avatar" label="头像" bind:value={form.author.avatar} {errors} /></div>

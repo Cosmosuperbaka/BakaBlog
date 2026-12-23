@@ -6,7 +6,7 @@ export const scopeInfo: Record<TokenScope, { label: string; hint: string }> = {
 	'content:write': { label: '写草稿', hint: '新建与修改草稿，上传图片。不能发布。' },
 	'content:publish': {
 		label: '发布内容',
-		hint: '发布、撤回、定时，修改已发布的内容，以及关于页、友链、标签改名。',
+		hint: '发布、撤回、定时，修改已发布的内容，以及关于页与友链。',
 	},
 	'media:write': { label: '上传媒体', hint: '只上传图片，不能改动文章。' },
 	'comments:read': { label: '读取留言', hint: '查看留言列表，不能审核。' },

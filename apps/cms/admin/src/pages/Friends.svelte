@@ -173,7 +173,7 @@ const host = (url: string) => url.replace(/^https?:\/\//, '').replace(/\/$/, '')
 		{#if edit.versionConflict}{@render conflict()}{:else}<Feedback task={edit.action} quiet inline />{/if}
 		<Field label="名称" required error={errors.name}><Input name="name" bind:value={edit.form.name} /></Field>
 		<Field label="地址" required error={errors.url}><Input name="url" type="url" placeholder="https://" bind:value={edit.form.url} /></Field>
-		<OptionalText name="avatarUrl" label="头像地址" placeholder="https://" hint="可不填，前台会用名称的第一个字代替。" error={errors.avatarUrl} bind:value={edit.form.avatarUrl} />
+		<OptionalText name="avatarUrl" label="头像地址" placeholder="https://" hint="可不填，前台用名单里的序号代替。" error={errors.avatarUrl} bind:value={edit.form.avatarUrl} />
 		<Field label="简介" hint={`最多 ${limits.friendDescription} 字。`} error={errors.description}><Input name="description" bind:value={edit.form.description} /></Field>
 	</form>
 	{#snippet actions()}
