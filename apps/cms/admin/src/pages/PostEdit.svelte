@@ -25,13 +25,16 @@ import Segmented from '../components/ui/Segmented.svelte';
 import Skeleton from '../components/ui/Skeleton.svelte';
 import { currentSection, outline } from '../editor/outline.ts';
 import type { EditorMode } from '../editor/types.ts';
-import { paths, revisionPath } from '../lib/admin.svelte.ts';
+import { revisionPath } from '../lib/admin.svelte.ts';
 import { admin } from '../lib/app.ts';
 import { siteIndex } from '../lib/site-index.svelte.ts';
 
 const { model, load, close } = admin.openEditor();
 model.watch();
+let heading = $state<HTMLTextAreaElement>();
 onMount(() => {
+	// 新写一篇，直接从标题写起。
+	heading?.focus();
 	void load();
 	return close;
 });
@@ -150,7 +153,7 @@ function onkeydown(event: KeyboardEvent) {
 		{#if model.loading.error}
 			<Feedback task={model.loading} retry={load} />
 			<EmptyState title="打不开这篇文章" description="它可能已经移进回收站，或者地址写错了。">
-				{#snippet actions()}<Button href={paths.posts}>回到文章列表</Button>{/snippet}
+				{#snippet actions()}<Button href={admin.list.path} data-top={admin.list.top}>回到文章列表</Button>{/snippet}
 			</EmptyState>
 		{:else}
 			<Skeleton block="24rem" label="正在打开文章" />
@@ -159,7 +162,7 @@ function onkeydown(event: KeyboardEvent) {
 {:else}
 	<div class="edit enter">
 		<header class="bar" data-own-motion>
-			<a class="back" href={paths.posts}>← 文章</a>
+			<a class="back" href={admin.list.path} data-top={admin.list.top}>← 文章</a>
 			<span class="brand" aria-hidden="true">BakaBlog</span>
 			<Badge tone={badge.tone} solid={badge.solid}>{statusLabel[post?.status ?? 'draft']}</Badge>
 			<SaveStatus status={model.status} saved={post?.updatedAt} {offline} created={!!post} />
@@ -233,6 +236,7 @@ function onkeydown(event: KeyboardEvent) {
 					{#snippet header()}
 						<div class="title">
 							<textarea
+								bind:this={heading}
 								name="title"
 								rows="1"
 								bind:value={form.title}

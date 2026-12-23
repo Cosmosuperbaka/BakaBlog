@@ -10,7 +10,11 @@ import { motionStage, resetStage, setTokens } from './motion-stage.ts';
 
 vi.mock('../lib/app.ts', async () => ({
 	api: (await import('../lib/api.ts')).createClient(),
-	admin: { summary: { stats: null, task: { busy: false }, load: async () => {} } },
+	admin: {
+		summary: { stats: null, task: { busy: false }, load: async () => {} },
+		query: () => new URLSearchParams(),
+		annotate() {},
+	},
 }));
 
 let app: ReturnType<typeof mount>;

@@ -1,5 +1,5 @@
 <script lang="ts">
-import type { AdminComment, CommentStatus } from '@bakablog/contract';
+import { type AdminComment, type CommentStatus, commentListQuerySchema } from '@bakablog/contract';
 import Ban from '@lucide/svelte/icons/ban';
 import Check from '@lucide/svelte/icons/check';
 import RefreshCw from '@lucide/svelte/icons/refresh-cw';
@@ -24,19 +24,23 @@ import Skeleton from '../components/ui/Skeleton.svelte';
 import { admin, api } from '../lib/app.ts';
 import { canReply, comments } from '../lib/comments.svelte.ts';
 import { guardUnsaved } from '../lib/leave-guard.svelte.ts';
+import { listAddress } from '../lib/list-address.svelte.ts';
 
 const model = comments(api, admin.summary);
 const { list, action } = model;
 guardUnsaved(() => model.unsent);
+// 打开就是待审：这一页最常做的事是把新留言过一遍。
+const start = listAddress(admin, list, commentListQuerySchema, {
+	status: 'pending',
+	postId: undefined,
+	guestbook: undefined,
+});
 
-let loaded = $state(false);
 let listElement = $state<HTMLElement>();
 let current = $state(0);
 
 onMount(() => {
-	// 打开就是待审：这一页最常做的事是把新留言过一遍。
-	list.filters.status = 'pending';
-	void model.apply().then(() => (loaded = true));
+	void model.open(start);
 	if (!admin.summary.task.busy) void admin.summary.load();
 });
 
@@ -129,9 +133,17 @@ function focusIn(event: FocusEvent) {
 	if (target.matches('li[data-comment]')) current = rows().indexOf(target);
 }
 function key(event: KeyboardEvent) {
+	if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
 	const target = event.target as HTMLElement;
 	// 只有焦点落在留言本身时才当作快捷键；按钮、输入框里照常打字与回车。
-	if (!target.matches('li[data-comment]') || event.altKey || event.ctrlKey || event.metaKey) return;
+	if (!target.matches('li[data-comment]')) {
+		// 刚进来、刚翻过页，焦点还没落到哪一条：J 与 K 直接到开头那条。
+		if (/^[jk]$/i.test(event.key) && (target === listElement || target.matches('body, h1'))) {
+			event.preventDefault();
+			focusAt(0);
+		}
+		return;
+	}
 	const index = rows().indexOf(target);
 	const item = list.items[index];
 	if (!item || model.locked) return;
@@ -151,8 +163,21 @@ function key(event: KeyboardEvent) {
 }
 </script>
 
+<svelte:window onkeydown={key} />
+
+{#snippet pages()}
+	<Pager
+		{list}
+		top={listElement}
+		go={(page) => {
+			current = 0;
+			return model.go(page);
+		}}
+	/>
+{/snippet}
+
 <PageHead title="留言">
-	{#snippet actions()}<Button variant="ghost" icon={RefreshCw} busy={list.busy && loaded} onclick={model.apply}>刷新</Button>{/snippet}
+	{#snippet actions()}<Button variant="ghost" icon={RefreshCw} busy={list.busy} onclick={model.refresh}>刷新</Button>{/snippet}
 </PageHead>
 
 <div class="page enter">
@@ -174,7 +199,7 @@ function key(event: KeyboardEvent) {
 	{#if resultText}<Notice tone="ok">{resultText}</Notice>{/if}
 	<Feedback task={action} quiet />
 
-	<Panel title={heading} description={list.total ? `共 ${list.total} 条` : undefined} flush>
+	<Panel title={heading} description={list.total ? `共 ${list.total} 条` : undefined} footer={list.pages > 1 ? pages : undefined} flush>
 		{#snippet actions()}
 			{#if list.items.length > 0}<p class="keys" aria-label="键盘操作">
 				<kbd>J</kbd><kbd>K</kbd> 上下 <kbd>A</kbd> 通过 <kbd>R</kbd> 拒绝 <kbd>E</kbd> 回复 <kbd>D</kbd> 删除 <kbd>X</kbd> 选择
@@ -197,7 +222,7 @@ function key(event: KeyboardEvent) {
 						<Button size="sm" icon={Ban} disabled={model.locked} onclick={model.reject}>批量拒绝</Button>
 						<Button size="sm" danger icon={Trash2} disabled={model.locked} onclick={removeSelected}>批量删除</Button>
 					</div>
-				{:else if list.busy && loaded}
+				{:else if list.busy}
 					<span class="count dim appear" role="status">正在载入，暂时不能选择</span>
 				{:else}
 					<span class="count dim appear">全选本页</span>
@@ -205,20 +230,9 @@ function key(event: KeyboardEvent) {
 			</div>
 		{/if}
 
-		<Feedback task={list} quiet retry={model.apply} />
-		{#if !loaded && list.busy}
-			<div class="pad"><Skeleton rows={4} /></div>
-		{:else if list.items.length === 0 && !list.error}
-			{#if list.filters.status === 'pending'}
-				<EmptyState title="没有待审的留言" description="读者留言之后会先出现在这里，通过了才会显示在前台。">
-					{#snippet actions()}<Button size="sm" onclick={() => { list.filters.status = undefined; void model.apply(); }}>看看全部留言</Button>{/snippet}
-				</EmptyState>
-			{:else}
-				<EmptyState title="这里还没有留言" description="换一个状态或来源试试，等有人留言就会出现在这里。" />
-			{/if}
-		{:else}
-			<!-- 快捷键作用在留言行上，行本身用 roving tabindex 进出；这里只是事件的汇集点。 -->
-			<div role="presentation" bind:this={listElement} onkeydown={key} onfocusin={focusIn}>
+		<div class="list" bind:this={listElement} tabindex="-1" role="group" aria-label={`第 ${list.page} 页`} onfocusin={focusIn}>
+			<Feedback task={list} quiet retry={() => list.retry()} />
+			{#if list.items.length > 0}
 				<List label="留言" busy={list.busy}>
 					{#each list.items as item, index (item.id)}
 						<CommentItem
@@ -232,11 +246,18 @@ function key(event: KeyboardEvent) {
 						/>
 					{/each}
 				</List>
-			</div>
-		{/if}
-		{#snippet footer()}
-			{#if list.items.length > 0}<Pager {list} go={model.go} />{/if}
-		{/snippet}
+			{:else if !list.applied || list.busy}
+				<div class="pad"><Skeleton rows={4} /></div>
+			{:else if !list.error}
+				{#if list.applied.status === 'pending'}
+					<EmptyState title="没有待审的留言" description="读者留言之后会先出现在这里，通过了才会显示在前台。">
+						{#snippet actions()}<Button size="sm" onclick={() => { list.filters.status = undefined; void model.apply(); }}>看看全部留言</Button>{/snippet}
+					</EmptyState>
+				{:else}
+					<EmptyState title="这里还没有留言" description="换一个状态或来源试试，等有人留言就会出现在这里。" />
+				{/if}
+			{/if}
+		</div>
 	</Panel>
 </div>
 
@@ -304,6 +325,9 @@ function key(event: KeyboardEvent) {
 		flex-wrap: wrap;
 		gap: var(--s-2);
 		margin-inline-start: auto;
+	}
+	.list {
+		outline: none;
 	}
 	.pad {
 		padding: var(--s-4) var(--s-5);

@@ -3,6 +3,7 @@ import { hasUnsaved, leaveMessage } from './leave-guard.svelte.ts';
 import { deployments, overview } from './operations.svelte.ts';
 import { postEditor } from './post-editor.svelte.ts';
 import { Task } from './state.svelte.ts';
+import { readTrail, writeTrail } from './trail.ts';
 
 export const paths = {
 	posts: '/',
@@ -60,6 +61,8 @@ export function createAdmin(browser: Window, transport?: Transport) {
 	let route = $state.raw(match(location.pathname));
 	let version = $state(0);
 	let index = history.state?.index ?? 0;
+	let here = address();
+	const trail = readTrail(browser.sessionStorage, paths.posts);
 	let editor: ReturnType<typeof postEditor> | null = null;
 	/** 用着用着会话没了，页面与没存的内容都留着：asking 是登录框开着，later 是站主先把它关上了。 */
 	let lapsed = $state<'asking' | 'later' | null>(null);
@@ -69,11 +72,18 @@ export function createAdmin(browser: Window, transport?: Transport) {
 
 	function sync(remount = true) {
 		const before = route;
+		here = address();
 		route = match(location.pathname);
 		// 在同一篇文章的历史版本之间来回看，页面还是那一页，只换右边显示的版本。
 		const browsing =
 			before.page === 'revisions' && route.page === 'revisions' && before.id === route.id;
 		if (remount && !browsing) version++;
+	}
+	/** 离开眼前这一页之前，记下滚到了哪里。 */
+	function leave() {
+		const top = browser.scrollY;
+		trail.tops[index] = top;
+		if (route.page === 'posts' || route.page === 'trash') trail.list = { path: here, top };
 	}
 	function replace(path: string, remount = true) {
 		history.replaceState({ index }, '', path);
@@ -104,7 +114,10 @@ export function createAdmin(browser: Window, transport?: Transport) {
 		} else if (returning) {
 			// 手上有没存的就原样接着用；没有就把这一页重读一遍，补上刚才没读出来的。
 			if (editor?.needsConfirmation) void editor.resume();
-			else if (!hasUnsaved()) version++;
+			else if (!hasUnsaved()) {
+				leave();
+				version++;
+			}
 		}
 		void summary.load();
 		void deploy.loadStatus();
@@ -113,9 +126,11 @@ export function createAdmin(browser: Window, transport?: Transport) {
 		if (editor?.needsConfirmation) return browser.confirm('文章尚未保存或正在操作，确定离开？');
 		return !hasUnsaved() || browser.confirm(leaveMessage);
 	}
-	function go(path: string) {
+	function go(path: string, top = 0) {
 		if (address() === path || !canLeave()) return;
+		leave();
 		history.pushState({ index: ++index }, '', path);
+		trail.tops[index] = top;
 		sync();
 	}
 	function pop() {
@@ -125,6 +140,7 @@ export function createAdmin(browser: Window, transport?: Transport) {
 			history.go(index - next);
 			return;
 		}
+		leave();
 		index = next;
 		sync();
 		if (authenticated === false) expire();
@@ -150,10 +166,12 @@ export function createAdmin(browser: Window, transport?: Transport) {
 			return;
 		if (match(anchor.pathname).page === 'missing') return;
 		event.preventDefault();
-		go(anchor.pathname + anchor.search + anchor.hash);
+		go(anchor.pathname + anchor.search + anchor.hash, Number(anchor.dataset.top ?? 0));
 	}
 	function beforeUnload(event: BeforeUnloadEvent) {
 		editor?.flushBackup();
+		leave();
+		writeTrail(browser.sessionStorage, trail);
 		if (editor?.needsConfirmation || hasUnsaved()) {
 			event.preventDefault();
 			event.returnValue = true;
@@ -191,6 +209,20 @@ export function createAdmin(browser: Window, transport?: Transport) {
 		get version() {
 			return version;
 		},
+		/** 这一页该从哪里看起：返回时是离开时滚到的位置，新到的一页是顶端。 */
+		get top() {
+			return trail.tops[index] ?? 0;
+		},
+		/** 最近看的文章列表。链接上带 data-top，点过去就落在离开时的位置。 */
+		get list() {
+			return trail.list;
+		},
+		query: () => new URLSearchParams(location.search),
+		/** 把眼前的筛选与页码记进这一页的地址；不多出一条历史，页面也不重来。 */
+		annotate(query: URLSearchParams) {
+			const search = query.size ? `?${query}` : '';
+			if (search !== location.search) replace(location.pathname + search + location.hash, false);
+		},
 		get authenticated() {
 			return authenticated;
 		},
@@ -214,6 +246,8 @@ export function createAdmin(browser: Window, transport?: Transport) {
 			password = value;
 		},
 		start() {
+			// 内容都是后取的，浏览器自己放不准位置。
+			history.scrollRestoration = 'manual';
 			history.replaceState({ index }, '', address());
 			return check();
 		},

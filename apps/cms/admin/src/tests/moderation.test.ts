@@ -1,4 +1,4 @@
-import { activityQueryMaxLength, type CommentListItem } from '@bakablog/contract';
+import { type CommentListItem, searchMaxLength } from '@bakablog/contract';
 import { render } from 'svelte/server';
 import { expect, it, vi } from 'vitest';
 import CommentItem from '../components/comments/CommentItem.svelte';
@@ -8,7 +8,10 @@ import { comments } from '../lib/comments.svelte.ts';
 import { overview } from '../lib/operations.svelte.ts';
 import Activity from '../pages/Activity.svelte';
 
-vi.mock('../lib/app.ts', async () => ({ api: (await import('../lib/api.ts')).createClient() }));
+vi.mock('../lib/app.ts', async () => ({
+	api: (await import('../lib/api.ts')).createClient(),
+	admin: { query: () => new URLSearchParams() },
+}));
 
 function row(fields: Partial<CommentListItem>, busy = false) {
 	const api = createClient();
@@ -69,5 +72,5 @@ it('同为待审，只有尚能按来源处理的记录提供同来源操作', (
 it('操作记录的原生搜索框使用契约长度上限', () => {
 	const html = render(Activity).body;
 	const search = html.match(/<input[^>]*name="q"[^>]*>/)?.[0];
-	expect(search).toContain(`maxlength="${activityQueryMaxLength}"`);
+	expect(search).toContain(`maxlength="${searchMaxLength}"`);
 });

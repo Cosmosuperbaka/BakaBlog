@@ -1,7 +1,7 @@
 import type { ActivityGroup } from '@bakablog/contract';
 
-export const activityGroups: { value: ActivityGroup | 'all'; label: string }[] = [
-	{ value: 'all', label: '全部' },
+export const activityGroups: { value: ActivityGroup | undefined; label: string }[] = [
+	{ value: undefined, label: '全部' },
 	{ value: 'content', label: '内容' },
 	{ value: 'comment', label: '留言' },
 	{ value: 'media', label: '媒体' },

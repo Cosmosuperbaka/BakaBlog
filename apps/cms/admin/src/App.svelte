@@ -6,6 +6,7 @@ import LoginForm from './components/LoginForm.svelte';
 import { type Screen, sectionOf, settingsTabs, titles } from './components/shell/nav.ts';
 import PageHead from './components/shell/PageHead.svelte';
 import Sidebar from './components/shell/Sidebar.svelte';
+import { scrollToPlace } from './components/shell/scroll.ts';
 import Button from './components/ui/Button.svelte';
 import Confirmer from './components/ui/Confirmer.svelte';
 import Dialog from './components/ui/Dialog.svelte';
@@ -88,6 +89,11 @@ $effect(() => {
 $effect(() => {
 	void admin.version;
 	drawer?.close();
+});
+// 新到的一页从顶端看起，返回的回到离开时的位置。
+$effect(() => {
+	void admin.version;
+	if (Current) return scrollToPlace(admin.top);
 });
 onMount(() => {
 	void admin.start();

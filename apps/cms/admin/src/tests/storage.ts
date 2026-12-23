@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 
-export function localBackups() {
+export function memoryStorage() {
 	const data = new Map<string, string>();
 	const storage = {
 		get length() {
@@ -15,6 +15,11 @@ export function localBackups() {
 			data.delete(key);
 		}),
 	};
+	return { data, storage };
+}
+
+export function localBackups() {
+	const { data, storage } = memoryStorage();
 	vi.stubGlobal('localStorage', storage);
 	function onlyKey() {
 		const [key] = data.keys();

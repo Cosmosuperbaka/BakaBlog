@@ -39,14 +39,19 @@ export class Task {
 	}
 }
 
-type Paging = { limit?: number; offset?: number };
+export type Paging = { limit?: number; offset?: number };
+export type Filters<Query> = Partial<Omit<Query, keyof Paging>>;
 export class PagedList<Item, Query extends Paging> extends Task {
 	items = $state.raw<Item[]>([]);
 	total = $state(0);
 	offset = $state(0);
 	readonly limit: number;
-	readonly filters = $state<Partial<Omit<Query, keyof Paging>>>({});
-	private applied: Partial<Omit<Query, keyof Paging>> = {};
+	/** 正在填的筛选。 */
+	readonly filters = $state<Filters<Query>>({});
+	/** 列表是按哪些筛选读的；还没读过是 null。 */
+	applied = $state.raw<Filters<Query> | null>(null);
+	/** 最近一次要读的位置；没读成时重试的还是它。 */
+	private wanted = 0;
 	private readonly read: (query: Query) => Promise<{ items: Item[]; total: number }>;
 
 	constructor(read: (query?: Query) => Promise<{ items: Item[]; total: number }>, limit = 20) {
@@ -60,17 +65,28 @@ export class PagedList<Item, Query extends Paging> extends Task {
 	get pages() {
 		return Math.max(1, Math.ceil(this.total / this.limit));
 	}
+	/** 按填好的筛选从头读。 */
 	apply() {
-		this.applied = { ...this.filters };
-		for (const key of Object.keys(this.applied) as (keyof typeof this.applied)[]) {
-			if (this.applied[key] === '' || this.applied[key] === undefined) delete this.applied[key];
+		return this.open(1);
+	}
+	/** 按填好的筛选直接读第几页，超出的落在最后一页。 */
+	open(page: number) {
+		const applied = { ...this.filters };
+		for (const key of Object.keys(applied) as (keyof typeof applied)[]) {
+			if (applied[key] === '' || applied[key] === undefined) delete applied[key];
 		}
-		return this.load(0);
+		this.applied = applied;
+		return this.load((page - 1) * this.limit);
 	}
 	go(page: number) {
 		return this.load((Math.min(this.pages, Math.max(page, 1)) - 1) * this.limit);
 	}
+	/** 把刚才没读成的再读一遍。 */
+	retry() {
+		return this.load(this.wanted);
+	}
 	load(offset = this.offset) {
+		this.wanted = offset;
 		const query = { ...this.applied, limit: this.limit, offset } as Query;
 		return this.latest(
 			async () => {

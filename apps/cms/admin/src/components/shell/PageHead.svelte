@@ -1,17 +1,26 @@
 <script lang="ts">
 import type { Snippet } from 'svelte';
+import { admin } from '../../lib/app.ts';
 
-/** 每页的题头：大字页题，右边是这一页的主要动作，下沿一道双线。 */
+/**
+ * 每页的题头：大字页题，右边是这一页的主要动作，下沿一道双线。
+ * 换到新的一页时焦点交给页题：读屏念出到了哪里，键盘从这一页的开头往下走。
+ */
 let {
 	title,
 	actions,
 	children,
 }: { title: string; actions?: Snippet | undefined; children?: Snippet | undefined } = $props();
+
+function arrive(heading: HTMLElement) {
+	// 头一次打开时照浏览器的来，不抢焦点。
+	if (admin.version) heading.focus({ preventScroll: true });
+}
 </script>
 
 <header class="head">
 	<div class="row">
-		<h1>{title}</h1>
+		<h1 tabindex="-1" {@attach arrive}>{title}</h1>
 		{#if actions}<div class="actions">{@render actions()}</div>{/if}
 	</div>
 	{#if children}{@render children()}{/if}
@@ -42,6 +51,7 @@ let {
 	h1 {
 		font-size: var(--fs-4);
 		line-height: 1.1;
+		outline: none;
 	}
 	.actions {
 		display: flex;

@@ -1,8 +1,8 @@
 import {
-	activityQueryMaxLength,
 	type CommentListItem,
 	type DeployRecord,
 	type Media,
+	searchMaxLength,
 } from '@bakablog/contract';
 import { expect, it, vi } from 'vitest';
 import { ApiError, createClient } from '../lib/api.ts';
@@ -224,7 +224,7 @@ it('操作记录重新筛选失败时保留原页、总数及错误原因，并�
 	const log = activityLog(createClient({ fetch: send }));
 	await log.apply();
 	await log.go(3);
-	log.filters.q = '海'.repeat(activityQueryMaxLength + 1);
+	log.filters.q = '海'.repeat(searchMaxLength + 1);
 	expect(await log.apply()).toBe(false);
 	expect(log.error?.message).toContain('上次成功查询');
 	expect(log.fields.q).toBeTruthy();

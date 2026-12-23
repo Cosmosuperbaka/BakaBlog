@@ -59,13 +59,13 @@ export function comments(api: Client, summary: Overview) {
 		for (const id of ids) delete drafts[id];
 		if (replyTo && ids.includes(replyTo)) replyTo = null;
 	}
-	function apply() {
+	function read(page: number) {
 		selected = [];
 		result = null;
 		list.filters.guestbook = owner === 'guestbook' ? 'true' : undefined;
 		// 还没选定文章时保留下拉框的选择，查询不限来源。
 		list.filters.postId = owner === 'post' && postId ? postId : undefined;
-		return list.apply();
+		return list.open(page);
 	}
 	function mutate(change: () => Promise<unknown>, task = action) {
 		return task.run(async () => {
@@ -79,7 +79,14 @@ export function comments(api: Client, summary: Overview) {
 		list,
 		action,
 		sending,
-		apply,
+		apply: () => read(1),
+		refresh: () => read(list.page),
+		/** 来源按已经填好的筛选选好，从第几页看起。 */
+		open(page: number) {
+			postId = list.filters.postId ?? '';
+			owner = list.filters.guestbook ? 'guestbook' : postId ? 'post' : 'all';
+			return read(page);
+		},
 		get result() {
 			return result;
 		},

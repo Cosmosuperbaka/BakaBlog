@@ -1,28 +1,28 @@
 <script lang="ts">
-import type { Media } from '@bakablog/contract';
-import Search from '@lucide/svelte/icons/search';
+import { type Media, mediaListQuerySchema } from '@bakablog/contract';
 import { onMount } from 'svelte';
 import Feedback from '../components/Feedback.svelte';
 import MediaDetail from '../components/media/MediaDetail.svelte';
 import MediaGrid from '../components/media/MediaGrid.svelte';
 import Uploader from '../components/media/Uploader.svelte';
 import Pager from '../components/Pager.svelte';
+import SearchBox from '../components/SearchBox.svelte';
 import Button from '../components/ui/Button.svelte';
 import Count from '../components/ui/Count.svelte';
 import EmptyState from '../components/ui/EmptyState.svelte';
-import Input from '../components/ui/Input.svelte';
 import Panel from '../components/ui/Panel.svelte';
 import Segmented from '../components/ui/Segmented.svelte';
 import Skeleton from '../components/ui/Skeleton.svelte';
-import { api } from '../lib/app.ts';
+import { admin, api } from '../lib/app.ts';
+import { listAddress } from '../lib/list-address.svelte.ts';
 import { mediaLibrary } from '../lib/media.svelte.ts';
 
 const model = mediaLibrary(api);
 const { list, queue } = model;
-let loaded = $state(false);
+const start = listAddress(admin, list, mediaListQuerySchema, { usage: 'all', q: undefined });
+let top = $state<HTMLElement>();
 onMount(() => {
-	list.filters.usage = 'all';
-	void list.load().then(() => (loaded = true));
+	void list.open(start);
 	return queue.dispose;
 });
 
@@ -33,13 +33,6 @@ const usages = [
 const current = $derived<Media | null>(
 	list.items.find((item) => item.id === model.selected) ?? null,
 );
-const filtered = $derived(!!list.filters.q || list.filters.usage === 'unused');
-
-let typing: ReturnType<typeof setTimeout> | undefined;
-function search() {
-	clearTimeout(typing);
-	typing = setTimeout(() => void list.apply(), 400);
-}
 function clear() {
 	list.filters.q = undefined;
 	list.filters.usage = 'all';
@@ -50,31 +43,18 @@ function clear() {
 <div class="media enter">
 	<Uploader {queue} />
 
-	<form class="filters" role="search" onsubmit={(event) => { event.preventDefault(); void list.apply(); }}>
-		<div class="q">
-			<Input name="q" size="sm" icon={Search} placeholder="按文件名找" bind:value={list.filters.q} oninput={search} aria-label="按文件名搜索" />
-		</div>
+	<div class="filters">
+		<div class="q"><SearchBox {list} label="按文件名搜索" placeholder="按文件名找" /></div>
 		<Segmented label="按引用筛选" name="usage" size="sm" options={usages} bind:value={list.filters.usage} onchange={() => list.apply()} />
-		{#if loaded}<span class="count appear">共 <Count value={list.total} /> 张</span>{/if}
-	</form>
+		{#if list.items.length}<span class="count appear">共 <Count value={list.total} /> 张</span>{/if}
+	</div>
 
 	<div class="body" class:with-detail={!!current}>
 		<div class="col">
 			<Panel flush>
-				<div class="pad">
-					{#if !loaded && list.busy}
-						<Skeleton block="18rem" label="正在读取媒体库" />
-					{:else if !loaded && list.error}
-						<Feedback task={list} retry={() => list.load()} />
-					{:else if list.items.length === 0}
-						{#if filtered}
-							<EmptyState compact title="没有符合条件的图片" description="换个文件名，或者看全部。">
-								{#snippet actions()}<Button onclick={clear}>看全部</Button>{/snippet}
-							</EmptyState>
-						{:else}
-							<EmptyState title="媒体库还是空的" description="上传的图片会排在这里，文章、关于页与头像都从这里取用。" />
-						{/if}
-					{:else}
+				<div class="pad" bind:this={top} tabindex="-1" role="group" aria-label={`第 ${list.page} 页`}>
+					<Feedback task={list} quiet retry={() => list.retry()} />
+					{#if list.items.length}
 						<MediaGrid
 							items={list.items}
 							selected={model.selected}
@@ -82,10 +62,20 @@ function clear() {
 							label="媒体库里的图片"
 							onselect={(item) => void model.inspect(item.id)}
 						/>
+					{:else if !list.applied || list.busy}
+						<Skeleton block="18rem" label="正在读取媒体库" />
+					{:else if !list.error}
+						{#if list.applied.q || list.applied.usage === 'unused'}
+							<EmptyState compact title="没有符合条件的图片" description="换个文件名，或者看全部。">
+								{#snippet actions()}<Button onclick={clear}>看全部</Button>{/snippet}
+							</EmptyState>
+						{:else}
+							<EmptyState title="媒体库还是空的" description="上传的图片会排在这里，文章、关于页与头像都从这里取用。" />
+						{/if}
 					{/if}
 				</div>
 			</Panel>
-			{#if list.total > list.limit}<Pager {list} />{/if}
+			<Pager {list} {top} />
 		</div>
 		{#if current}
 			<aside class="side" aria-label="图片详情">
@@ -128,7 +118,10 @@ function clear() {
 		min-inline-size: 0;
 	}
 	.pad {
+		display: grid;
+		gap: var(--s-3);
 		padding: var(--s-4);
+		outline: none;
 	}
 	.side {
 		position: sticky;

@@ -1,16 +1,15 @@
 <script lang="ts">
 import type { Media } from '@bakablog/contract';
-import Search from '@lucide/svelte/icons/search';
 import { api } from '../../lib/app.ts';
 import { mediaLibrary } from '../../lib/media.svelte.ts';
 import { mediaIndex } from '../../lib/media-index.svelte.ts';
 import Feedback from '../Feedback.svelte';
 import Pager from '../Pager.svelte';
+import SearchBox from '../SearchBox.svelte';
 import { bytes } from '../time.ts';
 import Button from '../ui/Button.svelte';
 import Dialog from '../ui/Dialog.svelte';
 import EmptyState from '../ui/EmptyState.svelte';
-import Input from '../ui/Input.svelte';
 import Skeleton from '../ui/Skeleton.svelte';
 import MediaGrid from './MediaGrid.svelte';
 import Uploader from './Uploader.svelte';
@@ -39,6 +38,7 @@ let {
 
 let model = $state<ReturnType<typeof mediaLibrary> | null>(null);
 let chosen = $state.raw<Media | null>(null);
+let top = $state<HTMLElement>();
 let seen = 0;
 
 $effect(() => {
@@ -47,7 +47,7 @@ $effect(() => {
 	model = library;
 	chosen = null;
 	seen = 0;
-	void library.list.load(0).then(() => {
+	void library.list.apply().then(() => {
 		chosen ??= library.list.items.find((item) => item.id === initial) ?? null;
 	});
 	// 列表留在框里跟着对话框一起淡出，下次打开时换成新读的一份。
@@ -67,12 +67,6 @@ $effect(() => {
 	chosen = fresh.at(-1) ?? chosen;
 });
 
-let typing: ReturnType<typeof setTimeout> | undefined;
-function search() {
-	clearTimeout(typing);
-	typing = setTimeout(() => void model?.list.apply(), 400);
-}
-
 function use(picked: Media) {
 	mediaIndex.add(picked);
 	onpick(picked);
@@ -85,19 +79,12 @@ function use(picked: Media) {
 		{@const list = model.list}
 		<div class="picker">
 			<div class="top">
-				<div class="q">
-					<Input name="picker-q" size="sm" icon={Search} placeholder="按文件名找" bind:value={list.filters.q} oninput={search} aria-label="按文件名搜索" />
-				</div>
+				<SearchBox {list} label="按文件名搜索" placeholder="按文件名找" />
 				<Uploader queue={model.queue} compact />
 			</div>
-			<div class="scroll">
-				{#if list.busy && list.items.length === 0}
-					<Skeleton block="14rem" label="正在读取媒体库" />
-				{:else if list.error && list.items.length === 0}
-					<Feedback task={list} retry={() => list.load()} />
-				{:else if list.items.length === 0}
-					<EmptyState compact title={list.filters.q ? '没有这个名字的图' : '媒体库还是空的'} description="可以在上面直接上传。" />
-				{:else}
+			<div class="scroll" bind:this={top} tabindex="-1" role="group" aria-label={`第 ${list.page} 页`}>
+				<Feedback task={list} quiet retry={() => list.retry()} />
+				{#if list.items.length}
 					<MediaGrid
 						items={list.items}
 						selected={chosen?.id ?? null}
@@ -106,9 +93,13 @@ function use(picked: Media) {
 						onselect={(item) => (chosen = item)}
 						onpick={use}
 					/>
+				{:else if !list.applied || list.busy}
+					<Skeleton block="14rem" label="正在读取媒体库" />
+				{:else if !list.error}
+					<EmptyState compact title={list.applied.q ? '没有这个名字的图' : '媒体库还是空的'} description="可以在上面直接上传。" />
 				{/if}
 			</div>
-			{#if list.total > list.limit}<Pager {list} />{/if}
+			<Pager {list} {top} />
 		</div>
 	{/if}
 	{#snippet actions()}
@@ -140,6 +131,7 @@ function use(picked: Media) {
 		max-block-size: min(26rem, 52dvh);
 		overflow-y: auto;
 		padding: 0.15rem;
+		outline: none;
 		scrollbar-width: thin;
 	}
 	.chosen {

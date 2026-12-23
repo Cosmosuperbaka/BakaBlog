@@ -48,6 +48,10 @@ export const errorResponseSchema = z.strictObject({
 });
 export type ErrorResponse = z.infer<typeof errorResponseSchema>;
 
+/** 列表的搜索词；界面的搜索框按它限长。 */
+export const searchMaxLength = 80;
+const searchSchema = z.string().trim().max(searchMaxLength);
+
 const pagingQuery = {
 	limit: z.coerce.number().int().min(1).max(100).default(20),
 	offset: z.coerce.number().int().min(0).default(0),
@@ -82,7 +86,7 @@ export const postListQuerySchema = z.strictObject({
 	status: postStatusSchema.optional(),
 	tag: tagSchema.optional(),
 	/** 在标题、摘要与正文里做子串匹配。 */
-	q: z.string().trim().max(80).optional(),
+	q: searchSchema.optional(),
 });
 export type PostListQuery = z.infer<typeof postListQuerySchema>;
 /** 普通列表与回收站列表都用这个形状；回收站按移入时间倒序。 */
@@ -91,7 +95,7 @@ export const postListResponseSchema = listResponseSchema(postSummarySchema);
 export const mediaListQuerySchema = z.strictObject({
 	...pagingQuery,
 	/** 在文件名里做子串匹配。 */
-	q: z.string().trim().max(80).optional(),
+	q: searchSchema.optional(),
 	/** unused：只列没有被任何内容引用的媒体。 */
 	usage: z.enum(['all', 'unused']).default('all'),
 });
@@ -140,11 +144,10 @@ export const statsResponseSchema = z.strictObject({
 });
 export type StatsResponse = z.infer<typeof statsResponseSchema>;
 
-export const activityQueryMaxLength = 80;
 export const activityListQuerySchema = z.strictObject({
 	...pagingQuery,
 	group: activityGroupSchema.optional(),
-	q: z.string().trim().max(activityQueryMaxLength).optional(),
+	q: searchSchema.optional(),
 });
 /** 操作记录按时间倒序。 */
 export const activityListResponseSchema = listResponseSchema(activitySchema);

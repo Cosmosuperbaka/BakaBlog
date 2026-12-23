@@ -7,7 +7,7 @@ import { createAdmin, editPath, match, paths, revisionPath } from '../lib/admin.
 import { ApiError, type Transport } from '../lib/api.ts';
 import { leaveMessage } from '../lib/leave-guard.svelte.ts';
 import { original, published, site } from './post.ts';
-import { localBackups } from './storage.ts';
+import { localBackups, memoryStorage } from './storage.ts';
 import { watchEditor, watchGuard } from './watch.svelte.ts';
 
 function environment(path: string, readerOrigin: string | null = null) {
@@ -52,7 +52,13 @@ function environment(path: string, readerOrigin: string | null = null) {
 			{ status: 401 },
 		);
 	};
-	const browser = Object.assign(new EventTarget(), { location, history, confirm });
+	const browser = Object.assign(new EventTarget(), {
+		location,
+		history,
+		confirm,
+		scrollY: 0,
+		sessionStorage: memoryStorage().storage,
+	});
 	const transport = vi.fn(send);
 	const admin = createAdmin(browser as unknown as Window, transport);
 	async function login() {
@@ -136,6 +142,54 @@ it('未保存时阻止跳转与关闭，可取消后退，确认后支持前进'
 	expect(admin.route.page).toBe('edit');
 });
 
+it('筛选与页码记在地址里，返回时滚动位置照旧，回列表的链接也落在原处，刷新都不丢', async () => {
+	const { admin, browser, history, location, login } = environment(paths.posts);
+	await admin.start();
+	expect(history).toHaveProperty('scrollRestoration', 'manual');
+	await login();
+	const { version } = admin;
+	admin.annotate(new URLSearchParams({ status: 'draft', page: '2' }));
+	expect(location.search).toBe('?status=draft&page=2');
+	expect(Object.fromEntries(admin.query())).toEqual({ status: 'draft', page: '2' });
+	expect(admin.version).toBe(version);
+
+	browser.scrollY = 640;
+	admin.go(editPath('one'));
+	expect(admin.top).toBe(0);
+	expect(admin.list).toEqual({ path: '/?status=draft&page=2', top: 640 });
+	browser.scrollY = 90;
+	admin.go(paths.comments);
+	browser.scrollY = 5;
+	history.go(-2);
+	admin.pop();
+	expect(location.search).toBe('?status=draft&page=2');
+	expect(admin.top).toBe(640);
+	browser.scrollY = 640;
+	history.go(2);
+	admin.pop();
+	expect(admin.top).toBe(5);
+	history.go(-1);
+	admin.pop();
+	expect(admin.top).toBe(90);
+
+	browser.scrollY = 77;
+	admin.beforeUnload({ preventDefault: vi.fn() } as unknown as BeforeUnloadEvent);
+	const reloaded = createAdmin(browser as unknown as Window);
+	expect(reloaded.top).toBe(77);
+	expect(reloaded.list).toEqual({ path: '/?status=draft&page=2', top: 640 });
+	history.go(-1);
+	reloaded.pop();
+	expect(reloaded.top).toBe(640);
+});
+
+it('存着的位置认不得时从头来过', () => {
+	const { browser } = environment(paths.posts);
+	browser.sessionStorage.setItem('bakablog:admin:trail', '{"tops":[]}');
+	const admin = createAdmin(browser as unknown as Window);
+	expect(admin.top).toBe(0);
+	expect(admin.list).toEqual({ path: paths.posts, top: 0 });
+});
+
 it('用着用着登录过期：页面与没存的内容留在原处，重新登录后接着用并马上补存', async () => {
 	const readerOrigin = 'https://blog.example.com';
 	const { admin, location, login, expire, transport } = environment(editPath(null), readerOrigin);
@@ -206,15 +260,17 @@ it('登录过期时连默认分类都没读到，重新登录后先补读再补�
 it('登录过期时手上没有要保的内容，登录后把这一页重读一遍；表单没存就不动它', async ({
 	onTestFinished,
 }) => {
-	const { admin, login, expire } = environment(paths.site);
+	const { admin, browser, login, expire } = environment(paths.site);
 	await admin.start();
 	await login();
 	const { version } = admin;
 	expire();
 	await admin.summary.load();
 	expect(admin.expired).toBe(true);
+	browser.scrollY = 300;
 	await login();
 	expect(admin.version).toBe(version + 1);
+	expect(admin.top).toBe(300);
 	onTestFinished(watchGuard(() => true));
 	await tick();
 	expire();
