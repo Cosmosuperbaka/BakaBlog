@@ -33,6 +33,7 @@ pnpm dev:site        # 只看前台：没配 CMS 时用仓库里的示例内容
 - 必须走 HTTPS，`CMS_ORIGIN` 填浏览器里访问后台的那个来源，反向代理要原样转发 `Origin`。
 - 数据目录里有 SQLite 数据库和媒体文件，要一起持久化、一起备份。
 - 部署钩子的来源要先写进 `CMS_DEPLOY_HOOK_ORIGINS`，之后才能在管理界面里填钩子地址。
+- 要收读者的留言和友链申请，就配上 `CMS_READER_ORIGIN`（要和前台的 `SITE_URL` 是同一个来源）、`CMS_COMMENT_HASH_KEY` 与 `CMS_TRUSTED_PROXY_HOPS`，前台下次构建时自己接上。
 
 ### 前台
 

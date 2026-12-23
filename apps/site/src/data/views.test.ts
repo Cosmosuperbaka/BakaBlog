@@ -207,16 +207,26 @@ it('回复按父楼归入，无父楼的回复不展示，站主身份不丢失'
 	expect(data.guestbook.floors[0]?.replies[0]?.isOwner).toBe(true);
 });
 
-it('只有填了公开地址、站点与单篇开关都打开时才能提交', async () => {
+it('CMS 收这个前台的投稿、站点与单篇开关都打开时才能提交', async () => {
 	expect(data.post('sea').discussion).toMatchObject({ enabled: true, endpoint: null });
 	expect(data.friendApply).toEqual({ enabled: true, endpoint: null });
-	const open = createData(content, origin);
-	expect(open.guestbook.endpoint).toBe(origin + buildPath('commentSubmit'));
-	expect(open.post('sea').discussion.endpoint).toBe(origin + buildPath('commentSubmit'));
+	const cms = 'https://cms.example.com';
+	const submissions = { origin: cms, readerOrigin: origin };
+	const open = createData({ ...content, submissions });
+	expect(open.guestbook.endpoint).toBe(cms + buildPath('commentSubmit'));
+	expect(open.post('sea').discussion.endpoint).toBe(cms + buildPath('commentSubmit'));
 	expect(open.post('library').discussion).toMatchObject({ enabled: false, endpoint: null });
-	expect(open.friendApply.endpoint).toBe(origin + buildPath('friendApply'));
+	expect(open.friendApply.endpoint).toBe(cms + buildPath('friendApply'));
+	const elsewhere = createData({
+		...content,
+		submissions: { ...submissions, readerOrigin: 'https://www.example.com' },
+	});
+	expect(elsewhere.guestbook).toMatchObject({ enabled: true, endpoint: null });
+	expect(elsewhere.friendApply.endpoint).toBeNull();
 	const site = { ...snapshot.site, commentsEnabled: false, friendApplyEnabled: false };
-	const closed = createData(await prepareContent({ ...snapshot, site }, images, origin), origin);
+	const closed = createData(
+		await prepareContent({ ...snapshot, submissions, site }, images, origin),
+	);
 	expect(closed.guestbook.endpoint).toBeNull();
 	expect(closed.post('sea').discussion.endpoint).toBeNull();
 	expect(closed.post('sea').discussion.floors).toHaveLength(2);

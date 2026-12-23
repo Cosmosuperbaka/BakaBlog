@@ -9,6 +9,7 @@ import {
 	type Fixture,
 	failure,
 	fixture,
+	origin,
 	readerOrigin,
 	success,
 } from './fixture.ts';
@@ -68,6 +69,15 @@ it('Node HTTP 适配器提供真实连接地址，未配置前台来源时关闭
 	}
 	const closed = await fixture({ readerOrigin: '' });
 	await failure(submit(closed), 403, 'forbidden');
+});
+
+it('构建快照告诉前台投稿交到哪里、只收哪个前台来的，没有开放时是空的', async () => {
+	const f = await fixture();
+	await f.login();
+	expect((await snapshot(f)).submissions).toEqual({ origin, readerOrigin });
+	const closed = await fixture({ readerOrigin: '' });
+	await closed.login();
+	expect((await snapshot(closed)).submissions).toBeNull();
 });
 
 it('公开入口只接受指定 Origin 与 JSON，预检只允许 POST 和 Content-Type', async () => {

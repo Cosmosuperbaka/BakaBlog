@@ -114,6 +114,7 @@ export async function prepareContent(
 	return {
 		origin,
 		generatedAt: snapshot.generatedAt,
+		submissions: snapshot.submissions,
 		site: { ...site, author: { ...site.author, avatar: cover(site.author.avatar) } },
 		posts,
 		about: {

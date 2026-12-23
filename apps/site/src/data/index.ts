@@ -12,7 +12,7 @@ let data: SiteData | undefined;
 export function getData() {
 	if (!data) {
 		const content: Content = JSON.parse(readFileSync('.cache/content.json', 'utf8'));
-		data = createData(content, process.env.PUBLIC_CMS_URL || import.meta.env?.PUBLIC_CMS_URL);
+		data = createData(content);
 	}
 	return data;
 }

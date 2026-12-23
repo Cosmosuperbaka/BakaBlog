@@ -291,6 +291,7 @@ export async function buildFixture(root: string): Promise<ExportSnapshot> {
 			verification: { google: '', baidu: '', bing: '' },
 		},
 		posts,
+		submissions: null,
 		guestbookComments: [
 			comment(null, '5', '麦子', '来坐一会儿。'),
 			comment(null, '6', '小满', '欢迎，茶刚泡好。', '5'),

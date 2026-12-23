@@ -114,11 +114,12 @@ export const tagListResponseSchema = z.strictObject({ items: z.array(tagCountSch
 
 export const loginRequestSchema = z.strictObject({ password: z.string().min(1).max(200) });
 export const authResponseSchema = z.strictObject({ authenticated: z.boolean() });
+/** 网站来源：协议、主机与端口，后面什么都不带。 */
+const originSchema = z
+	.url({ protocol: /^https?$/ })
+	.refine((value) => URL.parse(value)?.origin === value);
 export const sessionResponseSchema = authResponseSchema.extend({
-	readerOrigin: z
-		.url({ protocol: /^https?$/ })
-		.refine((value) => URL.parse(value)?.origin === value)
-		.nullable(),
+	readerOrigin: originSchema.nullable(),
 });
 
 /** 明文令牌只在创建的这一次响应里出现。 */
@@ -186,6 +187,8 @@ export type WritingGuideUpdate = z.infer<typeof writingGuideUpdateSchema>;
  */
 export const exportSnapshotSchema = z.strictObject({
 	generatedAt: timestampSchema,
+	/** 读者的留言与友链申请交到 origin，只收从 readerOrigin 的页面来的；没有开放投稿时是 null。 */
+	submissions: z.strictObject({ origin: originSchema, readerOrigin: originSchema }).nullable(),
 	site: siteSettingsSchema,
 	posts: z.array(postSchema.extend({ comments: z.array(publicCommentSchema) })),
 	guestbookComments: z.array(publicCommentSchema),

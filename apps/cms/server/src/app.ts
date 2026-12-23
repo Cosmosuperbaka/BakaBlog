@@ -344,7 +344,10 @@ export function createApp(deps: Dependencies) {
 		),
 		tokenDelete: endpoint(empty, null, (_, { id, author }) => auth.deleteToken(id, author)),
 		stats: endpoint(empty, contract.statsResponseSchema, () => cms.stats()),
-		exportSnapshot: endpoint(empty, contract.exportSnapshotSchema, () => cms.snapshot()),
+		exportSnapshot: endpoint(empty, contract.exportSnapshotSchema, () => {
+			const { origin, readerOrigin } = deps.config;
+			return { ...cms.snapshot(), submissions: readerOrigin ? { origin, readerOrigin } : null };
+		}),
 		deploySettingsGet: endpoint(empty, contract.deploySettingsSchema, () => deploy.settings()),
 		deploySettingsUpdate: endpoint(
 			body(contract.deploySettingsUpdateSchema),

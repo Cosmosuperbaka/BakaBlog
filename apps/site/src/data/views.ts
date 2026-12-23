@@ -26,12 +26,14 @@ export interface PageInfo {
 	noindex?: boolean;
 }
 
-export function createData(content: Content, publicCms?: string) {
-	const { origin, site, about } = content;
+export function createData(content: Content) {
+	const { origin, site, about, submissions } = content;
+	/** 投稿的去处。CMS 只收约定的那个前台，别处构建出来的页面交了也会被拒，就不摆表单。 */
+	const submitTo = submissions?.readerOrigin === origin ? submissions.origin : null;
 	function discussion(enabled: boolean, comments: PublicComment[]) {
 		return {
 			enabled,
-			endpoint: enabled && publicCms ? absolute(buildPath('commentSubmit'), publicCms) : null,
+			endpoint: enabled && submitTo ? absolute(buildPath('commentSubmit'), submitTo) : null,
 			floors: floors(comments),
 		};
 	}
@@ -42,7 +44,7 @@ export function createData(content: Content, publicCms?: string) {
 	const friendApply = {
 		enabled: site.friendApplyEnabled,
 		endpoint:
-			site.friendApplyEnabled && publicCms ? absolute(buildPath('friendApply'), publicCms) : null,
+			site.friendApplyEnabled && submitTo ? absolute(buildPath('friendApply'), submitTo) : null,
 	};
 	const entries = content.posts.toSorted(
 		(left, right) => Date.parse(right.item.publishedAt) - Date.parse(left.item.publishedAt),

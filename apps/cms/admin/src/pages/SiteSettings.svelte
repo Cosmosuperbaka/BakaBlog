@@ -14,6 +14,7 @@ import Field from '../components/ui/Field.svelte';
 import FormSection from '../components/ui/FormSection.svelte';
 import Input from '../components/ui/Input.svelte';
 import { flow, fold, leave } from '../components/ui/motion.ts';
+import Notice from '../components/ui/Notice.svelte';
 import Select from '../components/ui/Select.svelte';
 import Skeleton from '../components/ui/Skeleton.svelte';
 import Textarea from '../components/ui/Textarea.svelte';
@@ -60,6 +61,11 @@ function removeLink(index: number) {
 		</FormSection>
 
 		<FormSection title="互动" description="读者能在前台做什么。" columns={2} disabled={site.saving.busy}>
+			{#if !admin.readerOrigin}
+				<div class="wide">
+					<Notice still tone="warn" title="读者现在还提交不了">服务器没有配置前台来源（<code>CMS_READER_ORIGIN</code>），下面几项打开了也收不到东西。</Notice>
+				</div>
+			{/if}
 			<Checkbox name="commentsEnabled" bind:checked={form.commentsEnabled} hint="关闭后，各篇文章下都不再接收新留言。">允许文章留言</Checkbox>
 			<Checkbox name="guestbookEnabled" bind:checked={form.guestbookEnabled} hint="关于页底部的留言板是否接收新留言。">开放留言板</Checkbox>
 			<Checkbox name="friendApplyEnabled" bind:checked={form.friendApplyEnabled} hint="友链页底部的申请表单；关闭后只能由你手动添加。">接受友链申请</Checkbox>

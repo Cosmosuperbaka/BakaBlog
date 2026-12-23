@@ -47,6 +47,11 @@ const content = await prepareContent(
 	{ light, dark },
 );
 save(join(cache, 'content.json'), JSON.stringify(content));
+const from = snapshot.submissions?.readerOrigin;
+if (from && from !== content.origin)
+	console.warn(
+		`留言和友链申请先不开放：前台地址（SITE_URL）是 ${content.origin}，CMS 只收 ${from}（CMS_READER_ORIGIN）来的投稿`,
+	);
 const data = createData(content);
 for (const [path, text] of publications(data)) save(join(output, path), text);
 await publishCards(data);
