@@ -107,7 +107,7 @@ it.each(['siteSettingsUpdate', 'postCreate', 'postUpdate'] as const)(
 		await f.login();
 		const site = await success(c.siteSettingsSchema, f.request('siteSettingsGet'));
 		const { version: expectedVersion, ...rest } = { ...site, categories: ['生活'] };
-		const reduced = { ...rest, expectedVersion };
+		const reduced = { ...rest, expectedVersion, categoryRenames: {} };
 		const article = { ...draft, category: '游戏' };
 		const original = await success(c.postSchema, f.request('postCreate', { data: draft }), 201);
 		using other = new DatabaseSync(f.db.location() ?? '');

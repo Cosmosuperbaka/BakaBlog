@@ -12,8 +12,15 @@ import { friends } from '../lib/friends.svelte.ts';
 import { mediaLibrary, uploadQueue } from '../lib/media.svelte.ts';
 import { activityLog, backup, deployments, overview } from '../lib/operations.svelte.ts';
 import { posts } from '../lib/posts.svelte.ts';
-import { aboutPage, deploySettings, tokens, writingGuide } from '../lib/settings.svelte.ts';
+import {
+	aboutPage,
+	deploySettings,
+	siteSettings,
+	tokens,
+	writingGuide,
+} from '../lib/settings.svelte.ts';
 import { PagedList, type Schedule } from '../lib/state.svelte.ts';
+import { site } from './post.ts';
 
 const time = '2026-01-01T00:00:00Z';
 const image: Media = {
@@ -473,6 +480,41 @@ it('选了覆盖之后再遇到别的错，改好接着存，不会又说一遍�
 	expect(await model.load()).toBe(true);
 	expect(model.form).toEqual({ hookUrl: 'https://hooks.example.com/theirs', autoDeploy: false });
 	expect([model.conflict, model.dirty, model.saving.error]).toEqual([false, false, null]);
+});
+
+it('分类改名带上原来的名字，新加的、去掉的与名字没变的不算', async () => {
+	const api = createClient();
+	api.siteSettingsGet = vi.fn(async () => ({ ...site, categories: ['生活', '技术', '随笔'] }));
+	api.siteSettingsUpdate = vi.fn<typeof api.siteSettingsUpdate>(
+		async ({ expectedVersion, categoryRenames: _, ...data }) => ({
+			...site,
+			...data,
+			categories: data.categories.map((name) => name.trim()),
+			version: expectedVersion + 1,
+		}),
+	);
+	const model = siteSettings(api).site;
+	await model.load();
+	if (!model.form) throw new Error('缺少设置');
+	const [life, tech] = model.form.categories;
+	if (!life || !tech) throw new Error('缺少分类');
+	life.name = ' 日常 ';
+	model.form.categories = [tech, life, { name: '随笔', from: null }];
+	expect(model.dirty).toBe(true);
+	expect(await model.save()).toBe(true);
+	expect(api.siteSettingsUpdate).toHaveBeenLastCalledWith(
+		expect.objectContaining({
+			expectedVersion: 1,
+			categories: ['技术', ' 日常 ', '随笔'],
+			categoryRenames: { 生活: '日常' },
+		}),
+	);
+	// 存好之后以新名字为准，再存一次不会重复改名。
+	expect(model.dirty).toBe(false);
+	await model.save();
+	expect(api.siteSettingsUpdate).toHaveBeenLastCalledWith(
+		expect.objectContaining({ expectedVersion: 2, categoryRenames: {} }),
+	);
 });
 
 it('设置没存上时重试只再存一次，放弃修改回到上次保存的内容，都不重新读取', async () => {

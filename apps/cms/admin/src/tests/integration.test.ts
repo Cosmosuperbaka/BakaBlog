@@ -119,17 +119,21 @@ it('友链在别处改过时保留输入，主动重新载入才替换表单与�
 	expect(model.list.items[0]?.version).toBe(3);
 });
 
-it('仍有文章在用的分类改名时被拦下，错误落在分类字段上', async () => {
+it('分类改名时文章跟着改；去掉仍有文章在用的分类会被拦下，错误落在分类字段上', async () => {
 	const { api } = await adminFixture();
 	const { site } = siteSettings(api);
 	await site.load();
 	if (!site.form) throw new Error('缺少站点设置');
-	const [first = ''] = site.form.categories;
-	await api.postCreate({ title: '占用', body: '', category: first });
-	site.form.categories[0] = '改了名字';
+	const [first] = site.form.categories;
+	if (!first) throw new Error('缺少分类');
+	const post = await api.postCreate({ title: '占用', body: '', category: first.name });
+	first.name = '改了名字';
+	expect(await site.save()).toBe(true);
+	expect((await api.postGet(post.id)).category).toBe('改了名字');
+	site.form.categories.shift();
 	expect(await site.save()).toBe(false);
-	expect(Object.keys(site.saving.fields).every((key) => key.startsWith('categories'))).toBe(true);
-	expect(Object.keys(site.saving.fields)).not.toHaveLength(0);
+	expect(site.conflict).toBe(false);
+	expect(Object.keys(site.saving.fields)).toEqual(['categories']);
 });
 
 it('同样的冲突文案只在带版本时提供重新载入，重置后清除提示', async () => {

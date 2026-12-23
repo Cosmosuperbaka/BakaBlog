@@ -557,11 +557,19 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 				updatedAt: edited ? now() : about.updatedAt,
 			});
 		},
-		updateSite({ expectedVersion, ...input }: SiteSettingsUpdate, author: string) {
+		updateSite({ expectedVersion, categoryRenames, ...input }: SiteSettingsUpdate, author: string) {
 			const old = store.settings.get('site');
 			checkVersion(old, expectedVersion);
-			if (isDeepStrictEqual(old, { ...input, version: old.version })) return old;
-			const removed = old.categories.filter((category) => !input.categories.includes(category));
+			const renames = Object.entries(categoryRenames);
+			if (!renames.length && isDeepStrictEqual(old, { ...input, version: old.version })) return old;
+			for (const [from, to] of renames) {
+				if (!old.categories.includes(from)) invalid('categories', `没有「${from}」这个分类`);
+				if (!input.categories.includes(to)) invalid('categories', `改名后的「${to}」不在分类里`);
+			}
+			const removed = old.categories.filter(
+				(category) =>
+					!input.categories.includes(category) && !Object.hasOwn(categoryRenames, category),
+			);
 			if (removed.length) {
 				const used = db
 					.prepare(`SELECT data->>'category' AS category,count(*) AS n FROM posts
@@ -572,6 +580,13 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 			}
 			activity(deps, 'settings.update', author, '站点设置');
 			checkMedia(store, input.author.avatar, 'author.avatar.mediaId');
+			// 一条语句改完，互换两个名字也不会混。序号跟着推进，正开着这些文章的页面才知道别处改过。
+			db.prepare(`UPDATE posts SET data=json_set(data,
+				'$.category',(SELECT value FROM json_each(?1) WHERE key=data->>'category'),
+				'$.version',(data->>'version')+1)
+				WHERE data->>'category' IN (SELECT key FROM json_each(?1))`).run(
+				JSON.stringify(categoryRenames),
+			);
 			changed('settings');
 			return store.settings.update('site', { ...input, version: old.version + 1 });
 		},

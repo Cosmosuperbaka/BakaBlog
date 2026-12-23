@@ -312,9 +312,11 @@ export const siteSettingsSchema = z.strictObject({
 	}),
 });
 export type SiteSettings = z.infer<typeof siteSettingsSchema>;
-export const siteSettingsUpdateSchema = siteSettingsSchema
-	.omit({ version: true })
-	.extend(contentPreconditionSchema.shape);
+export const siteSettingsUpdateSchema = siteSettingsSchema.omit({ version: true }).extend({
+	...contentPreconditionSchema.shape,
+	/** 改了名的分类，旧名对新名。用着旧名的文章会一起改，不给就当作去掉旧的、另加新的。 */
+	categoryRenames: z.record(categorySchema, categorySchema).default({}),
+});
 export type SiteSettingsUpdate = z.infer<typeof siteSettingsUpdateSchema>;
 
 /** 部署设置含钩子地址，只在管理接口里出现，不进导出快照。 */

@@ -1,4 +1,4 @@
-import type { TokenScope } from '@bakablog/contract';
+import type { SiteSettings, TokenScope } from '@bakablog/contract';
 import { ApiError, type Client } from './api.ts';
 import { Collection, Task, toTimestamp } from './state.svelte.ts';
 
@@ -94,11 +94,30 @@ function settings<Saved extends { version: number }, Form>(
 }
 export type Settings = ReturnType<typeof settings<{ version: number }, unknown>>;
 
+/** 分类的一行。from 是改名前的名字，新加的没有。 */
+export interface CategoryRow {
+	name: string;
+	from: string | null;
+}
+
 export function siteSettings(api: Client) {
 	const site = settings(
 		api.siteSettingsGet,
-		({ version: _version, ...form }) => form,
-		(form, expectedVersion) => api.siteSettingsUpdate({ ...form, expectedVersion }),
+		({ version: _version, categories, ...rest }: SiteSettings) => ({
+			...rest,
+			categories: categories.map((name): CategoryRow => ({ name, from: name })),
+		}),
+		({ categories, ...rest }, expectedVersion) =>
+			api.siteSettingsUpdate({
+				...rest,
+				expectedVersion,
+				categories: categories.map(({ name }) => name),
+				categoryRenames: Object.fromEntries(
+					categories
+						.map(({ name, from }) => [from, name.trim()] as const)
+						.filter((row): row is [string, string] => !!row[0] && !!row[1] && row[0] !== row[1]),
+				),
+			}),
 	);
 	return {
 		site,

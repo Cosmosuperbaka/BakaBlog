@@ -186,6 +186,45 @@ it('两个页面同时改同一份设置，后存的得到冲突和最新序号�
 	}
 });
 
+it('分类改名时用着它的文章一起改，互换名字也不会混，正在编辑的页面会知道', async () => {
+	const f = await fixture();
+	await f.login();
+	const create = (category: string) =>
+		success(c.postSchema, f.request('postCreate', { data: { ...draft, category } }), 201);
+	const posts = [await create('生活'), await create('技术'), await create('随笔')];
+	const [life] = posts;
+	expect((await f.request('postDelete', { params: { id: life?.id ?? '' } })).status).toBe(204);
+	const site = await success(c.siteSettingsSchema, f.request('siteSettingsGet'));
+	f.tick();
+	const save = (categories: string[], categoryRenames?: Record<string, string>) =>
+		f.request('siteSettingsUpdate', { data: { ...site, categories, categoryRenames } });
+	const refused = async (...input: Parameters<typeof save>) =>
+		(await failure(save(...input), 400, 'invalid_input')).fields?.categories;
+	expect(await refused(['技术', '日常', '随笔'])).toMatch(/生活.*1 篇/);
+	expect(await refused(['技术', '日常', '随笔'], { 旅行: '日常' })).toContain('旅行');
+	expect(await refused(['技术', '日常', '随笔'], { 生活: '出门' })).toContain('出门');
+	const stored = () =>
+		f.db
+			.prepare(`SELECT data->>'category' AS category,data->>'version' AS version,
+				data->>'updatedAt' AS updatedAt FROM posts ORDER BY rowid`)
+			.all()
+			.map(({ category, version, updatedAt }) => [category, version, updatedAt]);
+	const before = stored();
+	const times = before.map((row) => row[2]);
+	await success(
+		c.siteSettingsSchema,
+		save(['生活', '日常', '随笔'], { 生活: '日常', 技术: '生活' }),
+	);
+	expect(stored()).toEqual([
+		['日常', Number(before[0]?.[1]) + 1, times[0]],
+		['生活', 2, times[1]],
+		['随笔', 1, times[2]],
+	]);
+	// 名单没变，只把一个分类并到另一个里，也照办。
+	await success(c.siteSettingsSchema, save(['生活', '日常', '随笔'], { 日常: '随笔' }));
+	expect(stored().map(([category]) => category)).toEqual(['随笔', '生活', '随笔']);
+});
+
 it('友链旧版本写入返回当前序号，同值写入也推进版本', async () => {
 	const data = {
 		name: '友人',

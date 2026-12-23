@@ -48,6 +48,8 @@ describe('没有编号的列表', () => {
 	});
 });
 
+const categories = (...names: string[]) => names.map((name) => ({ name, from: name }));
+
 describe('分类排序', () => {
 	const names = () => [...document.querySelectorAll('input')].map((input) => input.value);
 	const focused = () => document.activeElement?.getAttribute('aria-label');
@@ -58,7 +60,7 @@ describe('分类排序', () => {
 	}
 
 	it('连续上移时焦点跟着同一个分类，移到顶后落到「下移」', async () => {
-		const props = liveProps({ value: ['甲', '乙', '丙', '丁'], errors: {} });
+		const props = liveProps({ value: categories('甲', '乙', '丙', '丁'), errors: {} });
 		const app = mount(CategoryList, { target: document.body, props });
 		cleanups.push(() => void unmount(app));
 		flushSync();
@@ -77,7 +79,7 @@ describe('分类排序', () => {
 	it('末行还在淡出时添加分类，光标进新的那一行', async () => {
 		const stage = motionStage();
 		setTokens({ '--t-2': '260ms', '--t-3': '420ms', '--ease-slide': 'linear' });
-		const props = liveProps({ value: ['甲', '乙'], errors: {} });
+		const props = liveProps({ value: categories('甲', '乙'), errors: {} });
 		const app = mount(CategoryList, { target: document.body, props });
 		cleanups.push(() => void unmount(app));
 		flushSync();

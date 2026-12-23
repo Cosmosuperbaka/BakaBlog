@@ -5,13 +5,15 @@ import ArrowUp from '@lucide/svelte/icons/arrow-up';
 import X from '@lucide/svelte/icons/x';
 import { tick } from 'svelte';
 import { rowKeys } from '../lib/row-keys.ts';
+import type { CategoryRow } from '../lib/settings.svelte.ts';
 import { move } from '../lib/state.svelte.ts';
 import Button from './ui/Button.svelte';
 import Input from './ui/Input.svelte';
 import { flow, leave } from './ui/motion.ts';
 
-/** 分类的增删、改名与排序。前台按这里的先后列出；改名或去掉仍有文章在用的分类，保存时会被服务端拦下。 */
-let { value = $bindable(), errors }: { value: string[]; errors: Record<string, string> } = $props();
+/** 分类的增删、改名与排序。前台按这里的先后列出；去掉仍有文章在用的分类，保存时会被服务端拦下。 */
+let { value = $bindable(), errors }: { value: CategoryRow[]; errors: Record<string, string> } =
+	$props();
 
 const uid = $props.id();
 let list = $state<HTMLElement>();
@@ -22,7 +24,7 @@ const problems = $derived(
 const keys = rowKeys();
 
 async function add() {
-	value.push('');
+	value.push({ name: '', from: null });
 	await tick();
 	// 刚去掉的那一行可能还在淡出，不算在内。
 	[...(list?.querySelectorAll<HTMLInputElement>('li:not([inert]) input') ?? [])].at(-1)?.focus();
@@ -47,13 +49,13 @@ function remove(index: number) {
 
 <div class="categories" role="group" aria-label="分类">
 	<ol bind:this={list} {@attach flow}>
-		{#each value as name, index (keys.at(index))}
+		{#each value as row, index (keys.at(index))}
 			<li out:leave>
 				<span class="latin no">{index + 1}</span>
-				<Input name={`categories.${index}`} aria-label={`第 ${index + 1} 个分类`} invalid={!!errors[`categories.${index}`]} aria-describedby={problems.length ? `${uid}-error` : undefined} bind:value={value[index]} />
-				<Button variant="ghost" size="sm" icon={ArrowUp} label={`上移「${name}」`} disabled={index === 0} data-move onclick={(event: MouseEvent & { currentTarget: HTMLElement }) => shift(event, index, index - 1)} />
-				<Button variant="ghost" size="sm" icon={ArrowDown} label={`下移「${name}」`} disabled={index === value.length - 1} data-move onclick={(event: MouseEvent & { currentTarget: HTMLElement }) => shift(event, index, index + 1)} />
-				<Button variant="ghost" size="sm" icon={X} label={`去掉「${name}」`} disabled={value.length === 1} onclick={() => remove(index)} />
+				<Input name={`categories.${index}`} aria-label={`第 ${index + 1} 个分类`} invalid={!!errors[`categories.${index}`]} aria-describedby={problems.length ? `${uid}-error` : undefined} bind:value={row.name} />
+				<Button variant="ghost" size="sm" icon={ArrowUp} label={`上移「${row.name}」`} disabled={index === 0} data-move onclick={(event: MouseEvent & { currentTarget: HTMLElement }) => shift(event, index, index - 1)} />
+				<Button variant="ghost" size="sm" icon={ArrowDown} label={`下移「${row.name}」`} disabled={index === value.length - 1} data-move onclick={(event: MouseEvent & { currentTarget: HTMLElement }) => shift(event, index, index + 1)} />
+				<Button variant="ghost" size="sm" icon={X} label={`去掉「${row.name}」`} disabled={value.length === 1} onclick={() => remove(index)} />
 			</li>
 		{/each}
 	</ol>
@@ -62,7 +64,7 @@ function remove(index: number) {
 	{/if}
 	<div class="foot">
 		<Button size="sm" name="categories" aria-describedby={problems.length ? `${uid}-error` : undefined} disabled={value.length >= limits.categories} onclick={add}>添加分类</Button>
-		<p class="hint">还有文章在用的分类不能改名或去掉，先把那些文章换到别的分类。</p>
+		<p class="hint">改了名字，用着它的文章会跟着改。还有文章在用的分类不能去掉，先把那些文章换到别的分类。</p>
 	</div>
 </div>
 
