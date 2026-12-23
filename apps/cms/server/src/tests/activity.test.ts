@@ -183,3 +183,62 @@ it('操作与失败登录的保留额度各自独立，分别裁掉最早的记�
 	expect(f.db.prepare("SELECT 1 FROM activity WHERE id='failed-1'").get()).toBeDefined();
 	expect(f.db.prepare('SELECT 1 FROM activity WHERE id=?').get(String(seed?.id))).toBeUndefined();
 });
+
+it('接着改同一篇只更新最近一条记录，换了人、隔得久或中间做过别的就另记', async () => {
+	const f = await fixture();
+	await f.login();
+	const auth = `Bearer ${(await f.token(['content:write'])).token}`;
+	const make = async () =>
+		(await success(c.postSchema, f.request('postCreate', { data: draft }), 201)).id;
+	const [one, two] = [await make(), await make()];
+	const versions = new Map([
+		[one, 1],
+		[two, 1],
+	]);
+	async function update(id: string, title: string, as?: string) {
+		const expectedVersion = versions.get(id) ?? 1;
+		versions.set(id, expectedVersion + 1);
+		await success(
+			c.postSchema,
+			f.request('postUpdate', {
+				params: { id },
+				data: { expectedVersion, title },
+				...(as && { auth: as }),
+			}),
+		);
+	}
+	const records = async (action: c.ActivityAction) =>
+		(await success(c.activityListResponseSchema, f.request('activityList'))).items.filter(
+			(item) => item.action === action,
+		);
+	const log = async () =>
+		(await records('post.update')).map((item) => `${item.actor} ${item.subject}`);
+	await update(two, '零');
+	await update(one, '一');
+	f.tick(600_000);
+	await update(one, '二');
+	// 有人在外面试密码，不算中间做过别的。
+	await failure(f.request('login', { data: { password: '错误' } }), 401, 'unauthenticated');
+	f.tick(600_000);
+	await update(one, '三');
+	expect(await log()).toEqual(['管理界面 三', '管理界面 零']);
+	expect((await records('post.update'))[0]?.createdAt).toBe(f.deps.now().toISOString());
+	expect(await records('post.create')).toHaveLength(2);
+	await update(one, '四', auth);
+	await update(two, '五', auth);
+	f.tick(600_001);
+	await update(two, '六', auth);
+	await success(
+		c.writingGuideSchema,
+		f.request('writingGuideUpdate', { data: { conventions: '约定' } }),
+	);
+	await update(two, '七', auth);
+	expect(await log()).toEqual([
+		'发文助手 七',
+		'发文助手 六',
+		'发文助手 五',
+		'发文助手 四',
+		'管理界面 三',
+		'管理界面 零',
+	]);
+});
