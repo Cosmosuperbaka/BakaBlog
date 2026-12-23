@@ -32,6 +32,28 @@ function fontError(face: Face, cause: unknown) {
 		cause,
 	});
 }
+/** 缓存里的清单。没有、或者写到一半断掉的，都给空。 */
+async function readCached<T>(path: string): Promise<T | undefined> {
+	try {
+		return JSON.parse(await readFile(path, 'utf8'));
+	} catch (error) {
+		if (isMissing(error) || error instanceof SyntaxError) return;
+		throw error;
+	}
+}
+const assetName = (face: Face, bytes: Buffer) => `${face.id}.${digest(bytes).slice(0, 10)}.woff2`;
+/** 文件名里带着内容的散列。逐个核对，缺了、截短了的不能照样发布出去。 */
+async function isIntact(face: Face, dir: string, assets: Asset[]) {
+	for (const { name } of assets) {
+		try {
+			if (assetName(face, await readFile(join(dir, name))) !== name) return false;
+		} catch (error) {
+			if (isMissing(error)) return false;
+			throw error;
+		}
+	}
+	return true;
+}
 /** 源字体里有字形的码位，升序。 */
 function coverage(sfnt: Buffer) {
 	const face = new HbFace(new Blob(sfnt));
@@ -46,11 +68,8 @@ function coverage(sfnt: Buffer) {
 export async function codePoints(face: Face, cacheDir: string): Promise<ReadonlySet<number>> {
 	const dir = faceCache(face, cacheDir);
 	const path = join(dir, 'coverage.json');
-	try {
-		return new Set<number>(JSON.parse(await readFile(path, 'utf8')));
-	} catch (error) {
-		if (!isMissing(error)) throw error;
-	}
+	const cached = await readCached<number[]>(path);
+	if (cached) return new Set(cached);
 	try {
 		const list = coverage(await sfntSource(face, cacheDir));
 		await mkdir(dir, { recursive: true });
@@ -69,12 +88,8 @@ export async function prepareFace(
 	const key = full ? requested : face.whole ? 'whole' : digest(JSON.stringify(requested));
 	const dir = join(faceCache(face, cacheDir), key);
 	const manifestPath = join(dir, 'index.json');
-	try {
-		const assets: Asset[] = JSON.parse(await readFile(manifestPath, 'utf8'));
-		return { face, dir, assets };
-	} catch (error) {
-		if (!isMissing(error)) throw error;
-	}
+	const cached = await readCached<Asset[]>(manifestPath);
+	if (cached && (await isIntact(face, dir, cached))) return { face, dir, assets: cached };
 	await mkdir(dir, { recursive: true });
 	try {
 		const sfnt = await sfntSource(face, cacheDir);
@@ -92,7 +107,7 @@ export async function prepareFace(
 				keepAllGlyphs: face.whole,
 			});
 			const buffer = await fontverter.convert(rewriteSfnt(subset, name, face), 'woff2');
-			const filename = `${face.id}.${digest(buffer).slice(0, 10)}.woff2`;
+			const filename = assetName(face, buffer);
 			await atomicFile(join(dir, filename), (path) => writeFile(path, buffer));
 			assets.push({
 				name: filename,

@@ -1,14 +1,14 @@
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { create } from 'fontkit';
 import fontverter from 'fontverter';
 import { afterEach, expect, test, vi } from 'vitest';
-import { prepareFace } from './assets.ts';
+import { codePoints, prepareFace } from './assets.ts';
 import { common, planChunks, points, unicodeRange } from './charset.ts';
 import { type Face, faces } from './faces.ts';
 import { checksum, rewriteSfnt, roleNames } from './sfnt.ts';
-import { digest, ensureSource, sourcePath } from './sources.ts';
+import { atomicFile, digest, ensureSource, sourcePath } from './sources.ts';
 
 const temporary: string[] = [];
 async function temp() {
@@ -44,6 +44,48 @@ test('各字面的校验和、下载与致谢信息齐全，许可证可读取',
 	}
 	for (const face of faces.filter((f) => !f.downloadUrl))
 		expect(digest(await readFile(sourcePath(face, ''))), face.id).toBe(face.sha256);
+});
+test('缓存里的清单或产物坏了，下次构建自己重新生成', async () => {
+	const dir = await temp();
+	const points = await codePoints(mono, dir);
+	const prepared = await prepareFace(mono, dir);
+	const [asset] = prepared.assets;
+	if (!asset) throw new Error('没有产物');
+	const file = join(prepared.dir, asset.name);
+	const whole = await readFile(file);
+	for (const [path, content] of [
+		[file, whole.subarray(0, 100)],
+		[file, null],
+		[join(prepared.dir, 'index.json'), ''],
+		[join(prepared.dir, '../coverage.json'), '[32,'],
+	] as const) {
+		if (content === null) await rm(path);
+		else await writeFile(path, content);
+		expect(await prepareFace(mono, dir)).toEqual(prepared);
+		expect(await readFile(file)).toEqual(whole);
+		expect(await codePoints(mono, dir)).toEqual(points);
+	}
+});
+test('目标被别的进程占着时隔一会儿再改名，别的错误马上抛出', async () => {
+	const dir = await temp();
+	const path = join(dir, 'font');
+	const write = (temporary: string) => writeFile(temporary, '新');
+	const wait = vi.fn(async () => {});
+	const refused = (code: string) => Object.assign(new Error(code), { code });
+	const replace = vi
+		.fn(rename)
+		.mockRejectedValueOnce(refused('EPERM'))
+		.mockRejectedValueOnce(refused('EBUSY'));
+	await atomicFile(path, write, { replace, wait });
+	expect(await readFile(path, 'utf8')).toBe('新');
+	expect(wait.mock.calls).toEqual([[20], [40]]);
+	replace.mockReset().mockRejectedValue(refused('EPERM'));
+	await expect(atomicFile(path, write, { replace, wait })).rejects.toThrow('EPERM');
+	expect(replace).toHaveBeenCalledTimes(7);
+	replace.mockReset().mockRejectedValue(refused('ENOSPC'));
+	await expect(atomicFile(path, write, { replace, wait })).rejects.toThrow('ENOSPC');
+	expect(replace).toHaveBeenCalledTimes(1);
+	expect(await readdir(dir)).toEqual(['font']);
 });
 test('空缓存下载、校验、替换损坏文件，命中时跳过下载', async () => {
 	const dir = await temp();
