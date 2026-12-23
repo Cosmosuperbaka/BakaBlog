@@ -16,6 +16,7 @@ import type { deployments } from './deploy.ts';
 import type { Dependencies } from './deps.ts';
 import { ApiError, invalid, parseInput, problemBody, report } from './errors.ts';
 import type { mediaFiles } from './media.ts';
+import type { uploadTickets } from './upload-tickets.ts';
 
 export function mcpEndpoint(
 	deps: Dependencies,
@@ -23,6 +24,7 @@ export function mcpEndpoint(
 	store: Documents,
 	cms: ReturnType<typeof content>,
 	media: ReturnType<typeof mediaFiles>,
+	tickets: ReturnType<typeof uploadTickets>,
 	deploy: ReturnType<typeof deployments>,
 ) {
 	type Token = Extract<Identity, { kind: 'token' }>;
@@ -72,13 +74,14 @@ export function mcpEndpoint(
 		publish_post: (ref, t) => cms.publishPost(ref.id, ref.expectedVersion, t.name),
 		unpublish_post: (ref, t) => cms.unpublishPost(ref.id, t.name),
 		list_media: media.list,
-		upload_media: (value, t) => {
-			if (value.dataBase64.length > 4 * Math.ceil(media.limit / 3))
+		request_upload: (_, t) => tickets.issue(t.record),
+		upload_media: ({ filename, dataBase64 }, t) => {
+			const encoded = dataBase64.replace(/^\s*data:[^,]*;base64,/i, '').replace(/\s+/g, '');
+			if (encoded.length > 4 * Math.ceil(media.limit / 3))
 				throw new ApiError('payload_too_large', '图片超过大小限制');
-			const data = Buffer.from(value.dataBase64, 'base64');
-			if (data.toString('base64') !== value.dataBase64)
-				invalid('dataBase64', '需要有效的 base64 编码');
-			return media.save(data, value.filename, t.name);
+			const data = Buffer.from(encoded, 'base64');
+			if (data.toString('base64') !== encoded) invalid('dataBase64', '需要有效的 base64 编码');
+			return media.save(data, filename, t.name);
 		},
 		list_deploys: deploy.list,
 		trigger_deploy: (_, t) => deploy.trigger(t.name, 'manual'),
@@ -138,7 +141,8 @@ export function mcpEndpoint(
 		});
 		const transport = new WebStandardStreamableHTTPServerTransport({
 			enableJsonResponse: true,
-			maxRequestBodySize: Math.max(3 * 1024 * 1024, 4 * Math.ceil(media.limit / 3) + 65536),
+			// base64 比原图大三分之一，折了行还要再大一点。
+			maxRequestBodySize: Math.max(3 * 1024 * 1024, 1.5 * media.limit),
 		});
 		try {
 			await server.connect(transport);

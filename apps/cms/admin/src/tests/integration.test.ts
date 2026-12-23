@@ -343,5 +343,6 @@ it('内存 CMS：同源会话、全部管理操作、读者投稿、媒体和备
 	expect(log.items[0]?.action).toBe('about.update');
 	expect((await api.logout()).authenticated).toBe(false);
 	expect((await api.session()).authenticated).toBe(false);
-	expect(seen).toEqual(new Set(Object.keys(routes)));
+	// 短时上传地址只给 Agent 的命令行用，后台不走这条。
+	expect(seen).toEqual(new Set(Object.keys(routes).filter((name) => name !== 'mediaReceive')));
 });

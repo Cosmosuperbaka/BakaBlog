@@ -23,6 +23,7 @@ import { maintenance } from './maintenance.ts';
 import { mcpEndpoint } from './mcp.ts';
 import { mediaFiles } from './media.ts';
 import { adminFiles } from './static.ts';
+import { uploadTickets } from './upload-tickets.ts';
 
 export type { Dependencies } from './deps.ts';
 
@@ -63,6 +64,7 @@ export function createApp(deps: Dependencies) {
 	const auth = authentication(deps);
 	const cms = content(deps, store, (time) => jobs.wake(time));
 	const media = mediaFiles(deps, store);
+	const tickets = uploadTickets(deps);
 	cleanupBackups(deps);
 	const deploy = deployments(deps, store);
 	const jobs = maintenance(deps, cms, deploy);
@@ -259,6 +261,10 @@ export function createApp(deps: Dependencies) {
 		mediaUsage: endpoint(empty, contract.mediaUsageResponseSchema, (_, { id }) => media.usage(id)),
 		mediaUpload: async ({ c, author }: Call) =>
 			c.json(contract.mediaSchema.parse(await media.upload(c, author)), 201),
+		mediaReceive: async ({ c }: Call) => {
+			const author = tickets.holder(c.req.param('ticket') as string);
+			return c.json(contract.mediaSchema.parse(await media.upload(c, author)), 201);
+		},
 		mediaDelete: async ({ c, id, author }: Call) => {
 			await empty(c);
 			media.remove(id, query(contract.mediaDeleteQuerySchema, c), author);
@@ -397,7 +403,7 @@ export function createApp(deps: Dependencies) {
 			});
 		});
 	}
-	app.all(contract.MCP_PATH, mcpEndpoint(deps, auth, store, cms, media, deploy));
+	app.all(contract.MCP_PATH, mcpEndpoint(deps, auth, store, cms, media, tickets, deploy));
 	if (deps.config.staticDir) app.get('*', adminFiles(deps.config.staticDir));
 	app.notFound(() => missing());
 	app.onError((error, c) => {

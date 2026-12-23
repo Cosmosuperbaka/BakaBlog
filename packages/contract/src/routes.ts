@@ -81,6 +81,8 @@ export const routes = {
 	mediaList: route('GET', '/api/media', 'content:read'),
 	/** multipart/form-data，文件字段名为 file。 */
 	mediaUpload: route('POST', '/api/media', 'media:write'),
+	/** 凭 MCP 的 request_upload 给的短时地址上传，表单与 mediaUpload 相同；地址本身就是凭证。 */
+	mediaReceive: route('POST', '/api/media/uploads/:ticket', 'public'),
 	/** 还有内容在用，或者历史版本里还有而没说照删的，返回 conflict。 */
 	mediaDelete: route('DELETE', '/api/media/:id', 'session'),
 	mediaUsage: route('GET', '/api/media/:id/usage', 'content:read'),

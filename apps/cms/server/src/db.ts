@@ -52,6 +52,7 @@ export const migrations = [
 	'007-login-devices',
 	'008-submission-network',
 	'009-settings-version',
+	'010-upload-tickets',
 ];
 
 function databaseVersion(db: DatabaseSync) {

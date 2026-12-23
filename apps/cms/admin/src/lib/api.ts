@@ -313,7 +313,8 @@ export function createClient(options: { fetch?: Transport; onExpired?: () => voi
 		backupDownload: read('backupDownload', archive),
 		stats: read('stats', contract.statsResponseSchema),
 		exportSnapshot: read('exportSnapshot', contract.exportSnapshotSchema),
-	} satisfies Record<contract.RouteName, unknown>;
+		// 短时上传地址只给 Agent 的命令行用。
+	} satisfies Record<Exclude<contract.RouteName, 'mediaReceive'>, unknown>;
 }
 
 export type Client = ReturnType<typeof createClient>;

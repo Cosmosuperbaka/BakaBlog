@@ -9,6 +9,7 @@ import {
 	fixture,
 	monochromePng,
 	origin,
+	picture,
 	success,
 } from './fixture.ts';
 
@@ -124,7 +125,13 @@ it('MCP 写作说明提供当前分类，建稿和更新在事务内校验分类
 	try {
 		const call = (name: c.McpToolName, args: Record<string, unknown>) =>
 			client.callTool({ name, arguments: args });
-		expect((await client.listTools()).tools.map((t) => t.name)).toEqual(Object.keys(c.mcpTools));
+		const { tools } = await client.listTools();
+		expect(tools.map((t) => t.name)).toEqual(Object.keys(c.mcpTools));
+		// 有的客户端不收参数最外层带组合条件的工具。
+		for (const { name, inputSchema } of tools)
+			expect(Object.keys(inputSchema), name).not.toEqual(
+				expect.arrayContaining([expect.stringMatching(/^(anyOf|oneOf|allOf)$/)]),
+			);
 		expect(
 			c.writingGuideSchema.parse((await call('get_writing_guide', {})).structuredContent)
 				.categories,
@@ -222,11 +229,8 @@ it('SDK 上传、建草稿、发布共用媒体和修订，快照只在发布后
 	};
 	try {
 		expect((await client.listTools()).tools.some((t) => t.name === 'upload_media')).toBe(true);
-		const upload = {
-			filename: '图.png',
-			mime: 'image/png',
-			dataBase64: 'R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==',
-		};
+		const dataBase64 = 'R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
+		const upload = { filename: '图.png', dataBase64 };
 		expect(
 			await client.callTool({
 				name: 'upload_media',
@@ -243,7 +247,21 @@ it('SDK 上传、建草稿、发布共用媒体和修订，快照只在发布后
 		});
 		const media = c.mediaSchema.parse(await call('upload_media', upload));
 		expect(media.mime).toBe('image/gif');
-		expect(await call('upload_media', upload)).toEqual(media);
+		// 命令行编出来的会折行，网页里取来的带着类型开头，都认。
+		for (const written of [
+			dataBase64.replace(/.{20}/g, '$&\r\n'),
+			`data:image/gif;base64,${dataBase64}`,
+		])
+			expect(await call('upload_media', { ...upload, dataBase64: written })).toEqual(media);
+		expect(
+			await client.callTool({
+				name: 'upload_media',
+				arguments: { ...upload, dataBase64: `${dataBase64.slice(0, 20)}!${dataBase64.slice(20)}` },
+			}),
+		).toMatchObject({
+			isError: true,
+			structuredContent: { error: { fields: { dataBase64: '需要有效的 base64 编码' } } },
+		});
 		const post = c.postSchema.parse(
 			await call('create_post', {
 				...draft,
@@ -352,6 +370,53 @@ it('SDK 上传、建草稿、发布共用媒体和修订，快照只在发布后
 	} finally {
 		await client.close();
 	}
+});
+
+it('Agent 拿短时地址直接传照片，记在它的名下；过期或令牌吊销后不再收', async () => {
+	const f = await fixture();
+	await f.login();
+	const { token, record } = await f.token(['media:write'], undefined, '写作 Agent');
+	const connected = (value: string) => connect(f, { authorization: `Bearer ${value}` });
+	const client = await connected(token);
+	const ticket = async (from = client) =>
+		c.mcpUploadTicketSchema.parse(
+			(await from.callTool({ name: 'request_upload', arguments: {} })).structuredContent,
+		);
+	const send = (url: string, form: FormData) => f.app.request(url, { method: 'POST', body: form });
+	const { url, command, expiresAt } = await ticket();
+	expect(url).toMatch(/^https:\/\/example\.com\/api\/media\/uploads\/[\w-]{43}$/);
+	expect(command).toBe(`curl -F "file=@图片路径;filename=英文名.jpg" "${url}"`);
+	expect(expiresAt).toBe('2026-01-01T00:15:00.000Z');
+	expect(JSON.stringify(f.db.prepare('SELECT * FROM upload_tickets').all())).not.toContain(
+		url.split('/').at(-1),
+	);
+	const sent = await success(c.mediaSchema, send(url, picture(1, '海边.gif')), 201);
+	expect(sent.filename).toBe('海边.gif');
+	// 传错了可以换一张再传，有效期内不限张数。
+	const wrong = new FormData();
+	wrong.set('file', new Blob(['不是图片']), 'a.png');
+	await failure(send(url, wrong), 400, 'invalid_input');
+	await success(c.mediaSchema, send(url, picture(2)), 201);
+	const log = await success(
+		c.activityListResponseSchema,
+		f.request('activityList', { query: '?q=海边' }),
+	);
+	expect(log.items).toMatchObject([{ action: 'media.upload', actor: '写作 Agent' }]);
+	await failure(send(`${url.slice(0, -1)}!`, picture(3)), 401, 'unauthenticated');
+	f.tick(15 * 60_000);
+	expect((await failure(send(url, picture(3)), 401, 'unauthenticated')).message).toContain(
+		'重新申请',
+	);
+	const next = await ticket();
+	expect(f.db.prepare('SELECT count(*) AS n FROM upload_tickets').get()?.n).toBe(1);
+	expect((await f.request('tokenDelete', { params: { id: record.id } })).status).toBe(204);
+	await failure(send(next.url, picture(3)), 401, 'unauthenticated');
+	await client.close();
+	// 令牌先到期的，地址也跟着到期。
+	const until = '2026-01-01T00:20:00.000Z';
+	const brief = await connected((await f.token(['media:write'], until)).token);
+	expect((await ticket(brief)).expiresAt).toBe(until);
+	await brief.close();
 });
 
 it('MCP 拒绝未知查询参数，修改非草稿对象或恢复定时文章时复查权限', async () => {

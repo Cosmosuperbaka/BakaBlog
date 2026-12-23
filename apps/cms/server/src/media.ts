@@ -84,11 +84,12 @@ function places(uses: MediaUsage[]) {
 	return names.slice(0, 5).join('、') + (names.length > 5 ? `等 ${names.length} 处` : '');
 }
 
+/** 存进媒体库的文件名。名字里有解不出来的字节，说明整个名字的编码都不对，不用它。 */
 function filename(original: string, mime: Media['mime']) {
 	const leaf = basename(original.replaceAll('\\', '/')).normalize('NFKC');
 	const stem =
 		Array.from(
-			leaf
+			(leaf.includes('\uFFFD') ? '' : leaf)
 				.replace(/\.[^.]*$/, '')
 				.replace(/[^\p{L}\p{N}_-]+/gu, '-')
 				.replace(/^-+|-+$/g, ''),

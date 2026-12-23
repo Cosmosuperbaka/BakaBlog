@@ -80,6 +80,11 @@ it('按文件头识别与内容去重，路径穿越文件名不能决定磁盘�
 	expect(img.filename).toBe('危险-名字.gif');
 	expect((await upload(f, 1, '第二次.png')).id).toBe(img.id);
 	expect(readdirSync(f.mediaDir)).toEqual([img.id]);
+	// 编码不对的名字解出来是乱码，不拿它当文件名。
+	const garbled = await upload(f, 2, '\uFFFD\uFFFDƬ.gif');
+	expect(garbled.filename).toBe('image.gif');
+	expect((await f.request('mediaDelete', { params: { id: garbled.id } })).status).toBe(204);
+	await setImmediate();
 	expect(img.path).toBe(contract.buildPath('mediaFile', { id: img.id, filename: img.filename }));
 	const res = await f.app.request(img.path);
 	expect(res.status).toBe(200);

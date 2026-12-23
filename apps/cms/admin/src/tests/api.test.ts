@@ -9,7 +9,6 @@ it('路由、编码、筛选、权限和请求体都使用契约', async () => {
 		.mockResolvedValueOnce(new Response(null, { status: 204 }))
 		.mockResolvedValueOnce(Response.json({ authenticated: true }));
 	const api = createClient({ fetch: send });
-	expect(Object.keys(api).sort()).toEqual(Object.keys(routes).sort());
 	await api.postList({ q: '  你好 & 1  ', category: '技术', tag: '日志', offset: 40 });
 	const url = new URL(send.mock.calls[0]?.[0] ?? '', 'https://example.com');
 	expect(url.pathname).toBe(buildPath('postList'));
