@@ -86,7 +86,12 @@ export function createClient(options: { fetch?: Transport; onExpired?: () => voi
 			const result = await (opts.transport ?? transport)(path, init);
 			const { status } = result;
 			if (status === 401 && access !== 'public') options.onExpired?.();
-			const invalid = new ApiError(status, 'invalid_response', `响应不符合契约（${status}）`);
+			// 说的是给站主看的话：网关的报错页、更新后没刷新的旧页面，都会走到这里。
+			const invalid = new ApiError(
+				status,
+				'invalid_response',
+				status >= 500 ? '服务器出错了，稍后再试' : '服务器的回应和这个页面对不上，刷新后再试',
+			);
 			let data: unknown;
 			if (result.ok && (name === 'mediaFile' || name === 'backupDownload')) {
 				const mime = result.headers.get('content-type')?.split(';')[0];

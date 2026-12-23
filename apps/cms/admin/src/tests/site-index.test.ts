@@ -46,7 +46,6 @@ it('站内索引失败可重试，正文和封面并发加载时共用分页读�
 	await siteIndex.load();
 	expect(siteIndex.ready).toBe(false);
 	await Promise.all([siteIndex.load(), mediaIndex.load(), siteIndex.load()]);
-	await siteIndex.load();
 	for (const read of [api.mediaList, api.postList]) {
 		expect(read).toHaveBeenCalledTimes(3);
 		expect(read).toHaveBeenNthCalledWith(2, { limit: 100, offset: 0 });
@@ -57,6 +56,39 @@ it('站内索引失败可重试，正文和封面并发加载时共用分页读�
 	expect(siteIndex.media.get(image.path)).toEqual({ width: 32, height: 16 });
 	expect(siteIndex.posts.get(original.slug)?.title).toBe(original.title);
 	expect(siteIndex.tags).toEqual(['日记', '随笔']);
+});
+
+it('每次打开编辑区都重读：刚发布的、改了地址的马上能链接到，草稿与回收站里的不能', async () => {
+	api.mediaList = vi.fn().mockResolvedValue({ items: [image], total: 1 });
+	const live = { ...original, status: 'published' as const, publishedAt: time };
+	api.postList = vi
+		.fn()
+		.mockResolvedValueOnce({
+			items: [
+				{ ...live, id: 'a', slug: 'harbor' },
+				{ ...original, id: 'b', slug: 'draft' },
+			],
+			total: 2,
+		})
+		.mockRejectedValueOnce(new Error())
+		.mockResolvedValueOnce({
+			items: [
+				{ ...live, id: 'c', slug: 'island' },
+				{ ...live, id: 'a', slug: 'pier', previousSlugs: ['harbor'] },
+			],
+			total: 2,
+		});
+	await siteIndex.load();
+	expect([...siteIndex.postSlugs]).toEqual(['harbor']);
+	expect([...siteIndex.posts.keys()]).toEqual(['harbor', 'draft']);
+
+	await siteIndex.load();
+	expect(siteIndex.ready).toBe(true);
+	expect([...siteIndex.postSlugs]).toEqual(['harbor']);
+
+	await siteIndex.load();
+	expect([...siteIndex.postSlugs]).toEqual(['island', 'pier', 'harbor']);
+	expect([...siteIndex.posts.keys()]).toEqual(['island', 'pier']);
 });
 
 it('正文上传按原文件名生成替代文字，预览立即可用，失败和取消原样传给编辑器', async () => {

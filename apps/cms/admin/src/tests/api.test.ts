@@ -112,6 +112,10 @@ it('拒绝缺字段、多字段、无效 JSON、错误页、意外空响应及�
 			code: 'invalid_response',
 		});
 	}
+	send.mockResolvedValueOnce(new Response('<html>', { status: 502 }));
+	await expect(api.session()).rejects.toThrow('服务器出错了');
+	send.mockResolvedValueOnce(new Response('<html>'));
+	await expect(api.session()).rejects.toThrow('刷新后再试');
 	send.mockResolvedValueOnce(Response.json({}));
 	await expect(api.backupDownload()).rejects.toMatchObject({ code: 'invalid_response' });
 	send.mockResolvedValueOnce(Response.json({}));
