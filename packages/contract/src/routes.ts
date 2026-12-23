@@ -55,6 +55,8 @@ export const routes = {
 	postPublish: route('POST', '/api/posts/:id/publish', 'content:publish'),
 	/** 撤回已发布的文章，或取消定时，都回到草稿。 */
 	postUnpublish: route('POST', '/api/posts/:id/unpublish', 'content:publish'),
+	/** 不再保留一条旧地址：指着它的旧链接从此打不开，别的文章可以用它。 */
+	postSlugRelease: route('DELETE', '/api/posts/:id/previous-slugs/:slug', 'session'),
 	postSchedule: route('POST', '/api/posts/:id/schedule', 'content:publish'),
 	/** 发布前检查，返回问题清单与字数统计。 */
 	postCheck: route('GET', '/api/posts/:id/check', 'content:read'),

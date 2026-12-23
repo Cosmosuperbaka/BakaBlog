@@ -470,6 +470,7 @@ export function postEditor(
 		},
 		publish: () => perform(({ id, version }) => api.postPublish(id, { expectedVersion: version })),
 		unpublish: () => perform(({ id }) => api.postUnpublish(id), false),
+		releaseSlug: (slug: string) => perform(({ id }) => api.postSlugRelease(id, slug), false),
 		schedule: () => {
 			const scheduled = at;
 			return perform(({ id, version }) =>

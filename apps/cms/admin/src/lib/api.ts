@@ -211,6 +211,8 @@ export function createClient(options: { fetch?: Transport; onExpired?: () => voi
 		postDelete: one('postDelete', empty),
 		postPublish: change('postPublish', contract.contentPreconditionSchema, contract.postSchema),
 		postUnpublish: one('postUnpublish', contract.postSchema),
+		postSlugRelease: (id: string, slug: string) =>
+			request('postSlugRelease', contract.postSchema, { params: { id, slug } }),
 		postSchedule: change('postSchedule', contract.postScheduleSchema, contract.postSchema),
 		postCheck: one('postCheck', contract.postCheckSchema),
 		postRevisionList: one('postRevisionList', contract.postRevisionListResponseSchema),

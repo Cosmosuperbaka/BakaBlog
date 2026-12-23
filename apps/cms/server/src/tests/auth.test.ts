@@ -22,7 +22,7 @@ it('所有受保护的路由拒绝匿名请求', async () => {
 		if (r.access === 'public') continue;
 		await failure(
 			f.request(name as contract.RouteName, {
-				params: { id: 'unknown', revisionId: 'unknown', key: 'about' },
+				params: { id: 'unknown', revisionId: 'unknown', slug: 'unknown', key: 'about' },
 			}),
 			401,
 			'unauthenticated',

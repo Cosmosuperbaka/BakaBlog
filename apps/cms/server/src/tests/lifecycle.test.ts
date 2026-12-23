@@ -106,6 +106,53 @@ it('发布过的地址在撤稿后继续保留，切回旧址、去重与契约�
 	await success(c.postSchema, create('first'), 201);
 });
 
+it('地址被占着时说清是哪一篇，去掉旧地址后别的文章就能用', async () => {
+	const f = await fixture();
+	await f.login();
+	const post = async (slug: string, title: string) =>
+		success(c.postSchema, f.request('postCreate', { data: { ...draft, title, slug } }), 201);
+	const { id } = await post('harbor', '海边');
+	const params = { id };
+	await success(c.postSchema, f.request('postPublish', { params, data: { expectedVersion: 1 } }));
+	await success(
+		c.postSchema,
+		f.request('postUpdate', { params, data: { expectedVersion: 2, slug: 'pier' } }),
+	);
+	const refused = async (slug: string, auth?: string) => {
+		const { message, fields, version } = await failure(
+			f.request('postCreate', { data: { ...draft, slug }, ...(auth && { auth }) }),
+			409,
+			'conflict',
+		);
+		expect(fields).toEqual({ slug: message });
+		expect(version).toBeUndefined();
+		return message;
+	};
+	expect(await refused('pier')).toBe('《海边》正在用这个地址');
+	expect(await refused('harbor')).toMatch(/《海边》的旧地址.*先在那篇的设置里去掉/);
+	// 看不了内容的令牌只知道被占了，不透露标题。
+	const { token } = await f.token(['content:write']);
+	expect(await refused('harbor', `Bearer ${token}`)).toMatch(/^这个地址是另一篇文章的旧地址/);
+
+	const release = (slug: string, auth?: string) =>
+		f.request('postSlugRelease', { params: { id, slug }, ...(auth && { auth }) });
+	const { token: writer } = await f.token(['content:write', 'content:publish']);
+	await failure(release('harbor', `Bearer ${writer}`), 403, 'forbidden');
+	await failure(release('pier'), 404, 'not_found');
+	const published = () =>
+		Number(f.db.prepare('SELECT published FROM deploy_progress').get()?.published);
+	const before = published();
+	expect(await success(c.postSchema, release('harbor'))).toMatchObject({
+		slug: 'pier',
+		previousSlugs: [],
+		version: 4,
+	});
+	expect(published()).toBe(before + 1);
+	await post('harbor', '新的一篇');
+	expect((await f.request('postDelete', { params })).status).toBe(204);
+	expect(await refused('pier')).toMatch(/^回收站里的《海边》占着/);
+});
+
 it('回收站隔离快照、普通列表与逐篇操作，保留管理标签，恢复草稿，永久删除释放地址和修订', async () => {
 	const f = await fixture();
 	await f.login();

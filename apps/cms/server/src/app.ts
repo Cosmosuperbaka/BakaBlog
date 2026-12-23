@@ -212,6 +212,9 @@ export function createApp(deps: Dependencies) {
 		postUnpublish: endpoint(empty, contract.postSchema, (_, { id, author }) =>
 			cms.unpublishPost(id, author),
 		),
+		postSlugRelease: endpoint(empty, contract.postSchema, (_, { c, id, author }) =>
+			cms.releaseSlug(id, c.req.param('slug') as string, author),
+		),
 		postSchedule: endpoint(
 			body(contract.postScheduleSchema),
 			contract.postSchema,

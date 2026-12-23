@@ -32,10 +32,12 @@ const attemptLimit = 5;
 /** 没登录过的来源合起来有几次，换着地址乱试也有个头。 */
 const strangerLimit = 50;
 
+export function permits(actor: Actor, access: Exclude<RouteAccess, 'public'>) {
+	return actor.kind === 'session' || (access !== 'session' && actor.record.scopes.includes(access));
+}
+
 export function requireAccess(identity: Identity, access: RouteAccess) {
-	if (access === 'public') return;
-	const actor = authenticated(identity);
-	if (actor.kind === 'token' && (access === 'session' || !actor.record.scopes.includes(access)))
+	if (access !== 'public' && !permits(authenticated(identity), access))
 		throw new ApiError('forbidden', '此令牌无权执行该操作');
 }
 

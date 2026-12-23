@@ -194,6 +194,8 @@ it('内存 CMS：同源会话、全部管理操作、读者投稿、媒体和备
 	expect(editor.post?.version).toBe(other.version + 1);
 	expect(backups.size).toBe(0);
 	expect(editor.post?.previousSlugs).toEqual(['first']);
+	expect(await editor.releaseSlug('first')).toBe(true);
+	expect(editor.post?.previousSlugs).toEqual([]);
 	await editor.listRevisions();
 	const first = editor.revisions.at(-1);
 	expect(first).not.toHaveProperty('body');

@@ -224,6 +224,34 @@ it('写到一半撞上冲突，说明滑进视野并接住焦点，抽屉让开'
 	await vi.waitFor(() => expect(document.activeElement).toBe(field('body')));
 });
 
+it('列出用过的地址，确认后去掉；有没更新的修改时先不让动，没成就说明', async () => {
+	const { type, scrolled } = await open({ ...published, previousSlugs: ['harbor', 'pier'] });
+	const former = () => query('[role="group"][aria-labelledby$="-label"]');
+	const names = () =>
+		[...former().querySelectorAll('li:not([inert]) code')].map((n) => n.textContent);
+	const drop = (slug: string) => query<HTMLButtonElement>(`[aria-label="去掉旧地址「${slug}」"]`);
+	// 最近用过的在前。
+	expect(names()).toEqual(['pier', 'harbor']);
+	api.postSlugRelease = vi.fn(async () => {
+		throw new ApiError(0, 'network', '网络请求失败');
+	});
+	drop('harbor').click();
+	expect(confirmation.current?.message).toContain('/posts/harbor/');
+	expect(api.postSlugRelease).not.toHaveBeenCalled();
+	confirmation.current?.settle(true);
+	await vi.waitFor(() => expect(scrolled).toEqual([query('.alerts')]));
+	expect(query('.alerts').textContent).toContain('网络请求失败');
+	expect(names()).toEqual(['pier', 'harbor']);
+	api.postSlugRelease = vi.fn(async () => ({ ...published, version: 5, previousSlugs: ['pier'] }));
+	drop('harbor').click();
+	confirmation.current?.settle(true);
+	await vi.waitFor(() => expect(names()).toEqual(['pier']));
+	expect(api.postSlugRelease).toHaveBeenCalledExactlyOnceWith(published.id, 'harbor');
+	type('body', '还没更新的');
+	expect(drop('pier').disabled).toBe(true);
+	expect(former().textContent).toContain('先更新或撤销本地修改');
+});
+
 it('处理完备份就接着写：没有标题的回标题，手已经在别处的不抢', async () => {
 	await open(null, { backup: '没写完' });
 	// 浏览器里停用的区域留不住焦点，happy-dom 不管这个。

@@ -44,7 +44,7 @@ export const errorResponseSchema = z.strictObject({
 		message: z.string(),
 		/** 内容写入前提不匹配时返回当前序号。 */
 		version: contentVersionSchema.optional(),
-		/** invalid_input 时逐字段给出问题，键是字段路径。 */
+		/** 逐字段给出问题，键是字段路径：填得不对，或地址已被别的文章占用。 */
 		fields: z.record(z.string(), z.string()).optional(),
 	}),
 });

@@ -286,7 +286,7 @@ function onkeydown(event: KeyboardEvent) {
 
 		<SidePanel id="post-settings" title="文章设置" bind:open={settings}>
 			<div class="fields" inert={locked}>
-				<Meta {form} {post} categories={model.categories} {errors} />
+				<Meta {model} {errors} {explain} />
 			</div>
 			<section>
 				<h3>发布前检查</h3>

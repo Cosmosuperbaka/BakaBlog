@@ -27,7 +27,7 @@ import { syntaxGuide } from '@bakablog/markdown/guide';
 import { lintBody, lintFigures, lintPost } from '@bakablog/markdown/lint';
 import { readBody } from '@bakablog/markdown/reading';
 import { activity } from './activity.ts';
-import { type Actor, requireAccess } from './auth.ts';
+import { type Actor, permits, requireAccess } from './auth.ts';
 import { comments } from './comments.ts';
 import { type Documents, transaction } from './db.ts';
 import type { Dependencies } from './deps.ts';
@@ -124,17 +124,21 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 	function postOwner(slug: string, id = '') {
 		return db
 			.prepare(
-				"SELECT deleted_at FROM posts WHERE id<>? AND (slug=? OR EXISTS (SELECT 1 FROM json_each(data,'$.previousSlugs') WHERE value=?))",
+				"SELECT slug,data->>'title' AS title,deleted_at FROM posts WHERE id<>? AND (slug=? OR EXISTS (SELECT 1 FROM json_each(data,'$.previousSlugs') WHERE value=?))",
 			)
 			.get(id, slug, slug);
 	}
-	function checkSlug(slug: string, id?: string) {
+	/** 地址被占着时说清是哪一篇、怎么才能用上。不能看内容的令牌只知道被占了。 */
+	function checkSlug(slug: string, actor: Actor, id?: string) {
 		const owner = postOwner(slug, id);
-		if (owner)
-			throw new ApiError(
-				'conflict',
-				owner.deleted_at ? '这个地址被回收站里的文章占用' : '文章地址已被使用',
-			);
+		if (!owner) return;
+		const name = permits(actor, 'content:read') ? `《${owner.title}》` : '另一篇文章';
+		const message = owner.deleted_at
+			? `回收站里的${name}占着这个地址，永久删除那篇之后才能用`
+			: owner.slug === slug
+				? `${name}正在用这个地址`
+				: `这个地址是${name}的旧地址，要用它，先在那篇的设置里去掉`;
+		throw new ApiError('conflict', message, { slug: message });
 	}
 	/** 全部占用中的地址，包括旧地址与回收站里的文章。 */
 	function occupiedSlugs() {
@@ -204,7 +208,7 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 	}
 	function savePost(post: Post, input: PostPatch, actor: Actor, restore = false) {
 		if (input.category !== undefined) checkCategory(input.category);
-		if (input.slug && input.slug !== post.slug) checkSlug(input.slug, post.id);
+		if (input.slug && input.slug !== post.slug) checkSlug(input.slug, actor, post.id);
 		checkMedia(store, input.cover, 'cover.mediaId');
 		const next = postSchema.parse({ ...post, ...input });
 		if (JSON.stringify(next) === JSON.stringify(post)) return writePost(post);
@@ -350,7 +354,7 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 		},
 		createPost(input: PostCreate, actor: Actor) {
 			checkCategory(input.category);
-			if (input.slug) checkSlug(input.slug);
+			if (input.slug) checkSlug(input.slug, actor);
 			const slug = input.slug ?? generatedSlug(input.title, occupiedSlugs());
 			checkMedia(store, input.cover, 'cover.mediaId');
 			const time = now();
@@ -448,6 +452,17 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 				)
 				.get(at);
 			return row?.at ? Date.parse(String(row.at)) : Infinity;
+		},
+		releaseSlug(id: string, slug: string, author: string) {
+			const post = getPost(id);
+			if (!post.previousSlugs.includes(slug)) missing();
+			activity(deps, 'post.update', author, post.title, id);
+			if (post.status === 'published') changed('post', id);
+			return writePost({
+				...post,
+				previousSlugs: post.previousSlugs.filter((former) => former !== slug),
+				updatedAt: now(),
+			});
 		},
 		unpublishPost(id: string, author: string) {
 			return setPublication(getPost(id), 'draft', author);
