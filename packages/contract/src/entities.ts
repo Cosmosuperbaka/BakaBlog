@@ -198,6 +198,9 @@ export const postCheckSchema = z.strictObject({
 });
 export type PostCheck = z.infer<typeof postCheckSchema>;
 
+/** 带着这些问题的正文不能公开：发布、设定时、修改已公开的正文都会被拒绝。关于页可以是空的。 */
+export const unpublishable: ReadonlySet<string> = new Set(['body-empty', 'media-missing']);
+
 const friendFields = {
 	name: z.string().trim().min(1).max(40),
 	url: z.url(),

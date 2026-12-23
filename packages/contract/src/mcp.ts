@@ -38,6 +38,7 @@ const tool = <Input extends z.ZodType>(
 const ref = z.strictObject({ id: idSchema });
 const revisionRef = z.strictObject({ id: idSchema, revisionId: idSchema });
 const versionHint = '先读取文章拿到 version 再写，将它作为 expectedVersion 传入。';
+const publicHint = '正文是空的，或者用到媒体库里没有的图片与文件时会被拒绝。';
 const empty = z.strictObject({});
 
 /** 上传图片的输入；MCP 走 JSON，所以文件内容用 base64，不接受让服务端代为抓取的地址。 */
@@ -103,7 +104,7 @@ export const mcpTools = {
 	),
 	update_post: tool(
 		'content:write',
-		`修改一篇文章，只传要改的字段。文章已发布或已定时发布时，修改会出现在前台，令牌还需要 content:publish。${versionHint}`,
+		`修改一篇文章，只传要改的字段。文章已发布或已定时发布时，修改会出现在前台，令牌还需要 content:publish，${publicHint}${versionHint}`,
 		contentPreconditionSchema.extend({ id: idSchema, patch: postPatchSchema }),
 	),
 	check_post: tool(
@@ -124,12 +125,12 @@ export const mcpTools = {
 	),
 	publish_post: tool(
 		'content:publish',
-		`立即发布一篇草稿或定时中的文章。发布后若开启了自动部署，前台会随之重建。${versionHint}`,
+		`立即发布一篇草稿或定时中的文章。${publicHint}发布后若开启了自动部署，前台会随之重建。${versionHint}`,
 		ref.extend(contentPreconditionSchema.shape),
 	),
 	schedule_post: tool(
 		'content:publish',
-		`让一篇草稿在将来的某个时刻自动发布。at 是 UTC 的 ISO 8601 时间。${versionHint}`,
+		`让一篇草稿在将来的某个时刻自动发布。at 是 UTC 的 ISO 8601 时间。${publicHint}${versionHint}`,
 		postScheduleSchema.extend({ id: idSchema }),
 	),
 	unpublish_post: tool(

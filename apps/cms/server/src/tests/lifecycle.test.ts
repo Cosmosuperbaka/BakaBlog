@@ -1,6 +1,6 @@
 import * as c from '@bakablog/contract';
 import { expect, it, vi } from 'vitest';
-import { draft, failure, fixture, success } from './fixture.ts';
+import { draft, failure, fixture, picture, success } from './fixture.ts';
 
 it('修订的固定窗口含第十分钟，越界一毫秒即另存，跨操作者另存', async () => {
 	const f = await fixture();
@@ -289,6 +289,80 @@ it('先后定下的几篇各自准点发布，一篇出错不拦住别的，过�
 	corrupt(trashed, '[]');
 	await f.advance(minute);
 	expect(status(trashed)).toBeUndefined();
+});
+
+it('公开的正文不能是空的，也不能用到丢了的图片与文件，草稿和到点发布不受限', async () => {
+	const f = await fixture();
+	await f.login();
+	const { path } = await success(
+		c.mediaSchema,
+		f.request('mediaUpload', { form: picture(1) }),
+		201,
+	);
+	const make = (body: string) =>
+		success(c.postSchema, f.request('postCreate', { data: { ...draft, body } }), 201);
+	const at = new Date(+f.deps.now() + 3600_000).toISOString();
+	const lost = '第一段\n\n[附件][文件]\n\n[文件]: /media/lost/1.png';
+	const refused = [
+		['', '正文是空的'],
+		[' \n', '正文是空的'],
+		['![图](/media/lost/1.png)', '第 1 行：图片 /media/lost/1.png 不在媒体库里'],
+		[lost, '第 3 行：链接的文件 /media/lost/1.png 不在媒体库里'],
+	] as const;
+	const complain = async (pending: Response | Promise<Response>, said: string) =>
+		expect((await failure(pending, 400, 'invalid_input')).fields?.body).toContain(said);
+	for (const [body, said] of refused) {
+		const params = { id: (await make(body)).id };
+		await complain(f.request('postPublish', { params, data: { expectedVersion: 1 } }), said);
+		await complain(f.request('postSchedule', { params, data: { expectedVersion: 1, at } }), said);
+		// 草稿怎么写都存得下。
+		await success(
+			c.postSchema,
+			f.request('postUpdate', { params, data: { expectedVersion: 1, body: lost } }),
+		);
+	}
+
+	// 代码里的示例、站外的图片和还没发布的文章只在检查里提醒。
+	const fine = `![图](${path})\n\n\`![](/media/lost/1.png)\` ![](https://example.com/1.png) [下一篇](/posts/next/)`;
+	const { id } = await make(lost);
+	const params = { id };
+	const [first] = (
+		await success(c.postRevisionListResponseSchema, f.request('postRevisionList', { params }))
+	).items;
+	f.tick(600_001);
+	const update = (expectedVersion: number, data: object) =>
+		f.request('postUpdate', { params, data: { expectedVersion, ...data } });
+	await success(c.postSchema, update(1, { body: fine }));
+	await success(c.postSchema, f.request('postPublish', { params, data: { expectedVersion: 2 } }));
+	for (const [body, said] of refused) await complain(update(3, { body }), said);
+	await complain(
+		f.request('postRevisionRestore', {
+			params: { id, revisionId: first?.id ?? '' },
+			data: { expectedVersion: 3 },
+		}),
+		'第 3 行',
+	);
+	await success(c.postSchema, f.request('postUnpublish', { params }));
+	await success(
+		c.postSchema,
+		f.request('postSchedule', { params, data: { expectedVersion: 4, at } }),
+	);
+	for (const [body, said] of refused) await complain(update(5, { body }), said);
+
+	// 图是后来才丢的：到点照发，不动正文的修改和重复发布也照常。
+	f.db.exec('DELETE FROM media');
+	await f.advance(3600_000);
+	expect(await success(c.postSchema, update(6, { summary: '摘要' }))).toMatchObject({
+		status: 'published',
+		version: 7,
+	});
+	await success(c.postSchema, f.request('postPublish', { params, data: { expectedVersion: 7 } }));
+
+	const about = (expectedVersion: number, body: string) =>
+		f.request('aboutUpdate', { data: { expectedVersion, body } });
+	await complain(about(1, lost), '第 3 行');
+	await success(c.aboutSchema, about(1, '写了又删'));
+	await success(c.aboutSchema, about(2, ''));
 });
 
 it('撤回与移入回收站都取消定时，清理在启动和每日运行且保留未满三十天的文章', async () => {

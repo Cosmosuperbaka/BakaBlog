@@ -18,11 +18,14 @@ import { localInput } from './fields.ts';
 let {
 	model,
 	locked = false,
+	clear,
 	explain,
 }: {
 	model: ReturnType<typeof postEditor>;
 	/** 冲突或有备份待处理时，整组不可操作。 */
 	locked?: boolean;
+	/** 定时之前先看检查结果，不能继续时给 false。 */
+	clear: () => Promise<boolean>;
 	/** 没成的时候带到说明那里。 */
 	explain: () => void;
 } = $props();
@@ -44,6 +47,7 @@ function pick() {
 }
 
 async function schedule() {
+	if (!(await clear())) return;
 	if (await model.schedule()) picking = false;
 	else explain();
 }

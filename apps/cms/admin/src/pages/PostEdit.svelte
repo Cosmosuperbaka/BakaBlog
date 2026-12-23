@@ -1,5 +1,5 @@
 <script lang="ts">
-import { limits } from '@bakablog/contract';
+import { limits, unpublishable } from '@bakablog/contract';
 import { onMount, untrack } from 'svelte';
 import { MediaQuery } from 'svelte/reactivity';
 import Body from '../components/Body.svelte';
@@ -128,17 +128,34 @@ async function update() {
 	if (await model.updatePublished()) toast('已更新，部署后读者就能看到');
 	else explain();
 }
+function goto(at: number) {
+	settings = false;
+	body?.locate(at);
+}
+/** 发布与定时之前：服务器不会收的，带到那一处去改；其余的由作者决定要不要先改。 */
+async function clear(action: '发布' | '定时') {
+	const stop = issues.find(({ code }) => unpublishable.has(code));
+	if (!stop)
+		return (
+			!blocking ||
+			ask({
+				title: `还有问题没改，仍然${action}？`,
+				message: `发布前检查发现 ${blocking} 处要改的地方。`,
+				confirm: `仍然${action}`,
+				danger: true,
+			})
+		);
+	const line = stop.line ?? 1;
+	const fix = await ask({
+		title: `现在还不能${action}`,
+		message: stop.line === null ? stop.message : `第 ${line} 行：${stop.message}`,
+		confirm: '去改',
+	});
+	if (fix) goto(line);
+	return false;
+}
 async function publish() {
-	if (
-		blocking &&
-		!(await ask({
-			title: '还有问题没改，仍然发布？',
-			message: `发布前检查发现 ${blocking} 处要改的地方。`,
-			confirm: '仍然发布',
-			danger: true,
-		}))
-	)
-		return;
+	if (!(await clear('发布'))) return;
 	if (await model.publish()) toast('已发布，部署后读者就能看到');
 	else explain();
 }
@@ -277,15 +294,12 @@ function onkeydown(event: KeyboardEvent) {
 					{issues}
 					ready={siteIndex.ready || !!model.check}
 					error={model.check ? '' : review.error}
-					onlocate={(at) => {
-						settings = false;
-						body?.locate(at);
-					}}
+					onlocate={goto}
 				/>
 			</section>
 			<section>
 				<h3>发布</h3>
-				<PublishBox {model} {locked} {explain} />
+				<PublishBox {model} {locked} clear={() => clear('定时')} {explain} />
 				{#if post}<a class="history" href={revisionPath(post.id)}>历史版本</a>{/if}
 			</section>
 		</SidePanel>

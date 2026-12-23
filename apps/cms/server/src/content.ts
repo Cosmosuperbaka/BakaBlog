@@ -19,9 +19,10 @@ import {
 	postRevisionSchema,
 	postSchema,
 	tagListResponseSchema,
+	unpublishable,
 } from '@bakablog/contract';
 import { syntaxGuide } from '@bakablog/markdown/guide';
-import { lintFigures, lintPost } from '@bakablog/markdown/lint';
+import { lintBody, lintFigures, lintPost } from '@bakablog/markdown/lint';
 import { readBody } from '@bakablog/markdown/reading';
 import { activity } from './activity.ts';
 import { type Actor, requireAccess } from './auth.ts';
@@ -76,6 +77,31 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 	function checkCategory(category: string) {
 		if (!store.settings.get('site').categories.includes(category))
 			invalid('category', '请选择站点设置中已有的分类');
+	}
+	/** 正文里的引用拿它对照：媒体库的全部文件，和可以链接到的文章。 */
+	function siteIndex() {
+		const strings = (sql: string) =>
+			new Set(
+				db
+					.prepare(sql)
+					.all()
+					.map((row) => String(row.value)),
+			);
+		return {
+			mediaPaths: strings("SELECT data->>'path' AS value FROM media"),
+			postSlugs: strings(`SELECT slug AS value FROM posts
+				WHERE deleted_at IS NULL AND status='published'
+				UNION ALL SELECT value FROM posts,json_each(data,'$.previousSlugs')
+				WHERE deleted_at IS NULL AND status='published'`),
+		};
+	}
+	/** 读者将要看到的正文先过一遍检查，图片与文件丢了的不放行。文章还不能是空的，关于页可以。 */
+	function checkPublic(body: string, blank = false) {
+		const issue = lintBody(readBody(body), siteIndex()).find(
+			({ code }) => unpublishable.has(code) && !(blank && code === 'body-empty'),
+		);
+		if (!issue) return;
+		invalid('body', issue.line === null ? issue.message : `第 ${issue.line} 行：${issue.message}`);
 	}
 	function getPost(id: string, trashed = false) {
 		const post = store.posts.get(id);
@@ -167,6 +193,8 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 		checkMedia(store, input.cover, 'cover.mediaId');
 		const next = postSchema.parse({ ...post, ...input });
 		if (JSON.stringify(next) === JSON.stringify(post)) return writePost(post);
+		const bodyChanged = next.body !== post.body;
+		if (bodyChanged && post.status !== 'draft') checkPublic(next.body);
 		activity(
 			deps,
 			restore ? 'post.revision_restore' : 'post.update',
@@ -175,7 +203,6 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 			next.id,
 		);
 		next.updatedAt = now();
-		const bodyChanged = next.body !== post.body;
 		const contentChanged = bodyChanged || next.title !== post.title;
 		if (contentChanged) next.contentUpdatedAt = next.updatedAt;
 		if (next.slug !== post.slug && post.publishedAt)
@@ -293,28 +320,14 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 		},
 		async checkPost(id: string) {
 			// 同一快照读取文章和引用目标，结束只读事务后再加载插件和布局。
-			const { post, postSlugs, mediaPaths } = transaction(
+			const { post, index } = transaction(
 				db,
-				() => {
-					const post = getPost(id);
-					const strings = (sql: string) =>
-						db
-							.prepare(sql)
-							.all()
-							.map((r) => String(r.value));
-					const postSlugs = new Set(
-						strings(`SELECT slug AS value FROM posts WHERE deleted_at IS NULL AND status='published'
-						UNION ALL SELECT value FROM posts,json_each(data,'$.previousSlugs')
-						WHERE deleted_at IS NULL AND status='published'`),
-					);
-					postSlugs.add(post.slug);
-					const mediaPaths = new Set(strings("SELECT data->>'path' AS value FROM media"));
-					return { post, postSlugs, mediaPaths };
-				},
+				() => ({ post: getPost(id), index: siteIndex() }),
 				false,
 			);
+			index.postSlugs.add(post.slug);
 			const reading = readBody(post.body);
-			const issues = lintPost(post, reading, { postSlugs, mediaPaths });
+			const issues = lintPost(post, reading, index);
 			return { issues: [...issues, ...(await lintFigures(reading))], stats: reading.stats };
 		},
 		createPost(input: PostCreate, actor: Actor) {
@@ -387,7 +400,9 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 			activity(deps, 'post.purge', author, post.title, id);
 		},
 		publishPost(id: string, expectedVersion: number, author: string) {
-			return setPublication(currentPost(id, expectedVersion), 'published', author);
+			const post = currentPost(id, expectedVersion);
+			if (post.status !== 'published') checkPublic(post.body);
+			return setPublication(post, 'published', author);
 		},
 		duePosts: (at: string) =>
 			db
@@ -425,6 +440,7 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 			if (Date.parse(at) <= deps.now().getTime()) invalid('at', '定时时间必须晚于当前时间');
 			const scheduledAt = new Date(at).toISOString();
 			if (post.scheduledAt === scheduledAt && post.scheduledBy === author) return writePost(post);
+			checkPublic(post.body);
 			const next = writePost({
 				...post,
 				status: 'scheduled',
@@ -513,6 +529,7 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 			checkVersion(about, expectedVersion);
 			const edited = body !== about.body;
 			if (edited) {
+				checkPublic(body, true);
 				activity(deps, 'about.update', author, '关于页');
 				changed('about');
 			}

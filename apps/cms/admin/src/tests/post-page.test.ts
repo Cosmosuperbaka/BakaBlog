@@ -4,6 +4,7 @@ import type { Post, PostForm } from '@bakablog/contract';
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, expect, it, vi } from 'vitest';
 import SaveStatus from '../components/post/SaveStatus.svelte';
+import { confirmation } from '../components/ui/overlays.svelte.ts';
 import { ApiError } from '../lib/api.ts';
 import { admin, api } from '../lib/app.ts';
 import { postBackup } from '../lib/post-backup.ts';
@@ -291,4 +292,59 @@ it('停笔后数字数、列大纲并检查；链接到正在写的这一篇不�
 		flushSync();
 		expect(issues()).toEqual([cover]);
 	});
+});
+
+it('服务器不会收的问题，发布与定时之前带到那一行去改；别的问题可以仍然继续', async () => {
+	await import('../lib/review.worker.ts');
+	vi.stubGlobal('Worker', InlineWorker);
+	const { type } = await open(original);
+	siteIndex.ready = true;
+	api.postPublish = vi.fn(async () => ({ ...published, version: 2 }));
+	api.postSchedule = vi.fn(async () => original);
+	api.postUpdate = vi.fn(async (_id, { body }) => ({ ...original, body: body ?? '', version: 2 }));
+	const reviewed = (text: string) =>
+		vi.waitFor(() => {
+			flushSync();
+			expect(drawer().textContent).toContain(text);
+		});
+	const answer = async (title: string, yes: boolean) => {
+		await vi.waitFor(() => expect(confirmation.current?.title).toBe(title));
+		const { message, confirm } = confirmation.current ?? {};
+		confirmation.current?.settle(yes);
+		return `${message}｜${confirm}`;
+	};
+
+	type('body', '第一段\n\n![图](/media/lost/1.png)');
+	await reviewed('不在媒体库里');
+	button(query('.bar'), '发布').click();
+	expect(await answer('现在还不能发布', true)).toBe(
+		'第 3 行：图片 /media/lost/1.png 不在媒体库里。｜去改',
+	);
+	await vi.waitFor(() => expect(field('body').dataset.line).toBe('3'));
+
+	toggle().click();
+	flushSync();
+	button(drawer(), '选个时间定时发布').click();
+	flushSync();
+	button(drawer(), '定时发布').click();
+	await answer('现在还不能定时', false);
+	expect(opened()).toBe(true);
+	button(drawer(), '定时发布').click();
+	await answer('现在还不能定时', true);
+	await vi.waitFor(() => expect(opened()).toBe(false));
+
+	type('body', '');
+	await reviewed('正文是空的');
+	button(query('.bar'), '发布').click();
+	expect(await answer('现在还不能发布', true)).toBe('正文是空的。｜去改');
+
+	type('body', '见[旧文](/posts/gone/)');
+	await reviewed('gone 不存在');
+	button(query('.bar'), '发布').click();
+	expect(await answer('还有问题没改，仍然发布？', false)).toContain('仍然发布');
+	expect(api.postPublish).not.toHaveBeenCalled();
+	expect(api.postSchedule).not.toHaveBeenCalled();
+	button(query('.bar'), '发布').click();
+	await answer('还有问题没改，仍然发布？', true);
+	await vi.waitFor(() => expect(api.postPublish).toHaveBeenCalledOnce());
 });
