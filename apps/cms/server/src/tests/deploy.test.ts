@@ -67,7 +67,8 @@ it('提交后合并公开变更，失败保留待部署状态，新变更不会�
 			fetch: upstream,
 			schedule: (job, delay) => {
 				if (delay === 86400000) return () => {};
-				expect(delay).toBe(1000);
+				// 停笔一秒后发，或失败一分钟后重试。
+				expect([1000, 60_000]).toContain(delay);
 				jobs.add(job);
 				return () => {
 					jobs.delete(job);
@@ -389,4 +390,165 @@ it('部署在途重改同一对象，成功只清除已发送的其他对象，�
 	await f.restart();
 	expect(await pending()).toBe(1);
 	expect(f.db.prepare('SELECT kind FROM pending_changes').all()).toEqual([{ kind: 'about' }]);
+});
+
+/** 开着自动部署的一套服务，记下每次调用钩子是在第几秒；during 里的事在请求还没回来时做。 */
+async function automatic(answer: () => number | Error, logger = { error: vi.fn() }) {
+	const calls: number[] = [];
+	const during: (() => Promise<unknown>)[] = [];
+	const upstream = vi.fn<typeof fetch>(async () => {
+		calls.push((+f.deps.now() - start) / 1000);
+		await during.shift()?.();
+		const result = answer();
+		if (result instanceof Error) throw result;
+		return new Response(null, { status: result });
+	});
+	const f = await fixture({ hookOrigins: [origin] }, { fetch: upstream, logger });
+	const start = +f.deps.now();
+	await f.login();
+	await success(c.deploySettingsSchema, f.request('deploySettingsUpdate', { data: settings }));
+	const publish = async () => {
+		const { id } = await success(c.postSchema, f.request('postCreate', { data: draft }), 201);
+		await success(
+			c.postSchema,
+			f.request('postPublish', { params: { id }, data: { expectedVersion: 1 } }),
+		);
+		return { id };
+	};
+	const records = async () =>
+		(await success(c.deployListResponseSchema, f.request('deployList'))).items;
+	const schedule = async () => {
+		const { id } = await success(c.postSchema, f.request('postCreate', { data: draft }), 201);
+		const at = new Date(+f.deps.now() + 1000).toISOString();
+		await success(
+			c.postSchema,
+			f.request('postSchedule', { params: { id }, data: { expectedVersion: 1, at } }),
+		);
+	};
+	return { f, calls, during, publish, schedule, records };
+}
+const minutes = (n: number) => n * 60_000;
+
+it('自动部署没送到就隔一、五、三十分钟再试，都不行就停下，重启时补发', async () => {
+	let status: number | Error = 503;
+	const { f, calls, publish, records } = await automatic(() => status);
+	await publish();
+	await f.advance(1000);
+	expect((await records()).map((item) => item.message)).toEqual([
+		'平台那边出了错，1 分钟后自动再试',
+	]);
+	status = 429;
+	await f.advance(minutes(1));
+	expect((await records())[0]?.message).toBe('平台正忙，5 分钟后自动再试');
+	status = new Error('连不上');
+	await f.advance(minutes(5));
+	expect((await records())[0]?.message).toBe('没有连上平台，30 分钟后自动再试');
+	status = 408;
+	await f.advance(minutes(30));
+	expect((await records())[0]).toMatchObject({
+		message: '平台正忙，稍后再试',
+		trigger: 'publish',
+		actor: '管理界面',
+	});
+	await f.advance(minutes(600));
+	expect(calls).toEqual([1, 61, 361, 2161]);
+	status = 200;
+	await f.restart();
+	await f.advance(minutes(60));
+	expect(calls).toHaveLength(5);
+	expect((await records())[0]?.ok).toBe(true);
+});
+
+it('重试期间有新改动就从头算，手动送达就不再试，地址不对不重试', async () => {
+	let status = 503;
+	const { f, calls, publish } = await automatic(() => status);
+	await publish();
+	await f.advance(minutes(1) + 1000);
+	expect(calls).toEqual([1, 61]);
+	await publish();
+	await f.advance(minutes(1) + 1000);
+	expect(calls).toEqual([1, 61, 62, 122]);
+	status = 200;
+	await success(c.deployRecordSchema, f.request('deployTrigger'));
+	await f.advance(minutes(60));
+	expect(calls).toHaveLength(5);
+	status = 404;
+	await publish();
+	await f.advance(minutes(60));
+	expect(calls).toHaveLength(6);
+});
+
+it('没送到的那次还没回来就有了新改动，按新的那次重新算；定时的那次等重试时已经送达就不再发', async () => {
+	let status = 503;
+	const { f, calls, during, publish, schedule } = await automatic(() => status);
+	await publish();
+	during.push(publish);
+	await f.advance(minutes(1) + 2000);
+	expect(calls).toEqual([1, 2, 62]);
+	status = 200;
+	await success(c.deployRecordSchema, f.request('deployTrigger'));
+
+	status = 503;
+	await schedule();
+	await f.advance(2000);
+	expect(calls).toHaveLength(5);
+	status = 200;
+	await success(c.deployRecordSchema, f.request('deployTrigger'));
+	await f.advance(minutes(60));
+	expect(calls).toHaveLength(6);
+});
+
+it('改完马上手动重建只构建一次，在途时的新改动和定时发布照样再发', async () => {
+	const { f, calls, during, publish, schedule, records } = await automatic(() => 200);
+	await publish();
+	await success(c.deployRecordSchema, f.request('deployTrigger'));
+	await f.advance(minutes(1));
+	expect(calls).toHaveLength(1);
+
+	await publish();
+	during.push(publish);
+	await success(c.deployRecordSchema, f.request('deployTrigger'));
+	await f.advance(minutes(1));
+	expect(calls).toHaveLength(3);
+
+	await schedule();
+	await f.advance(1000);
+	await success(c.deployRecordSchema, f.request('deployTrigger'));
+	await f.advance(1000);
+	expect((await records()).slice(0, 2).map((item) => item.trigger)).toEqual(['schedule', 'manual']);
+});
+
+it('手动重建失败不取消自动的那次；关闭时把等着重试的发出去，之后不再排', async () => {
+	const { f, calls, publish } = await automatic(() => 503);
+	await publish();
+	await success(c.deployRecordSchema, f.request('deployTrigger'));
+	await f.advance(1000);
+	expect(calls).toEqual([0, 1]);
+	await f.app.close();
+	expect(calls).toEqual([0, 1, 1]);
+	await f.advance(minutes(60));
+	expect(calls).toHaveLength(3);
+});
+
+it('钩子来源后来不被允许时，自动请求留下失败记录而不发出', async () => {
+	const { f, calls, publish, records } = await automatic(() => 200);
+	await publish();
+	f.deps.config.hookOrigins = [];
+	await f.advance(minutes(60));
+	expect(calls).toEqual([]);
+	expect(await records()).toMatchObject([
+		{ ok: false, httpStatus: null, message: '钩子地址不在运维允许的来源里，没有发出' },
+	]);
+	await failure(f.request('deployTrigger'), 400, 'invalid_input');
+});
+
+it('已发布的文章移入回收站，也算未同步并触发部署', async () => {
+	const { f, calls, publish } = await automatic(() => 200);
+	const params = await publish();
+	await f.advance(1000);
+	expect((await f.request('postDelete', { params })).status).toBe(204);
+	const { pendingChanges } = await success(c.statsResponseSchema, f.request('stats'));
+	expect(pendingChanges).toBe(1);
+	await f.advance(1000);
+	expect(calls).toHaveLength(2);
 });

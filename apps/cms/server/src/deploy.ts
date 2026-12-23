@@ -4,10 +4,31 @@ import { type Documents, transaction } from './db.ts';
 import { type Dependencies, timer } from './deps.ts';
 import { ApiError, invalid, report } from './errors.ts';
 
+/** 自动请求没送到时，隔几分钟再试。 */
+const retryMinutes = [1, 5, 30];
+
+/** 过一会儿可能就好的失败：没连上、超时、限流、平台自己出错。地址写错之类的再试也没用。 */
+const passing = (status: number | null) =>
+	status === null || status === 408 || status === 429 || status >= 500;
+
 /** 平台的回话与异常里可能带着完整的钩子地址，只按状态码给出固定的说法。 */
-function refusal(status: number | null) {
-	if (status === null) return '没有连上平台，检查网络与钩子地址';
-	return status >= 500 ? '平台那边出了错，稍后再试' : '平台没有接受，钩子地址可能已经失效';
+function refusal(status: number | null, retry: number | undefined) {
+	const later = retry === undefined ? '' : `，${retry} 分钟后自动再试`;
+	if (status === null) return later ? `没有连上平台${later}` : '没有连上平台，检查网络与钩子地址';
+	if (!passing(status)) return '平台没有接受，钩子地址可能已经失效';
+	return `平台${status >= 500 ? '那边出了错' : '正忙'}${later || '，稍后再试'}`;
+}
+
+interface Request {
+	actor: string;
+	trigger: 'publish' | 'schedule';
+	/** 排队时的公开进度。 */
+	publication: number;
+	/** 发之前先看这份进度是不是已经送达了，补发与重试才需要。 */
+	recheck: boolean;
+	/** 已经失败过几次。 */
+	failures: number;
+	cancel: () => void;
 }
 
 export function deployments(deps: Dependencies, store: Documents) {
@@ -36,35 +57,51 @@ export function deployments(deps: Dependencies, store: Documents) {
 			invalid('hookUrl', '需要使用运维允许的钩子来源');
 		return url;
 	}
-	async function trigger(actor: string, trigger: DeployRecord['trigger']) {
+	/** 发一次钩子并记下结果。failures 是这个自动请求已经失败的次数，手动触发不给。 */
+	async function send(actor: string, trigger: DeployRecord['trigger'], failures?: number) {
 		const { hookUrl } = settings();
 		if (!hookUrl) throw new ApiError('conflict', '尚未配置部署钩子');
-		const url = target(hookUrl);
+		let url: URL | null = null;
+		try {
+			url = target(hookUrl);
+		} catch (error) {
+			// 没人看着的自动请求，把原因留在部署记录里。
+			if (failures === undefined) throw error;
+		}
 		const { generation, published } = progress();
 		let httpStatus: number | null = null;
 		let ok = false;
-		try {
-			const response = await deps.fetch(url, {
-				method: 'POST',
-				redirect: 'error',
-				signal: AbortSignal.timeout(10000),
-			});
-			httpStatus = response.status;
-			ok = response.ok;
-			await response.body?.cancel();
-		} catch {
-			/* 没连上、超时、被转去别处都算没有结果。 */
-		}
+		if (url)
+			try {
+				const response = await deps.fetch(url, {
+					method: 'POST',
+					redirect: 'error',
+					signal: AbortSignal.timeout(10000),
+				});
+				httpStatus = response.status;
+				ok = response.ok;
+				await response.body?.cancel();
+			} catch {
+				/* 没连上、超时、被转去别处都算没有结果。 */
+			}
+		const retry =
+			!ok && url && !closing && failures !== undefined && passing(httpStatus)
+				? retryMinutes[failures]
+				: undefined;
 		const record = {
 			id: deps.newId(),
 			trigger,
 			actor,
 			ok,
 			httpStatus,
-			message: ok ? '平台已接受请求' : refusal(httpStatus),
+			message: ok
+				? '平台已接受请求'
+				: url
+					? refusal(httpStatus, retry)
+					: '钩子地址不在运维允许的来源里，没有发出',
 			createdAt: deps.now().toISOString(),
 		};
-		return transaction(db, () => {
+		transaction(db, () => {
 			store.deployRecords.insert(record.id, record);
 			activity(deps, 'deploy.trigger', actor, '前台部署', record.id);
 			if (ok) {
@@ -76,19 +113,21 @@ export function deployments(deps: Dependencies, store: Documents) {
 			db.exec(
 				'DELETE FROM deploy_records WHERE rowid NOT IN (SELECT rowid FROM deploy_records ORDER BY rowid DESC LIMIT 100)',
 			);
-			return record;
 		});
+		return { record, retry, published: Number(published) };
+	}
+	async function trigger(actor: string, trigger: DeployRecord['trigger']) {
+		const { record, published } = await send(actor, trigger);
+		// 刚改完就手动重建，已经包含了排着队的那次改动。定时发布的仍要发，部署记录才写得上是谁定的。
+		const queued = pending.get(null);
+		if (record.ok && queued && queued.publication <= published) {
+			queued.cancel();
+			pending.delete(null);
+		}
+		return record;
 	}
 	// 定时发布按设定人归并，避免同一秒里的普通编辑或另一位作者替换其部署署名。
-	const pending = new Map<
-		string | null,
-		{
-			actor: string;
-			trigger: 'publish' | 'schedule';
-			recoveryPublication: number | undefined;
-			cancel: () => void;
-		}
-	>();
+	const pending = new Map<string | null, Request>();
 	async function sendPending(key: string | null) {
 		const request = pending.get(key);
 		if (!request) return;
@@ -96,12 +135,17 @@ export function deployments(deps: Dependencies, store: Documents) {
 		const job = (async () => {
 			const current = settings();
 			if (!current.autoDeploy || !current.hookUrl) return;
-			if (
-				request.recoveryPublication !== undefined &&
-				Number(progress().delivered_publication) >= request.recoveryPublication
-			)
+			if (request.recheck && Number(progress().delivered_publication) >= request.publication)
 				return;
-			await trigger(request.actor, request.trigger);
+			const { retry } = await send(request.actor, request.trigger, request.failures);
+			// 等结果的时候又有了新的改动，新的那次会一并带上。
+			if (retry === undefined || pending.has(key)) return;
+			pending.set(key, {
+				...request,
+				recheck: true,
+				failures: request.failures + 1,
+				cancel: schedule(() => sendPending(key), retry * 60_000),
+			});
 		})().catch((error) => report(deps, error, 'POST', '自动部署'));
 		active.add(job);
 		try {
@@ -110,7 +154,7 @@ export function deployments(deps: Dependencies, store: Documents) {
 			active.delete(job);
 		}
 	}
-	function enqueue(actor: string, trigger: 'publish' | 'schedule', recoveryPublication?: number) {
+	function enqueue(actor: string, trigger: 'publish' | 'schedule', recheck = false) {
 		const current = settings();
 		if (closing || !current.autoDeploy || !current.hookUrl) return;
 		const key = trigger === 'schedule' ? actor : null;
@@ -118,7 +162,9 @@ export function deployments(deps: Dependencies, store: Documents) {
 		pending.set(key, {
 			actor,
 			trigger,
-			recoveryPublication,
+			publication: Number(progress().published),
+			recheck,
+			failures: 0,
 			cancel: schedule(() => sendPending(key), 1000),
 		});
 	}
@@ -127,7 +173,7 @@ export function deployments(deps: Dependencies, store: Documents) {
 		enqueue(
 			String(saved.last_actor),
 			saved.last_trigger === 'schedule' ? 'schedule' : 'publish',
-			Number(saved.published),
+			true,
 		);
 	return {
 		settings,
