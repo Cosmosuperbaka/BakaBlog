@@ -1,6 +1,6 @@
 // 把示例内容导入空的 CMS，不代替读者提交留言。
-// 需要 CMS_URL 与带 content:write、content:publish、media:write 的 CMS_TOKEN。
-// 站点设置只能在管理界面里改，这里不导入。已存在同名 slug 的文章会跳过，可以重复运行。
+// 需要 CMS_URL，以及带「读取内容」「写草稿」「发布内容」「上传媒体」四项权限的 CMS_TOKEN。
+// 站点设置只能在管理界面里改，这里不导入。地址已有文章在用的会跳过，可以重复运行。
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,7 +11,6 @@ import {
 	type Media,
 	type MediaRef,
 	mediaSchema,
-	postListResponseSchema,
 	postSchema,
 	type RouteName,
 	routes,
@@ -22,11 +21,13 @@ import { buildFixture } from '../fixtures/build.ts';
 const { CMS_URL, CMS_TOKEN } = process.env;
 if (!CMS_URL || !CMS_TOKEN) throw new Error('需要 CMS_URL 与 CMS_TOKEN');
 
-async function call(
-	name: RouteName,
-	options: { params?: Record<string, string>; json?: unknown; form?: FormData } = {},
-): Promise<unknown> {
-	const response = await buildFetch(new URL(buildPath(name, options.params), CMS_URL), {
+interface Options {
+	params?: Record<string, string>;
+	json?: unknown;
+	form?: FormData;
+}
+function send(name: RouteName, options: Options = {}) {
+	return buildFetch(new URL(buildPath(name, options.params), CMS_URL), {
 		method: routes[name].method,
 		headers: {
 			Authorization: `Bearer ${CMS_TOKEN}`,
@@ -35,10 +36,13 @@ async function call(
 		...(options.json !== undefined && { body: JSON.stringify(options.json) }),
 		...(options.form && { body: options.form }),
 	});
+}
+async function read(name: RouteName, response: Response): Promise<unknown> {
 	if (!response.ok)
 		throw new Error(`${name} 失败：HTTP ${response.status} ${await response.text()}`);
-	return response.status === 204 ? null : response.json();
+	return response.json();
 }
+const call = async (name: RouteName, options?: Options) => read(name, await send(name, options));
 
 const staging = mkdtempSync(join(tmpdir(), 'bakablog-seed-'));
 try {
@@ -64,26 +68,23 @@ try {
 	const rewrite = (body: string) =>
 		fixture.media.reduce((text, item) => text.replaceAll(item.path, media(item.id).path), body);
 
-	const existing = postListResponseSchema.parse(await call('postList'));
-	const slugs = new Set(existing.items.map((post) => post.slug));
 	let posts = 0;
 	// 从旧到新导入，让发布时间的先后与示例一致。
 	for (const post of fixture.posts.toReversed()) {
-		if (slugs.has(post.slug)) continue;
-		const created = postSchema.parse(
-			await call('postCreate', {
-				json: {
-					slug: post.slug,
-					title: post.title,
-					summary: post.summary,
-					category: post.category,
-					tags: post.tags,
-					cover: post.cover ? ref(post.cover) : null,
-					body: rewrite(post.body),
-					commentsEnabled: post.commentsEnabled,
-				},
-			}),
-		);
+		const response = await send('postCreate', {
+			json: {
+				slug: post.slug,
+				title: post.title,
+				summary: post.summary,
+				category: post.category,
+				tags: post.tags,
+				cover: post.cover ? ref(post.cover) : null,
+				body: rewrite(post.body),
+				commentsEnabled: post.commentsEnabled,
+			},
+		});
+		if (response.status === 409) continue;
+		const created = postSchema.parse(await read('postCreate', response));
 		await call('postPublish', {
 			params: { id: created.id },
 			json: { expectedVersion: created.version },
@@ -105,7 +106,10 @@ try {
 			json: { expectedVersion: about.version, body: rewrite(fixture.about.body) },
 		});
 
-	console.log(`已导入：${uploaded.size} 张图片，${posts} 篇文章，${friends} 条友链`);
+	const skipped = fixture.posts.length - posts;
+	console.log(
+		`已导入：${uploaded.size} 张图片，${posts} 篇文章，${friends} 条友链${skipped ? `；${skipped} 篇的地址已有文章在用，跳过了` : ''}`,
+	);
 } finally {
 	rmSync(staging, { recursive: true, force: true });
 }
