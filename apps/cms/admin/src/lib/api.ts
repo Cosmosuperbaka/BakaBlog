@@ -263,7 +263,11 @@ export function createClient(options: { fetch?: Transport; onExpired?: () => voi
 		tagList: read('tagList', contract.tagListResponseSchema),
 		mediaList: list('mediaList', contract.mediaListQuerySchema, contract.mediaListResponseSchema),
 		mediaUsage: one('mediaUsage', contract.mediaUsageResponseSchema),
-		mediaDelete: one('mediaDelete', empty),
+		mediaDelete: async (id: string, query: contract.MediaDeleteQuery = {}) =>
+			request('mediaDelete', empty, {
+				params: { id },
+				query: validate(contract.mediaDeleteQuerySchema, query),
+			}),
 		mediaFile: (id: string, filename: string) =>
 			request('mediaFile', binary, { params: { id, filename } }),
 		mediaUpload(file: File, { signal, progress }: UploadOptions = {}) {

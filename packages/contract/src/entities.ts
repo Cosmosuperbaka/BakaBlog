@@ -72,7 +72,8 @@ export type Media = z.infer<typeof mediaSchema>;
 
 /** 一处用到某个媒体的地方。 */
 export const mediaUsageSchema = z.strictObject({
-	kind: z.enum(['post', 'about', 'settings']),
+	/** revision：文章现在不用它了，历史版本里还有。 */
+	kind: z.enum(['post', 'about', 'settings', 'revision']),
 	/** 所在文章的 ID；关于页与站点设置没有 ID。 */
 	id: idSchema.nullable(),
 	/** 给人看的称呼，例如文章标题。 */

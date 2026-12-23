@@ -3,39 +3,36 @@ import type { Media, MediaUsage } from '@bakablog/contract';
 import Copy from '@lucide/svelte/icons/copy';
 import ExternalLink from '@lucide/svelte/icons/external-link';
 import Trash2 from '@lucide/svelte/icons/trash-2';
-import { editPath, paths } from '../../lib/admin.svelte.ts';
+import { editPath, paths, revisionPath } from '../../lib/admin.svelte.ts';
 import type { mediaLibrary } from '../../lib/media.svelte.ts';
 import Feedback from '../Feedback.svelte';
 import { bytes, fullTime, when } from '../time.ts';
 import Button from '../ui/Button.svelte';
 import { develop } from '../ui/motion.ts';
+import Notice from '../ui/Notice.svelte';
 import { ask, toast } from '../ui/overlays.svelte.ts';
 import Waiting from '../ui/Waiting.svelte';
 
 /** 一张媒体的详情：大图、尺寸与大小、站内路径、哪些内容引用了它，以及删除。 */
-let {
-	item,
-	model,
-	deletable = true,
-}: {
-	item: Media;
-	model: ReturnType<typeof mediaLibrary>;
-	/** 选择器里只看不删。 */
-	deletable?: boolean | undefined;
-} = $props();
+let { item, model }: { item: Media; model: ReturnType<typeof mediaLibrary> } = $props();
 
 const kinds: Record<MediaUsage['kind'], string> = {
 	post: '文章',
-	about: '关于页',
-	settings: '站点设置',
+	about: '页面',
+	settings: '设置',
+	revision: '历史版本',
 };
-const hrefs: Record<MediaUsage['kind'], (id: string | null) => string> = {
-	post: (id) => (id ? editPath(id) : paths.posts),
-	about: () => paths.about,
-	settings: () => paths.site,
-};
-const loaded = $derived(model.selected === item.id && !model.usage.busy && !model.usage.error);
-const live = $derived(model.references.filter((reference) => !reference.trashed));
+function href({ kind, id, trashed }: MediaUsage) {
+	if (trashed) return paths.trash;
+	if (kind === 'about') return paths.about;
+	if (kind === 'settings') return paths.site;
+	return kind === 'post' ? editPath(id) : revisionPath(id ?? '');
+}
+const references = $derived(model.selected === item.id ? model.references : null);
+/** 现在就在用的；剩下的只在历史版本里还有。 */
+const current = $derived(references?.filter(({ kind }) => kind !== 'revision') ?? []);
+/** 点过删除却还有地方在用。 */
+let refused = $state(false);
 
 async function copy() {
 	try {
@@ -47,19 +44,20 @@ async function copy() {
 }
 
 async function remove() {
-	const used = loaded ? model.references.length : 0;
-	if (
-		await ask({
-			title: `删除 ${item.filename}？`,
-			message: used
-				? `还有 ${used} 处内容引用它${live.length < used ? '（含回收站里的文章）' : ''}，删掉后那里的图会失效。服务器可能拒绝删除仍在使用的图片。`
-				: '文件会从媒体库删掉，不能恢复。历史版本里引用它的地方也会失效。',
-			confirm: '删除',
-			danger: true,
-		})
-	) {
-		if (await model.remove(item.id)) toast('已删除');
-	}
+	refused = false;
+	// 打开详情之后，别处可能又用上或换掉了它，问之前重查一遍。
+	if (!(await model.inspect(item.id)) || !references) return;
+	refused = current.length > 0;
+	if (refused) return;
+	const past = references.map(({ label }) => `《${label}》`);
+	const confirmed = await ask({
+		title: `删除 ${item.filename}？`,
+		message: `${past.length ? `${past.slice(0, 3).join('、')}${past.length > 3 ? `等 ${past.length} 篇` : ''}的历史版本里还有这张图，恢复到那些版本时会缺图。` : ''}文件会从媒体库删掉，不能恢复。`,
+		confirm: '删除',
+		danger: true,
+	});
+	if (confirmed && (await model.remove(item.id, past.length ? { history: 'ignore' } : {})))
+		toast('已删除');
 }
 </script>
 
@@ -82,31 +80,32 @@ async function remove() {
 
 	<section class="refs" aria-label="引用">
 		<h4>用在哪里</h4>
-		{#if model.selected === item.id && model.usage.busy}
-			<p class="muted appear"><Waiting /> 正在查</p>
-		{:else if model.selected === item.id && model.usage.error}
+		{#if model.usage.error}
 			<Feedback task={model.usage} retry={() => model.inspect(item.id)} />
-		{:else if loaded && model.references.length}
+		{:else if !references}
+			<p class="muted appear"><Waiting /> 正在查</p>
+		{:else if references.length}
 			<ul class="appear">
-				{#each model.references as reference, index (index)}
+				{#each references as reference, index (index)}
 					<li>
 						<span class="kind">{kinds[reference.kind]}</span>
-						<a href={hrefs[reference.kind](reference.id)}>{reference.label || '（无标题）'}</a>
+						<a href={href(reference)}>{reference.label}</a>
 						{#if reference.trashed}<span class="trashed">回收站</span>{/if}
 					</li>
 				{/each}
 			</ul>
-		{:else if loaded}
-			<p class="muted appear">现在没有内容用到它，历史版本里可能还有。</p>
+		{:else}
+			<p class="muted appear">没有地方用到它。</p>
 		{/if}
 	</section>
 
-	{#if deletable}
-		<Feedback task={model.action} quiet />
-		<div class="ops">
-			<Button variant="ghost" size="sm" danger icon={Trash2} busy={model.action.busy} onclick={remove}>删除这张图</Button>
-		</div>
+	<Feedback task={model.action} quiet />
+	{#if refused && current.length}
+		<Notice tone="warn" title={`还有 ${current.length} 处在用这张图，先去那里换掉再删。`} />
 	{/if}
+	<div class="ops">
+		<Button variant="ghost" size="sm" danger icon={Trash2} busy={model.usage.busy || model.action.busy} onclick={remove}>删除这张图</Button>
+	</div>
 </div>
 
 <style>

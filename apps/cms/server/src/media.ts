@@ -14,6 +14,8 @@ import { Readable } from 'node:stream';
 import {
 	buildPath,
 	type Media,
+	type MediaDeleteQuery,
+	type MediaUsage,
 	maxImagePixels,
 	type mediaListQuerySchema,
 	mediaSchema,
@@ -72,6 +74,14 @@ async function imageInfo(bytes: Buffer) {
 		return invalid('file', '图片损坏或无法解码');
 	}
 	return { mime, width, height };
+}
+
+/** 把用到的地方说给站主听，太多时只举前几处。 */
+function places(uses: MediaUsage[]) {
+	const names = uses.map(
+		({ id, label, trashed }) => (id ? `《${label}》` : label) + (trashed ? '（在回收站里）' : ''),
+	);
+	return names.slice(0, 5).join('、') + (names.length > 5 ? `等 ${names.length} 处` : '');
 }
 
 function filename(original: string, mime: Media['mime']) {
@@ -174,15 +184,14 @@ export function mediaFiles(deps: Dependencies, store: Documents) {
 		limit,
 		usage(id: string) {
 			store.media.get(id);
-			return { items: mediaReferences(store).owners.get(id) ?? [] };
+			return { items: mediaReferences(store).get(id) ?? [] };
 		},
 		list(q: z.output<typeof mediaListQuerySchema>) {
 			const where = ["instr(lower(data->>'filename'),lower(?))>0"];
 			const args = [q.q ?? ''];
 			if (q.usage === 'unused') {
-				const { owners, historical } = mediaReferences(store);
 				where.push('id NOT IN (SELECT value FROM json_each(?))');
-				args.push(JSON.stringify([...new Set([...owners.keys(), ...historical])]));
+				args.push(JSON.stringify([...mediaReferences(store).keys()]));
 			}
 			const clause = `WHERE ${where.join(' AND ')}`;
 			return {
@@ -212,15 +221,15 @@ export function mediaFiles(deps: Dependencies, store: Documents) {
 			const data = Buffer.from(await file.arrayBuffer());
 			return save(data, file.name, author);
 		},
-		remove(id: string, author: string) {
+		remove(id: string, { history }: MediaDeleteQuery, author: string) {
 			transaction(db, () => {
 				const record = store.media.get(id);
-				const { owners, historical } = mediaReferences(store);
-				const labels = (owners.get(id) ?? []).map((o) =>
-					o.id ? `${o.label} (${o.id})` : o.kind === 'about' ? o.label : '站点设置（作者头像）',
-				);
-				if (historical.has(id)) labels.push('文章历史修订');
-				if (labels.length) throw new ApiError('conflict', `媒体正在被引用：${labels.join('、')}`);
+				const uses = mediaReferences(store).get(id) ?? [];
+				const current = uses.filter(({ kind }) => kind !== 'revision');
+				if (current.length)
+					throw new ApiError('conflict', `还有地方在用这张图：${places(current)}`);
+				if (uses.length && history !== 'ignore')
+					throw new ApiError('conflict', `历史版本里还有这张图：${places(uses)}`);
 				activity(deps, 'media.delete', author, record.filename, id);
 				store.media.remove(id);
 				db.prepare('INSERT INTO file_cleanup VALUES(?)').run(id);

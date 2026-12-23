@@ -353,17 +353,19 @@ it('队列串行，取消传输中和等待中的文件，失败后继续，支�
 	expect(queue.items).toHaveLength(0);
 });
 
-it('媒体冲突保留服务端提供的历史引用原因，不假定当前引用列表完整', async () => {
+it('删除被拒时留着服务端说的原因，并重查用在哪里', async () => {
 	const api = createClient();
-	api.mediaUsage = vi.fn(async () => ({ items: [] }));
+	const items = [{ kind: 'post', id: 'a', label: '海边', trashed: false } as const];
+	api.mediaUsage = vi.fn(async () => ({ items }));
 	api.mediaDelete = vi
 		.fn()
-		.mockRejectedValue(new ApiError(409, 'conflict', '媒体正在被引用：文章历史修订'));
+		.mockRejectedValue(new ApiError(409, 'conflict', '还有地方在用这张图：《海边》'));
 	const library = mediaLibrary(api);
+	expect(library.references).toBeNull();
 	await library.remove('media');
-	expect(library.action.error?.message).toContain('历史修订');
+	expect(library.action.error?.message).toContain('《海边》');
 	expect(library.selected).toBe('media');
-	expect(library.references).toEqual([]);
+	expect(library.references).toEqual(items);
 });
 
 it('友链表单错误使用契约原路径，不提交无效内容', async () => {

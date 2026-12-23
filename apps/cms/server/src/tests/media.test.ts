@@ -163,7 +163,7 @@ it('快照只导出当前公开版本的内容及其引用，管理端删除检�
 		contract.postSchema,
 		f.request('postPublish', { data: { expectedVersion: 2 }, params: { id: pub.id } }),
 	);
-	const hidden = await makePost({
+	await makePost({
 		...draft,
 		title: '秘密文章',
 		body: '保密正文',
@@ -197,18 +197,29 @@ it('快照只导出当前公开版本的内容及其引用，管理端删除检�
 	for (const secret of ['秘密', '保密正文', privateImage.path, oldImage.path, unused.path])
 		expect(JSON.stringify(snapshot)).not.toContain(secret);
 	for (const [item, owner] of [
-		[cover, pub.id],
-		[body, pub.id],
-		[privateImage, hidden.id],
-		[oldImage, '修订'],
-		[avatar, '头像'],
-		[aboutImage, '关于页'],
+		[cover, '还有地方在用这张图：《公开文章》'],
+		[body, '还有地方在用这张图：《公开文章》'],
+		[privateImage, '还有地方在用这张图：《秘密文章》'],
+		[oldImage, '历史版本里还有这张图：《公开文章》'],
+		[avatar, '还有地方在用这张图：作者头像'],
+		[aboutImage, '还有地方在用这张图：关于页'],
 	] as const) {
-		expect(
-			(await failure(f.request('mediaDelete', { params: { id: item.id } }), 409, 'conflict'))
-				.message,
-		).toContain(owner);
+		const params = { id: item.id };
+		const refused = await failure(f.request('mediaDelete', { params }), 409, 'conflict');
+		expect(refused.message).toBe(owner);
+		// 说了照删也只对历史版本有效，现在就在用的仍删不掉。
+		if (item !== oldImage)
+			await failure(
+				f.request('mediaDelete', { params, query: '?history=ignore' }),
+				409,
+				'conflict',
+			);
 	}
+	await failure(
+		f.request('mediaDelete', { params: { id: oldImage.id }, query: '?history=1' }),
+		400,
+		'invalid_input',
+	);
 	await success(contract.postSchema, f.request('postUnpublish', { params: { id: pub.id } }));
 	const after = await success(contract.exportSnapshotSchema, f.request('exportSnapshot'));
 	expect(after.posts).toEqual([]);
@@ -219,43 +230,69 @@ it('快照只导出当前公开版本的内容及其引用，管理端删除检�
 it.each([
 	['引用式定义', (path: string) => `![山][山]\n\n[山]:${path}`],
 	['字符引用', (path: string) => `![图](&#47;${path.slice(1)})`],
-] as const)('%s保护正文媒体，进入快照且从未使用列表排除，历史引用仍保护删除', async (_, body) => {
-	const f = await fixture();
-	await f.login();
-	const image = await upload(f, 1);
-	const post = await success(
-		contract.postSchema,
-		f.request('postCreate', { data: { ...draft, body: body(image.path) } }),
-		201,
-	);
-	const params = { id: post.id },
-		media = { id: image.id };
-	await success(
-		contract.postSchema,
-		f.request('postPublish', { data: { expectedVersion: 1 }, params }),
-	);
-	await failure(f.request('mediaDelete', { params: media }), 409, 'conflict');
-	expect((await success(contract.exportSnapshotSchema, f.request('exportSnapshot'))).media).toEqual(
-		[image],
-	);
-	expect(
-		(await success(contract.mediaUsageResponseSchema, f.request('mediaUsage', { params: media })))
-			.items,
-	).toEqual([{ kind: 'post', id: post.id, label: post.title, trashed: false }]);
-	await success(
-		contract.postSchema,
-		f.request('postUpdate', { params, data: { expectedVersion: 2, body: '新正文' } }),
-	);
-	expect(
-		(
-			await success(
-				contract.mediaListResponseSchema,
-				f.request('mediaList', { query: '?usage=unused' }),
-			)
-		).items,
-	).toEqual([]);
-	await failure(f.request('mediaDelete', { params: media }), 409, 'conflict');
-});
+] as const)(
+	'%s保护正文媒体，进入快照且从未使用列表排除，只剩历史版本时说了照删才删',
+	async (_, body) => {
+		const f = await fixture();
+		await f.login();
+		const image = await upload(f, 1);
+		const post = await success(
+			contract.postSchema,
+			f.request('postCreate', { data: { ...draft, body: body(image.path) } }),
+			201,
+		);
+		const params = { id: post.id },
+			media = { id: image.id };
+		await success(
+			contract.postSchema,
+			f.request('postPublish', { data: { expectedVersion: 1 }, params }),
+		);
+		await failure(f.request('mediaDelete', { params: media }), 409, 'conflict');
+		expect(
+			(await success(contract.exportSnapshotSchema, f.request('exportSnapshot'))).media,
+		).toEqual([image]);
+		expect(
+			(await success(contract.mediaUsageResponseSchema, f.request('mediaUsage', { params: media })))
+				.items,
+		).toEqual([{ kind: 'post', id: post.id, label: post.title, trashed: false }]);
+		await success(
+			contract.postSchema,
+			f.request('postUpdate', { params, data: { expectedVersion: 2, body: '新正文' } }),
+		);
+		expect(
+			(
+				await success(
+					contract.mediaListResponseSchema,
+					f.request('mediaList', { query: '?usage=unused' }),
+				)
+			).items,
+		).toEqual([]);
+		await failure(f.request('mediaDelete', { params: media }), 409, 'conflict');
+		expect(
+			(await f.request('mediaDelete', { params: media, query: '?history=ignore' })).status,
+		).toBe(204);
+		await failure(f.app.request(image.path), 404, 'not_found');
+		// 历史版本原样留着；已发布的文章恢复不到缺图的那一版。
+		const { items } = await success(
+			contract.postRevisionListResponseSchema,
+			f.request('postRevisionList', { params }),
+		);
+		const revision = { ...params, revisionId: items.at(-1)?.id ?? '' };
+		expect(
+			(
+				await success(
+					contract.postRevisionSchema,
+					f.request('postRevisionGet', { params: revision }),
+				)
+			).body,
+		).toBe(body(image.path));
+		await failure(
+			f.request('postRevisionRestore', { params: revision, data: { expectedVersion: 3 } }),
+			400,
+			'invalid_input',
+		);
+	},
+);
 
 it('媒体元数据已删除时返回 204，文件清理失败保留标记与脱敏日志供重启回收', async () => {
 	const logger = { error: vi.fn() };

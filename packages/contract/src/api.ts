@@ -99,11 +99,16 @@ export const mediaListQuerySchema = z.strictObject({
 	...pagingQuery,
 	/** 在文件名里做子串匹配。 */
 	q: searchSchema.optional(),
-	/** unused：只列没有被任何内容引用的媒体。 */
+	/** unused：只列哪里都没用到的媒体，历史版本里还有的不算。 */
 	usage: z.enum(['all', 'unused']).default('all'),
 });
 export const mediaListResponseSchema = listResponseSchema(mediaSchema);
 export const mediaUsageResponseSchema = itemsResponseSchema(mediaUsageSchema);
+export const mediaDeleteQuerySchema = z.strictObject({
+	/** 只剩历史版本里还有的媒体，写上 ignore 才删；恢复到那些版本时会缺图。 */
+	history: z.literal('ignore').optional(),
+});
+export type MediaDeleteQuery = z.infer<typeof mediaDeleteQuerySchema>;
 
 export const tagCountSchema = z.strictObject({ tag: tagSchema, count: z.number().int().min(1) });
 export const tagListResponseSchema = z.strictObject({ items: z.array(tagCountSchema) });

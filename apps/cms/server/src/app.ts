@@ -261,7 +261,7 @@ export function createApp(deps: Dependencies) {
 			c.json(contract.mediaSchema.parse(await media.upload(c, author)), 201),
 		mediaDelete: async ({ c, id, author }: Call) => {
 			await empty(c);
-			media.remove(id, author);
+			media.remove(id, query(contract.mediaDeleteQuerySchema, c), author);
 			return c.body(null, 204);
 		},
 		mediaFile: ({ c, id }: Call) =>
@@ -374,7 +374,16 @@ export function createApp(deps: Dependencies) {
 			requireAccess(identity, access);
 			if (name === 'login' || (method !== 'GET' && identity.kind === 'session'))
 				auth.verifyOrigin(c);
-			if (!['commentList', 'postList', 'mediaList', 'trashPostList', 'activityList'].includes(name))
+			if (
+				![
+					'commentList',
+					'postList',
+					'mediaList',
+					'mediaDelete',
+					'trashPostList',
+					'activityList',
+				].includes(name)
+			)
 				query(noQuery, c);
 			const params: Record<string, string> = c.req.param();
 			for (const field of ['id', 'revisionId'])

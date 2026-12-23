@@ -81,7 +81,7 @@ export const routes = {
 	mediaList: route('GET', '/api/media', 'content:read'),
 	/** multipart/form-data，文件字段名为 file。 */
 	mediaUpload: route('POST', '/api/media', 'media:write'),
-	/** 仍被内容引用的媒体不能删除，返回 conflict。 */
+	/** 还有内容在用，或者历史版本里还有而没说照删的，返回 conflict。 */
 	mediaDelete: route('DELETE', '/api/media/:id', 'session'),
 	mediaUsage: route('GET', '/api/media/:id/usage', 'content:read'),
 	/** 媒体文件本体；ID 不可猜测，所以不设身份要求。 */

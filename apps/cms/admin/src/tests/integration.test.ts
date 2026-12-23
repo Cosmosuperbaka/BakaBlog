@@ -178,7 +178,7 @@ it('内存 CMS：同源会话、全部管理操作、读者投稿、媒体和备
 	expect(editor.post?.status).toBe('published');
 	await media.remove(picture.id);
 	expect(media.action.error?.message).toContain('初稿');
-	expect(media.references[0]?.id).toBe(id);
+	expect(media.references?.[0]?.id).toBe(id);
 	const other = await api.postUpdate(id, {
 		expectedVersion: editor.post?.version ?? 0,
 		body: '另一端',

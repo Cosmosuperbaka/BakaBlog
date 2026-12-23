@@ -14,25 +14,30 @@ export function checkMedia(store: Documents, ref: MediaRef | null | undefined, f
 	if (ref && !store.media.count('WHERE id=?', ref.mediaId)) invalid(field, '媒体不存在');
 }
 
-// 同一对象里的多处引用只计一次。历史单独登记，避免把旧版误报为当前引用。
+/** 每个媒体用在哪些地方。同一处用几次都只算一次；文章现在还用着的，不再提它的历史版本。 */
 export function mediaReferences(store: Documents) {
-	const owners = new Map<string, MediaUsage[]>();
-	const historical = new Set<string>();
-	function add(ids: string[], owner: MediaUsage) {
-		for (const id of new Set(ids)) {
-			const items = owners.get(id) ?? [];
-			items.push(owner);
-			owners.set(id, items);
+	const uses = new Map<string, MediaUsage[]>();
+	function add(ids: Iterable<string>, usage: MediaUsage) {
+		for (const id of ids) {
+			const items = uses.get(id);
+			if (items) items.push(usage);
+			else uses.set(id, [usage]);
 		}
 	}
-	for (const post of store.posts.iterate())
-		add(referencedMedia(post), {
-			kind: 'post',
-			id: post.id,
-			label: post.title,
-			trashed: post.deletedAt !== null,
-		});
-	add(referencedMedia(store.about.get('about')), {
+	const past = new Map<string, string[]>();
+	for (const { postId, body } of store.revisions.iterate()) {
+		const ids = referencedMediaIds(body);
+		if (ids.length) past.set(postId, [...(past.get(postId) ?? []), ...ids]);
+	}
+	const left: [Set<string>, MediaUsage][] = [];
+	for (const post of store.posts.iterate()) {
+		const usage = { id: post.id, label: post.title, trashed: post.deletedAt !== null };
+		const ids = new Set(referencedMedia(post));
+		add(ids, { kind: 'post', ...usage });
+		const old = past.get(post.id)?.filter((id) => !ids.has(id));
+		if (old) left.push([new Set(old), { kind: 'revision', ...usage }]);
+	}
+	add(new Set(referencedMedia(store.about.get('about'))), {
 		kind: 'about',
 		id: null,
 		label: '关于页',
@@ -40,11 +45,11 @@ export function mediaReferences(store: Documents) {
 	});
 	add(referencedMedia(store.settings.get('site')), {
 		kind: 'settings',
-		trashed: false,
 		id: null,
-		label: '站点设置',
+		label: '作者头像',
+		trashed: false,
 	});
-	for (const revision of store.revisions.iterate())
-		for (const id of referencedMediaIds(revision.body)) historical.add(id);
-	return { owners, historical };
+	// 历史版本排在最后，先看到现在就在用的。
+	for (const [ids, usage] of left) add(ids, usage);
+	return uses;
 }

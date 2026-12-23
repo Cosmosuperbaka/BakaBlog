@@ -3,7 +3,7 @@ import { syntaxGuide } from '@bakablog/markdown/guide';
 import { expect, it } from 'vitest';
 import { draft, failure, fixture, picture, success } from './fixture.ts';
 
-it('关于页媒体参与删除保护和未使用筛选，历史修订不列为当前使用位置', async () => {
+it('使用位置写明哪篇文章、关于页、头像与历史版本，和未使用筛选一致', async () => {
 	const f = await fixture();
 	await f.login();
 	const upload = (i: number) =>
@@ -47,10 +47,28 @@ it('关于页媒体参与删除保护和未使用筛选，历史修订不列为�
 		}),
 	);
 	const params = { id: unused.id };
+	const past = { trashed: false, kind: 'revision', id: post.id, label: post.title };
 	expect(
 		(await success(c.mediaUsageResponseSchema, f.request('mediaUsage', { params }))).items,
-	).toEqual([]);
-	await failure(f.request('mediaDelete', { params }), 409, 'conflict');
+	).toEqual([past]);
+	// 现在就在用的排在前面；同一篇里用几次只算一处。
+	const later = await success(
+		c.postSchema,
+		f.request('postCreate', {
+			data: {
+				...draft,
+				title: '后写的',
+				body: `![一](${unused.path})\n\n![二](${unused.path})`,
+				cover: { mediaId: unused.id, alt: '照片' },
+			},
+		}),
+		201,
+	);
+	expect(
+		(await success(c.mediaUsageResponseSchema, f.request('mediaUsage', { params }))).items,
+	).toEqual([{ trashed: false, kind: 'post', id: later.id, label: '后写的' }, past]);
+	expect((await f.request('postDelete', { params: { id: later.id } })).status).toBe(204);
+	expect((await f.request('trashPostPurge', { params: { id: later.id } })).status).toBe(204);
 	expect(
 		(await success(c.mediaListResponseSchema, f.request('mediaList', { query: '?usage=unused' })))
 			.total,
@@ -71,7 +89,7 @@ it('关于页媒体参与删除保护和未使用筛选，历史修订不列为�
 		(await success(c.mediaUsageResponseSchema, f.request('mediaUsage', { params }))).items,
 	).toEqual([
 		{ trashed: true, kind: 'post', id: post.id, label: post.title },
-		{ trashed: false, kind: 'settings', id: null, label: '站点设置' },
+		{ trashed: false, kind: 'settings', id: null, label: '作者头像' },
 	]);
 });
 

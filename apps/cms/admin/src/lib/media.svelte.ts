@@ -1,4 +1,4 @@
-import type { Media, MediaUsage } from '@bakablog/contract';
+import type { Media, MediaDeleteQuery, MediaUsage } from '@bakablog/contract';
 import { ApiError, type Client } from './api.ts';
 import { PagedList, Task } from './state.svelte.ts';
 
@@ -76,10 +76,12 @@ export function mediaLibrary(api: Client) {
 		void list.load(0);
 	});
 	let selected = $state<string | null>(null);
-	let references = $state.raw<MediaUsage[]>([]);
+	/** 选中的这张用在哪些地方；还没查到是 null。 */
+	let references = $state.raw<MediaUsage[] | null>(null);
+	/** 重查同一张时，先留着上次查到的。 */
 	function inspect(id: string) {
+		if (selected !== id) references = null;
 		selected = id;
-		references = [];
 		return usage.latest(
 			() => api.mediaUsage(id),
 			({ items }) => {
@@ -99,10 +101,10 @@ export function mediaLibrary(api: Client) {
 		get references() {
 			return references;
 		},
-		remove: (id: string) =>
+		remove: (id: string, query?: MediaDeleteQuery) =>
 			action.run(async () => {
 				try {
-					await api.mediaDelete(id);
+					await api.mediaDelete(id, query);
 				} catch (error) {
 					if (error instanceof ApiError && error.code === 'conflict') await inspect(id);
 					throw error;
