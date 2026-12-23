@@ -6,6 +6,7 @@
 !apps/cms/admin/package.json
 !apps/cms/admin/index.html
 !apps/cms/admin/public/**
+!apps/cms/admin/scripts/**
 !apps/cms/admin/src/**
 !apps/cms/admin/svelte.config.js
 !apps/cms/admin/tsconfig.json
@@ -17,7 +18,11 @@
 !packages/markdown/package.json
 !packages/markdown/src/**
 !packages/design/package.json
-!packages/design/tokens.css
+!packages/design/*.css
+!packages/design/*.ts
+!packages/design/fonts/**
+!packages/typeset/package.json
+!packages/typeset/src/**
 **/node_modules
 **/.env*
 **/*.test.ts
