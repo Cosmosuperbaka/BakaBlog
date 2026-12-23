@@ -130,7 +130,7 @@ export const mcpTools = {
 	),
 	schedule_post: tool(
 		'content:publish',
-		`让一篇草稿在将来的某个时刻自动发布。at 是 UTC 的 ISO 8601 时间。${publicHint}${versionHint}`,
+		`让一篇草稿在将来的某个时刻自动发布。at 是带时区的 ISO 8601 时间，例如 2027-01-01T08:00:00+08:00，结尾写 Z 表示 UTC。${publicHint}${versionHint}`,
 		postScheduleSchema.extend({ id: idSchema }),
 	),
 	unpublish_post: tool(

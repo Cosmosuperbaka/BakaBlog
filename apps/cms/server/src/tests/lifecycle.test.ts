@@ -213,7 +213,9 @@ it('定时只在到点后发布，跨重启保留操作者，关机错过的时�
 		c.postSchema,
 		f.request('postSchedule', { params, data: { expectedVersion: post.version, at: earlier } }),
 	);
-	expect(await success(c.postSchema, schedule(at, 2))).toMatchObject({
+	expect(
+		await success(c.postSchema, schedule(at.replace(/^(.*)T00:(.*)Z$/, '$1T08:$2+08:00'), 2)),
+	).toMatchObject({
 		scheduledBy: '发文助手',
 		status: 'scheduled',
 		scheduledAt: at,

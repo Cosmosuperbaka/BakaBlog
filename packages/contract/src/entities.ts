@@ -145,8 +145,10 @@ export type PostPatch = z.infer<typeof postPatchSchema>;
 export const postUpdateSchema = postPatchSchema.extend(contentPreconditionSchema.shape);
 export type PostUpdate = z.infer<typeof postUpdateSchema>;
 
-/** 定时发布的时间必须在将来。 */
-export const postScheduleSchema = contentPreconditionSchema.extend({ at: timestampSchema });
+/** 定时发布的时间必须在将来。可以按自己的时区写，存下来的仍是 UTC。 */
+export const postScheduleSchema = contentPreconditionSchema.extend({
+	at: z.iso.datetime({ offset: true }),
+});
 export type PostSchedule = z.infer<typeof postScheduleSchema>;
 
 /**

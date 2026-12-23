@@ -59,7 +59,7 @@ describe('文章输入', () => {
 	it('写入序号必须是正整数，不能改写实体序号', () => {
 		for (const [schema, input] of [
 			[postUpdateSchema, { body: '修改' }],
-			[postScheduleSchema, { at: '2027-01-01T00:00:00Z' }],
+			[postScheduleSchema, { at: '2027-01-01T08:00:00+08:00' }],
 			[contentPreconditionSchema, {}],
 		] as const) {
 			expect(schema.safeParse({ ...input, expectedVersion: 1 }).success).toBe(true);
