@@ -43,6 +43,20 @@ it.each(Object.entries(samples))('识别真实 %s 图片的尺寸和类型', asy
 	const record = await success(contract.mediaSchema, f.request('mediaUpload', { form }), 201);
 	expect(record).toMatchObject({ mime, width: 2, height: 3 });
 });
+it('不收的格式说清收哪几种，iPhone 的 HEIC 照片说怎么办', async () => {
+	const f = await fixture();
+	await f.login();
+	const refusal = async (head: string) => {
+		const form = new FormData();
+		form.append('file', new Blob([Buffer.from(head.padEnd(64, '\0'), 'latin1')]), 'IMG_1.jpg');
+		return (await failure(f.request('mediaUpload', { form }), 400, 'invalid_input')).fields?.file;
+	};
+	const { heic, other } = contract.refusedImage;
+	expect(await refusal('\0\0\0\x18ftypheic\0\0\0\0mif1heic')).toBe(heic);
+	expect(await refusal('\0\0\0\x18ftypmif1\0\0\0\0mif1miaf')).toBe(heic);
+	expect(await refusal('\0\0\0\x18ftypmp42\0\0\0\0isommp42')).toBe(other);
+	expect(await refusal('%PDF-1.7')).toBe(other);
+});
 it('按 EXIF 方向入库，重传同一照片时修正历史尺寸并保留原记录', async () => {
 	const f = await fixture();
 	await f.login();

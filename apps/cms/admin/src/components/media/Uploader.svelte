@@ -1,5 +1,5 @@
 <script lang="ts">
-import { mediaMimeSchema } from '@bakablog/contract';
+import { imageFormats, mediaMimeSchema } from '@bakablog/contract';
 import ImageUp from '@lucide/svelte/icons/image-up';
 import X from '@lucide/svelte/icons/x';
 import type { uploadQueue } from '../../lib/media.svelte.ts';
@@ -10,7 +10,6 @@ import Tick from '../ui/Tick.svelte';
 
 /**
  * 上传区：拖进来或点按钮选文件，下面逐个列出进度、失败原因，排队与上传中的可以取消。
- * 只收媒体库认得的图片格式，别的文件当场说明，不送去服务器。
  */
 let {
 	queue,
@@ -20,19 +19,11 @@ let {
 	compact?: boolean | undefined;
 } = $props();
 
-const accepted: readonly string[] = mediaMimeSchema.options;
 let input: HTMLInputElement;
 let over = $state(false);
-let rejected = $state<string[]>([]);
 const finished = $derived(
 	queue.items.some((item) => item.status !== 'queued' && item.status !== 'uploading'),
 );
-
-function take(files: Iterable<File>) {
-	const list = [...files];
-	rejected = list.filter((file) => !accepted.includes(file.type)).map((file) => file.name);
-	void queue.enqueue(list.filter((file) => accepted.includes(file.type)));
-}
 
 const statusText = {
 	queued: '排队中',
@@ -60,22 +51,18 @@ const statusText = {
 		ondrop={(event) => {
 			event.preventDefault();
 			over = false;
-			if (event.dataTransfer?.files.length) take(event.dataTransfer.files);
+			if (event.dataTransfer) void queue.enqueue(event.dataTransfer.files);
 		}}
 	>
 		<ImageUp size={compact ? 18 : 22} strokeWidth={1.5} aria-hidden="true" />
 		<p>把图片拖到这里，或者</p>
 		<Button size="sm" onclick={() => input.click()}>选择文件</Button>
-		<span class="hint">PNG、JPEG、WebP、AVIF、GIF</span>
-		<input bind:this={input} type="file" multiple accept={accepted.join(',')} hidden onchange={() => {
-			if (input.files) take(input.files);
+		<span class="hint">{imageFormats}</span>
+		<input bind:this={input} type="file" multiple accept={mediaMimeSchema.options.join(',')} hidden onchange={() => {
+			if (input.files) void queue.enqueue(input.files);
 			input.value = '';
 		}} />
 	</div>
-
-	{#if rejected.length}
-		<p class="rejected" role="alert" transition:fold>{rejected.join('、')} 不是媒体库支持的图片格式，没有上传。</p>
-	{/if}
 
 	{#if queue.items.length}
 		<div transition:fold>
@@ -94,7 +81,7 @@ const statusText = {
 						{/if}
 						<span class="bar" aria-hidden="true"><span style:transform={`scaleX(${item.status === 'done' ? 1 : item.progress})`}></span></span>
 						{#if item.error}
-							<span class="error appear">{item.error.fields.file ?? item.error.message}</span>
+							<span class="error appear" role="alert">{item.error.message}</span>
 						{/if}
 					</li>
 				{/each}
@@ -153,10 +140,9 @@ const statusText = {
 	.compact .hint {
 		display: none;
 	}
-	.rejected,
 	.error {
+		grid-column: 1 / -1;
 		color: var(--red);
-		font-size: var(--fs--1);
 	}
 	.queue {
 		display: grid;
@@ -214,9 +200,6 @@ const statusText = {
 	[data-status='failed'] .bar span,
 	[data-status='cancelled'] .bar span {
 		background: var(--ink-faint);
-	}
-	.error {
-		grid-column: 1 / -1;
 	}
 	.state :global(svg) {
 		margin-inline-end: 0.25em;

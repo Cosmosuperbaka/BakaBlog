@@ -269,6 +269,30 @@ describe('图片', () => {
 		expect(text).toBe('甲\n');
 		expect(parent.textContent).not.toContain('正在上传');
 	});
+
+	it('拖进来的图片都传，拖别的文件说明放不了', () => {
+		upload.mockReturnValue(new Promise(() => {}));
+		open('甲\n');
+		// 测试环境不排版，查不出鼠标落在哪个字上。
+		view().posAtCoords = () => ({ pos: 1, inside: 0, affinity: 1 });
+		const drop = (...files: File[]) => {
+			const event = new Event('drop', { bubbles: true, cancelable: true });
+			parent.dispatchEvent(
+				Object.assign(event, {
+					dataTransfer: { files, getData: () => '' },
+					clientX: 0,
+					clientY: 0,
+				}),
+			);
+			return event.defaultPrevented;
+		};
+		const heic = new File(['x'], 'IMG_1.HEIC');
+		expect(drop(new File(['x'], '说明.pdf', { type: 'application/pdf' }))).toBe(true);
+		expect(notify).toHaveBeenCalledWith('正文里只能放图片。');
+		expect(upload).not.toHaveBeenCalled();
+		expect(drop(file, heic, new File(['x'], '说明.txt'))).toBe(true);
+		expect(upload.mock.calls.map(([sent]) => sent)).toEqual([file, heic]);
+	});
 });
 
 describe('粘贴', () => {

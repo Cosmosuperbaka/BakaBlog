@@ -42,6 +42,12 @@ export interface UploadOptions {
 	progress?: (fraction: number) => void;
 }
 
+/** 不收的文件当场说明，不白传一趟；认不出类型的 HEIC 照片看后缀。 */
+function refusal({ name, type }: File) {
+	if (/^image\/hei[cf]/.test(type) || /\.hei[cf]$/i.test(name)) return contract.refusedImage.heic;
+	return contract.mediaMimeSchema.safeParse(type).success ? null : contract.refusedImage.other;
+}
+
 function uploadWithProgress(progress: (fraction: number) => void): Transport {
 	return (path, { method, body, signal }) =>
 		new Promise((resolve, reject) => {
@@ -270,7 +276,9 @@ export function createClient(options: { fetch?: Transport; onExpired?: () => voi
 			}),
 		mediaFile: (id: string, filename: string) =>
 			request('mediaFile', binary, { params: { id, filename } }),
-		mediaUpload(file: File, { signal, progress }: UploadOptions = {}) {
+		async mediaUpload(file: File, { signal, progress }: UploadOptions = {}) {
+			const refused = refusal(file);
+			if (refused) throw new ApiError(0, 'invalid_input', refused);
 			const body = new FormData();
 			body.set('file', file);
 			return request('mediaUpload', contract.mediaSchema, {

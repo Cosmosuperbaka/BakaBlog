@@ -1,4 +1,4 @@
-import { buildPath, errorCodeSchema, routes } from '@bakablog/contract';
+import { buildPath, errorCodeSchema, refusedImage, routes } from '@bakablog/contract';
 import { expect, it, vi } from 'vitest';
 import { ApiError, createClient, type Transport } from '../lib/api.ts';
 
@@ -124,7 +124,7 @@ it('拒绝缺字段、多字段、无效 JSON、错误页、意外空响应及�
 it('上传使用单个 file 字段，区分网络错误和取消', async () => {
 	const send = vi.fn<Transport>().mockRejectedValue(new TypeError('连接失败'));
 	const api = createClient({ fetch: send });
-	const file = new File(['abc'], '图.png');
+	const file = new File(['abc'], '图.png', { type: 'image/png' });
 	await expect(api.mediaUpload(file)).rejects.toMatchObject({ status: 0, code: 'network' });
 	const init = send.mock.calls[0]?.[1];
 	expect(init?.headers).toBeUndefined();
@@ -136,11 +136,28 @@ it('上传使用单个 file 字段，区分网络错误和取消', async () => {
 	expect(send).toHaveBeenCalledTimes(1);
 });
 
+it('不收的格式当场说明，不发请求；认不出类型的 HEIC 照片看后缀', async () => {
+	const send = vi.fn<Transport>();
+	const api = createClient({ fetch: send });
+	const { heic, other } = refusedImage;
+	for (const [name, type, message] of [
+		['IMG_1.HEIC', '', heic],
+		['照片', 'image/heif', heic],
+		['说明.pdf', 'application/pdf', other],
+		['没有后缀', '', other],
+	] as const)
+		await expect(api.mediaUpload(new File(['x'], name, { type })), name).rejects.toMatchObject({
+			code: 'invalid_input',
+			message,
+		});
+	expect(send).not.toHaveBeenCalled();
+});
+
 it('浏览器上传使用契约路径，进度、取消和会话失效共用同一套错误处理', async ({ onTestFinished }) => {
 	const expired = vi.fn();
 	const progress = vi.fn();
 	const api = createClient({ onExpired: expired });
-	const file = new File(['abc'], '图.png');
+	const file = new File(['abc'], '图.png', { type: 'image/png' });
 	const controller = new AbortController();
 	const requests: UploadRequest[] = [];
 	class UploadRequest {

@@ -9,6 +9,7 @@ import { commentReplySchema } from './comments.ts';
 import {
 	contentPreconditionSchema,
 	idSchema,
+	imageFormats,
 	postCreateSchema,
 	postPatchSchema,
 	postScheduleSchema,
@@ -49,6 +50,7 @@ const versionHint =
 	'先读取文章拿到 version 再写，将它作为 expectedVersion 传入；接着再改，用上一次返回的 version。';
 const draftHint = '站长没有明确要求发布时停在草稿，把标题和地址告诉站长。';
 const publicHint = '正文是空的，或者用到媒体库里没有的图片与文件时会被拒绝。';
+const formatHint = `收 ${imageFormats}，HEIC 照片先转成 JPEG。`;
 const empty = z.strictObject({});
 
 /** 上传图片的输入；MCP 走 JSON，所以文件内容用 base64，不接受让服务端代为抓取的地址。 */
@@ -216,14 +218,14 @@ export const mcpTools = {
 		'申请上传地址',
 		'add',
 		'media:write',
-		'拿一个短时有效的上传地址，用来传照片这类大图。把返回的 command 里的「图片路径」换成本机文件，「英文名」换成说得清内容的英文文件名，执行后得到媒体记录。一次传一张，失效之前可以反复用。不能执行命令的话，请站长到后台上传。',
+		`拿一个短时有效的上传地址，用来传照片这类大图。${formatHint}把返回的 command 里的「图片路径」换成本机文件，「英文名」换成说得清内容的英文文件名，执行后得到媒体记录。一次传一张，失效之前可以反复用。不能执行命令的话，请站长到后台上传。`,
 		empty,
 	),
 	upload_media: tool(
 		'上传小图',
 		'add',
 		'media:write',
-		'把一张图片写成 base64 传上来，返回媒体记录：path 可直接写进 Markdown 正文，id 可用作封面的 mediaId。只适合几十 KB 的小图，照片这类大图用 request_upload。',
+		`把一张图片写成 base64 传上来，返回媒体记录：path 可直接写进 Markdown 正文，id 可用作封面的 mediaId。${formatHint}只适合几十 KB 的小图，照片这类大图用 request_upload。`,
 		mcpUploadMediaSchema,
 	),
 	list_deploys: tool('查看部署记录', 'read', 'site:deploy', '列出最近的部署记录。', empty),

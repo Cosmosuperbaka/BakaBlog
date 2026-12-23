@@ -52,6 +52,12 @@ export const mediaMimeSchema = z.enum([
 	'image/avif',
 	'image/gif',
 ]);
+/** 这几种格式写给人看的名字，与不收的文件怎么说。后台上传前就能看出来，服务端按文件头认。 */
+export const imageFormats = 'PNG、JPEG、WebP、AVIF、GIF';
+export const refusedImage = {
+	heic: '这是 HEIC 照片，浏览器大多打不开，请先转成 JPEG',
+	other: `只收 ${imageFormats} 图片`,
+} as const;
 
 export const mediaSchema = z.strictObject({
 	id: idSchema,

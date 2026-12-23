@@ -19,6 +19,7 @@ import {
 	maxImagePixels,
 	type mediaListQuerySchema,
 	mediaSchema,
+	refusedImage,
 } from '@bakablog/contract';
 import type { Context } from 'hono';
 import sharp, { type Metadata } from 'sharp';
@@ -30,15 +31,14 @@ import type { Dependencies } from './deps.ts';
 import { ApiError, invalid, missing, report } from './errors.ts';
 import { mediaReferences } from './references.ts';
 
-function isAvif(bytes: Buffer) {
-	if (bytes.length < 16 || bytes.toString('latin1', 4, 8) !== 'ftyp') return false;
-	const end = bytes.readUInt32BE(0);
-	if (end < 16 || end > bytes.length) return false;
-	for (let offset = 8; offset + 4 <= end; offset += 4) {
-		if (offset !== 12 && ['avif', 'avis'].includes(bytes.toString('latin1', offset, offset + 4)))
-			return true;
-	}
-	return false;
+/** AVIF 与 HEIC 用同一种容器，凭开头列出的格式名区分；别的文件没有这一段。 */
+function container(bytes: Buffer) {
+	if (bytes.length < 16 || bytes.toString('latin1', 4, 8) !== 'ftyp') return 'other';
+	const end = Math.min(bytes.readUInt32BE(0), 256);
+	const names = bytes.toString('latin1', 8, end).match(/.{4}/gs) ?? [];
+	// AVIF 里也写着 mif1，所以先认它。
+	if (names.some((name) => /^avi[fs]$/.test(name))) return 'avif';
+	return names.some((name) => /^(?:he[iv][cmsx]|m[is]f1)$/.test(name)) ? 'heic' : 'other';
 }
 
 async function imageInfo(bytes: Buffer) {
@@ -48,8 +48,11 @@ async function imageInfo(bytes: Buffer) {
 	else if (['GIF87a', 'GIF89a'].includes(bytes.toString('latin1', 0, 6))) mime = 'image/gif';
 	else if (bytes.toString('latin1', 0, 4) === 'RIFF' && bytes.toString('latin1', 8, 12) === 'WEBP')
 		mime = 'image/webp';
-	else if (isAvif(bytes)) mime = 'image/avif';
-	else return invalid('file', '不支持此图片类型');
+	else {
+		const kind = container(bytes);
+		if (kind !== 'avif') return invalid('file', refusedImage[kind]);
+		mime = 'image/avif';
+	}
 	// 仅在读取文件头时放开限制，以便按显示方向记录尺寸并显式判断像素总数。
 	let metadata: Metadata;
 	try {

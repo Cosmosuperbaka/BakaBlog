@@ -7,8 +7,11 @@ import { codeSpan, destination, escapeText } from './escape.ts';
  * 别处来的 HTML 也在这里收拾成编辑面认得的样子。
  */
 
+/** 系统认不出类型的 HEIC 照片也算，交给上传去说明该怎么办。 */
 export const imagesIn = (data: DataTransfer | null) =>
-	[...(data?.files ?? [])].filter(({ type }) => type.startsWith('image/'));
+	[...(data?.files ?? [])].filter(
+		({ type, name }) => type.startsWith('image/') || /\.hei[cf]$/i.test(name),
+	);
 
 function parse(html: string) {
 	const { body } = new DOMParser().parseFromString(html, 'text/html');

@@ -157,7 +157,7 @@ it('内存 CMS：同源会话、全部管理操作、读者投稿、媒体和备
 	const { api, seen, backups, readerOrigin, hook, upstream } = await adminFixture();
 	const media = mediaLibrary(api);
 	const bytes = Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64');
-	const picture = await api.mediaUpload(new File([bytes], '图.gif'));
+	const picture = await api.mediaUpload(new File([bytes], '图.gif', { type: 'image/gif' }));
 	expect((await api.mediaFile(picture.id, picture.filename)).size).toBe(bytes.length);
 	await media.list.load();
 	expect(media.list.items[0]).toEqual(picture);

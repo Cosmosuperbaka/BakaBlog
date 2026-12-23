@@ -1,4 +1,5 @@
 <script lang="ts">
+import { mediaMimeSchema } from '@bakablog/contract';
 import type { Snippet } from 'svelte';
 import { untrack } from 'svelte';
 import '@bakablog/design/prose.css';
@@ -206,7 +207,7 @@ function pick(item: SlashItem) {
 <input
 	bind:this={files}
 	type="file"
-	accept="image/*"
+	accept={mediaMimeSchema.options.join(',')}
 	multiple
 	hidden
 	onchange={(event) => {

@@ -114,11 +114,12 @@ export const clipboardProps = (
 		return pasteBlocks(view, slice) || pasteLink(view, data?.getData('text/plain') ?? '');
 	},
 	handleDrop(view, event) {
-		const files = imagesIn(event.dataTransfer);
 		// 在正文里拖动图片时，浏览器也会带上它的文件。
-		if (!files.length || view.dragging) return false;
+		if (!event.dataTransfer?.files.length || view.dragging) return false;
+		const files = imagesIn(event.dataTransfer);
 		const spot = view.posAtCoords({ left: event.clientX, top: event.clientY });
-		upload(files, spot?.pos ?? view.state.selection.from);
+		if (files.length) upload(files, spot?.pos ?? view.state.selection.from);
+		else host.notify('正文里只能放图片。');
 		return true;
 	},
 });
