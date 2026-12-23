@@ -1,6 +1,6 @@
 import { lintIssueSchema } from '@bakablog/contract';
 import { describe, expect, it } from 'vitest';
-import { lintDiagrams, lintPost } from './lint.ts';
+import { lintFigures, lintPost } from './lint.ts';
 import { readBody } from './reading.ts';
 
 const context = {
@@ -33,7 +33,7 @@ describe('发布前检查', () => {
 			'甲 --> 乙',
 			'~~~',
 		].join('\r\n');
-		const issues = await lintDiagrams(readBody(body));
+		const issues = await lintFigures(readBody(body));
 		expect(issues).toEqual([
 			{
 				level: 'warning',
@@ -49,6 +49,29 @@ describe('发布前检查', () => {
 			},
 		]);
 		for (const issue of issues) expect(lintIssueSchema.parse(issue)).toEqual(issue);
+	});
+
+	it('试排每一个公式，排不出来的指向所在的行', async () => {
+		const body = [
+			'速度 $距离/时间$ 与 $\\frac{1$，',
+			'还有 $\\href{https://example.com}{x}$。',
+			'',
+			'$$',
+			'\\begin{align} a &= b \\end{align} % 注释',
+			'$$',
+			'',
+			'> $$\\unknown$$',
+			'',
+			'## 标题 $\\bad$',
+		].join('\n');
+		const issues = await lintFigures(readBody(body));
+		expect(issues.map(({ code, line }) => [code, line])).toEqual([
+			['math-render', 1],
+			['math-render', 2],
+			['math-render', 8],
+			['math-render', 10],
+		]);
+		expect(issues[0]?.message).toContain('\\frac{1');
 	});
 
 	it('没有问题时不报任何东西', () => {

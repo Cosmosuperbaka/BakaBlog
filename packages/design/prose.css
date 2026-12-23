@@ -844,6 +844,12 @@
 .prose .katex {
 	font-size: 1.1em;
 }
+/* KaTeX 的字体里没有汉字，公式里的汉字跟正文同一套宋体。 */
+.prose .katex .cjk_fallback {
+	font-family: var(--f-serif);
+	font-style: normal;
+	font-weight: 400;
+}
 .prose .md-math {
 	overflow-x: auto;
 	overflow-y: hidden;

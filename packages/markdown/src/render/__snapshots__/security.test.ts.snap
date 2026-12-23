@@ -7,7 +7,7 @@ exports[`正文进入预览 DOM 前的边界 > 代码围栏 1`] = `
 
 exports[`正文进入预览 DOM 前的边界 > 伪造渲染结果 1`] = `"<p>&lt;span class="md-spoiler" data-slot="0">文字&lt;/span>&lt;a id="fn-1" href="/x">卡&lt;/a>&lt;div class="md-code">码&lt;/div></p>"`;
 
-exports[`正文进入预览 DOM 前的边界 > 公式 1`] = `"<p><span class="md-math-inline" data-error="">\\href{javascript:fixture}{文字}</span> <span class="md-math-inline" data-error="">\\htmlClass{fake}{x}</span> <span class="md-math-inline" data-error="">\\htmlStyle{color:red}{x}</span> <span class="md-math-inline"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mstyle mathcolor="#cc0000"><mtext>\\includegraphics</mtext></mstyle></mrow><annotation encoding="application/x-tex">\\includegraphics{https://example.com/a.png}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="katex-base"><span class="katex-strut" style="height:1em;vertical-align:-0.25em;"></span><span class="mord text" style="color:#cc0000;"><span class="mord" style="color:#cc0000;">\\includegraphics</span></span></span></span></span></span></p>"`;
+exports[`正文进入预览 DOM 前的边界 > 公式 1`] = `"<p><span class="md-math-inline" data-error="">\\href{javascript:fixture}{文字}</span> <span class="md-math-inline" data-error="">\\htmlClass{fake}{x}</span> <span class="md-math-inline" data-error="">\\htmlStyle{color:red}{x}</span> <span class="md-math-inline" data-error="">\\includegraphics{https://example.com/a.png}</span></p>"`;
 
 exports[`正文进入预览 DOM 前的边界 > 其他活动元素 1`] = `"&lt;style>规则&lt;/style>&lt;iframe>页&lt;/iframe>&lt;object>物&lt;/object>&lt;embed>&lt;form>表&lt;/form>&lt;link>&lt;meta>&lt;base>"`;
 

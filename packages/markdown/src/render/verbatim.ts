@@ -5,6 +5,7 @@ import type { HighlighterCore } from 'shiki/core';
 import { aliases, type Language, languageNames } from '../languages.ts';
 import { limits } from './budget.ts';
 import { drawDiagram } from './diagram.ts';
+import { drawFormula } from './formula.ts';
 import { parseFragment } from './html.ts';
 import { isTag, text } from './inline.ts';
 import type { Slot } from './parse.ts';
@@ -84,50 +85,6 @@ async function highlighter(themes: RenderOptions['themes']) {
 			{ ...dark, name: 'md-dark' },
 		],
 	});
-}
-
-async function formula(slot: Exclude<Slot, Code>) {
-	const displayMode = slot.type === 'math';
-	const wrapper = h(displayMode ? 'div.md-math' : 'span.md-math-inline');
-	if (slot.value.length > limits.mathChars) return failed();
-	const katex = await import('katex');
-	try {
-		const html = katex.default.renderToString(slot.value, {
-			displayMode,
-			trust: false,
-			throwOnError: true,
-			strict: 'error',
-			maxSize: limits.mathSize,
-			maxExpand: limits.mathExpand,
-		});
-		const children = parseFragment(html);
-		const stack = children.map((node) => ({ node, depth: 1 }));
-		for (let entry = stack.pop(); entry; entry = stack.pop()) {
-			const { node, depth } = entry;
-			if (node.type !== 'element') continue;
-			// 太深的树后面复制与输出时都会耗尽调用栈。
-			if (depth > limits.mathDepth) return failed();
-			if (typeof node.properties.style === 'string') {
-				for (const match of node.properties.style.matchAll(
-					/([+-]?(?:\d*\.\d+|\d+)(?:e[+-]?\d+)?)em\b/gi,
-				))
-					if (Math.abs(Number(match[1])) > limits.mathEm) return failed();
-			}
-			for (const child of node.children) stack.push({ node: child, depth: depth + 1 });
-		}
-		for (const child of children)
-			if (child.type === 'element' || child.type === 'text') wrapper.children.push(child);
-	} catch (error) {
-		// 括号套得太深时 KaTeX 自己就会耗尽调用栈。
-		if (!(error instanceof katex.default.ParseError || error instanceof RangeError)) throw error;
-		return failed();
-	}
-	return wrapper;
-	function failed() {
-		wrapper.properties.dataError = '';
-		wrapper.children = [text(slot.value)];
-		return wrapper;
-	}
 }
 
 export function createVerbatim(themes: RenderOptions['themes']) {
@@ -238,7 +195,9 @@ export function createVerbatim(themes: RenderOptions['themes']) {
 		let entry = cache.get(key);
 		if (entry) cache.delete(key);
 		else {
-			const result = (slot.type === 'code' ? code(slot) : formula(slot)).catch((error) => {
+			const result = (
+				slot.type === 'code' ? code(slot) : drawFormula(slot.value, slot.type === 'math')
+			).catch((error) => {
 				if (cache.get(key)?.result === result) evict(key);
 				throw error;
 			});

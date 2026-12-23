@@ -21,7 +21,7 @@ import {
 	tagListResponseSchema,
 } from '@bakablog/contract';
 import { syntaxGuide } from '@bakablog/markdown/guide';
-import { lintDiagrams, lintPost } from '@bakablog/markdown/lint';
+import { lintFigures, lintPost } from '@bakablog/markdown/lint';
 import { readBody } from '@bakablog/markdown/reading';
 import { activity } from './activity.ts';
 import { type Actor, requireAccess } from './auth.ts';
@@ -314,7 +314,7 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 			);
 			const reading = readBody(post.body);
 			const issues = lintPost(post, reading, { postSlugs, mediaPaths });
-			return { issues: [...issues, ...(await lintDiagrams(reading))], stats: reading.stats };
+			return { issues: [...issues, ...(await lintFigures(reading))], stats: reading.stats };
 		},
 		createPost(input: PostCreate, actor: Actor) {
 			checkCategory(input.category);

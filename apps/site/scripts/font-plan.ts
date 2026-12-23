@@ -49,6 +49,7 @@ const proseClasses: Record<string, Han | 'mono'> = {
 	'md-copy': 'bold',
 	'md-plain': 'mono',
 	'md-mermaid-source': 'mono',
+	cjk_fallback: 'serif',
 };
 /** 正文样式用 content 画出来的字，不在文本节点里。 */
 const generated = '—■↑图表源码（）+·　';

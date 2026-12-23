@@ -150,20 +150,26 @@ export function lintPost(input: LintInput, reading: Reading, context: LintContex
 	return [...issues, ...lintBody(reading, context)];
 }
 
-/** 发布前在服务端额外试画图表。编辑器里的图表由预览线程处理。 */
-export async function lintDiagrams({ diagrams }: Reading): Promise<LintIssue[]> {
-	if (!diagrams.length) return [];
-	const { drawDiagram } = await import('./render/diagram.ts');
+/** 发布前在服务端把图表和公式都试排一遍。编辑器里由预览线程处理，画不出来时直接看得到。 */
+export async function lintFigures({ diagrams, formulas }: Reading): Promise<LintIssue[]> {
 	const issues: LintIssue[] = [];
-	for (const { value, line } of diagrams) {
-		const result = await drawDiagram(value);
-		if ('error' in result)
-			issues.push({
-				level: 'warning',
-				code: 'mermaid-render',
-				message: `${result.error}，将显示源码。`,
-				line: line + (result.line ?? 0),
-			});
+	const report = (code: string, message: string, line: number) =>
+		issues.push({ level: 'warning', code, message, line });
+	if (diagrams.length) {
+		const { drawDiagram } = await import('./render/diagram.ts');
+		for (const { value, line } of diagrams) {
+			const result = await drawDiagram(value);
+			if ('error' in result)
+				report('mermaid-render', `${result.error}，将显示源码。`, line + (result.line ?? 0));
+		}
+	}
+	if (formulas.length) {
+		const { drawFormula } = await import('./render/formula.ts');
+		for (const { value, display, line } of formulas) {
+			const { properties } = await drawFormula(value, display);
+			if (properties.dataError !== undefined)
+				report('math-render', `公式 ${quote(value)} 排不出来，将显示源码。`, line);
+		}
 	}
 	return issues;
 }

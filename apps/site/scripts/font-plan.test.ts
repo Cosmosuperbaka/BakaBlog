@@ -14,12 +14,12 @@ it('每个字只进它真正用到的那一档宋体', () => {
 
 it('正文里的标题、加粗、大字引文和代码按正文样式取字面', () => {
 	const usage = textFor(
-		'<h2>外</h2><div class="prose"><h2>标<a class="md-anchor">#</a></h2><h4>小</h4><p><span class="md-dropcap">首</span>段<strong>重</strong><code>码</code></p><blockquote class="md-pull"><p>引</p></blockquote><table><th>头</th></table><figure class="md-code"><figcaption><span>Shell</span><button class="md-copy" data-done="已复制">复制</button></figcaption></figure></div>',
+		'<h2>外</h2><div class="prose"><h2>标<span class="mord cjk_fallback">式</span><a class="md-anchor">#</a></h2><h4>小</h4><p><span class="md-dropcap">首</span>段<strong>重</strong><code>码</code></p><blockquote class="md-pull"><p>引</p></blockquote><table><th>头</th></table><figure class="md-code"><figcaption><span>Shell</span><button class="md-copy" data-done="已复制">复制</button></figcaption></figure></div>',
 	);
 	expect([...usage.black].sort()).toEqual([...'标#首引'].sort());
 	expect([...usage.bold].sort()).toEqual([...'小重头已复制'].sort());
 	expect(usage.mono).toBe('码Shel');
-	for (const char of '外段码↑■') expect(usage.serif).toContain(char);
+	for (const char of '外段码式↑■') expect(usage.serif).toContain(char);
 	expect(usage.serif).not.toContain('标');
 });
 

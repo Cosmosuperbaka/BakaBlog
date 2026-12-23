@@ -41,6 +41,7 @@ export interface Reading {
 	links: { url: string; line: number }[];
 	/** Mermaid 图表的源码。 */
 	diagrams: { value: string; line: number }[];
+	formulas: { value: string; display: boolean; line: number }[];
 	empty: boolean;
 	/** 写得太复杂，前台会整篇按原文显示：为什么，读到哪一行停下的。 */
 	plain: { reason: Excess; line: number } | null;
@@ -105,7 +106,8 @@ export function readBody(markdown: string): Reading {
 	const images: Reading['images'] = [];
 	const links: Reading['links'] = [];
 	const diagrams: Reading['diagrams'] = [];
-	const result = { passages, sections, images, links, diagrams };
+	const formulas: Reading['formulas'] = [];
+	const result = { passages, sections, images, links, diagrams, formulas };
 	let tree: Root;
 	try {
 		tree = parseSource(markdown);
@@ -137,8 +139,11 @@ export function readBody(markdown: string): Reading {
 				case 'break':
 					emit('\n', line);
 					break;
-				case 'inlineCode':
 				case 'inlineMath':
+					if (!whole) formulas.push({ value: node.value, display: false, line });
+					emit(whole ? node.value : ' ', line);
+					break;
+				case 'inlineCode':
 					emit(whole ? node.value : ' ', line);
 					break;
 				case 'image':
@@ -201,6 +206,9 @@ export function readBody(markdown: string): Reading {
 			}
 			case 'code':
 				if (node.lang?.toLowerCase() === 'mermaid') diagrams.push({ value: node.value, line });
+				return;
+			case 'math':
+				formulas.push({ value: node.value, display: true, line });
 				return;
 		}
 		if ('children' in node) for (const child of node.children) block(child);
