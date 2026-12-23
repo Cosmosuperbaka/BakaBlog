@@ -236,6 +236,61 @@ it('定时只在到点后发布，跨重启保留操作者，关机错过的时�
 	).toMatchObject({ trigger: 'schedule', actor: '发文助手' });
 });
 
+it('先后定下的几篇各自准点发布，一篇出错不拦住别的，过一分钟再试', async () => {
+	const error = vi.fn();
+	const f = await fixture({}, { logger: { error } });
+	await f.login();
+	const minute = 60_000;
+	const make = async () =>
+		(await success(c.postSchema, f.request('postCreate', { data: draft }), 201)).id;
+	const plan = async (minutes: number) => {
+		const id = await make();
+		const at = new Date(+f.deps.now() + minutes * minute).toISOString();
+		await success(
+			c.postSchema,
+			f.request('postSchedule', { params: { id }, data: { expectedVersion: 1, at } }),
+		);
+		return id;
+	};
+	const status = (id: string) =>
+		f.db.prepare('SELECT status FROM posts WHERE id=?').get(id)?.status;
+	const corrupt = (id: string, value: string) =>
+		f.db.prepare("UPDATE posts SET data=json_set(data,'$.tags',json(?)) WHERE id=?").run(value, id);
+	const early = await plan(60);
+	const late = await plan(300);
+	await f.advance(60 * minute);
+	expect([early, late].map(status)).toEqual(['published', 'scheduled']);
+
+	const broken = await plan(10);
+	const next = await plan(20);
+	corrupt(broken, '"坏了"');
+	await f.advance(20 * minute);
+	expect([broken, next].map(status)).toEqual(['scheduled', 'published']);
+	expect(error.mock.lastCall?.[0]).toMatchObject({ path: `定时发布 ${broken}` });
+	// 第一次失败之后每分钟一次，不会不停地试。
+	expect(error).toHaveBeenCalledTimes(11);
+	corrupt(broken, '[]');
+	await f.advance(minute);
+	expect(status(broken)).toBe('published');
+	expect(error).toHaveBeenCalledTimes(11);
+
+	// 每日清理出错，也不耽误定时。
+	const trashed = await make();
+	expect((await f.request('postDelete', { params: { id: trashed } })).status).toBe(204);
+	corrupt(trashed, '"坏了"');
+	await f.advance(31 * 24 * 60 * minute);
+	await f.login();
+	error.mockClear();
+	const last = await plan(1);
+	await f.advance(minute);
+	expect(error).toHaveBeenCalledTimes(1);
+	expect(error.mock.lastCall?.[0]).toMatchObject({ path: '清理过期内容' });
+	expect([last, late].map(status)).toEqual(['published', 'published']);
+	corrupt(trashed, '[]');
+	await f.advance(minute);
+	expect(status(trashed)).toBeUndefined();
+});
+
 it('撤回与移入回收站都取消定时，清理在启动和每日运行且保留未满三十天的文章', async () => {
 	const f = await fixture();
 	await f.login();

@@ -28,8 +28,20 @@ export function maintenance(
 	}
 	function run() {
 		const time = deps.now().getTime();
-		try {
-			if (time >= nextCleanup) {
+		const at = new Date(time).toISOString();
+		let failed = false;
+		let next = Infinity;
+		// 每件事各自提交，一篇出错不拦住别的。出错的过一分钟再试。
+		function attempt(subject: string, action: () => void) {
+			try {
+				action();
+			} catch (error) {
+				failed = true;
+				report(deps, error, '定时任务', subject);
+			}
+		}
+		if (time >= nextCleanup)
+			attempt('清理过期内容', () => {
 				const cutoff = new Date(time - 30 * day).toISOString();
 				deploy.run('系统', () => {
 					db.prepare('DELETE FROM submission_receipts WHERE received_at<=?').run(time - day);
@@ -37,38 +49,15 @@ export function maintenance(
 						cms.purge(String(id), '系统');
 				});
 				nextCleanup = time + day;
-			}
-			const due = "deleted_at IS NULL AND status='scheduled' AND scheduled_at<=?";
-			const at = new Date(time).toISOString();
-			const actors = db
-				.prepare(`SELECT DISTINCT data->>'scheduledBy' AS actor FROM posts WHERE ${due}`)
-				.all(at);
-			for (const row of actors) {
-				const actor = String(row.actor);
-				deploy.run(
-					actor,
-					() => {
-						const rows = db
-							.prepare(
-								`SELECT id,data->>'version' AS version FROM posts WHERE ${due} AND data->>'scheduledBy'=? ORDER BY scheduled_at,rowid`,
-							)
-							.all(at, actor);
-						for (const { id, version } of rows) cms.publishPost(String(id), Number(version), actor);
-					},
-					true,
-					'schedule',
+			});
+		attempt('定时发布', () => {
+			for (const { id, actor } of cms.duePosts(at))
+				attempt(`定时发布 ${id}`, () =>
+					deploy.run(actor, () => cms.publishDue(id, actor, at), true, 'schedule'),
 				);
-			}
-			const earliest = db
-				.prepare(
-					'SELECT min(scheduled_at) AS at FROM posts WHERE scheduled_at IS NOT NULL AND deleted_at IS NULL',
-				)
-				.get()?.at;
-			wake(Math.min(nextCleanup, earliest ? Date.parse(String(earliest)) : Infinity));
-		} catch (error) {
-			report(deps, error, '定时任务', '文章维护');
-			wake(time + 60_000);
-		}
+			next = cms.nextSchedule(at);
+		});
+		wake(Math.min(next, failed ? time + 60_000 : nextCleanup));
 	}
 	return { wake, run, close: () => cancel?.() };
 }

@@ -52,6 +52,7 @@ function writeVersion<T extends { id: string; version: number }>(
 
 const publishedOrder = "ORDER BY data ->> 'publishedAt' DESC, rowid DESC";
 const sortOrder = "ORDER BY data ->> 'sort', rowid";
+const due = "deleted_at IS NULL AND status='scheduled' AND scheduled_at<=?";
 
 export function content(deps: Dependencies, store: Documents, wake: (time: number) => void) {
 	const { db, newId } = deps;
@@ -387,6 +388,33 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 		},
 		publishPost(id: string, expectedVersion: number, author: string) {
 			return setPublication(currentPost(id, expectedVersion), 'published', author);
+		},
+		duePosts: (at: string) =>
+			db
+				.prepare(
+					`SELECT id,data->>'scheduledBy' AS actor FROM posts WHERE ${due} ORDER BY scheduled_at,rowid`,
+				)
+				.all(at)
+				.map(({ id, actor }) => ({ id: String(id), actor: String(actor) })),
+		/** 到点发布。正文在设定时已经查过，这里不再拦，免得图片后来丢了就一直发不出去。 */
+		publishDue(id: string, actor: string, at: string) {
+			// 列出名单之后，另一个实例可能已经改期、取消或发布了它。
+			const [post] = store.posts.list(
+				`WHERE id=? AND ${due} AND data->>'scheduledBy'=?`,
+				id,
+				at,
+				actor,
+			);
+			if (post) setPublication(post, 'published', actor);
+		},
+		/** 这个时刻之后最早的一次定时。 */
+		nextSchedule(at: string) {
+			const row = db
+				.prepare(
+					'SELECT min(scheduled_at) AS at FROM posts WHERE scheduled_at>? AND deleted_at IS NULL',
+				)
+				.get(at);
+			return row?.at ? Date.parse(String(row.at)) : Infinity;
 		},
 		unpublishPost(id: string, author: string) {
 			return setPublication(getPost(id), 'draft', author);
