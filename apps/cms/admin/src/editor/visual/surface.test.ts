@@ -332,6 +332,21 @@ describe('粘贴', () => {
 		expect(text).toBe('## 标题');
 	});
 
+	it('语言下拉认得简写，不认识的另添一项；选了别的才改正文', () => {
+		open('```sh\na\n```\n\n```zig\nb\n```\n\n```txt\nc\n```\n');
+		const chosen = () =>
+			[...parent.querySelectorAll<HTMLSelectElement>('select.md-code-lang')].map(
+				(select) => select.selectedOptions[0]?.textContent,
+			);
+		expect(chosen()).toEqual(['Shell', 'zig', '文本']);
+		const zig = parent.querySelectorAll<HTMLSelectElement>('select.md-code-lang')[1];
+		if (!zig) throw new Error('没有语言下拉');
+		zig.value = 'rust';
+		zig.dispatchEvent(new Event('change'));
+		expect(text).toBe('```sh\na\n```\n\n```rust\nb\n```\n\n```txt\nc\n```\n');
+		expect(chosen()).toEqual(['Shell', 'Rust', '文本']);
+	});
+
 	it('带不过来的图片不留下坏地址，说明有几张', () => {
 		open('');
 		paste({ 'text/html': '<p>前<img src="file:///C:/a.png">后</p>', 'text/plain': '前后' });

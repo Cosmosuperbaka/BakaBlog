@@ -302,6 +302,9 @@ importers:
       micromark-core-commonmark:
         specifier: ^2.0.4
         version: 2.0.4
+      micromark-util-decode-string:
+        specifier: ^2.0.1
+        version: 2.0.1
       rehype-raw:
         specifier: ^7.0.0
         version: 7.0.0

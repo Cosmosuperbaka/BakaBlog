@@ -1,3 +1,4 @@
+import { readFence } from '@bakablog/markdown/fence';
 import { pairMarks, parseSource } from '@bakablog/markdown/source';
 import type {
 	BlockContent,
@@ -75,12 +76,6 @@ const raw = (text: string) => schema.nodes.raw.create(null, text ? schema.text(t
 const figure = ({ url, alt, title }: Image) =>
 	schema.nodes.figure.create({ src: url, alt: alt ?? '', title: title ?? '' });
 
-/** 双引号里的文字按 Markdown 的规则还原：去掉反斜杠，换回字符引用。 */
-function unquoted(text: string) {
-	const [block] = parseSource(`[甲]: x ${text}`)?.children ?? [];
-	return block?.type === 'definition' ? (block.title ?? '') : text.slice(1, -1);
-}
-
 class Reader {
 	private readonly markdown: string;
 	constructor(markdown: string) {
@@ -119,16 +114,11 @@ class Reader {
 	}
 
 	private code(node: Code) {
-		// 只认反引号围栏：缩进代码与波浪线围栏改写后会变样，留作原文。
-		const info = /^`{3,}[ \t]*([^\r\n]*)/.exec(this.slice(node))?.[1]?.trimEnd();
-		// 语言与文件名都可以不写；还标了要强调的行时留作原文。
-		const parts =
-			info !== undefined &&
-			/^(?:(?!title="|\{)([^\s\\&]+)(?:[ \t]+|$))?(?:title=("(?:\\.|[^"\\])*"))?$/.exec(info);
-		if (!parts) return null;
-		const [, lang = '', title] = parts;
+		// 只认反引号围栏：缩进代码与波浪线围栏改写后会变样，留作原文。标了要强调的行，或者有认不出来的部分时也一样。
+		const { mark, lang, title, lines, rest } = readFence(this.slice(node));
+		if (!mark.startsWith('`') || lines || rest || /[\\&]/.test(lang)) return null;
 		return schema.nodes.code_block.create(
-			{ lang, title: title ? unquoted(title) : '' },
+			{ lang, title },
 			node.value ? schema.text(node.value) : undefined,
 		);
 	}
@@ -384,7 +374,9 @@ class Writer {
 			case schema.nodes.code_block: {
 				const text = node.textContent;
 				const fence = '`'.repeat(Math.max(3, longestRun(text) + 1));
-				const info = [node.attrs.lang, node.attrs.title && `title=${quoted(node.attrs.title)}`]
+				// 围栏那一行里不能有反引号，也不能换行。
+				const title = quoted(node.attrs.title.replace(/\s+/g, ' ')).replaceAll('`', '&#96;');
+				const info = [node.attrs.lang, node.attrs.title && `title=${title}`]
 					.filter(Boolean)
 					.join(' ');
 				return `${fence}${info}\n${text}${text ? '\n' : ''}${fence}`;

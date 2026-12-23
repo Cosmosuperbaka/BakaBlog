@@ -48,6 +48,15 @@ const mistakes: Record<MistakeKind, Rule> = {
 		(text) => `「${quote(text)}」会被当成链接定义，整行不显示；在 [ 前面加反斜杠就照常显示。`,
 	],
 	'directive-unknown': ['warning', directive],
+	'fence-info': [
+		'hint',
+		(text) =>
+			`代码块开头的「${quote(text)}」不起作用；文件名写成 title="…"，要强调的行写成 {2,4-6}。`,
+	],
+	'fence-language': [
+		'hint',
+		(lang) => `没有「${quote(lang)}」的着色，只会显示名字；能着色的语言见正文写法说明。`,
+	],
 	'fence-unclosed': [
 		'warning',
 		(fence) => `代码块没有用单独一行的 ${quote(fence)} 收尾，后面的内容都会算进代码。`,

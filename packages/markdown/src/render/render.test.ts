@@ -1,5 +1,6 @@
 import { toString as plainText } from 'hast-util-to-string';
 import { describe, expect, it, vi } from 'vitest';
+import { languages } from '../languages.ts';
 import { createRenderer, excerpt } from './index.ts';
 import { checkedRenderer, elements, fragment, only, required } from './test-tree.ts';
 
@@ -195,7 +196,6 @@ describe('共享正文', () => {
 		expect(code?.properties).toEqual({
 			className: ['md-code'],
 			dataLang: 'ts',
-			dataLines: '6',
 			dataTitle: 'src/x.ts',
 		});
 		expect(elements(only(code, 'figcaption'), 'span').map(plainText)).toEqual([
@@ -221,16 +221,37 @@ describe('共享正文', () => {
 				.children.filter((n) => n.type === 'element')
 				.map((n) => n.properties.dataDiff),
 		).toEqual(['hunk', 'add', 'remove', undefined]);
-		for (const block of [required(unknown), required(plain)]) {
-			expect(block.properties.dataLang).toBe('text');
-			expect(plainText(only(block, 'figcaption'))).toBe('文本');
-		}
+		for (const [block, name] of [
+			[required(unknown), 'constructor'],
+			[required(plain), '文本'],
+		] as const)
+			expect(plainText(only(block, 'figcaption'))).toBe(name);
 		expect(plainText(only(unknown, 'code'))).toBe('<raw>&');
 		expect(elements(tree, 'button')).toHaveLength(0);
 		expect(only(diagram, 'svg').properties.ariaLabel).toBe('流程图');
 		expect(plainText(required(diagram))).toBe('AB');
-		for (const lang of ['js', 'sh', 'py', 'yml', 'c++'])
-			expect((await render(`~~~${lang}\nx\n~~~`)).html).toContain(`data-lang="${lang}"`);
+	});
+	it('要强调的行可以有空格、重叠、超出末行，写反的不算', async () => {
+		const emphasized = async (lines: string) => {
+			const tree = await document(`~~~{${lines}}\n1\n2\n3\n4\n~~~`);
+			return only(tree, 'code')
+				.children.filter((n) => n.type === 'element')
+				.flatMap((n) => (n.properties.dataHighlight === undefined ? [] : plainText(n)));
+		};
+		expect(await emphasized('2 - 3')).toEqual(['2', '3']);
+		expect(await emphasized('1-2, 2-3')).toEqual(['1', '2', '3']);
+		expect(await emphasized('0-1,4-99')).toEqual(['1', '4']);
+		expect(await emphasized('4-1,9')).toEqual([]);
+	});
+	it('列出的语言都有语法，按显示的名字排在块头', async () => {
+		const drawn = languages.filter(([language]) => language !== 'mermaid');
+		const tree = await document(drawn.map(([language]) => `~~~${language}\n1\n~~~`).join('\n\n'));
+		const figures = elements(tree, 'figure');
+		expect(figures.map((figure) => plainText(only(figure, 'figcaption')))).toEqual(
+			drawn.map(([, name]) => name),
+		);
+		// 上过色的 pre 带着两套颜色。
+		expect(figures.filter((figure) => !only(figure, 'pre').properties.style)).toEqual([]);
 	});
 	it('公式分行、错误恢复和排版钩子看到的最终结构', async () => {
 		let calls = 0;
@@ -394,7 +415,7 @@ describe('共享正文', () => {
 		const style = String(only(highlighted, 'pre').properties.style).toLowerCase();
 		expect(style).toContain('--shiki-light:#123456');
 		expect(style).toContain('--shiki-dark:#abcdef');
-		expect(plain?.properties).toMatchObject({ dataLang: 'text', dataTitle: '原始 记录' });
+		expect(plain?.properties).toEqual({ className: ['md-code'], dataTitle: '原始 记录' });
 		expect(
 			only(plain, 'code')
 				.children.filter((n) => n.type === 'element')

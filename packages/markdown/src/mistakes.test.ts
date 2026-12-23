@@ -39,6 +39,9 @@ describe('写坏了的地方', () => {
 		['directive-unknown', '前\n\n> ::: details\n> 内容', [[3, '::: details']]],
 		['directive-unknown', ':::poem\n一行\n:::\n\n:::', [[5, ':::']]],
 		['directive-unknown', '::youtube{id=bad}', [[1, '::youtube{id=bad}']]],
+		['fence-info', '```ts filename="a.ts"\na\n```', [[1, 'filename="a.ts"']]],
+		['fence-info', '```ts title="a.ts\na\n```', [[1, 'title="a.ts']]],
+		['fence-language', '```zig\na\n```\n\n```Zig\nb\n```', [[1, 'zig']]],
 		['fence-unclosed', '前\n\n````js\na\n```\n\n后', [[3, '````']]],
 		['fence-unclosed', '- ```\n  a\n\n后', [[1, '```']]],
 		['fence-unclosed', '```', [[1, '```']]],
@@ -91,6 +94,7 @@ describe('写坏了的地方', () => {
 		'::::details[甲]\n:::poem\n1、一行\n2、一行\n:::\n内容\n::::',
 		'> ```js\n> a\n> ```\n\n- ~~~\n  b\n  ~~~~',
 		'    const indented = true;',
+		'```ts{1}\na\n```\n\n```txt title=a.txt\na\n```\n\n```mermaid\ngraph TD\n```\n\n```{1}\na\n```',
 		'::bilibili{id=BV1xx411c7mD}\n\n::youtube{id=dQw4w9WgXcQ}',
 		'见[^1]。\n\n[^1]: 注释',
 		'[甲]: https://example.com/a\n[乙]: /about/\n[丙]: example.com\n[丁]: 图.png\n\n![图][丁]',
@@ -132,7 +136,7 @@ describe('写坏了的地方', () => {
 					'',
 					`:::details ${long}`,
 					'',
-					'`'.repeat(400),
+					`${'`'.repeat(400)}${long} ${long}`,
 				].join('\n'),
 			),
 			context,
@@ -142,6 +146,8 @@ describe('写坏了的地方', () => {
 			['bold-unpaired', 2],
 			['directive-unknown', 4],
 			['fence-unclosed', 6],
+			['fence-info', 6],
+			['fence-language', 6],
 		]);
 		for (const issue of issues) {
 			expect(lintIssueSchema.parse(issue)).toEqual(issue);

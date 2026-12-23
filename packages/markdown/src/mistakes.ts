@@ -4,6 +4,8 @@
  */
 import type { Nodes, Parents, Root } from 'mdast';
 import { visit } from 'unist-util-visit';
+import { readFence } from './fence.ts';
+import { isPlainText, languageOf } from './languages.ts';
 import { Passage } from './passage.ts';
 import { inlineHtml, rejectedTags } from './render/html.ts';
 import { calloutHead, callouts, containers, videoUrl } from './render/parse.ts';
@@ -15,6 +17,8 @@ export type MistakeKind =
 	| 'container-unclosed'
 	| 'definition-hidden'
 	| 'directive-unknown'
+	| 'fence-info'
+	| 'fence-language'
 	| 'fence-unclosed'
 	| 'footnote-undefined'
 	| 'footnote-unused'
@@ -116,6 +120,7 @@ export function findMistakes(tree: Root, markdown: string): Mistake[] {
 	const cited = new Set<string>();
 	const linked = new Set<string>();
 	const tags = new Set<string>();
+	const languages = new Set<string>();
 	visit(tree, (node, _, parent) => {
 		switch (node.type) {
 			case 'paragraph':
@@ -129,11 +134,19 @@ export function findMistakes(tree: Root, markdown: string): Mistake[] {
 					report('heading-underline', node, '');
 				break;
 			case 'code': {
-				const fence = /^(?:`{3,}|~{3,})/.exec(source(node))?.[0];
-				if (!fence) {
+				const { mark, lang, rest: extra } = readFence(source(node));
+				if (!mark) {
 					if (/^\s*[\p{Script=Han}“「《]/u.test(node.value)) report('code-indented', node, '');
-				} else if (!closed(node, new RegExp(`^${fence[0]}{${fence.length},}[ \\t]*$`)))
-					report('fence-unclosed', node, fence);
+					break;
+				}
+				if (!closed(node, new RegExp(`^${mark[0]}{${mark.length},}[ \\t]*$`)))
+					report('fence-unclosed', node, mark);
+				if (extra) report('fence-info', node, extra);
+				// 同一种语言只说一次。
+				const language = lang.toLowerCase();
+				if (languageOf(lang) || isPlainText(lang) || languages.has(language)) break;
+				languages.add(language);
+				report('fence-language', node, lang);
 				break;
 			}
 			case 'containerDirective':

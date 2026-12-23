@@ -70,6 +70,9 @@ describe('该用剪贴板里的哪一样', () => {
 			);
 		expect(copied('typescriptreact')).toEqual({ lang: 'tsx', text: 'if (a) {\n\tb();\n}' });
 		expect(copied('rust')?.lang).toBe('rust');
+		expect(copied('shellscript')?.lang).toBe('bash');
+		expect(copied('plaintext')?.lang).toBe('');
+		expect(copied('zig')?.lang).toBe('zig');
 		expect(fromCodeEditor(clipboard({ 'text/plain': '字' }))).toBeNull();
 	});
 });
@@ -154,6 +157,14 @@ describe('收拾别处来的 HTML', () => {
 		expect(
 			tidied('<p>&nbsp;</p><pre><code class="hljs language-ts">let a;</code></pre><p><br></p>'),
 		).toBe('<pre data-lang="ts"><code class="hljs language-ts">let a;</code></pre>');
+	});
+
+	it('从前台或预览复制的代码块带着语言与文件名，块头的字不要', () => {
+		expect(
+			tidied(
+				'<figure class="md-code" data-lang="ts" data-title="a.ts"><figcaption>TypeScript a.ts<button>复制</button></figcaption><pre class="shiki"><code>let a;</code></pre></figure>',
+			),
+		).toBe('<pre class="shiki" data-lang="ts" data-title="a.ts"><code>let a;</code></pre>');
 	});
 
 	it('夹在文字里的表格也变成 Markdown，标题另成一段；排版用的表格每格一段', () => {

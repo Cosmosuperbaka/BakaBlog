@@ -3,6 +3,7 @@ import type { Element, ElementContent, Root } from 'hast';
 import { h } from 'hastscript';
 import rehypeStringify from 'rehype-stringify';
 import { unified } from 'unified';
+import { languageOf } from '../languages.ts';
 import { anchors } from './anchors.ts';
 import { cjkBoundary, graphemes, isTag } from './inline.ts';
 import { decorateLink, external, images, postcard, siteHostname } from './media.ts';
@@ -137,7 +138,7 @@ export function createRenderer(options: RenderOptions = {}) {
 				const slot = slots[Number(p.dataSlot)];
 				if (slot) {
 					if (slot.type !== 'code') features.math = true;
-					else if (slot.lang?.toLowerCase() === 'mermaid') {
+					else if (languageOf(slot.fence.lang) === 'mermaid') {
 						features.mermaid = true;
 						mermaidSources.push(slot.value);
 					} else features.code = true;

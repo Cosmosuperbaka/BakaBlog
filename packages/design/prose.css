@@ -712,8 +712,10 @@
 	text-wrap: nowrap;
 	background: var(--paper-lo);
 }
+/* 不认识的语言照作者写的显示，可能很长。 */
 .prose .md-code-lang {
-	flex: none;
+	max-inline-size: 60%;
+	overflow: hidden;
 	padding: 0.125rem 0.5rem;
 	color: var(--on-red);
 	font-weight: 700;

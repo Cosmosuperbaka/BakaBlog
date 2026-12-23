@@ -308,6 +308,11 @@ describe('块怎么写出来', () => {
 			'```title="a \\"b\\".ts"\nx\n```',
 		],
 		[
+			'文件名里的反引号',
+			[nodes.code_block.create({ lang: 'sh', title: '写 `$` 的' }, text('x'))],
+			'```sh title="写 &#96;$&#96; 的"\nx\n```',
+		],
+		[
 			'代码里的反引号',
 			[nodes.code_block.create({ lang: 'md', title: 'a.md' }, text('```\nx\n```'))],
 			'````md title="a.md"\n```\nx\n```\n````',
@@ -322,6 +327,14 @@ describe('块怎么写出来', () => {
 		const list = (tight: boolean) =>
 			doc(bullets(tight, item(null, p('甲'), p('乙')), item(null, p('丙'))));
 		expect(regenerate(list(true))).toBe(regenerate(list(false)));
+	});
+
+	it('代码块的文件名不论用哪种引号都认；标了强调行、写了别的的留作原文', () => {
+		const read = (info: string) => readMarkdown(`\`\`\`${info}\nx\n\`\`\``).doc.child(0);
+		for (const title of ['"a.ts"', "'a.ts'", 'a.ts'])
+			expect(read(`ts title=${title}`).attrs).toMatchObject({ lang: 'ts', title: 'a.ts' });
+		for (const info of ['ts {1}', 'ts{1}', 'ts copy', 'ts title="a.ts', 'a\\\\b'])
+			expect(read(info).type.name).toBe('raw');
 	});
 
 	it('有没有对应的脚注，同样的方括号写法不同', () => {

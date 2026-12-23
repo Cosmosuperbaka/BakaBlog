@@ -1,4 +1,5 @@
 import { webUrl } from '@bakablog/markdown/address';
+import { isPlainText, languageOf } from '@bakablog/markdown/languages';
 import { codeSpan, destination, escapeText } from './escape.ts';
 
 /**
@@ -44,19 +45,12 @@ export function lostImages(data: DataTransfer | null) {
 		: 0;
 }
 
-/** VS Code 的语言名里，和这里叫法不同的几种。 */
-const languages: Record<string, string> = {
-	javascriptreact: 'jsx',
-	typescriptreact: 'tsx',
-	jsonc: 'json',
-};
-
 /** 从 VS Code 复制的内容与它的语言。它给的 HTML 每行一个段落，会丢掉缩进，所以用纯文字。 */
 export function fromCodeEditor(data: DataTransfer | null) {
 	const about = data?.getData('vscode-editor-data');
 	const text = data?.getData('text/plain').replace(/\r\n?/g, '\n').replace(/\n$/, '');
 	const mode = about && /"mode":"([^"]+)"/.exec(about)?.[1];
-	return mode && text ? { text, lang: languages[mode] ?? mode } : null;
+	return mode && text ? { text, lang: languageOf(mode) ?? (isPlainText(mode) ? '' : mode) } : null;
 }
 
 /* ── 表格 ───────────────────────────────────────────── */
@@ -210,6 +204,13 @@ export function tidy<Root extends HTMLElement>(root: Root): Root {
 		const names = [node.parentElement, node, node.querySelector('code')].map((el) => el?.className);
 		const lang = /\b(?:lang(?:uage)?|highlight-source)-([\w+#-]+)/.exec(names.join(' '))?.[1];
 		if (lang) node.setAttribute('data-lang', lang);
+		// 从前台或预览复制来的：语言与文件名写在外面那一层，块头的字不要。
+		const figure = node.closest<HTMLElement>('.md-code');
+		for (const name of ['data-lang', 'data-title']) {
+			const value = figure?.getAttribute(name);
+			if (value) node.setAttribute(name, value);
+		}
+		figure?.replaceWith(node);
 	}
 	for (const table of all('table')) {
 		const markdown = tableMarkdown(table);

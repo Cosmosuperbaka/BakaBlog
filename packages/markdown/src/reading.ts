@@ -5,6 +5,8 @@
 import type { TextStats } from '@bakablog/contract';
 import type { Nodes, Parents, Root } from 'mdast';
 import { visit } from 'unist-util-visit';
+import { readFence } from './fence.ts';
+import { languageOf } from './languages.ts';
 import { findMistakes, type Mistake } from './mistakes.ts';
 import { Passage } from './passage.ts';
 import { anchors } from './render/anchors.ts';
@@ -111,6 +113,8 @@ export function readBody(markdown: string): Reading {
 	visit(tree, 'definition', ({ identifier, url }) => {
 		if (!addresses.has(identifier)) addresses.set(identifier, url);
 	});
+	const source = (node: Nodes) =>
+		markdown.slice(node.position?.start.offset, node.position?.end.offset);
 	/** 直接写出来的网址，不是给一段文字加的链接。 */
 	const bare = (node: Nodes) => markdown[node.position?.start.offset ?? -1] !== '[';
 
@@ -195,7 +199,8 @@ export function readBody(markdown: string): Reading {
 				return;
 			}
 			case 'code':
-				if (node.lang?.toLowerCase() === 'mermaid') diagrams.push({ value: node.value, line });
+				if (languageOf(readFence(source(node)).lang) === 'mermaid')
+					diagrams.push({ value: node.value, line });
 				return;
 			case 'math':
 				formulas.push({ value: node.value, display: true, line });

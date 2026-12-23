@@ -1,69 +1,73 @@
 import type { Element } from 'hast';
 import { h } from 'hastscript';
-import type { Code } from 'mdast';
 import type { HighlighterCore } from 'shiki/core';
-import { aliases, type Language, languageNames } from '../languages.ts';
+import type { Fence } from '../fence.ts';
+import { type Language, languageName, languageOf } from '../languages.ts';
 import { limits } from './budget.ts';
 import { drawDiagram } from './diagram.ts';
 import { drawFormula } from './formula.ts';
-import { parseFragment } from './html.ts';
 import { isTag, text } from './inline.ts';
 import type { Slot } from './parse.ts';
 import type { RenderOptions } from './types.ts';
 
+/** 按需载入的语法；流程图不走着色。 */
 const grammars = {
-	javascript: () => import('shiki/langs/javascript.mjs'),
-	typescript: () => import('shiki/langs/typescript.mjs'),
-	jsx: () => import('shiki/langs/jsx.mjs'),
-	tsx: () => import('shiki/langs/tsx.mjs'),
-	shellscript: () => import('shiki/langs/shellscript.mjs'),
-	python: () => import('shiki/langs/python.mjs'),
-	yaml: () => import('shiki/langs/yaml.mjs'),
-	cpp: () => import('shiki/langs/cpp.mjs'),
+	astro: () => import('shiki/langs/astro.mjs'),
+	bash: () => import('shiki/langs/bash.mjs'),
+	bat: () => import('shiki/langs/bat.mjs'),
 	c: () => import('shiki/langs/c.mjs'),
+	console: () => import('shiki/langs/console.mjs'),
+	cpp: () => import('shiki/langs/cpp.mjs'),
 	csharp: () => import('shiki/langs/csharp.mjs'),
-	html: () => import('shiki/langs/html.mjs'),
 	css: () => import('shiki/langs/css.mjs'),
-	json: () => import('shiki/langs/json.mjs'),
-	markdown: () => import('shiki/langs/markdown.mjs'),
-	sql: () => import('shiki/langs/sql.mjs'),
-	rust: () => import('shiki/langs/rust.mjs'),
-	go: () => import('shiki/langs/go.mjs'),
-	java: () => import('shiki/langs/java.mjs'),
+	dart: () => import('shiki/langs/dart.mjs'),
 	diff: () => import('shiki/langs/diff.mjs'),
-} satisfies Record<Language, () => Promise<unknown>>;
-function language(label: string) {
-	return aliases.get(label) ?? (Object.hasOwn(grammars, label) ? (label as Language) : undefined);
-}
+	dockerfile: () => import('shiki/langs/dockerfile.mjs'),
+	go: () => import('shiki/langs/go.mjs'),
+	graphql: () => import('shiki/langs/graphql.mjs'),
+	html: () => import('shiki/langs/html.mjs'),
+	http: () => import('shiki/langs/http.mjs'),
+	ini: () => import('shiki/langs/ini.mjs'),
+	java: () => import('shiki/langs/java.mjs'),
+	javascript: () => import('shiki/langs/javascript.mjs'),
+	json: () => import('shiki/langs/json.mjs'),
+	jsx: () => import('shiki/langs/jsx.mjs'),
+	kotlin: () => import('shiki/langs/kotlin.mjs'),
+	latex: () => import('shiki/langs/latex.mjs'),
+	lua: () => import('shiki/langs/lua.mjs'),
+	makefile: () => import('shiki/langs/makefile.mjs'),
+	markdown: () => import('shiki/langs/markdown.mjs'),
+	nginx: () => import('shiki/langs/nginx.mjs'),
+	php: () => import('shiki/langs/php.mjs'),
+	powershell: () => import('shiki/langs/powershell.mjs'),
+	python: () => import('shiki/langs/python.mjs'),
+	ruby: () => import('shiki/langs/ruby.mjs'),
+	rust: () => import('shiki/langs/rust.mjs'),
+	scss: () => import('shiki/langs/scss.mjs'),
+	sql: () => import('shiki/langs/sql.mjs'),
+	svelte: () => import('shiki/langs/svelte.mjs'),
+	swift: () => import('shiki/langs/swift.mjs'),
+	toml: () => import('shiki/langs/toml.mjs'),
+	tsx: () => import('shiki/langs/tsx.mjs'),
+	typescript: () => import('shiki/langs/typescript.mjs'),
+	vue: () => import('shiki/langs/vue.mjs'),
+	xml: () => import('shiki/langs/xml.mjs'),
+	yaml: () => import('shiki/langs/yaml.mjs'),
+} satisfies Record<Exclude<Language, 'mermaid'>, () => Promise<unknown>>;
 
-function metadata(meta: string, lines: number) {
-	let title = '';
+/** 每一行开头强调的层数增减；加起来大于零的行要强调。超出末行的写不进数组，不影响结果。 */
+function emphasis(ranges: string, lines: number) {
 	const changes = new Int32Array(lines + 2);
-	for (const match of meta.matchAll(
-		/(?:^|\s)(?:title="((?:\\.|[^"\\])*)"|\{([\d,\s-]+)\})(?=\s|$)/g,
-	)) {
-		if (match[1] !== undefined)
-			title = match[1].replace(
-				/\\([!-/:-@[-\x60{-~])|&(?:#x[\da-f]+|#\d+|[a-z][\da-z]*);/gi,
-				(raw, escaped?: string) => {
-					if (escaped) return escaped;
-					const node = parseFragment(raw)[0];
-					return node?.type === 'text' ? node.value : raw;
-				},
-			);
-		else
-			for (const part of (match[2] ?? '').split(',')) {
-				const range = /^(\d+)(?:-(\d+))?$/.exec(part.trim());
-				if (!range) continue;
-				const from = Math.max(1, Number(range[1]));
-				const to = Math.min(lines, Number(range[2] ?? range[1]));
-				if (from <= to) {
-					changes[from] = (changes[from] ?? 0) + 1;
-					changes[to + 1] = (changes[to + 1] ?? 0) - 1;
-				}
-			}
+	for (const part of ranges.split(',')) {
+		const range = /^(\d+)(?:\s*-\s*(\d+))?$/.exec(part.trim());
+		if (!range) continue;
+		const from = Math.max(1, Number(range[1]));
+		const to = Number(range[2] ?? range[1]);
+		if (from > to) continue;
+		changes[from] = (changes[from] ?? 0) + 1;
+		changes[to + 1] = (changes[to + 1] ?? 0) - 1;
 	}
-	return { title, changes };
+	return changes;
 }
 
 async function highlighter(themes: RenderOptions['themes']) {
@@ -89,32 +93,26 @@ async function highlighter(themes: RenderOptions['themes']) {
 
 export function createVerbatim(themes: RenderOptions['themes']) {
 	let engine: Promise<HighlighterCore> | undefined;
-	const loaded = new Map<Language, Promise<void>>();
+	const loaded = new Map<keyof typeof grammars, Promise<void>>();
 	const cache = new Map<string, { result: Promise<Element>; chars: number }>();
 	let chars = 0;
 	function evict(key: string) {
 		chars -= cache.get(key)?.chars ?? 0;
 		cache.delete(key);
 	}
-	async function code(node: Code) {
-		const label = node.lang?.toLowerCase() ?? '';
-		const lang = language(label);
-		if (label === 'mermaid') {
-			const result = await drawDiagram(node.value);
+	async function code(value: string, fence: Fence) {
+		const lang = languageOf(fence.lang);
+		if (lang === 'mermaid') {
+			const result = await drawDiagram(value);
 			// 宽图横向滚动，要能用键盘聚焦。
 			if ('svg' in result)
 				return h('figure.md-mermaid', { ariaLabel: '图表', tabIndex: 0 }, result.svg);
-			return h(
-				'figure.md-mermaid',
-				{ dataError: result.error },
-				h('pre.md-mermaid-source', node.value),
-			);
+			return h('figure.md-mermaid', { dataError: result.error }, h('pre.md-mermaid-source', value));
 		}
-		const lines = node.value.split(/\r\n?|\n/);
-		const meta = node.meta ?? '';
-		const { title, changes } = metadata(meta, lines.length);
+		const lines = value.split(/\r\n?|\n/);
+		const changes = emphasis(fence.lines, lines.length);
 		let pre: Element;
-		if (lang && lines.length <= limits.codeLines && node.value.length <= limits.codeChars) {
+		if (lang && lines.length <= limits.codeLines && value.length <= limits.codeChars) {
 			engine ??= highlighter(themes).catch((error) => {
 				engine = undefined;
 				throw error;
@@ -129,7 +127,7 @@ export function createVerbatim(themes: RenderOptions['themes']) {
 				loaded.set(lang, ready);
 			}
 			await ready;
-			const root = shiki.codeToHast(node.value.replace(/\r\n?/g, '\n'), {
+			const root = shiki.codeToHast(value.replace(/\r\n?/g, '\n'), {
 				lang,
 				themes: { light: 'md-light', dark: 'md-dark' },
 				defaultColor: false,
@@ -172,41 +170,31 @@ export function createVerbatim(themes: RenderOptions['themes']) {
 					if (kind) line.properties.dataDiff = kind;
 				}
 			}
+		// 语言与文件名也写在属性上，从页面上复制的代码块粘进编辑器时照旧带着。
 		const figure = h('figure.md-code', {
-			dataLang: lang ? label : 'text',
-			dataLines: lines.length,
+			dataLang: fence.lang || null,
+			dataTitle: fence.title || null,
 		});
 		// 块头始终都在：左边是语言，其后是文件名，右边留给页面放复制按钮。
-		const head = h(
-			'figcaption.md-code-head',
-			h('span.md-code-lang', lang ? languageNames[lang] : '文本'),
-		);
-		if (title) {
-			figure.properties.dataTitle = title;
-			head.children.push(h('span.md-code-title', title));
-		}
+		const head = h('figcaption.md-code-head', h('span.md-code-lang', languageName(fence.lang)));
+		if (fence.title) head.children.push(h('span.md-code-title', fence.title));
 		figure.children.push(head, pre);
 		return figure;
 	}
 	return async (slot: Slot) => {
-		const key = JSON.stringify(
-			slot.type === 'code' ? ['code', slot.lang, slot.meta, slot.value] : [slot.type, slot.value],
-		);
+		const key = JSON.stringify(slot);
 		let entry = cache.get(key);
 		if (entry) cache.delete(key);
 		else {
 			const result = (
-				slot.type === 'code' ? code(slot) : drawFormula(slot.value, slot.type === 'math')
+				slot.type === 'code'
+					? code(slot.value, slot.fence)
+					: drawFormula(slot.value, slot.type === 'math')
 			).catch((error) => {
 				if (cache.get(key)?.result === result) evict(key);
 				throw error;
 			});
-			entry = {
-				result,
-				chars:
-					slot.value.length +
-					(slot.type === 'code' ? (slot.meta?.length ?? 0) + (slot.lang?.length ?? 0) : 0),
-			};
+			entry = { result, chars: key.length };
 			chars += entry.chars;
 		}
 		cache.set(key, entry);

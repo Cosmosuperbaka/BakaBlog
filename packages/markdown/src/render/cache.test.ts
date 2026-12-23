@@ -1,7 +1,9 @@
 import { visit } from 'unist-util-visit';
 import { expect, it, vi } from 'vitest';
+import { readFence } from '../fence.ts';
 import { limits } from './budget.ts';
 import { createRenderer } from './index.ts';
+import type { Slot } from './parse.ts';
 import { createVerbatim } from './verbatim.ts';
 
 const count = vi.hoisted(() => ({ engine: 0, highlight: 0, module: 0, formula: 0 }));
@@ -107,19 +109,24 @@ it('按需载入、复用并发结果，键区分内容和标注，排版钩子�
 
 it.each(['条数', '字符'] as const)('缓存预算 %s', async (kind) => {
 	const get = createVerbatim(undefined);
-	const probe = { type: 'math', value: 'x' } as const;
+	const probe: Slot = { type: 'math', value: 'x' };
+	const plain = (value: string): Slot => ({ type: 'code', value, fence: readFence('') });
+	/** 正好占满余下的条数或字符。 */
+	async function fill() {
+		if (kind === '条数') for (let i = 1; i < limits.cacheEntries; i++) await get(plain(String(i)));
+		else {
+			const used = [probe, plain('')].reduce((sum, slot) => sum + JSON.stringify(slot).length, 0);
+			await get(plain('a'.repeat(limits.cacheChars - used)));
+		}
+	}
 	await get(probe);
-	if (kind === '条数') {
-		for (let i = 1; i < limits.cacheEntries; i++) await get({ type: 'code', value: String(i) });
-	} else await get({ type: 'code', value: 'a'.repeat(limits.cacheChars - 1) });
+	await fill();
 	let before = count.formula;
 	await get(probe);
 	expect(count.formula).toBe(before);
-	// 再次放入同样的填充项，使探针回到队首，增加一个字符或一项便会淘汰它。
-	if (kind === '条数') {
-		for (let i = 1; i < limits.cacheEntries; i++) await get({ type: 'code', value: String(i) });
-	} else await get({ type: 'code', value: 'a'.repeat(limits.cacheChars - 1) });
-	await get({ type: 'code', value: 'b' });
+	// 再次放入同样的填充项，使探针回到队首，再多一项便会淘汰它。
+	await fill();
+	await get(plain('b'));
 	before = count.formula;
 	await get(probe);
 	expect(count.formula).toBe(before + 1);

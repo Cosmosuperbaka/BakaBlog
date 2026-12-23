@@ -1,3 +1,10 @@
+import { languages } from './languages.ts';
+
+const codeLanguages = languages
+	.filter(([language]) => language !== 'mermaid')
+	.map(([language]) => `\`${language}\``)
+	.join('、');
+
 /**
  * 正文支持的 Markdown 写法说明。
  * 管理界面的编辑器帮助与给 Agent 的写作说明都用这一份；渲染器增减写法时在同一处改。
@@ -38,7 +45,9 @@ const lines = compose(paragraph);
 \`\`\`
 \`\`\`\`
 
-语言写 \`diff\` 显示增删。
+能着色的语言有 ${codeLanguages}，\`js\`、\`ts\`、\`py\`、\`sh\` 这类常见的简写也认。别的语言照样显示名字，只是不着色。
+
+语言写 \`diff\` 显示增删；写 \`console\` 贴终端里的内容，命令前面留着 \`$\`，和输出分得开。
 
 ## 图表
 

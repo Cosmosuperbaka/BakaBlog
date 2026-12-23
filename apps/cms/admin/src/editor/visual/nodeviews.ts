@@ -2,7 +2,7 @@
  * 可视编辑里带控件的块：代码块的语言与文件名、图片的替代文字与图注、提示框的类型与标题、
  * 任务的勾选框，以及原文块的源码与预览。类名沿用前台正文的，样式直接取自同一份 prose.css。
  */
-import { aliases, type Language, languageNames } from '@bakablog/markdown/languages';
+import { isPlainText, languageOf, languages } from '@bakablog/markdown/languages';
 import type { Node } from 'prosemirror-model';
 import { TextSelection } from 'prosemirror-state';
 import type { EditorView, NodeView, ViewMutationRecord } from 'prosemirror-view';
@@ -86,11 +86,7 @@ abstract class ControlView implements NodeView {
 	abstract update(node: Node): boolean;
 }
 
-const languages: [string, string][] = [
-	['', '文本'],
-	...Object.entries(languageNames),
-	['mermaid', '流程图'],
-];
+const languageOptions: (readonly [value: string, name: string])[] = [['', '文本'], ...languages];
 
 class CodeView extends ControlView {
 	dom: HTMLElement;
@@ -115,16 +111,15 @@ class CodeView extends ControlView {
 	}
 	private sync() {
 		const lang: string = this.node.attrs.lang;
-		const known = languages.some(([value]) => value === lang);
-		const alias = aliases.get(lang);
+		// 围栏上写的简写照样留在正文里，下拉里显示它是哪种语言；不认识的另添一项。
+		const value = languageOf(lang) ?? (isPlainText(lang) ? '' : lang);
+		const known = languageOptions.some(([option]) => option === value);
 		this.select.replaceChildren(
-			...languages.map(([value, name]) => element('option', { value }, [name])),
-			// 围栏上写的简写或不认识的语言照原样留着，选了别的才换掉。
-			...(known
-				? []
-				: [element('option', { value: lang }, [alias ? languageNames[alias as Language] : lang])]),
+			...[...languageOptions, ...(known ? [] : [[value, value] as const])].map(([option, name]) =>
+				element('option', { value: option }, [name]),
+			),
 		);
-		this.select.value = lang;
+		this.select.value = value;
 		this.refresh(this.title, this.node.attrs.title);
 	}
 	update(node: Node) {

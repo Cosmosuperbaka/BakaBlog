@@ -132,7 +132,7 @@ const nodes = {
 				tag: 'pre',
 				preserveWhitespace: 'full',
 				getAttrs: (dom) => ({
-					lang: dom.getAttribute('data-lang') ?? '',
+					lang: /^[^\s{`]+/.exec(dom.getAttribute('data-lang') ?? '')?.[0] ?? '',
 					title: dom.getAttribute('data-title') ?? '',
 				}),
 			},

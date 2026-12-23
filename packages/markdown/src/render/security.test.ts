@@ -97,7 +97,7 @@ const attributes: Record<string, string[]> = {
 	ruby: [],
 	rt: [],
 	rp: [],
-	figure: ['className', 'dataLang', 'dataTitle', 'dataLines', 'dataSize', 'dataError'],
+	figure: ['className', 'dataLang', 'dataTitle', 'dataSize', 'dataError'],
 	figcaption: ['className'],
 	aside: ['className', 'dataKind'],
 	span: ['className', 'tabIndex', 'style', 'dataHighlight', 'dataError', 'ariaHidden'],

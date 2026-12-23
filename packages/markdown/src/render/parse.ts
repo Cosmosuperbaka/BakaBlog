@@ -14,12 +14,15 @@ import { unified } from 'unified';
 import { visit } from 'unist-util-visit';
 import { VFile } from 'vfile';
 import { webUrl } from '../address.ts';
+import { type Fence, readFence } from '../fence.ts';
 import { OverBudget, remarkBudget } from './budget.ts';
 import { clean, filterRaw, inlineHtml } from './html.ts';
 import { foldLines, isTag, remarkMarks, resolveMarks, splitLines, text } from './inline.ts';
 import { remarkFormulas } from './math.ts';
 
-export type Slot = Code | { type: 'math' | 'inlineMath'; value: string };
+export type Slot =
+	| { type: 'code'; value: string; fence: Fence }
+	| { type: 'math' | 'inlineMath'; value: string };
 const parser = unified()
 	.use(remarkParse)
 	// 单个 `~` 在中文里表示范围（10~20 度），只认 `~~删除~~`。
@@ -216,22 +219,15 @@ export function parse(markdown: string, forExcerpt = false) {
 	const handlers: NonNullable<Options['handlers']> = {
 		break: (_, node) => positioned(h('br'), node),
 		gardenDelimiter: (_, node) => h('md-delimiter', { symbol: node.value }),
-		code: (_, node: Code) => {
-			const info = /^(?:`{3,}|~{3,})([^\r\n]*)/.exec(source(node))?.[1]?.trim();
-			if (info)
-				return slot(
-					{ ...node, meta: /^(?:title="|\{)/.test(info) ? info : info.replace(/^\S+\s*/, '') },
-					node,
-				);
-			return slot(node, node);
-		},
+		code: (_, node: Code) =>
+			slot({ type: 'code', value: node.value, fence: readFence(source(node)) }, node),
 		plainTable: (_, node) =>
 			positioned(
 				h('pre.md-plain', { dataReason: 'table' }, source(node).replaceAll('\0', '�')),
 				node,
 			),
-		inlineMath: (_, node) => slot(node, node),
-		math: (_, node) => slot(node, node),
+		inlineMath: (_, node) => slot({ type: 'inlineMath', value: node.value }, node),
+		math: (_, node) => slot({ type: 'math', value: node.value }, node),
 		html: (_, node, parent) => {
 			hasRaw = true;
 			return {
