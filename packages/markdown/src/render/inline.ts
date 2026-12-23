@@ -2,9 +2,10 @@ import type { ElementContent as Child, Element, Text } from 'hast';
 import { h } from 'hastscript';
 import type { Literal, PhrasingContent, Root } from 'mdast';
 import { htmlFlow } from 'micromark-core-commonmark';
-import type { Data, Processor } from 'unified';
+import type { Processor } from 'unified';
 import { visit } from 'unist-util-visit';
 import { addressEnd, bareAddresses, canStart } from '../address.ts';
+import type { Construct, TokenType } from './syntax.ts';
 
 declare module 'mdast' {
 	interface RootContentMap {
@@ -15,10 +16,6 @@ declare module 'mdast' {
 	}
 }
 
-type Extension = NonNullable<Data['micromarkExtensions']>[number];
-type Construct = NonNullable<Exclude<NonNullable<Extension['text']>[number], readonly unknown[]>>;
-// remark 暴露了分词器接口，但上游的词类注册表来自它的私有依赖。
-type TokenType = Parameters<Parameters<Construct['tokenize']>[0]['enter']>[0];
 const tokenType = 'gardenDelimiter' as TokenType;
 const literalLine = 'literalDirectiveLine' as TokenType;
 

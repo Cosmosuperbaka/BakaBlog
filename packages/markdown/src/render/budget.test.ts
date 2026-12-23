@@ -119,7 +119,7 @@ it('公式正负尺寸、正尺寸钳制和宏展开上限', async () => {
 		);
 	const macro = '\\def\\a{x}';
 	for (const n of [limits.mathExpand, limits.mathExpand + 1]) {
-		const result = await render(`$${macro}${'\\a '.repeat(n)}$`);
+		const result = await render(`$${macro}${Array(n).fill('\\a').join(' ')}$`);
 		expect(result.html.includes('data-error')).toBe(n > limits.mathExpand);
 	}
 });

@@ -1,7 +1,7 @@
 import type { ElementContent as Child, Element, Root } from 'hast';
 import { toString as plainText } from 'hast-util-to-string';
 import { h } from 'hastscript';
-import type { Blockquote, Code, Heading, ListItem, Nodes, Paragraph, PhrasingContent } from 'mdast';
+import type { Blockquote, Code, Heading, ListItem, Nodes, Paragraph } from 'mdast';
 import type { ContainerDirective, LeafDirective } from 'mdast-util-directive';
 import remarkCjkFriendly from 'remark-cjk-friendly';
 import cjkStrike from 'remark-cjk-friendly-gfm-strikethrough';
@@ -17,6 +17,7 @@ import { webUrl } from '../address.ts';
 import { OverBudget, remarkBudget } from './budget.ts';
 import { clean, filterRaw } from './html.ts';
 import { foldLines, isTag, remarkMarks, resolveMarks, splitLines, text } from './inline.ts';
+import { remarkFormulas } from './math.ts';
 
 export type Slot = Code | { type: 'math' | 'inlineMath'; value: string };
 const parser = unified()
@@ -27,6 +28,8 @@ const parser = unified()
 	.use(cjkStrike, { singleTilde: false })
 	.use(remarkMath)
 	.use(remarkDirective);
+const processor = (markdown: string) =>
+	parser().use(remarkFormulas, markdown).use(remarkMarks, markdown).use(remarkBudget, markdown);
 type State = Parameters<typeof defaultHandlers.paragraph>[0];
 const kinds = new Map(
 	Object.entries({
@@ -155,7 +158,7 @@ const beforeLastLine = (children: Child[]) => cutLine(children, true) ?? [];
  */
 export function parseSource(markdown: string) {
 	try {
-		return parser().use(remarkMarks, markdown).use(remarkBudget, markdown).parse(markdown);
+		return processor(markdown).parse(markdown);
 	} catch (error) {
 		if (error instanceof OverBudget) return null;
 		throw error;
@@ -167,7 +170,7 @@ export function parse(markdown: string, forExcerpt = false) {
 	const slots: Slot[] = [];
 	let md: ReturnType<typeof parser.parse>;
 	try {
-		md = parser().use(remarkMarks, markdown).use(remarkBudget, markdown).parse(file);
+		md = processor(markdown).parse(file);
 	} catch (error) {
 		if (!(error instanceof OverBudget)) throw error;
 		const tree: Root = {
@@ -249,74 +252,7 @@ export function parse(markdown: string, forExcerpt = false) {
 			});
 			return positioned(h('tr', state.wrap(cells, true)), row);
 		},
-		paragraph(state, node: Paragraph) {
-			if (!node.children.some((child) => child.type === 'inlineMath'))
-				return positioned(h('p', resolveMarks(state.all(node))), node);
-			const blocks: Element[] = [];
-			let run: PhrasingContent[] = [];
-			function flush() {
-				const origin = run[0];
-				if (!origin) return;
-				const p = positioned(h('p', resolveMarks(state.all({ ...node, children: run }))), origin);
-				const first = p.children[0],
-					last = p.children.at(-1);
-				const previous = blocks.at(-1)?.position;
-				const tail = run.at(-1)?.position;
-				if (p.position && tail) {
-					const start = p.position.start;
-					const offset = previous?.end.offset;
-					const newline =
-						offset === undefined ? undefined : /^[ \t]*(?:\r\n?|\n)/.exec(markdown.slice(offset));
-					p.position = {
-						start:
-							previous && offset !== undefined && newline
-								? { line: previous.end.line + 1, column: 1, offset: offset + newline[0].length }
-								: start,
-						end: tail.end,
-					};
-				}
-				if (blocks.length && first?.type === 'text')
-					first.value = first.value.replace(/^[ \t]*(?:\r\n?|\n)/, '');
-				if (blocks.length && isTag(first, 'br')) p.children.shift();
-				if (isTag(last, 'br')) p.children.pop();
-				if (last?.type === 'text') last.value = last.value.replace(/(?:\r\n?|\n)[ \t]*$/, '');
-				if (p.children.some((n) => n.type !== 'text' || n.value)) blocks.push(p);
-				run = [];
-			}
-			const lineEnd = /[ \t]*(?:\r\n?|\n|$)/y;
-			for (const [i, child] of node.children.entries()) {
-				const before = node.children[i - 1];
-				const position = child.position;
-				const start = position?.start.offset;
-				const end = position?.end.offset;
-				if (
-					child.type !== 'inlineMath' ||
-					!position ||
-					start === undefined ||
-					end === undefined ||
-					position.start.line !== position.end.line ||
-					!markdown.startsWith('$$', start)
-				) {
-					run.push(child);
-					continue;
-				}
-				// 引用标记与缩进属于容器。实体解出的换行不能充当源码行界。
-				const atStart =
-					!before ||
-					before.type === 'break' ||
-					(before.type === 'text' &&
-						/(?:\r\n?|\n)[ \t]*$/.test(before.value) &&
-						/^[ \t>]*$/.test(markdown.slice(start - position.start.column + 1, start)));
-				lineEnd.lastIndex = end;
-				if (atStart && lineEnd.test(markdown)) {
-					flush();
-					blocks.push(slot({ type: 'math', value: child.value }, child));
-				} else run.push(child);
-			}
-			flush();
-			if (blocks.length === 1 && isTag(blocks[0], 'p')) return positioned(blocks[0], node);
-			return blocks;
-		},
+		paragraph: (state, node: Paragraph) => positioned(h('p', resolveMarks(state.all(node))), node),
 		heading: (state, node: Heading) =>
 			positioned(h(`h${node.depth}`, resolveMarks(state.all(node))), node),
 		listItem(state, node: ListItem, parent) {

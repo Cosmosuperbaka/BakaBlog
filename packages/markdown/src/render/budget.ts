@@ -1,5 +1,6 @@
 import type { Literal, Nodes, Root } from 'mdast';
-import type { Data, Processor } from 'unified';
+import type { Processor } from 'unified';
+import type { Construct, TokenType as Token } from './syntax.ts';
 
 export const limits = Object.freeze({
 	blockDepth: 100,
@@ -31,10 +32,6 @@ export class OverBudget extends Error {
 		super(reason);
 	}
 }
-
-type Extension = NonNullable<Data['micromarkExtensions']>[number];
-type Construct = NonNullable<Exclude<NonNullable<Extension['text']>[number], readonly unknown[]>>;
-type Token = Parameters<Parameters<Construct['tokenize']>[0]['enter']>[0];
 
 function largeTable(rows: number, columns: number) {
 	return columns > limits.tableColumns || rows * columns > limits.tableCells;
