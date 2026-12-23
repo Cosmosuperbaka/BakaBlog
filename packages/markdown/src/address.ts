@@ -13,13 +13,12 @@ const mail = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+(?<=[a-z])/iy;
 const candidates = /(?<![\w.+/-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+(?<=[a-z])|https?:\/\/|www(?=\.)/gi;
 // 右方括号后面接着 `(` 或 `[` 时，它是在给一个链接收尾。
 const stop = new RegExp(String.raw`\](?=[([])|[\s<${cjk}]`, 'gu');
-// 末尾那一段是代理对的后一半：表情与生僻字。
-const apart = new RegExp(String.raw`^[\s(*_~[\]"'${cjk}\udc00-\udfff]?$`, 'u');
+const glued = new RegExp(String.raw`^(?![${cjk}])[\p{L}\p{N}]$`, 'u');
 const domain = /(?:[^\s\p{P}\p{S}]|[-._])+/uy;
 
-/** 前一个字符允不允许裸网址从这里开始。没有协议的 `www` 更容易误认，要求与前面的词分得开。 */
+/** 前一个字符允不允许裸网址从这里开始：`http` 前面不能紧挨英文字母，`www` 前面不能紧挨西文字母与数字。 */
 export function canStart(before: string, www: boolean) {
-	return www ? apart.test(before) : !/^[a-z]$/i.test(before);
+	return !(www ? glued : /^[a-z]$/i).test(before);
 }
 
 /** 去掉末尾属于句子的标点。右括号只在多出来时去掉，`&amp;` 这样的字符引用整个去掉。 */

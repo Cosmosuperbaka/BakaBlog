@@ -2,7 +2,7 @@ import type { ElementContent as Child, Element, Root } from 'hast';
 import { toString as plainText } from 'hast-util-to-string';
 import { h } from 'hastscript';
 import type { Blockquote, Code, Heading, ListItem, Nodes, Paragraph, PhrasingContent } from 'mdast';
-import type { ContainerDirective, LeafDirective, TextDirective } from 'mdast-util-directive';
+import type { ContainerDirective, LeafDirective } from 'mdast-util-directive';
 import remarkCjkFriendly from 'remark-cjk-friendly';
 import cjkStrike from 'remark-cjk-friendly-gfm-strikethrough';
 import remarkDirective from 'remark-directive';
@@ -182,10 +182,9 @@ export function parse(markdown: string, forExcerpt = false) {
 		const index = slots.push(node) - 1;
 		return positioned(h(node.type === 'inlineMath' ? 'span' : 'div', { dataSlot: index }), origin);
 	}
-	function literal(state: State, node: LeafDirective | ContainerDirective | TextDirective) {
+	function literal(state: State, node: LeafDirective | ContainerDirective) {
 		if (forExcerpt) {
 			if (node.type === 'leafDirective') return [];
-			if (node.type === 'textDirective') return resolveMarks(state.all(node));
 			return state.all({
 				...node,
 				children: node.children.filter(
@@ -195,7 +194,7 @@ export function parse(markdown: string, forExcerpt = false) {
 		}
 		const value = source(node).replaceAll('\0', '�');
 		const span = /[\r\n]|[ \t]{2}/.test(value) ? h('span.md-literal', value) : text(value);
-		return node.type === 'textDirective' ? span : positioned(h('p', [span]), node);
+		return positioned(h('p', [span]), node);
 	}
 
 	const handlers: NonNullable<Options['handlers']> = {
@@ -335,7 +334,6 @@ export function parse(markdown: string, forExcerpt = false) {
 			return defaultHandlers.listItem(state, node, keep ? { ...parent, spread: true } : parent);
 		},
 		blockquote: (state, node: Blockquote) => quote(state, node, markdown),
-		textDirective: literal,
 		leafDirective(state, node: LeafDirective) {
 			const id = node.attributes?.id ?? '';
 			const bili = node.name === 'bilibili';

@@ -59,7 +59,11 @@ it.each([
 		'> :::other\n>  甲\n> :::',
 		`<blockquote class="md-pull"><p>${literal(':::other\n&gt;  甲\n&gt; :::')}</p></blockquote>`,
 	],
-	['甲 :x[甲\n乙] 后', `<p>甲 ${literal(':x[甲\n乙]')} 后</p>`],
+	// 冒号后面紧跟着字再接方括号，是平常的句子，不是指令。
+	[
+		'参考:文档[这里](/read)，10:30 出发，key:value[**粗**]{x}',
+		'<p>参考:文档<a href="/read">这里</a>，10:30 出发，key:value[<strong>粗</strong>]{x}</p>',
+	],
 	['前\n$$x$$\n后', `<p>前</p>\n${math('x')}\n<p>后</p>`],
 	['前  \n$$x$$  \n后', `<p>前</p>\n${math('x')}\n<p>后</p>`],
 	['$$x$$\n$$y$$', `${math('x')}\n${math('y')}`],
@@ -168,7 +172,6 @@ it.each([
 	['||https://example.com/x||', 100, ''],
 	['||<details>秘密</details>||', 100, ''],
 	['||未闭', 100, '||未闭'],
-	['前 :x[**字**] 后', 100, '前 字 后'],
 	['::youtube{id=bad}', 100, ''],
 	[':::other[标题]\n正文\n:::', 100, '正文'],
 	['e\u0301fg', 2, 'é…'],

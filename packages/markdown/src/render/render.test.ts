@@ -297,7 +297,6 @@ describe('共享正文', () => {
 	});
 	it('只识别指定的指令类型，其他写法逐字保留', async () => {
 		for (const value of [
-			'key:value 注意:abc :label[**不是加粗**]{#id}',
 			'::other[**字**]{x=y}',
 			':::other[原样]\n**行**\n:::',
 			'::youtube{id=no}',

@@ -130,6 +130,8 @@ export function remarkMarks(this: Processor, source: string) {
 	};
 	const data = this.data();
 	data.micromarkExtensions ??= [];
+	// 指令只用单独成行的。行内的 `:名字[…]` 会把「参考:文档[这里](…)」里的链接拆坏。
+	for (const extension of data.micromarkExtensions) delete extension.text?.[58];
 	data.micromarkExtensions.push({
 		disable: { null: ['htmlFlow', 'protocolAutolink', 'wwwAutolink'] },
 		flow: {
@@ -156,9 +158,14 @@ export function remarkMarks(this: Processor, source: string) {
 			125: delimiter,
 		},
 	});
-	data.fromMarkdownExtensions ??= [];
-	// 要赶在 GFM 自己补链接之前，它会把后面的中文一起算进网址。
-	data.fromMarkdownExtensions.unshift({ transforms: [linkAddresses] });
+	// GFM 解析完还会再找一遍网址补成链接，这一步也换成自己的规则。
+	data.fromMarkdownExtensions = (data.fromMarkdownExtensions ?? [])
+		.flat()
+		.map((extension) =>
+			extension.enter && 'literalAutolink' in extension.enter
+				? { ...extension, transforms: [linkAddresses] }
+				: extension,
+		);
 	data.fromMarkdownExtensions.push({
 		enter: {
 			literalDirectiveLine(token) {
@@ -185,7 +192,7 @@ function linkAddresses(root: Root) {
 		if (node.type === 'link' || node.type === 'linkReference') return 'skip';
 		if (node.type !== 'text' || !parent || index === undefined) return;
 		const { value } = node;
-		const found = bareAddresses(value).filter(({ href }) => !href.startsWith('mailto:'));
+		const found = bareAddresses(value);
 		if (!found.length) return;
 		const parts: PhrasingContent[] = [];
 		let last = 0;
