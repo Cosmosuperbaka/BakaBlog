@@ -210,7 +210,7 @@ it('戊：其他页更改或丢弃备份及时通知，打开中的候选会刷�
 	const b = tab();
 	await b.load();
 	expect(b.model.backups[0]?.fields.local).toEqual(['body']);
-	b.notify('bakablog:published:other:1', null);
+	b.notify('bakablog:backup:other:1', null);
 	expect(b.model.backupWarning).toBeNull();
 	a.model.form.title = '再编辑';
 	a.model.flushBackup();

@@ -32,7 +32,7 @@ it('停顿后只新建一次；新建中继续输入不丢字，下一轮只补�
 	api.postCreate = vi.fn(() => gate.promise);
 	api.postGet = vi.fn(async () => original);
 	api.postUpdate = vi.fn(async (id, data) => ({ ...original, id, body: data.body ?? '' }));
-	const editor = postEditor(api, null, created);
+	const editor = postEditor(api, null, { created });
 	editor.form.title = '标题';
 	editor.changed();
 	await vi.advanceTimersByTimeAsync(900);
@@ -70,7 +70,7 @@ it('保存失败保留草稿并阻止发布，重试成功；离页取消定时�
 		.mockRejectedValueOnce(new ApiError(400, 'invalid_input', '失败', { title: '无效' }))
 		.mockResolvedValueOnce({ ...original, title: '新版' });
 	api.postPublish = vi.fn();
-	const editor = postEditor(api, 'post', vi.fn());
+	const editor = postEditor(api, 'post');
 	await editor.load();
 	editor.form.title = '新版';
 	expect(await editor.publish()).toBe(false);
@@ -99,7 +99,7 @@ it.each([true, false])('同时间戳也能发现冲突，暂停自动保存，�
 		.fn<typeof api.postUpdate>()
 		.mockRejectedValueOnce(new ApiError(409, 'conflict', '冲突', {}, 2))
 		.mockResolvedValue({ ...original, version: 3, body: '本地' });
-	const editor = postEditor(api, original.id, vi.fn());
+	const editor = postEditor(api, original.id);
 	await editor.load();
 	editor.form.body = '本地';
 	await editor.save();
@@ -130,7 +130,7 @@ it('发布前检查区分有行号与全局问题，编辑后不沿用旧结果'
 			{ level: 'hint', code: 'summary', line: null, message: '无摘要' },
 		],
 	});
-	const editor = postEditor(api, original.id, vi.fn());
+	const editor = postEditor(api, original.id);
 	await editor.load();
 	await editor.inspect();
 	expect(editor.issues.map((issue) => issue.label)).toEqual(['第 2 行：缺图', '无摘要']);
@@ -140,7 +140,7 @@ it('发布前检查区分有行号与全局问题，编辑后不沿用旧结果'
 	editor.dispose();
 });
 
-const legacy = 'bakablog:published:post';
+const slot = 'bakablog:backup:post';
 function setup(current = published) {
 	vi.useFakeTimers();
 	const api = client();
@@ -149,7 +149,7 @@ function setup(current = published) {
 		const { expectedVersion, ...patch } = input;
 		return { ...current, ...patch, id, version: expectedVersion + 1 };
 	});
-	const editor = postEditor(api, current.id, vi.fn());
+	const editor = postEditor(api, current.id);
 	return { api, editor };
 }
 
@@ -193,7 +193,7 @@ it('已发布只在停顿一秒后按实例备份，保存、检查和状态动�
 	expect(editor.status).toBe('unpublished');
 	expect(editor.needsConfirmation).toBe(true);
 	expect(storage.setItem).toHaveBeenCalledTimes(1);
-	expect(onlyKey()).toMatch(/^bakablog:published:post:.+/);
+	expect(onlyKey()).toMatch(/^bakablog:backup:post:.+/);
 	expect(onlyBackup()).toEqual({
 		version: 4,
 		savedAt: new Date().toISOString(),
@@ -247,6 +247,7 @@ it.each([4, 5])('打开本地备份，服务端序号 %i，恢复只改本地，
 			key,
 			version: 4,
 			savedAt: onlyBackup().savedAt,
+			title: published.title,
 			fields: {
 				local: ['body'],
 				remote: version === 4 ? [] : ['body'],
@@ -281,7 +282,7 @@ it.each([4, 5])('服务端序号 %i，丢弃备份只清理本篇', async (versi
 	first.form.title = '离页';
 	first.flushBackup();
 	const key = onlyKey();
-	data.set('bakablog:published:other:test', '其他文章');
+	data.set('bakablog:backup:other:test', '其他文章');
 	const { api, editor } = setup({ ...published, version });
 	await editor.load();
 	expect(editor.discardBackup(key)).toBe(true);
@@ -295,7 +296,7 @@ it.each(['{', '{"version":4,"form":{"title":"缺少字段"}}', '{"version":-1,"f
 	'损坏的备份 %s 被丢弃并提示',
 	async (raw) => {
 		const { data } = localBackups();
-		const key = `${legacy}:broken`;
+		const key = `${slot}:broken`;
 		data.set(key, raw);
 		const { editor } = setup();
 		await editor.load();
@@ -305,17 +306,17 @@ it.each(['{', '{"version":4,"form":{"title":"缺少字段"}}', '{"version":-1,"f
 	},
 );
 
-it('无效表单和存储失败均提示，保留上一份有效备份，不改为远端保存', async () => {
-	const { data, storage, onlyKey } = localBackups();
+it('服务端不收的内容也照样留底；写入失败时提示，保留上一份，不改为远端保存', async () => {
+	const { data, storage, onlyKey, onlyBackup } = localBackups();
 	const { api, editor } = setup();
 	await editor.load();
-	editor.form.body = '可恢复';
+	editor.form.title = '';
+	editor.form.slug = '地址 不合规';
 	editor.flushBackup();
+	expect(editor.backupWarning).toBeNull();
+	expect(onlyBackup().form).toMatchObject({ title: '', slug: '地址 不合规' });
 	const key = onlyKey();
 	const valid = data.get(key);
-	editor.form.title = '';
-	editor.flushBackup();
-	expect(editor.backupWarning).toContain('校验');
 	editor.form.title = '有效';
 	storage.setItem.mockImplementationOnce(() => {
 		throw new Error('空间不足');
@@ -574,7 +575,7 @@ it('丁：两个实例的写入交错仍保留两份，选中恢复和后续更�
 	expect([...data.entries()]).toEqual([[second.key, other]]);
 });
 
-it('多份备份可逐份丢弃，也可保留并另起一份，旧格式直接删除', async () => {
+it('多份备份可逐份丢弃，也可保留并另起一份', async () => {
 	const { data, onlyKey } = localBackups();
 	const a = setup().editor;
 	const b = setup().editor;
@@ -586,10 +587,8 @@ it('多份备份可逐份丢弃，也可保留并另起一份，旧格式直接�
 	await vi.advanceTimersByTimeAsync(10);
 	b.form.body = '乙';
 	b.flushBackup();
-	data.set(legacy, data.get(first) ?? '');
 	const { editor } = setup();
 	await editor.load();
-	expect(data.has(legacy)).toBe(false);
 	expect(editor.backups.map((item) => item.savedAt)).toEqual([
 		new Date().toISOString(),
 		new Date(Date.now() - 10).toISOString(),
@@ -637,11 +636,11 @@ it('校验基线、序号与保存时间，只丢弃损坏的副本，恢复时�
 	for (const [index, patch] of [
 		{ base: undefined },
 		{ base: { body: '缺少其他字段' } },
-		{ base: { ...valid.base, title: '' } },
+		{ base: { ...valid.base, tags: '不是数组' } },
 		{ version: 0 },
 		{ savedAt: '无效' },
 	].entries()) {
-		data.set(`${legacy}:bad${index}`, JSON.stringify({ ...valid, ...patch }));
+		data.set(`${slot}:bad${index}`, JSON.stringify({ ...valid, ...patch }));
 	}
 	const { editor, api } = setup();
 	await editor.load();
@@ -756,7 +755,7 @@ it('自动保存期间撤销标题并加标签，合并已发布版本只备份�
 
 it('新文章归到第一个分类，不算改动；分类选项来自站点设置', async () => {
 	const api = client();
-	const editor = postEditor(api, null, vi.fn());
+	const editor = postEditor(api, null);
 	await editor.load();
 	expect(editor.categories).toEqual(['生活', '技术']);
 	expect(editor.form.category).toBe('生活');

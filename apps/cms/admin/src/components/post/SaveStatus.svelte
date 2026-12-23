@@ -2,11 +2,12 @@
 import CloudOff from '@lucide/svelte/icons/cloud-off';
 import HardDriveDownload from '@lucide/svelte/icons/hard-drive-download';
 import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+import type { postEditor } from '../../lib/post-editor.svelte.ts';
 import { fullTime, when } from '../time.ts';
 import Tick from '../ui/Tick.svelte';
 import Waiting from '../ui/Waiting.svelte';
 
-type Status = 'idle' | 'pending' | 'saving' | 'failed' | 'conflict' | 'recoverable' | 'unpublished';
+type Status = ReturnType<typeof postEditor>['status'];
 
 /** 页头的保存状态：一个小记号加一句话，变化时读屏会念出来。 */
 let {
@@ -31,14 +32,21 @@ $effect(() => {
 });
 
 const view = $derived.by(() => {
-	if (offline) return { tone: 'danger', text: '离线：恢复连接后再保存', icon: CloudOff } as const;
+	if (offline)
+		return {
+			tone: 'danger',
+			text: status === 'idle' ? '离线' : '离线，修改先存在本机',
+			icon: CloudOff,
+		} as const;
 	switch (status) {
 		case 'saving':
 			return { tone: 'busy', text: '保存中…' } as const;
 		case 'pending':
 			return { tone: 'muted', text: '有改动，停笔一秒后自动保存' } as const;
+		case 'untitled':
+			return { tone: 'muted', text: '写上标题才能保存，正文先存在本机' } as const;
 		case 'failed':
-			return { tone: 'danger', text: '没能保存', icon: TriangleAlert } as const;
+			return { tone: 'danger', text: '没能保存，先存在本机', icon: TriangleAlert } as const;
 		case 'conflict':
 			return { tone: 'danger', text: '和别处的修改冲突了', icon: TriangleAlert } as const;
 		case 'recoverable':

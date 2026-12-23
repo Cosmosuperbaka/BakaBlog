@@ -220,7 +220,11 @@ export function createAdmin(browser: Window, transport?: Transport) {
 		openEditor() {
 			const resume = retained && retainedPath === address() ? retained : null;
 			const model =
-				resume ?? postEditor(api, route.id ?? null, (id) => replace(editPath(id), false));
+				resume ??
+				postEditor(api, route.id ?? null, {
+					created: (id) => replace(editPath(id), false),
+					counted: () => void summary.load(),
+				});
 			editor = model;
 			retained = null;
 			browser.addEventListener('storage', model.onStorage);

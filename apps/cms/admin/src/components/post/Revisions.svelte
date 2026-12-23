@@ -20,6 +20,7 @@ let { model }: { model: ReturnType<typeof postEditor> } = $props();
 
 const post = $derived(model.post);
 const revision = $derived(model.revision);
+const published = $derived(post?.status === 'published');
 const blocked = $derived(
 	model.status === 'conflict' || model.backups.length > 0 || model.dirty || model.action.busy,
 );
@@ -29,12 +30,13 @@ async function restore() {
 	if (
 		!(await ask({
 			title: '恢复到这个版本？',
-			message: `标题与正文会换成 ${fullTime(revision.createdAt)} 的样子。现在的内容也会留一个版本，随时能找回。`,
-			confirm: '恢复这个版本',
+			message: `标题与正文会换成 ${fullTime(revision.createdAt)} 的样子。${published ? '这篇文章已经发布，下次部署后读者看到的就是这一版。' : ''}现在的内容也会留一个版本，随时能找回。`,
+			confirm: published ? '恢复并更新' : '恢复这个版本',
 		}))
 	)
 		return;
-	if (await model.restore(revision.id)) toast('已恢复，记得检查后再发布');
+	if (await model.restore(revision.id))
+		toast(published ? '已恢复并更新，部署后读者就能看到' : '已恢复，记得检查后再发布');
 }
 </script>
 

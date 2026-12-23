@@ -105,12 +105,6 @@ const synced = $derived.by(() => {
 	return '';
 });
 
-/** 草稿的自动保存不逐次刷新首页的数字；会改变状态与待更新数的动作才刷新。 */
-async function counted(work: Promise<boolean>) {
-	const done = await work;
-	if (done) void admin.summary.load();
-	return done;
-}
 /** 保存快捷键：草稿立即保存，已发布文章就是「更新」。 */
 function commit() {
 	if (locked) return;
@@ -118,7 +112,7 @@ function commit() {
 	else void model.save();
 }
 async function update() {
-	if (await counted(model.updatePublished())) toast('已更新，部署后读者就能看到');
+	if (await model.updatePublished()) toast('已更新，部署后读者就能看到');
 }
 async function publish() {
 	if (
@@ -131,7 +125,7 @@ async function publish() {
 		}))
 	)
 		return;
-	if (await counted(model.publish())) toast('已发布，部署后读者就能看到');
+	if (await model.publish()) toast('已发布，部署后读者就能看到');
 }
 
 function onkeydown(event: KeyboardEvent) {
@@ -144,7 +138,15 @@ function onkeydown(event: KeyboardEvent) {
 }
 </script>
 
-<svelte:window {onkeydown} ononline={() => (offline = false)} onoffline={() => (offline = true)} />
+<svelte:window
+	{onkeydown}
+	ononline={() => {
+		offline = false;
+		// 断网时没存上的马上补存，不等下一次敲字。
+		if (model.dirty) model.autosave();
+	}}
+	onoffline={() => (offline = true)}
+/>
 
 {#if revisions}
 	<div class="plain"><Revisions {model} /></div>

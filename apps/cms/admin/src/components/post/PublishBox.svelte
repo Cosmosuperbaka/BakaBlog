@@ -71,7 +71,7 @@ async function unpublish() {
 				<p class="appear">只有你看得到。{#if post.publishedAt}之前发布过，原来的地址还留着。{/if}</p>
 			{/if}
 		{:else}
-			<p>写下标题或正文后自动保存。</p>
+			<p>写上标题后自动保存成草稿。</p>
 		{/if}
 	</div>
 

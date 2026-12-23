@@ -39,7 +39,7 @@ async function start(status: 'draft' | 'published' | 'scheduled' = 'published') 
 		await api.postSchedule(id, { expectedVersion: 1, at });
 	}
 	async function open() {
-		const editor = postEditor(api, id, vi.fn());
+		const editor = postEditor(api, id);
 		expect(await editor.load()).toBe(true);
 		return editor;
 	}

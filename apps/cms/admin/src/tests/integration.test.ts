@@ -157,7 +157,7 @@ it('内存 CMS：同源会话、全部管理操作、读者投稿、媒体和备
 	expect((await api.mediaFile(picture.id, picture.filename)).size).toBe(bytes.length);
 	await media.list.load();
 	expect(media.list.items[0]).toEqual(picture);
-	const editor = postEditor(api, null, vi.fn());
+	const editor = postEditor(api, null);
 	Object.assign(editor.form, {
 		title: '初稿',
 		category: '技术',

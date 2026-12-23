@@ -14,7 +14,15 @@ import { type Schedule, schedule, Task, toTimestamp } from './state.svelte.ts';
 type Operation = (current: Post) => Promise<Post | undefined>;
 type SaveIntent = 'save' | 'updatePublished';
 type Conflict = { base: Draft; intent: SaveIntent | Operation };
+type Events = {
+	/** 新文章存下了，地址要换成它自己的。 */
+	created?: (id: string) => void;
+	/** 篇数或没同步的改动变了，概况要重读。 */
+	counted?: () => void;
+};
 const keys = postFormSchema.keyof().options;
+/** 还没在服务端建过的文章没有编号，本机备份共用这个位置。 */
+const unborn = 'new';
 function draft(post?: Post): Draft {
 	if (post)
 		return structuredClone(Object.fromEntries(keys.map((key) => [key, post[key]]))) as Draft;
@@ -31,12 +39,20 @@ function draft(post?: Post): Draft {
 	};
 }
 
+/** 契约会去掉标题、摘要两头的空白。比较时先照样规整，刚敲下的空格才不会一直算作没保存。 */
+function tidy(form: Draft, key: keyof Draft) {
+	const value = form[key];
+	const parsed = postFormSchema.shape[key].safeParse(value);
+	return parsed.success ? parsed.data : value;
+}
+
 function changedKeys(before: Draft, after: Draft) {
 	return keys.filter((key) => {
-		const value = after[key];
-		return typeof value === 'object' && value !== null
-			? JSON.stringify(before[key]) !== JSON.stringify(value)
-			: before[key] !== value;
+		const from = tidy(before, key);
+		const to = tidy(after, key);
+		return typeof to === 'object' && to !== null
+			? JSON.stringify(from) !== JSON.stringify(to)
+			: from !== to;
 	});
 }
 
@@ -55,7 +71,7 @@ function compare(base: Draft, mine: Draft, latest: Draft) {
 export function postEditor(
 	api: Client,
 	initialId: string | null,
-	created: (id: string) => void,
+	events: Events = {},
 	later: Schedule = schedule,
 ) {
 	const loading = new Task();
@@ -68,7 +84,7 @@ export function postEditor(
 	let candidates = $state.raw<PostBackup[]>([]);
 	let backupWarning = $state<string | null>(null);
 	let storageNotice = $state<string | null>(null);
-	let storage: ReturnType<typeof postBackup> | undefined;
+	let storage = initialId ? undefined : openStorage(unborn);
 	let form = $state(draft());
 	let baseline = $state.raw(draft());
 	let revisions = $state.raw<PostRevisionSummary[]>([]);
@@ -85,12 +101,15 @@ export function postEditor(
 	let disposed = false;
 	const changes = $derived(changedKeys(baseline, form));
 	const dirty = $derived(changes.length > 0);
+	/** 没有标题服务端不收，自动保存先存本机。 */
+	const untitled = $derived(!form.title.trim());
 	const conflictFields = $derived(conflict && remote && compare(conflict.base, form, remote));
 	const backups = $derived(
 		candidates.map(({ key, version, savedAt, base, form }) => ({
 			key,
 			version,
 			savedAt,
+			title: form.title.trim(),
 			fields: compare(base, form, baseline),
 		})),
 	);
@@ -101,23 +120,29 @@ export function postEditor(
 		})) ?? [],
 	);
 
-	function accept(next: Post, edits: Partial<Draft> = {}) {
-		storage ??= postBackup(next.id, (message) => {
+	function openStorage(id: string) {
+		return postBackup(id, (message) => {
 			backupWarning = message;
 		});
+	}
+	function accept(next: Post, edits: Partial<Draft> = {}) {
+		if (post?.id !== next.id) storage = openStorage(next.id);
+		const mine = snapshot();
 		post = next;
 		conflict = null;
 		// 已经和服务端对齐，别的标签页动过哪份备份不再要紧。
 		storageNotice = null;
 		baseline = draft(next);
-		form = Object.assign(draft(next), edits);
+		const latest = draft(next);
+		// 只差两头空白的字段留着本地写法，正在打的空格不会被返回值冲掉。
+		const stale = changedKeys(latest, mine);
+		const kept = Object.fromEntries(
+			keys.filter((key) => !stale.includes(key)).map((key) => [key, mine[key]]),
+		);
+		form = Object.assign(latest, kept, edits);
 		remote = null;
 		check = null;
 		saving.error = null;
-	}
-	function open(next: Post) {
-		accept(next);
-		candidates = storage?.read() ?? [];
 	}
 	function onStorage(event: StorageEvent) {
 		if (!storage?.observe(event)) return;
@@ -136,15 +161,15 @@ export function postEditor(
 	}
 	function recoverBackup(key: string) {
 		const backup = candidates.find((item) => item.key === key);
-		if (!backup || !storage || !post || disposed) return false;
+		if (!backup || !storage || disposed) return false;
 		if (!storage.unchanged(backup)) {
 			candidates = storage.read();
 			return false;
 		}
-		form = Object.assign(draft(post), diff(backup.base, backup.form));
+		form = Object.assign(structuredClone(baseline), diff(backup.base, backup.form));
 		candidates = [];
 		// 先保住本实例的副本。写入失败或原件已变化时，保留原件。
-		if (!dirty || storage.write(post.version, baseline, snapshot())) storage.discard(backup);
+		if (!dirty || flushBackup()) storage.discard(backup);
 		return true;
 	}
 	function load() {
@@ -154,16 +179,15 @@ export function postEditor(
 				initialId ? api.postGet(initialId) : null,
 			]);
 			categories = site.categories;
-			if (existing) {
-				open(existing);
-				return;
-			}
 			// 新文章默认归到第一个分类；基线一起改，才不算作改动。
 			const [first] = categories;
-			if (first) {
+			if (existing) accept(existing);
+			else if (first) {
 				baseline = { ...baseline, category: first };
 				form.category = first;
 			}
+			// 读取途中已经动笔的，不拿旧备份打断；它们留到下次打开再问。
+			if (!dirty) candidates = storage?.read() ?? [];
 		});
 	}
 	function loadRemote() {
@@ -201,24 +225,31 @@ export function postEditor(
 			throw error;
 		}
 	}
+	/** 有改动就在本机留底，没有就清掉。旧备份还等着处理时不动，免得又多出一份。 */
 	function flushBackup() {
-		if (!post || candidates.length || (post.status !== 'published' && !conflict)) return;
-		if (dirty) storage?.write(post.version, baseline, snapshot());
-		else storage?.clear();
+		if (!storage || candidates.length) return false;
+		return dirty ? storage.write(post?.version ?? null, baseline, snapshot()) : storage.clear();
 	}
 	function changed() {
 		timer?.();
 		check = null;
-		if (!dirty && !conflict && post) saving.error = null;
+		if (!dirty && !conflict) saving.error = null;
 		if (disposed || candidates.length) return;
-		if (!dirty) {
-			storage?.clear();
-			return;
-		}
-		timer = later(() => {
-			if (conflict || post?.status === 'published') flushBackup();
-			else void save();
-		}, 1000);
+		if (dirty) timer = later(autosave, 1000);
+		else storage?.clear();
+	}
+	/** 停笔之后：能存到服务端的存过去，要等人决定的、服务端不收的先存本机。 */
+	function autosave() {
+		if (conflict || untitled || post?.status === 'published') flushBackup();
+		// 发布、定时、撤回途中先不存，免得两次写入撞上同一个序号；动作结束后会再排一次。
+		else if (!action.busy) void save();
+	}
+	/** 没存上的在本机留底；连不上服务器时隔一会儿自己再试，不等人发现。 */
+	function rescue() {
+		flushBackup();
+		const { code, status = 0 } = saving.error ?? {};
+		const unreachable = code === 'network' || status >= 500;
+		if (unreachable && !disposed && post?.status !== 'published') timer = later(autosave, 15_000);
 	}
 	function watch() {
 		$effect(() => {
@@ -234,10 +265,12 @@ export function postEditor(
 		if (!post) {
 			const { slug, ...data } = sent;
 			const next = await api.postCreate(slug ? sent : data);
+			storage?.clear();
 			accept(next, diff(sent, snapshot()));
-			if (!disposed) created(next.id);
+			if (!disposed) events.created?.(next.id);
+			events.counted?.();
 		} else {
-			flushBackup();
+			if (post.status === 'published') flushBackup();
 			const patch = diff(baseline, sent);
 			const result = await conditional(
 				post,
@@ -246,10 +279,15 @@ export function postEditor(
 			);
 			if (!result) return false;
 			accept(result, diff(sent, snapshot()));
-			if (result.status === 'published') flushBackup();
-			else storage?.clear();
+			if (result.status === 'published') events.counted?.();
 		}
+		settle();
 		return true;
+	}
+	/** 写入回来时手上可能还有新写的字：不会再自动保存的在本机留底，其余的底稿用不着了。 */
+	function settle() {
+		if (dirty && (disposed || post?.status === 'published')) flushBackup();
+		else storage?.clear();
 	}
 	async function save(intent: SaveIntent = 'save'): Promise<boolean> {
 		if (disposed || conflict || candidates.length || (initialId && !post)) return false;
@@ -265,7 +303,10 @@ export function postEditor(
 			.run(async () => {
 				completed = await persist(intent);
 			})
-			.then(() => completed)
+			.then(() => {
+				if (!completed) rescue();
+				return completed;
+			})
 			.finally(() => {
 				pending = null;
 			});
@@ -274,14 +315,24 @@ export function postEditor(
 	async function perform(operation: Operation, versioned = true) {
 		let completed = false;
 		await action.run(async () => {
-			if (!(await save()) || !post || disposed || dirty) return;
-			const result = versioned ? await conditional(post, operation) : await operation(post);
+			if (!(await save()) || !post || disposed) return;
+			const before = post;
+			// 服务端此刻的内容就是基线；请求途中写下的字按它算出来，接到返回的文章上。
+			const base = baseline;
+			const result = versioned ? await conditional(before, operation) : await operation(before);
 			if (result) {
-				if (result.status === 'published' && post.status !== 'published') open(result);
-				else accept(result);
+				accept(result, diff(base, snapshot()));
+				events.counted?.();
+				settle();
+				// 途中写了字就先不问旧备份：恢复它们会把刚写的冲掉。旧的还在，下次打开再问。
+				if (!dirty && result.status === 'published' && before.status !== 'published')
+					candidates = storage?.read() ?? [];
 			}
 			completed = true;
 		});
+		// 途中写了字就当作刚改过：停下的自动保存接着排，对不上行号的检查结果作废。
+		// 保存本身就没过的不重来，免得错误提示闪一下又出现。
+		if (dirty && !disposed && !saving.error) changed();
 		return completed;
 	}
 	async function resolve(useLocal: boolean) {
@@ -323,11 +374,12 @@ export function postEditor(
 		action,
 		history,
 		load,
-		save: () => save(),
+		save: () => (action.busy ? Promise.resolve(false) : save()),
 		updatePublished: () =>
-			post?.status === 'published' && dirty && !saving.busy
+			post?.status === 'published' && dirty && !saving.busy && !action.busy
 				? save('updatePublished')
 				: Promise.resolve(false),
+		autosave,
 		flushBackup,
 		onStorage,
 		discardBackup,
@@ -374,8 +426,9 @@ export function postEditor(
 			if (candidates.length) return 'recoverable';
 			if (saving.busy) return 'saving';
 			if (saving.error) return 'failed';
-			if (dirty && post?.status === 'published') return 'unpublished';
-			return dirty ? 'pending' : 'idle';
+			if (!dirty) return 'idle';
+			if (post?.status === 'published') return 'unpublished';
+			return untitled ? 'untitled' : 'pending';
 		},
 		get at() {
 			return at;

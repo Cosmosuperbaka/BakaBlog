@@ -1,22 +1,33 @@
-import {
-	contentVersionSchema,
-	type PostForm,
-	postFormSchema,
-	timestampSchema,
-} from '@bakablog/contract';
+import { contentVersionSchema, type PostForm, timestampSchema } from '@bakablog/contract';
 import { z } from 'zod';
 
+/**
+ * 备份照存写到一半的样子，只认字段与类型。
+ * 没写标题、地址格式不对时服务端不收，恰恰是这些时候最需要在本机留底。
+ */
+const formSchema = z.strictObject({
+	commentsEnabled: z.boolean(),
+	slug: z.string(),
+	title: z.string(),
+	summary: z.string(),
+	category: z.string(),
+	tags: z.array(z.string()),
+	cover: z.strictObject({ mediaId: z.string(), alt: z.string() }).nullable(),
+	body: z.string(),
+	canonicalUrl: z.string().nullable(),
+}) satisfies z.ZodType<PostForm>;
+
 const backupSchema = z.strictObject({
-	version: contentVersionSchema,
+	/** 改动所依据的写入序号；还没在服务端建过的新文章没有。 */
+	version: contentVersionSchema.nullable(),
 	savedAt: timestampSchema,
-	base: postFormSchema,
-	form: postFormSchema,
+	base: formSchema,
+	form: formSchema,
 });
 export type PostBackup = z.infer<typeof backupSchema> & { key: string; raw: string };
 
 export function postBackup(id: string, warn: (message: string | null) => void) {
-	const legacy = `bakablog:published:${id}`;
-	const prefix = `bakablog:published:${encodeURIComponent(id)}:`;
+	const prefix = `bakablog:backup:${encodeURIComponent(id)}:`;
 	const key = prefix + crypto.getRandomValues(new Uint32Array(4)).join('-');
 	let known: string | null = null;
 	function matches(target: string, expected: string | null) {
@@ -66,7 +77,6 @@ export function postBackup(id: string, warn: (message: string | null) => void) {
 		read() {
 			const backups: PostBackup[] = [];
 			try {
-				localStorage.removeItem(legacy);
 				// 先收集键，避免丢弃损坏的备份时跳过下一个条目。
 				const candidates: string[] = [];
 				for (let i = 0; i < localStorage.length; i++) {
@@ -91,18 +101,8 @@ export function postBackup(id: string, warn: (message: string | null) => void) {
 			return matches(backup.key, backup.raw);
 		},
 		discard,
-		write(version: number, base: PostForm, form: PostForm) {
-			const result = backupSchema.safeParse({
-				version,
-				savedAt: new Date().toISOString(),
-				base,
-				form,
-			});
-			if (!result.success) {
-				warn('表单未通过校验，本次修改未写入本地备份。');
-				return false;
-			}
-			return replace(JSON.stringify(result.data));
+		write(version: number | null, base: PostForm, form: PostForm) {
+			return replace(JSON.stringify({ version, savedAt: new Date().toISOString(), base, form }));
 		},
 		clear() {
 			return known === null || replace(null);

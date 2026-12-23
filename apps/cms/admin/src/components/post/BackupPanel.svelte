@@ -15,11 +15,13 @@ import { fieldLabels } from './fields.ts';
  */
 let { model }: { model: ReturnType<typeof postEditor> } = $props();
 
-async function discard(key: string, version: number) {
+const { post } = $derived(model);
+
+async function discard(key: string, name: string) {
 	if (
 		await ask({
 			title: '丢弃这份备份？',
-			message: `序号 ${version} 上的这份修改会从本机删除，不能找回。`,
+			message: `${name}会从本机删除，不能找回。`,
 			confirm: '丢弃',
 			danger: true,
 		})
@@ -32,21 +34,27 @@ async function discard(key: string, version: number) {
 	<header>
 		<span class="mark" aria-hidden="true"><HardDriveDownload size={18} strokeWidth={1.7} /></span>
 		<div>
-			<h2 id="backup-title">本机还留着这篇文章的修改</h2>
-			<p>上次没来得及更新到服务器，或者在别的标签页里改过。可以恢复到当前版本上，也可以丢弃。</p>
+			{#if post}
+				<h2 id="backup-title">本机还留着这篇文章的修改</h2>
+				<p>上次没来得及更新到服务器，或者在别的标签页里改过。可以恢复到当前版本上，也可以丢弃。</p>
+			{:else}
+				<h2 id="backup-title">本机还留着没写完的新文章</h2>
+				<p>上次没写标题，或者没连上服务器，只存在了这台电脑上。可以接着写，也可以丢弃。</p>
+			{/if}
 		</div>
 	</header>
 	<ol class="list" {@attach flow}>
 		{#each model.backups as backup, index (backup.key)}
+			{@const name = backup.version ? `序号 ${backup.version} 上的修改` : backup.title ? `《${backup.title}》` : '还没写标题的文章'}
 			<li class="item" out:leave>
 				<span class="seq" aria-hidden="true">{index + 1}</span>
 				<div class="info">
 					<p class="title">
-						序号 {backup.version} 上的修改
+						{name}
 						<time datetime={backup.savedAt} title={fullTime(backup.savedAt)}>保存于 {when(backup.savedAt)}</time>
 					</p>
 					<p class="fields">
-						改过：{#each fieldLabels(backup.fields.local) as name (name)}<span class="chip">{name}</span>{:else}<span class="none">没有可恢复的改动</span>{/each}
+						{post ? '改过' : '写了'}：{#each fieldLabels(backup.fields.local) as name (name)}<span class="chip">{name}</span>{:else}<span class="none">没有可恢复的改动</span>{/each}
 					</p>
 					{#if backup.fields.overwritten.length}
 						<p class="warn">之后服务器上也改了{fieldLabels(backup.fields.overwritten).join('、')}，恢复会用这份备份覆盖它们。</p>
@@ -54,13 +62,13 @@ async function discard(key: string, version: number) {
 				</div>
 				<div class="ops">
 					<Button size="sm" variant="primary" icon={Undo2} onclick={() => model.recoverBackup(backup.key)}>恢复</Button>
-					<Button size="sm" variant="ghost" danger icon={Trash2} onclick={() => discard(backup.key, backup.version)}>丢弃</Button>
+					<Button size="sm" variant="ghost" danger icon={Trash2} onclick={() => discard(backup.key, name)}>丢弃</Button>
 				</div>
 			</li>
 		{/each}
 	</ol>
 	<footer>
-		<Button size="sm" variant="ghost" onclick={model.skipBackups}>先不处理，编辑当前版本</Button>
+		<Button size="sm" variant="ghost" onclick={model.skipBackups}>先不处理，{post ? '编辑当前版本' : '另写一篇'}</Button>
 		<span>备份会留在本机，下次打开再问。</span>
 	</footer>
 </section>
