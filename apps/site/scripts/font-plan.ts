@@ -231,6 +231,14 @@ export async function emitFonts(folder: string, subsets: SubsetSpec[]) {
 	}
 }
 
+/** 思源宋体里没有的汉字与中文标点。表情和别的文字本来就交给系统字体，不算。 */
+export function missingHan(files: readonly { family: string; missing: string }[]) {
+	const chars = files.filter(({ family }) => family.startsWith('Baka Serif'));
+	return [...unique(chars.map(({ missing }) => missing).join(''))].filter((char) =>
+		/[\p{Script=Han}\u3000-\u303f\uff00-\uffef]/u.test(char),
+	);
+}
+
 export function writeStyle(folder: string, url: string, css: string) {
 	save(join(folder, decodeURIComponent(urls.fontStyle(url))), css);
 }

@@ -4,6 +4,7 @@ import { getData, urls } from '../src/data/index.ts';
 import { builtFile, cache, dist, output } from './files.ts';
 import {
 	emitFonts,
+	missingHan,
 	pageTexts,
 	searchPlan,
 	sharedText,
@@ -29,6 +30,7 @@ if (process.argv.includes('--dev')) {
 } else {
 	const pages = pageTexts(data);
 	const shared = sharedText(data, pages);
+	const lacking = new Map<string, string[]>();
 	for (const [url, usage] of pages) {
 		const plan =
 			url === urls.search ? searchPlan(usage, pages.values()) : subsetPlan(usage, shared);
@@ -36,5 +38,11 @@ if (process.argv.includes('--dev')) {
 		writeStyle(dist, url, fonts.css);
 		const file = builtFile(url);
 		writeFileSync(file, withPreload(readFileSync(file, 'utf8'), fonts.files));
+		// 搜索页带着全站的字，不是真正用到的地方。
+		if (url !== urls.search)
+			for (const char of missingHan(fonts.files))
+				lacking.set(char, [...(lacking.get(char) ?? []), url]);
 	}
+	for (const [char, places] of lacking)
+		console.warn(`思源宋体里没有「${char}」，会用读者系统里的字体显示：${places.join('、')}`);
 }

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { searchPlan, subsetPlan, textFor, withPreload } from './font-plan.ts';
+import { missingHan, searchPlan, subsetPlan, textFor, withPreload } from './font-plan.ts';
 
 const byFace = (plan: ReturnType<typeof subsetPlan>, id: string) =>
 	plan.filter((piece) => piece.face.id === id);
@@ -69,6 +69,16 @@ it('搜索页首屏只裁本页的字，结果用字分成互不重叠的小片'
 		expect(pieces[0]?.text).not.toContain('𠮷');
 	}
 	expect(byFace(plan, 'serif-900')).toHaveLength(1);
+});
+
+it('只报宋体里没有的汉字与中文标点', () => {
+	expect(
+		missingHan([
+			{ family: 'Baka Serif', missing: '𰻝🎉〱é' },
+			{ family: 'Baka Serif Black', missing: '𰻝𠮷' },
+			{ family: 'Baka Mono', missing: '码' },
+		]),
+	).toEqual(['𰻝', '〱', '𠮷']);
 });
 
 it('预加载正文与站名两片，优先用共享片；找不到插入点时报错', () => {
