@@ -21,7 +21,7 @@ import {
 	postRevisionSchema,
 	postSchema,
 	siteSettingsSchema,
-	writingGuideInputSchema,
+	writingGuideSchema,
 } from '@bakablog/contract';
 import { readBody } from '@bakablog/markdown/reading';
 import type { z } from 'zod';
@@ -51,6 +51,7 @@ export const migrations = [
 	'006-query-indexes',
 	'007-login-devices',
 	'008-submission-network',
+	'009-settings-version',
 ];
 
 function databaseVersion(db: DatabaseSync) {
@@ -124,6 +125,7 @@ export function initialize({ db, now }: Pick<Dependencies, 'db' | 'now'>) {
 		const defaults = { categories: ['技术', '生活', '随笔', '游戏'], friendApplyEnabled: true };
 		if (version === 0) {
 			store.settings.insert('site', {
+				version: 1,
 				...defaults,
 				commentsEnabled: true,
 				guestbookEnabled: true,
@@ -195,7 +197,11 @@ export function documents(db: DatabaseSync) {
 		applications: collection(db, 'friend_applications', friendApplicationSchema),
 		comments: collection(db, 'comments', adminCommentSchema),
 		activity: collection(db, 'activity', activitySchema),
-		guide: collection(db, 'writing_guide', writingGuideInputSchema),
+		guide: collection(
+			db,
+			'writing_guide',
+			writingGuideSchema.pick({ version: true, conventions: true }),
+		),
 		deploySettings: collection(db, 'deploy_settings', deploySettingsSchema),
 		deployRecords: collection(db, 'deploy_records', deployRecordSchema),
 		posts: collection(db, 'posts', postSchema),

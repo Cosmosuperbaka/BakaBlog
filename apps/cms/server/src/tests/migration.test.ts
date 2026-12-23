@@ -105,8 +105,13 @@ it('新库使用默认站名、空关于页和默认开关，重开保留修改'
 		body: '',
 		updatedAt: now().toISOString(),
 	});
-	expect(store.guide.get('guide')).toEqual({ conventions: '' });
-	expect(store.deploySettings.get('deploy')).toEqual({ hookUrl: null, autoDeploy: false });
+	expect(settings.version).toBe(1);
+	expect(store.guide.get('guide')).toEqual({ version: 1, conventions: '' });
+	expect(store.deploySettings.get('deploy')).toEqual({
+		version: 1,
+		hookUrl: null,
+		autoDeploy: false,
+	});
 	store.settings.update('site', { ...settings, friendApplyEnabled: false, categories: ['生活'] });
 	initialize({ db, now });
 	expect(store.settings.get('site')).toMatchObject({
@@ -126,6 +131,7 @@ it.each([1, 2, 3, 4, 5])('从文件库版本 %i 直接升级，备份仍是原�
 	expect(db.prepare('PRAGMA user_version').get()?.user_version).toBe(migrations.length);
 	expect(store.settings.get('site')).toEqual({
 		...site,
+		version: 1,
 		commentsEnabled: version === 1,
 		guestbookEnabled: version === 1,
 		categories,

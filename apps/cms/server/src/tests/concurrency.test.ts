@@ -106,7 +106,8 @@ it.each(['siteSettingsUpdate', 'postCreate', 'postUpdate'] as const)(
 		const f = await fixture();
 		await f.login();
 		const site = await success(c.siteSettingsSchema, f.request('siteSettingsGet'));
-		const reduced = { ...site, categories: ['生活'] };
+		const { version: expectedVersion, ...rest } = { ...site, categories: ['生活'] };
+		const reduced = { ...rest, expectedVersion };
 		const article = { ...draft, category: '游戏' };
 		const original = await success(c.postSchema, f.request('postCreate', { data: draft }), 201);
 		using other = new DatabaseSync(f.db.location() ?? '');
@@ -140,7 +141,9 @@ it.each(['siteSettingsUpdate', 'postCreate', 'postUpdate'] as const)(
 		expect(committed).toBe(true);
 		expect(error.fields).toHaveProperty(route === 'siteSettingsUpdate' ? 'categories' : 'category');
 		const settings = await success(c.siteSettingsSchema, f.request('siteSettingsGet'));
-		expect(settings).toEqual(route === 'siteSettingsUpdate' ? site : reduced);
+		expect(settings).toEqual(
+			route === 'siteSettingsUpdate' ? site : { ...rest, version: expectedVersion + 1 },
+		);
 		const list = await success(
 			c.postListResponseSchema,
 			f.request('postList', { query: '?category=游戏' }),

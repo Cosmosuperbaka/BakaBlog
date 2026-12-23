@@ -1,8 +1,8 @@
-import type { DeployRecord, DeploySettings } from '@bakablog/contract';
+import type { DeployRecord, DeploySettingsUpdate } from '@bakablog/contract';
 import { activity } from './activity.ts';
 import { type Documents, transaction } from './db.ts';
 import { type Dependencies, timer } from './deps.ts';
-import { ApiError, invalid, report } from './errors.ts';
+import { ApiError, checkVersion, invalid, report } from './errors.ts';
 
 /** 自动请求没送到时，隔几分钟再试。 */
 const retryMinutes = [1, 5, 30];
@@ -181,12 +181,13 @@ export function deployments(deps: Dependencies, store: Documents) {
 		settings,
 		trigger,
 		list: () => ({ items: store.deployRecords.list('ORDER BY rowid DESC') }),
-		update(input: DeploySettings, author: string) {
-			if (input.hookUrl) target(input.hookUrl);
+		update({ expectedVersion, ...input }: DeploySettingsUpdate, author: string) {
 			const old = settings();
+			checkVersion(old, expectedVersion);
+			if (input.hookUrl) target(input.hookUrl);
 			if (old.autoDeploy === input.autoDeploy && old.hookUrl === input.hookUrl) return old;
 			activity(deps, 'settings.update', author, '部署设置');
-			return store.deploySettings.update('deploy', input);
+			return store.deploySettings.update('deploy', { ...input, version: old.version + 1 });
 		},
 		run<T>(
 			actor: string,

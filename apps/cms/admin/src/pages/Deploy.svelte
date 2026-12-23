@@ -4,7 +4,6 @@ import { onMount } from 'svelte';
 import { deployTrigger } from '../components/activity.ts';
 import Feedback from '../components/Feedback.svelte';
 import OptionalText from '../components/OptionalText.svelte';
-import { trackDirty } from '../components/system/dirty.svelte.ts';
 import { reason, rebuild } from '../components/system/rebuild.ts';
 import SaveBar from '../components/system/SaveBar.svelte';
 import { fullTime, when } from '../components/time.ts';
@@ -24,7 +23,6 @@ import { deploySettings } from '../lib/settings.svelte.ts';
 /** 部署：前台同步到哪儿了、钩子怎么配、每次触发的结果。侧栏的「重新构建前台」用的是同一个模型。 */
 const deploy = admin.deploy;
 const settings = deploySettings(api);
-const tracker = trackDirty(() => settings.form);
 const stats = $derived(admin.summary.stats);
 const failed = $derived(stats?.lastDeploy?.ok === false ? stats.lastDeploy : null);
 
@@ -33,10 +31,6 @@ onMount(() => {
 	void settings.load();
 	void admin.summary.load();
 });
-
-async function save() {
-	if (await settings.save()) await deploy.loadStatus();
-}
 </script>
 
 <div class="page enter">
@@ -55,14 +49,13 @@ async function save() {
 				<p class="appear">{stats.lastDeploy ? `上次请求构建：${when(stats.lastDeploy.createdAt)}。` : '还没有构建过。'}</p>
 			{/if}
 		</div>
-		<Button variant="primary" busy={deploy.action.busy} disabled={deploy.hooked === false || tracker.dirty} onclick={rebuild}>重新构建前台</Button>
+		<Button variant="primary" busy={deploy.action.busy} disabled={deploy.hooked === false || settings.dirty} onclick={rebuild}>重新构建前台</Button>
 	</section>
 	<Feedback task={deploy.action} quiet retry={rebuild} />
 	{#if deploy.hooked === false}
 		<Notice tone="warn" title="还没有配置部署钩子">没有钩子就没法通知平台构建，先在下面填好并保存。</Notice>
 	{/if}
 
-	<Feedback task={settings.loading} quiet retry={settings.load} />
 	{#if settings.form}
 		<FormSection title="部署钩子" description="内容发布后，由它通知托管平台重新构建前台。" disabled={settings.saving.busy}>
 			<OptionalText
@@ -75,9 +68,10 @@ async function save() {
 			/>
 			<Checkbox name="autoDeploy" bind:checked={settings.form.autoDeploy} hint="公开内容变化后自动通知平台，定时发布到点后也会触发。">自动构建</Checkbox>
 		</FormSection>
-		<SaveBar dirty={tracker.dirty} saved={settings.saved} task={settings.saving} onsave={save} onreset={settings.reset} />
-	{:else if !settings.loading.error}
-		<Panel title="部署钩子"><Skeleton rows={3} /></Panel>
+		<SaveBar what="部署设置" model={settings} onsaved={deploy.loadStatus} />
+	{:else}
+		<Feedback task={settings.loading} quiet retry={settings.load} />
+		{#if !settings.loading.error}<Panel title="部署钩子"><Skeleton rows={3} /></Panel>{/if}
 	{/if}
 
 	<Panel title="构建记录" description="记的是钩子的调用结果；构建完成与上线的时间以平台为准。" flush>

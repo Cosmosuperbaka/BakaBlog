@@ -1,4 +1,3 @@
-import { trackDirty } from '../components/system/dirty.svelte.ts';
 import { guardUnsaved } from '../lib/leave-guard.svelte.ts';
 import { listAddress } from '../lib/list-address.svelte.ts';
 import type { postEditor } from '../lib/post-editor.svelte.ts';
@@ -18,25 +17,4 @@ export function watchAddress(...args: Parameters<typeof listAddress>) {
 		page = listAddress(...args);
 	});
 	return { page, stop };
-}
-
-export function trackForm(initial: { text: string; fact: number }) {
-	let form = $state<typeof initial | null>(initial);
-	let tracker!: ReturnType<typeof trackDirty<typeof initial>>;
-	const stop = $effect.root(() => {
-		tracker = trackDirty(
-			() => form,
-			(value) => ({ text: value.text }),
-		);
-	});
-	return {
-		stop,
-		tracker,
-		get form() {
-			return form as typeof initial;
-		},
-		replace(next: typeof initial) {
-			form = next;
-		},
-	};
 }

@@ -6,6 +6,7 @@ import {
 	activitySchema,
 	apiTokenSchema,
 	categorySchema,
+	contentPreconditionSchema,
 	contentVersionSchema,
 	deployRecordSchema,
 	friendSchema,
@@ -156,6 +157,7 @@ export const activityListResponseSchema = listResponseSchema(activitySchema);
  * 管理界面的「写作约定」页编辑的是 conventions。
  */
 export const writingGuideSchema = z.strictObject({
+	version: contentVersionSchema,
 	/** 站长写的约定，Markdown；例如语气、标签的用法、哪些事要先问。 */
 	conventions: z.string().max(limits.conventions),
 	/** 正文支持的 Markdown 写法说明，由渲染器给出。 */
@@ -166,9 +168,10 @@ export const writingGuideSchema = z.strictObject({
 	tags: z.array(tagCountSchema),
 });
 export type WritingGuide = z.infer<typeof writingGuideSchema>;
-export const writingGuideInputSchema = z.strictObject({
+export const writingGuideUpdateSchema = contentPreconditionSchema.extend({
 	conventions: writingGuideSchema.shape.conventions,
 });
+export type WritingGuideUpdate = z.infer<typeof writingGuideUpdateSchema>;
 
 /**
  * 前台构建用的内容快照：只含已发布的内容，以及它们引用到的媒体。

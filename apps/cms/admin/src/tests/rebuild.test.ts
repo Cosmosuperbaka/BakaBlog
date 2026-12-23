@@ -15,7 +15,7 @@ vi.mock('../lib/app.ts', async () => {
 	const api = Object.assign((await import('../lib/api.ts')).createClient(), {
 		stats: async () => null,
 		deployList: async () => ({ items: [], total: 0 }),
-		deploySettingsGet: async () => ({ hookUrl: null, autoDeploy: false }),
+		deploySettingsGet: async () => ({ version: 1, hookUrl: null, autoDeploy: false }),
 	});
 	const summary = overview(api);
 	return {

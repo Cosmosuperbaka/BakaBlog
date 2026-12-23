@@ -143,6 +143,7 @@ describe('友链申请', () => {
 
 describe('站点设置', () => {
 	const settings = {
+		version: 1,
 		commentsEnabled: true,
 		guestbookEnabled: true,
 		friendApplyEnabled: true,

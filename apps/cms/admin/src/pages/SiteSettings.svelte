@@ -6,7 +6,6 @@ import { onMount } from 'svelte';
 import CategoryList from '../components/CategoryList.svelte';
 import Feedback from '../components/Feedback.svelte';
 import MediaRef from '../components/MediaRef.svelte';
-import { trackDirty } from '../components/system/dirty.svelte.ts';
 import SaveBar from '../components/system/SaveBar.svelte';
 import { licenseOptions, providerOptions, verificationLabels } from '../components/system/site.ts';
 import Button from '../components/ui/Button.svelte';
@@ -26,7 +25,6 @@ const model = siteSettings(api);
 const { site } = model;
 const form = $derived(site.form);
 const errors = $derived(site.saving.fields);
-const tracker = trackDirty(() => site.form);
 const linkKeys = rowKeys();
 const verificationKeys = siteSettingsSchema.shape.verification.keyof().options;
 
@@ -37,14 +35,9 @@ function removeLink(index: number) {
 	linkKeys.remove(index);
 	model.removeLink(index);
 }
-async function save() {
-	if (await site.save()) void admin.summary.load();
-}
 </script>
 
 <div class="page enter">
-	<Feedback task={site.loading} quiet retry={site.load} />
-
 	{#if form}
 		<FormSection title="站点" description="前台的名字与介绍，也是分享卡片上的文案。" columns={2} disabled={site.saving.busy}>
 			<Field label="标题" required error={errors.title}><Input name="title" bind:value={form.title} /></Field>
@@ -136,9 +129,10 @@ async function save() {
 			{/each}
 		</FormSection>
 
-		<SaveBar dirty={tracker.dirty} saved={site.saved} task={site.saving} onsave={save} onreset={site.reset} />
-	{:else if !site.loading.error}
-		<FormSection title="站点"><Skeleton rows={4} /></FormSection>
+		<SaveBar what="站点设置" model={site} onsaved={() => admin.summary.load()} />
+	{:else}
+		<Feedback task={site.loading} quiet retry={site.load} />
+		{#if !site.loading.error}<FormSection title="站点"><Skeleton rows={4} /></FormSection>{/if}
 	{/if}
 </div>
 

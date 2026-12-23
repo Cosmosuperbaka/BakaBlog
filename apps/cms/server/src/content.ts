@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import type {
 	AboutUpdate,
 	FriendApply,
@@ -9,8 +10,9 @@ import type {
 	PostPatch,
 	PostSchedule,
 	PostUpdate,
-	SiteSettings,
+	SiteSettingsUpdate,
 	WritingGuide,
+	WritingGuideUpdate,
 } from '@bakablog/contract';
 import {
 	friendInputSchema,
@@ -29,20 +31,11 @@ import { type Actor, requireAccess } from './auth.ts';
 import { comments } from './comments.ts';
 import { type Documents, transaction } from './db.ts';
 import type { Dependencies } from './deps.ts';
-import { ApiError, invalid, missing, parseInput } from './errors.ts';
+import { ApiError, checkVersion, invalid, missing, parseInput } from './errors.ts';
 import { checkMedia, referencedMedia } from './references.ts';
 import { generatedSlug } from './slugs.ts';
 import { statistics } from './statistics.ts';
 import { submissions } from './submissions.ts';
-
-function checkVersion(
-	item: { version: number },
-	expectedVersion: number,
-	message = '已在别处修改，请重新载入',
-) {
-	if (item.version !== expectedVersion)
-		throw new ApiError('conflict', message, undefined, item.version);
-}
 
 function writeVersion<T extends { id: string; version: number }>(
 	collection: { update(id: string, item: T): T },
@@ -334,10 +327,13 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 		tags: () => tagCounts(),
 		managementTags: () => tagCounts(true),
 		guide,
-		updateGuide(conventions: string, author: string) {
-			if (store.guide.get('guide').conventions === conventions) return guide();
-			store.guide.update('guide', { conventions });
-			activity(deps, 'guide.update', author);
+		updateGuide({ expectedVersion, conventions }: WritingGuideUpdate, author: string) {
+			const saved = store.guide.get('guide');
+			checkVersion(saved, expectedVersion);
+			if (saved.conventions !== conventions) {
+				store.guide.update('guide', { version: saved.version + 1, conventions });
+				activity(deps, 'guide.update', author);
+			}
 			return guide();
 		},
 		async checkPost(id: string) {
@@ -561,9 +557,10 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 				updatedAt: edited ? now() : about.updatedAt,
 			});
 		},
-		updateSite(input: SiteSettings, author: string) {
+		updateSite({ expectedVersion, ...input }: SiteSettingsUpdate, author: string) {
 			const old = store.settings.get('site');
-			if (JSON.stringify(old) === JSON.stringify(input)) return old;
+			checkVersion(old, expectedVersion);
+			if (isDeepStrictEqual(old, { ...input, version: old.version })) return old;
 			const removed = old.categories.filter((category) => !input.categories.includes(category));
 			if (removed.length) {
 				const used = db
@@ -576,7 +573,7 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 			activity(deps, 'settings.update', author, '站点设置');
 			checkMedia(store, input.author.avatar, 'author.avatar.mediaId');
 			changed('settings');
-			return store.settings.update('site', input);
+			return store.settings.update('site', { ...input, version: old.version + 1 });
 		},
 		stats: () => statistics(deps, store),
 		snapshot() {

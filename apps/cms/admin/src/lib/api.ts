@@ -275,19 +275,19 @@ export function createClient(options: { fetch?: Transport; onExpired?: () => voi
 		siteSettingsGet: read('siteSettingsGet', contract.siteSettingsSchema),
 		siteSettingsUpdate: write(
 			'siteSettingsUpdate',
-			contract.siteSettingsSchema,
+			contract.siteSettingsUpdateSchema,
 			contract.siteSettingsSchema,
 		),
 		deploySettingsGet: read('deploySettingsGet', contract.deploySettingsSchema),
 		deploySettingsUpdate: write(
 			'deploySettingsUpdate',
-			contract.deploySettingsSchema,
+			contract.deploySettingsUpdateSchema,
 			contract.deploySettingsSchema,
 		),
 		writingGuideGet: read('writingGuideGet', contract.writingGuideSchema),
 		writingGuideUpdate: write(
 			'writingGuideUpdate',
-			contract.writingGuideInputSchema,
+			contract.writingGuideUpdateSchema,
 			contract.writingGuideSchema,
 		),
 		tokenList: read('tokenList', contract.apiTokenListResponseSchema),

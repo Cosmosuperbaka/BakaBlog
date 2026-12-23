@@ -1,49 +1,105 @@
-import type { About, TokenScope } from '@bakablog/contract';
+import type { TokenScope } from '@bakablog/contract';
 import { ApiError, type Client } from './api.ts';
 import { Collection, Task, toTimestamp } from './state.svelte.ts';
 
-/** 读取与保存各记各的结果：保存失败后重试只能再存一次，不能变成重新读取，那会冲掉填好的表单。 */
-function settings<Value>(read: () => Promise<Value>, update: (value: Value) => Promise<Value>) {
+/**
+ * 一份设置的读取、修改与保存。current 是服务端存着的整份，form 是其中能改的部分。
+ * 读取与保存各记各的结果：保存失败后重试只能再存一次，不能变成重新读取，那会冲掉填好的表单。
+ * 保存带上打开时的序号。别处先改过时保留手上的内容，由站主决定重新载入，还是以最新序号覆盖。
+ */
+function settings<Saved extends { version: number }, Form>(
+	read: () => Promise<Saved>,
+	toForm: (saved: Saved) => Form,
+	update: (form: Form, expectedVersion: number) => Promise<Saved>,
+) {
 	const loading = new Task();
 	const saving = new Task();
-	let form = $state<Value | null>(null);
-	/** 服务端存着的内容，放弃修改时回到它。 */
-	let source: Value | null = null;
+	let current = $state.raw<Saved | null>(null);
+	let form = $state<Form | null>(null);
+	/** 最近一次存成的内容，写成字符串好比对。 */
 	let saved = $state<string | null>(null);
-	function fill(value: Value) {
-		source = value;
-		form = structuredClone(value);
+	/** 别处先改过时，对方那一份的序号。 */
+	let conflict = $state<number | null>(null);
+	/** 下一次保存以哪一份为底。 */
+	let expected = 0;
+	const stored = $derived(current && JSON.stringify(toForm(current)));
+	const written = $derived(form && JSON.stringify(form));
+	function accept(value: Saved) {
+		current = value;
+		expected = value.version;
+		conflict = null;
+	}
+	function fill(value: Saved) {
+		accept(value);
+		form = structuredClone(toForm(value));
+	}
+	function save() {
+		return saving.run(async () => {
+			if (!form) return;
+			const sent = written;
+			saved = null;
+			try {
+				const result = await update(form, expected);
+				// 请求途中接着写的字留在表单里，仍算未保存。
+				if (written === sent) {
+					fill(result);
+					saved = stored;
+				} else {
+					accept(result);
+					saved = sent;
+				}
+			} catch (error) {
+				conflict =
+					error instanceof ApiError && error.code === 'conflict' ? (error.version ?? null) : null;
+				throw error;
+			}
+		});
 	}
 	return {
 		loading,
 		saving,
+		get current() {
+			return current;
+		},
 		get form() {
 			return form;
 		},
+		get dirty() {
+			return written !== stored;
+		},
 		get saved() {
-			return saved !== null && saved === JSON.stringify(form);
+			return saved !== null && saved === written;
+		},
+		get conflict() {
+			return conflict !== null;
 		},
 		load: () =>
 			loading.run(async () => {
 				fill(await read());
+				saving.error = null;
 				saved = null;
 			}),
-		save: () =>
-			saving.run(async () => {
-				if (!form) return;
-				saved = null;
-				fill(await update(form));
-				saved = JSON.stringify(form);
-			}),
+		/** 放弃修改，回到上次保存的内容。 */
 		reset() {
 			saving.error = null;
-			if (source) fill(source);
+			if (current) fill(current);
+		},
+		save,
+		/** 冲突时用手上的盖过去。 */
+		overwrite() {
+			expected = conflict ?? expected;
+			return save();
 		},
 	};
 }
+export type Settings = ReturnType<typeof settings<{ version: number }, unknown>>;
 
 export function siteSettings(api: Client) {
-	const site = settings(api.siteSettingsGet, api.siteSettingsUpdate);
+	const site = settings(
+		api.siteSettingsGet,
+		({ version: _version, ...form }) => form,
+		(form, expectedVersion) => api.siteSettingsUpdate({ ...form, expectedVersion }),
+	);
 	return {
 		site,
 		addLink() {
@@ -60,83 +116,28 @@ export function siteSettings(api: Client) {
 }
 
 export function deploySettings(api: Client) {
-	return settings(api.deploySettingsGet, api.deploySettingsUpdate);
-}
-
-export function writingGuide(api: Client) {
-	return settings(api.writingGuideGet, ({ conventions }) =>
-		api.writingGuideUpdate({ conventions }),
+	return settings(
+		api.deploySettingsGet,
+		({ version: _version, ...form }) => form,
+		(form, expectedVersion) => api.deploySettingsUpdate({ ...form, expectedVersion }),
 	);
 }
 
-/**
- * 关于页：保存带上打开时的序号。别处（多半是 Agent）先改过时保留手上的正文，
- * 由站主决定重新载入，还是以最新序号覆盖。
- */
+/** 写作约定：能改的只有 conventions，其余是系统给出的事实。 */
+export function writingGuide(api: Client) {
+	return settings(
+		api.writingGuideGet,
+		({ conventions }) => ({ conventions }),
+		(form, expectedVersion) => api.writingGuideUpdate({ ...form, expectedVersion }),
+	);
+}
+
 export function aboutPage(api: Client) {
-	const loading = new Task();
-	const saving = new Task();
-	let form = $state<Pick<About, 'body'> | null>(null);
-	let source = $state.raw<About | null>(null);
-	let saved = $state<string | null>(null);
-	let conflict = $state<number | null>(null);
-	function fill(about: About) {
-		source = about;
-		form = { body: about.body };
-		conflict = null;
-	}
-	function write(expectedVersion: number) {
-		return saving.run(async () => {
-			if (!form) return;
-			const { body } = form;
-			saved = null;
-			try {
-				const result = await api.aboutUpdate({ body, expectedVersion });
-				// 请求途中接着写的字留在表单里，仍算未保存。
-				if (form.body === body) fill(result);
-				else {
-					source = result;
-					conflict = null;
-				}
-				saved = body;
-			} catch (error) {
-				if (error instanceof ApiError && error.code === 'conflict' && error.version !== undefined)
-					conflict = error.version;
-				throw error;
-			}
-		});
-	}
-	return {
-		loading,
-		saving,
-		get form() {
-			return form;
-		},
-		get dirty() {
-			return !!form && form.body !== source?.body;
-		},
-		get saved() {
-			return saved !== null && saved === form?.body;
-		},
-		get updatedAt() {
-			return source?.updatedAt ?? null;
-		},
-		get conflict() {
-			return conflict !== null;
-		},
-		load: () =>
-			loading.run(async () => {
-				fill(await api.aboutGet());
-				saving.error = null;
-				saved = null;
-			}),
-		reset() {
-			saving.error = null;
-			if (source) fill(source);
-		},
-		save: () => (source ? write(source.version) : Promise.resolve(false)),
-		overwrite: () => (conflict === null ? Promise.resolve(false) : write(conflict)),
-	};
+	return settings(
+		api.aboutGet,
+		({ body }) => ({ body }),
+		(form, expectedVersion) => api.aboutUpdate({ ...form, expectedVersion }),
+	);
 }
 
 export function tokens(api: Client) {

@@ -284,9 +284,9 @@ export function createApp(deps: Dependencies) {
 		),
 		writingGuideGet: endpoint(empty, contract.writingGuideSchema, cms.guide),
 		writingGuideUpdate: endpoint(
-			body(contract.writingGuideInputSchema),
+			body(contract.writingGuideUpdateSchema),
 			contract.writingGuideSchema,
-			({ conventions }, { author }) => cms.updateGuide(conventions, author),
+			(input, { author }) => cms.updateGuide(input, author),
 		),
 		activityList: endpoint(
 			paging(contract.activityListQuerySchema),
@@ -322,7 +322,7 @@ export function createApp(deps: Dependencies) {
 		},
 		siteSettingsGet: endpoint(empty, contract.siteSettingsSchema, () => store.settings.get('site')),
 		siteSettingsUpdate: endpoint(
-			body(contract.siteSettingsSchema),
+			body(contract.siteSettingsUpdateSchema),
 			contract.siteSettingsSchema,
 			(input, { author }) => cms.updateSite(input, author),
 		),
@@ -338,7 +338,7 @@ export function createApp(deps: Dependencies) {
 		exportSnapshot: endpoint(empty, contract.exportSnapshotSchema, () => cms.snapshot()),
 		deploySettingsGet: endpoint(empty, contract.deploySettingsSchema, () => deploy.settings()),
 		deploySettingsUpdate: endpoint(
-			body(contract.deploySettingsSchema),
+			body(contract.deploySettingsUpdateSchema),
 			contract.deploySettingsSchema,
 			(input, { author }) => deploy.update(input, author),
 		),

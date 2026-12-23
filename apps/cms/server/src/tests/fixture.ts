@@ -62,6 +62,18 @@ export async function fixture(
 		rmSync(dir, { recursive: true, force: true });
 	});
 	let cookie = '';
+	/** 不关心并发的用例，保存设置时替它填上当前的序号，读到的整份设置也能原样交回来。 */
+	function versioned(name: contract.RouteName, data: unknown) {
+		const table = {
+			siteSettingsUpdate: 'settings',
+			writingGuideUpdate: 'writing_guide',
+			deploySettingsUpdate: 'deploy_settings',
+		}[name as string];
+		if (!table) return data;
+		const { version: _version, ...input } = data as { version?: number };
+		const row = db.prepare(`SELECT data->>'version' AS version FROM ${table}`).get();
+		return { expectedVersion: row?.version, ...input };
+	}
 	function request(
 		name: contract.RouteName,
 		options: {
@@ -92,7 +104,7 @@ export async function fixture(
 		const init: RequestInit = { method, headers };
 		if (options.data !== undefined) {
 			headers.set('Content-Type', 'application/json');
-			init.body = JSON.stringify(options.data);
+			init.body = JSON.stringify(versioned(name, options.data));
 		}
 		if (options.form) init.body = options.form;
 		return app.request(contract.buildPath(name, options.params) + (options.query ?? ''), init, {

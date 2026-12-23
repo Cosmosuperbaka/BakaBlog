@@ -270,6 +270,7 @@ export async function buildFixture(root: string): Promise<ExportSnapshot> {
 	const snapshot: ExportSnapshot = {
 		generatedAt: '2026-12-12T00:00:00Z',
 		site: {
+			version: 1,
 			title: 'BakaBlog',
 			subtitle: '生活与代码的随笔集',
 			description: '这里放两类东西：过日子时想记住的，和写代码时弄明白的。',

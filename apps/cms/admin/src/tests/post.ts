@@ -28,6 +28,7 @@ export const original: Post = {
 export const published: Post = { ...original, version: 4, status: 'published', publishedAt: time };
 
 export const site: SiteSettings = {
+	version: 1,
 	commentsEnabled: true,
 	guestbookEnabled: true,
 	friendApplyEnabled: true,

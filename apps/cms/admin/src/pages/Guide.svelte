@@ -3,7 +3,6 @@ import { limits } from '@bakablog/contract';
 import { onMount } from 'svelte';
 import Body from '../components/Body.svelte';
 import Feedback from '../components/Feedback.svelte';
-import { trackDirty } from '../components/system/dirty.svelte.ts';
 import SaveBar from '../components/system/SaveBar.svelte';
 import EmptyState from '../components/ui/EmptyState.svelte';
 import Panel from '../components/ui/Panel.svelte';
@@ -12,12 +11,6 @@ import { api } from '../lib/app.ts';
 import { writingGuide } from '../lib/settings.svelte.ts';
 
 const model = writingGuide(api);
-// 只有 conventions 会被提交，其余是系统给出的事实；比对时也只看它。
-const tracker = trackDirty(
-	() => model.form,
-	(form) => ({ conventions: form.conventions }),
-);
-
 onMount(() => {
 	void model.load();
 });
@@ -25,9 +18,8 @@ onMount(() => {
 
 <div class="page enter">
 	<p class="lede">这是写给 Agent 的说明书：Agent 在发文前会先读到你的约定，再加上下面由系统给出的写法与已有的标签。</p>
-	<Feedback task={model.loading} quiet retry={model.load} />
 
-	{#if model.form}
+	{#if model.form && model.current}
 		<div class="layout">
 			<div class="main">
 				<Panel title="我的约定" description={`语气、标签怎么用、哪些事要先问你。用 Markdown 写，最多 ${limits.conventions} 字。`}>
@@ -36,19 +28,19 @@ onMount(() => {
 					</div>
 					{#if model.saving.fields.conventions}<p class="error appear" role="alert">{model.saving.fields.conventions}</p>{/if}
 				</Panel>
-				<SaveBar dirty={tracker.dirty} saved={model.saved} task={model.saving} label="保存约定" onsave={model.save} onreset={model.reset} />
+				<SaveBar what="写作约定" {model} label="保存约定" />
 			</div>
 
 			<aside class="facts" aria-label="系统给出的事实">
 				<Panel title="分类" description="Agent 建草稿时要从里面选一个。" level={3}>
 					<ul class="chips">
-						{#each model.form.categories as name (name)}<li class="chip">{name}</li>{/each}
+						{#each model.current.categories as name (name)}<li class="chip">{name}</li>{/each}
 					</ul>
 				</Panel>
 				<Panel title="已有标签" description="写新文章时尽量复用。" level={3}>
-					{#if model.form.tags.length}
+					{#if model.current.tags.length}
 						<ul class="chips">
-							{#each model.form.tags as item (item.tag)}<li class="chip">{item.tag}<span class="n">{item.count}</span></li>{/each}
+							{#each model.current.tags as item (item.tag)}<li class="chip">{item.tag}<span class="n">{item.count}</span></li>{/each}
 						</ul>
 					{:else}
 						<EmptyState compact title="还没有标签" description="发布带标签的文章后会出现在这里。" />
@@ -59,10 +51,11 @@ onMount(() => {
 
 		<Panel title="正文写法" description="渲染器支持的 Markdown 写法，Agent 同样会读到这一份。">
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-			<pre class="syntax" role="region" aria-label="正文写法" tabindex="0">{model.form.syntax}</pre>
+			<pre class="syntax" role="region" aria-label="正文写法" tabindex="0">{model.current.syntax}</pre>
 		</Panel>
-	{:else if !model.loading.error}
-		<Panel title="我的约定"><Skeleton rows={6} /></Panel>
+	{:else}
+		<Feedback task={model.loading} quiet retry={model.load} />
+		{#if !model.loading.error}<Panel title="我的约定"><Skeleton rows={6} /></Panel>{/if}
 	{/if}
 </div>
 

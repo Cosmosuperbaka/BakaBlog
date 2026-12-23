@@ -147,6 +147,7 @@ it('写作说明跟随分类与标签变动，新写入和历史记录中的重�
 		f.request('writingGuideUpdate', { data: { conventions: '写作约定' } }),
 	);
 	expect(guide).toEqual({
+		version: 2,
 		syntax: syntaxGuide,
 		categories: ['旅行', '生活'],
 		conventions: '写作约定',
@@ -156,6 +157,33 @@ it('写作说明跟随分类与标签变动，新写入和历史记录中的重�
 		{ tag: '出门', count: 1 },
 		{ tag: '海', count: 1 },
 	]);
+});
+
+it('两个页面同时改同一份设置，后存的得到冲突和最新序号，先存的不丢', async () => {
+	const f = await fixture({ hookOrigins: ['https://hooks.example.com'] });
+	await f.login();
+	const { version, ...site } = await success(c.siteSettingsSchema, f.request('siteSettingsGet'));
+	expect(version).toBe(1);
+	const hookUrl = 'https://hooks.example.com/a';
+	for (const [read, write, first, second] of [
+		['siteSettingsGet', 'siteSettingsUpdate', { ...site, title: '甲' }, { ...site, title: '乙' }],
+		['writingGuideGet', 'writingGuideUpdate', { conventions: '甲' }, { conventions: '乙' }],
+		[
+			'deploySettingsGet',
+			'deploySettingsUpdate',
+			{ hookUrl, autoDeploy: true },
+			{ hookUrl: null, autoDeploy: false },
+		],
+	] as const) {
+		const save = (data: object, expectedVersion: number) =>
+			f.request(write, { data: { ...data, expectedVersion } });
+		expect(await (await save(first, 1)).json(), write).toMatchObject({ ...first, version: 2 });
+		// 没有改动不算一次写入。
+		expect(await (await save(first, 2)).json(), write).toMatchObject({ version: 2 });
+		expect((await failure(save(second, 1), 409, 'conflict')).version, write).toBe(2);
+		expect(await (await f.request(read)).json(), write).toMatchObject(first);
+		expect(await (await save(second, 2)).json(), write).toMatchObject({ ...second, version: 3 });
+	}
 });
 
 it('友链旧版本写入返回当前序号，同值写入也推进版本', async () => {

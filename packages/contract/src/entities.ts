@@ -258,6 +258,7 @@ export const licenseSchema = z.enum([
 export type License = z.infer<typeof licenseSchema>;
 
 export const siteSettingsSchema = z.strictObject({
+	version: contentVersionSchema,
 	commentsEnabled: z.boolean(),
 	/** 关于页底部的留言板。 */
 	guestbookEnabled: z.boolean(),
@@ -311,15 +312,24 @@ export const siteSettingsSchema = z.strictObject({
 	}),
 });
 export type SiteSettings = z.infer<typeof siteSettingsSchema>;
+export const siteSettingsUpdateSchema = siteSettingsSchema
+	.omit({ version: true })
+	.extend(contentPreconditionSchema.shape);
+export type SiteSettingsUpdate = z.infer<typeof siteSettingsUpdateSchema>;
 
 /** 部署设置含钩子地址，只在管理接口里出现，不进导出快照。 */
 export const deploySettingsSchema = z.strictObject({
+	version: contentVersionSchema,
 	/** 前台托管平台的构建钩子；为空时发布不触发重建。 */
 	hookUrl: z.url().nullable(),
 	/** 公开内容变化后自动触发。 */
 	autoDeploy: z.boolean(),
 });
 export type DeploySettings = z.infer<typeof deploySettingsSchema>;
+export const deploySettingsUpdateSchema = deploySettingsSchema
+	.omit({ version: true })
+	.extend(contentPreconditionSchema.shape);
+export type DeploySettingsUpdate = z.infer<typeof deploySettingsUpdateSchema>;
 
 export const deployRecordSchema = z.strictObject({
 	id: idSchema,

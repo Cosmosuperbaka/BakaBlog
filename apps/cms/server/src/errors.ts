@@ -46,6 +46,16 @@ export function parseInput<S extends z.ZodType>(schema: S, value: unknown): z.ou
 	throw new ApiError('invalid_input', '请求参数有误', fields);
 }
 
+/** 按打开时的序号写入：序号对不上说明别处先改过，把最新的序号一起告诉对方。 */
+export function checkVersion(
+	item: { version: number },
+	expectedVersion: number,
+	message = '已在别处修改，请重新载入',
+) {
+	if (item.version !== expectedVersion)
+		throw new ApiError('conflict', message, undefined, item.version);
+}
+
 export function missing(): never {
 	throw new ApiError('not_found', '找不到指定的资源');
 }

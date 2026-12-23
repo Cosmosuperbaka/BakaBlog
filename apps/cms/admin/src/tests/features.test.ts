@@ -425,6 +425,7 @@ it('关于页冲突时保留输入，可以覆盖；保存途中接着写的字�
 	gate.resolve(about(5, '我的'));
 	expect(await saving).toBe(true);
 	expect(api.aboutUpdate).toHaveBeenLastCalledWith({ body: '我的', expectedVersion: 4 });
+	expect(model.current?.version).toBe(5);
 	expect(model.conflict).toBe(false);
 	expect(model.form?.body).toBe('我的，接着写');
 	expect(model.dirty).toBe(true);
@@ -435,13 +436,55 @@ it('关于页冲突时保留输入，可以覆盖；保存途中接着写的字�
 	expect(api.aboutGet).toHaveBeenCalledOnce();
 });
 
+it('选了覆盖之后再遇到别的错，改好接着存，不会又说一遍冲突；重新载入则回到对方的内容', async () => {
+	const api = createClient();
+	const stored = (version: number, hookUrl: string | null) => ({
+		version,
+		hookUrl,
+		autoDeploy: false,
+	});
+	api.deploySettingsGet = vi
+		.fn()
+		.mockResolvedValueOnce(stored(1, null))
+		.mockResolvedValueOnce(stored(9, 'https://hooks.example.com/theirs'));
+	const conflict = (version: number) => new ApiError(409, 'conflict', '冲突', {}, version);
+	const update = vi
+		.fn<typeof api.deploySettingsUpdate>()
+		.mockRejectedValueOnce(conflict(3))
+		.mockRejectedValueOnce(new ApiError(400, 'invalid_input', '不允许', { hookUrl: '来源无效' }))
+		.mockResolvedValueOnce(stored(4, 'https://hooks.example.com/mine'))
+		.mockRejectedValueOnce(conflict(9));
+	api.deploySettingsUpdate = update;
+	const model = deploySettings(api);
+	await model.load();
+	if (!model.form) throw new Error('缺少设置');
+	model.form.hookUrl = 'https://elsewhere.example.com';
+	await model.save();
+	expect(model.conflict).toBe(true);
+	await model.overwrite();
+	expect(model.conflict).toBe(false);
+	expect(model.saving.fields.hookUrl).toBe('来源无效');
+	model.form.hookUrl = 'https://hooks.example.com/mine';
+	expect(await model.save()).toBe(true);
+	model.form.autoDeploy = true;
+	await model.save();
+	expect(update.mock.calls.map(([data]) => data.expectedVersion)).toEqual([1, 3, 3, 4]);
+	expect(model.conflict).toBe(true);
+	expect(await model.load()).toBe(true);
+	expect(model.form).toEqual({ hookUrl: 'https://hooks.example.com/theirs', autoDeploy: false });
+	expect([model.conflict, model.dirty, model.saving.error]).toEqual([false, false, null]);
+});
+
 it('设置没存上时重试只再存一次，放弃修改回到上次保存的内容，都不重新读取', async () => {
 	const api = createClient();
-	api.deploySettingsGet = vi.fn(async () => ({ autoDeploy: false, hookUrl: null }));
+	api.deploySettingsGet = vi.fn(async () => ({ version: 1, autoDeploy: false, hookUrl: null }));
 	api.deploySettingsUpdate = vi
 		.fn<typeof api.deploySettingsUpdate>()
 		.mockRejectedValueOnce(new ApiError(0, 'network', '网络请求失败'))
-		.mockImplementation(async (data) => data);
+		.mockImplementation(async ({ expectedVersion, ...data }) => ({
+			...data,
+			version: expectedVersion + 1,
+		}));
 	const settings = deploySettings(api);
 	await settings.load();
 	if (!settings.form) throw new Error('缺少设置');
@@ -467,7 +510,7 @@ it('令牌必须选权限，部署表单保留服务端字段错误，约定只�
 	await access.create();
 	expect(access.action.fields.scopes).toBeTruthy();
 	expect(access.secret).toBeNull();
-	api.deploySettingsGet = async () => ({ autoDeploy: false, hookUrl: null });
+	api.deploySettingsGet = async () => ({ version: 1, autoDeploy: false, hookUrl: null });
 	api.deploySettingsUpdate = vi
 		.fn()
 		.mockRejectedValue(new ApiError(400, 'invalid_input', '不允许', { hookUrl: '来源无效' }));
@@ -476,7 +519,7 @@ it('令牌必须选权限，部署表单保留服务端字段错误，约定只�
 	await settings.save();
 	expect(settings.saving.fields.hookUrl).toBe('来源无效');
 	expect(settings.loading.error).toBeNull();
-	const guide = { conventions: '约定', syntax: '只读', tags: [], categories: [] };
+	const guide = { version: 1, conventions: '约定', syntax: '只读', tags: [], categories: [] };
 	api.writingGuideGet = async () => guide;
 	api.writingGuideUpdate = vi.fn(async () => guide);
 	const writing = writingGuide(api);
@@ -485,7 +528,10 @@ it('令牌必须选权限，部署表单保留服务端字段错误，约定只�
 	expect(writing.saved).toBe(true);
 	if (writing.form) writing.form.conventions = '新约定';
 	expect(writing.saved).toBe(false);
-	expect(api.writingGuideUpdate).toHaveBeenCalledExactlyOnceWith({ conventions: '约定' });
+	expect(api.writingGuideUpdate).toHaveBeenCalledExactlyOnceWith({
+		conventions: '约定',
+		expectedVersion: 1,
+	});
 });
 
 it('部署钩子的状态只采用最新查询，读不到时回到未知，不影响部署记录', async () => {
@@ -494,7 +540,7 @@ it('部署钩子的状态只采用最新查询，读不到时回到未知，不�
 	api.deploySettingsGet = vi
 		.fn()
 		.mockReturnValueOnce(slow.promise)
-		.mockResolvedValue({ autoDeploy: false, hookUrl: null });
+		.mockResolvedValue({ version: 1, autoDeploy: false, hookUrl: null });
 	api.deployList = vi.fn(async () => ({ items: [] }));
 	const model = deployments(api, overview(api));
 	const previous = model.loadStatus();
@@ -503,6 +549,7 @@ it('部署钩子的状态只采用最新查询，读不到时回到未知，不�
 	await previous;
 	expect(model.hooked).toBe(false);
 	vi.mocked(api.deploySettingsGet).mockResolvedValue({
+		version: 2,
 		autoDeploy: true,
 		hookUrl: 'https://example.com/',
 	});
