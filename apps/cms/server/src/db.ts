@@ -1,5 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { linkSync, lstatSync, readFileSync, rmSync } from 'node:fs';
+import {
+	closeSync,
+	fsyncSync,
+	lstatSync,
+	openSync,
+	readFileSync,
+	renameSync,
+	rmSync,
+} from 'node:fs';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import {
 	aboutSchema,
@@ -26,18 +34,33 @@ export function transaction<T>(db: DatabaseSync, action: () => T, write = true):
 		db.exec('COMMIT');
 		return result;
 	} catch (error) {
-		db.exec('ROLLBACK');
+		// 磁盘写满之类的错误会让 SQLite 自己先回滚，再回滚一次只会盖住真正的原因。
+		if (db.isTransaction) db.exec('ROLLBACK');
 		throw error;
 	}
 }
+
+/** 按顺序执行，第几个执行完，库的版本就是几。 */
+export const migrations = [
+	'001-initial',
+	'002-comments',
+	'003-post-version',
+	'004-content-version',
+	'005-paper',
+];
 
 function databaseVersion(db: DatabaseSync) {
 	return Number(db.prepare('PRAGMA user_version').get()?.user_version);
 }
 
+function savedVersion(path: string) {
+	using saved = new DatabaseSync(path, { readOnly: true });
+	return databaseVersion(saved);
+}
+
 function backupBeforeUpgrade(db: DatabaseSync, version: number) {
 	const file = db.location();
-	if (!file || version < 1 || version > 4) return;
+	if (!file || version < 1 || version >= migrations.length) return;
 	const backup = `${file}.v${version}.bak`;
 	const existing = lstatSync(backup, { throwIfNoEntry: false });
 	if (existing) {
@@ -51,11 +74,18 @@ function backupBeforeUpgrade(db: DatabaseSync, version: number) {
 			throw new Error('已有升级备份无效或版本不符');
 		return;
 	}
-	// VACUUM 不能在事务内执行。只在完整写出后才以正式文件名发布，防止重试误用残片。
+	// VACUUM 不能在事务内执行，也不保证写完就落盘。落盘后才改成正式文件名，防止重试误用残片。
 	const temp = `${backup}.${randomUUID()}.tmp`;
 	try {
 		db.prepare('VACUUM INTO ?').run(temp);
-		linkSync(temp, backup);
+		const fd = openSync(temp, 'r+');
+		try {
+			fsyncSync(fd);
+		} finally {
+			closeSync(fd);
+		}
+		// 另一个实例可能刚升完级，这时写出的已是新版，不能盖掉它留下的旧版备份。
+		if (savedVersion(temp) === version) renameSync(temp, backup);
 	} finally {
 		rmSync(temp, { force: true });
 	}
@@ -67,13 +97,6 @@ export function initialize({ db, now }: Pick<Dependencies, 'db' | 'now'>) {
 	db.exec('PRAGMA journal_mode=WAL');
 	transaction(db, () => {
 		const version = databaseVersion(db);
-		const migrations = [
-			'001-initial',
-			'002-comments',
-			'003-post-version',
-			'004-content-version',
-			'005-paper',
-		];
 		if (version > migrations.length) throw new Error('数据库版本高于当前服务');
 		if (version === migrations.length) return;
 		for (const name of migrations.slice(version))

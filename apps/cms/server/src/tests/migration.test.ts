@@ -8,8 +8,8 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { expect, it } from 'vitest';
-import { documents, initialize } from '../db.ts';
+import { expect, it, vi } from 'vitest';
+import { documents, initialize, migrations, transaction } from '../db.ts';
 
 const now = () => new Date('2026-01-01T00:00:00Z');
 const time = '2025-12-01T01:23:45.000Z';
@@ -72,7 +72,6 @@ function insert(db: DatabaseSync, table: string, id: string, item: unknown) {
 	db.prepare(`INSERT INTO ${table}(id,data) VALUES(?,?)`).run(id, JSON.stringify(item));
 }
 function oldDatabase(db: DatabaseSync, version: number) {
-	const migrations = ['001-initial', '002-comments', '003-post-version', '004-content-version'];
 	for (const name of migrations.slice(0, version))
 		db.exec(readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8'));
 	db.exec(`PRAGMA user_version=${version}`);
@@ -120,7 +119,7 @@ it.each([1, 2, 3, 4])('从文件库版本 %i 直接升级，备份仍是原版�
 	oldDatabase(db, version);
 	initialize({ db, now });
 	const store = documents(db);
-	expect(db.prepare('PRAGMA user_version').get()?.user_version).toBe(5);
+	expect(db.prepare('PRAGMA user_version').get()?.user_version).toBe(migrations.length);
 	expect(store.settings.get('site')).toEqual({
 		...site,
 		commentsEnabled: version === 1,
@@ -371,12 +370,38 @@ it('版本四迁移保留公开文章和回收站，按创建记录、最早修�
 	}
 });
 
+it('另一个实例抢先升完级时，后写出的新版不会盖掉旧版备份', () => {
+	using dir = mkdtempDisposableSync(join(tmpdir(), 'blog-race-'));
+	const path = join(dir.path, 'cms.sqlite');
+	using db = new DatabaseSync(path);
+	oldDatabase(db, 4);
+	using other = new DatabaseSync(path);
+	const prepare = db.prepare.bind(db);
+	vi.spyOn(db, 'prepare').mockImplementation((sql) => {
+		if (sql.startsWith('VACUUM')) initialize({ db: other, now });
+		return prepare(sql);
+	});
+	initialize({ db, now });
+	using backup = new DatabaseSync(`${path}.v4.bak`, { readOnly: true });
+	expect(backup.prepare('PRAGMA user_version').get()?.user_version).toBe(4);
+	expect(readdirSync(dir.path).filter((name) => name.endsWith('.tmp'))).toEqual([]);
+});
+
 it('内存库升级跳过文件备份，过高版本拒绝启动', () => {
 	using db = new DatabaseSync(':memory:');
 	oldDatabase(db, 2);
 	initialize({ db, now });
-	expect(db.prepare('PRAGMA user_version').get()?.user_version).toBe(5);
-	db.exec('PRAGMA user_version=6');
+	expect(db.prepare('PRAGMA user_version').get()?.user_version).toBe(migrations.length);
+	const newer = migrations.length + 1;
+	db.exec(`PRAGMA user_version=${newer}`);
 	expect(() => initialize({ db, now })).toThrow('数据库版本高于当前服务');
-	expect(db.prepare('PRAGMA user_version').get()?.user_version).toBe(6);
+	expect(db.prepare('PRAGMA user_version').get()?.user_version).toBe(newer);
+});
+
+it('SQLite 自己先回滚时，抛出的仍是原来的错误', () => {
+	using db = new DatabaseSync(':memory:');
+	db.exec(`CREATE TABLE t(n);
+		CREATE TRIGGER full BEFORE INSERT ON t BEGIN SELECT RAISE(ROLLBACK,'磁盘已满'); END`);
+	expect(() => transaction(db, () => db.exec('INSERT INTO t VALUES(1)'))).toThrow('磁盘已满');
+	expect(db.isTransaction).toBe(false);
 });
