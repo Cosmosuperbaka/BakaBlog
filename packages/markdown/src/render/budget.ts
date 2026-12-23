@@ -1,4 +1,4 @@
-import type { Literal, Nodes, Root } from 'mdast';
+import type { Nodes, Root } from 'mdast';
 import type { Processor } from 'unified';
 import { nestedTag } from './html.ts';
 import type { Construct, TokenType as Token } from './syntax.ts';

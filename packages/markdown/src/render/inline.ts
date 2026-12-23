@@ -1,6 +1,6 @@
 import type { ElementContent as Child, Element, Text } from 'hast';
 import { h } from 'hastscript';
-import type { Literal, PhrasingContent, Root } from 'mdast';
+import type { PhrasingContent, Root } from 'mdast';
 import { htmlFlow } from 'micromark-core-commonmark';
 import type { Processor } from 'unified';
 import type { Point } from 'unist';
