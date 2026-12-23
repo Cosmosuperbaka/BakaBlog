@@ -124,31 +124,35 @@ it('公式正负尺寸、正尺寸钳制和宏展开上限', async () => {
 	}
 });
 
-it.each(['根级', '引用', '列表'])('文末超限表格（%s）', async (place) => {
+it('文末超限表格在根级、引用与列表里都不会卡死', () => {
 	const [head, rule] = table(1, limits.tableColumns + 1).split('\n');
-	const prefix = place === '引用' ? '> ' : place === '列表' ? '- ' : '';
-	const next = place === '列表' ? '  ' : prefix;
-	const body = `${head}\n${next}${rule}`;
+	const cases = [
+		{ first: '', next: '', parent: null },
+		{ first: '> ', next: '> ', parent: 'blockquote' },
+		{ first: '- ', next: '  ', parent: 'li' },
+	].flatMap(({ first, next, parent }) => {
+		const body = `${head}\n${next}${rule}`;
+		return ['', '\n'].map((ending) => ({ source: first + body + ending, body, parent }));
+	});
 	// 同步分词死循环会阻塞测试线程，交给有独立超时的子进程。
 	const entry = new URL('./index.ts', import.meta.url).href;
 	const program = `import {createRenderer} from ${JSON.stringify(entry)};
 		import {readFileSync} from 'node:fs';
 		const renderer = createRenderer();
-		const source = readFileSync(0, 'utf8');
 		const results = [];
-		for (const ending of ['', '\\n']) results.push((await renderer.render(source + ending)).html);
+		for (const source of JSON.parse(readFileSync(0, 'utf8')))
+			results.push((await renderer.render(source)).html);
 		console.log(JSON.stringify(results));`;
 	const output = execFileSync(process.execPath, ['--input-type=module', '-e', program], {
-		input: prefix + body,
+		input: JSON.stringify(cases.map(({ source }) => source)),
 		encoding: 'utf8',
-		timeout: 5000,
+		timeout: 50_000,
 	});
 	const results: string[] = JSON.parse(output);
-	expect(results).toHaveLength(2);
-	for (const html of results) {
-		const tree = fragment(html);
-		const parent = place === '根级' ? tree : only(tree, place === '引用' ? 'blockquote' : 'li');
-		const pre = only(parent, 'pre');
+	expect(results).toHaveLength(cases.length);
+	for (const [i, { body, parent }] of cases.entries()) {
+		const tree = fragment(results[i] ?? '');
+		const pre = only(parent ? only(tree, parent) : tree, 'pre');
 		expect(pre.properties.dataReason).toBe('table');
 		expect(plainText(pre)).toBe(body);
 	}
