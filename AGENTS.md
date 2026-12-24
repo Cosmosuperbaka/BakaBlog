@@ -54,6 +54,6 @@
 
 ## 验证
 
-`pnpm verify` 依次跑静态检查、类型检查、单元测试、流程测试、构建；可加步骤名只跑一部分，例如 `pnpm verify typecheck test`。
+`pnpm verify` 依次跑静态检查、类型检查、单元测试、流程测试、构建；可加步骤名只跑一部分，例如 `pnpm verify typecheck test`。推送到 `master` 与拉取请求时由 `.github/workflows/verify.yml` 再跑一遍，另外构建并启动一次 CMS 镜像。
 
 流程测试用机器上装好的 Chrome，单跑是 `pnpm e2e`。跑完会删掉前台的产物：那是连着临时 CMS 的，不能拿去部署。

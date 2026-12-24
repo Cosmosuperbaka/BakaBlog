@@ -1,0 +1,68 @@
+name: 验证
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+# 同一分支有了新的推送，旧的就不用跑完。
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: 检查、测试与构建
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: 安装 pnpm
+        id: pnpm
+        run: |
+          npm install --global "$(node -p "require('./package.json').packageManager")"
+          echo "store=$(pnpm store path)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: ${{ steps.pnpm.outputs.store }}
+          key: pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-
+      # 源字体有几十兆，裁好的子集也要算一阵。
+      - uses: actions/cache@v6
+        with:
+          path: packages/design/.cache
+          key: fonts-${{ hashFiles('packages/design/fonts/*.ts') }}
+          restore-keys: fonts-
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm verify
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: 流程测试记录
+          path: apps/e2e/test-results
+          if-no-files-found: ignore
+
+  image:
+    name: CMS 镜像
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build --file apps/cms/Dockerfile --tag bakablog-cms .
+      # 构建成功不等于能用：起一个，等它应答，再确认管理界面在里面。
+      - name: 启动并应答
+        run: |
+          docker run --detach --name cms --publish 3000:3000 \
+            --env CMS_ORIGIN=https://cms.example.com \
+            --env "CMS_PASSWORD_HASH=scrypt:32768:8:3:$(printf '0%.0s' {1..32}):$(printf '0%.0s' {1..128})" \
+            bakablog-cms
+          curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 1 http://localhost:3000/api/auth/session
+          curl --fail --silent --show-error http://localhost:3000/ | grep --quiet '<script'
+      - run: docker logs cms
+        if: always()

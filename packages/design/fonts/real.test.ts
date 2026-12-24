@@ -17,12 +17,14 @@ import { describe, expect, test } from 'vitest';
 import { prepareFace } from './assets.ts';
 import { common, points } from './charset.ts';
 import { type Face, faces, styles } from './faces.ts';
-import { baseChars, buildSubsets, type SubsetSpec } from './index.ts';
+import { baseChars, buildSubsets, ensureSources, type SubsetSpec } from './index.ts';
 import { sample, sampleUsage } from './sample.ts';
 import { defaultCache, digest, sourcePath } from './sources.ts';
 
 const chinese = faces.filter((f) => !f.whole);
 const mono = faces.find((f) => f.id === 'mono-400') as Face;
+// 平时没下过源字体就跳过，不为跑测试联网；CI 里先下好，一次都不漏。
+if (process.env.CI) await ensureSources();
 const missing = chinese
 	.filter((f) => !existsSync(sourcePath(f, defaultCache)))
 	.map((f) => f.source);
