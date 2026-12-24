@@ -11,6 +11,7 @@ import Notice from '../components/ui/Notice.svelte';
 import Skeleton from '../components/ui/Skeleton.svelte';
 import Tabs from '../components/ui/Tabs.svelte';
 import Waiting from '../components/ui/Waiting.svelte';
+import ClearDialog from '../components/visits/ClearDialog.svelte';
 import Figures from '../components/visits/Figures.svelte';
 import PageTable from '../components/visits/PageTable.svelte';
 import Ranking from '../components/visits/Ranking.svelte';
@@ -28,6 +29,7 @@ const { task } = model;
 const report = $derived(model.report);
 /** 眼前的数字还不是选中的那一段，或者正在重读。 */
 const stale = $derived(task.busy || report?.range !== model.range);
+let clearing = $state(false);
 
 onMount(() => {
 	void model.load();
@@ -136,10 +138,14 @@ const sources = $derived(
 				<EmptyState {...nobody} />
 			{/if}
 			{#if report.since}
-				<p class="foot">同一天里同一个人只算一位。爬虫和登录过后台的浏览器不算。</p>
+				<div class="foot">
+					<p>同一天里同一个人只算一位。爬虫和登录过后台的浏览器不算。</p>
+					<Button variant="ghost" size="sm" onclick={() => (clearing = true)}>删除一段时间的记录</Button>
+				</div>
 			{/if}
 			{#if task.busy}<span class="progress"><Waiting size="100%" /></span>{/if}
 		</div>
+		{#if report.since}<ClearDialog bind:open={clearing} {model} since={report.since} from={report.from} to={report.to} />{/if}
 	{:else if !task.error}
 		<Skeleton block="22rem" rows={4} label="正在读取访问记录" />
 	{/if}
@@ -191,9 +197,18 @@ const sources = $derived(
 		gap: var(--s-6);
 	}
 	.foot {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: var(--s-2) var(--s-5);
 		color: var(--ink-soft);
 		font-size: var(--fs--2);
 		text-wrap: pretty;
+	}
+	/* 无框的按钮四周留着空，让字和左右两边的线对齐。 */
+	.foot :global(button) {
+		margin-inline: calc(-1 * var(--ctl-px));
 	}
 	@media (width < 80rem) {
 		.columns {

@@ -4,6 +4,7 @@ import type { SiteSettings, VisitRange, VisitReport } from '@bakablog/contract';
 import { flushSync, mount, tick, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { rebuild } from '../components/system/rebuild.ts';
+import { toaster } from '../components/ui/overlays.svelte.ts';
 import { ApiError } from '../lib/api.ts';
 import { admin, api } from '../lib/app.ts';
 import Visits from '../pages/Visits.svelte';
@@ -507,12 +508,59 @@ it('一条记录也没有时，不管看哪一段都说还没有人来过，直�
 	await show({ ...nothing, since: null });
 	expect(words('.empty')[0]).toContain('还没有人来过');
 	expect(words('button')).not.toContain('看全部');
+	expect(document.body.textContent).not.toContain('删除一段时间的记录');
 	button('重新构建前台').click();
 	expect(rebuild).toHaveBeenCalledOnce();
 	await unmount(app as object);
 	place.hooked = false;
 	await show({ ...nothing, since: null });
 	expect(words('button')).not.toContain('重新构建前台');
+});
+
+const field = (name: string) => all(`input[name="${name}"]`)[0] as HTMLInputElement;
+function fill(name: string, value: string) {
+	field(name).value = value;
+	field(name).dispatchEvent(new Event('input', { bubbles: true }));
+	flushSync();
+}
+it('删一段时间的记录：先填上眼前这一段，删完重读报表', async () => {
+	await show({ ...full, since: '2026-12-20' });
+	button('删除一段时间的记录').click();
+	flushSync();
+	expect([field('from').value, field('to').value]).toEqual(['2026-12-20', '2026-12-25']);
+	expect([field('from').min, field('to').max]).toEqual(['2026-12-20', '2026-12-25']);
+	expect(words('dialog a, dialog button')).toEqual(['下载一份备份', '取消', '删除这 6 天', '']);
+	fill('from', '2026-12-24');
+	const clear = vi.fn(async () => ({ removed: 3 }));
+	Object.assign(api, { visitClear: clear });
+	read.mockClear();
+	button('删除这 2 天').click();
+	await settled();
+	expect(clear).toHaveBeenCalledWith({ from: '2026-12-24', to: '2026-12-25' });
+	expect(all('dialog')[0]?.hasAttribute('open')).toBe(false);
+	expect(read).toHaveBeenCalledOnce();
+	expect(toaster.items.at(-1)?.message).toBe('删掉了 3 次打开');
+});
+
+it('没删成时框还开着，写明是哪里不对，报表不动', async () => {
+	await show();
+	button('删除一段时间的记录').click();
+	flushSync();
+	fill('from', '2026-12-26');
+	Object.assign(api, {
+		visitClear: () =>
+			Promise.reject(
+				new ApiError(400, 'invalid_input', '字段不合规', { to: '结束日期不能早于开始日期' }),
+			),
+	});
+	read.mockClear();
+	button('删除').click();
+	await vi.waitFor(() => {
+		flushSync();
+		expect(words('dialog .error')).toEqual(['结束日期不能早于开始日期']);
+	});
+	expect(all('dialog')[0]?.hasAttribute('open')).toBe(true);
+	expect(read).not.toHaveBeenCalled();
 });
 
 it('这一段没有、前一段有时，留着大数字作比较', async () => {

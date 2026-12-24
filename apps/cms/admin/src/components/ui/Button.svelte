@@ -164,8 +164,8 @@ const classes = $derived(
 	}
 
 	.sm {
+		--ctl-px: 0.625rem;
 		block-size: var(--ctl-h-sm);
-		padding-inline: 0.625rem;
 		font-size: var(--fs--1);
 	}
 	.only {
