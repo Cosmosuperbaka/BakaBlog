@@ -227,7 +227,7 @@ it.each([
 	});
 });
 
-it.each([404, 500])('媒体库回 %i：确实没有的图跳过并说明，别的失败仍然中断构建', async (status) => {
+it.each([404, 403])('媒体库回 %i：确实没有的图跳过并说明，别的失败仍然中断构建', async (status) => {
 	const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 	const server = createServer((_, response) => response.writeHead(status).end());
 	server.listen(0, '127.0.0.1');
@@ -249,7 +249,7 @@ it.each([404, 500])('媒体库回 %i：确实没有的图跳过并说明，别�
 		if (status === 404) {
 			expect(await result).toEqual([]);
 			expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('海.png'));
-		} else await expect(result).rejects.toThrow('HTTP 500');
+		} else await expect(result).rejects.toThrow('HTTP 403');
 	} finally {
 		server.close();
 		warn.mockRestore();

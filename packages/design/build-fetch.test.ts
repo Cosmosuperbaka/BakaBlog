@@ -10,7 +10,7 @@ it('小写 HTTPS 代理为空时优先选大写变量，两个协议各走自己
 	const targets: string[] = [];
 	const http = createServer((request, response) => {
 		targets.push(`甲 ${request.url}`);
-		response.writeHead(502).end();
+		response.writeHead(403).end();
 	});
 	const https = createServer();
 	const env = process.env;
@@ -36,7 +36,7 @@ it('小写 HTTPS 代理为空时优先选大写变量，两个协议各走自己
 		};
 		const { buildFetch } = await import('./build-fetch.ts');
 		const signal = AbortSignal.timeout(3000);
-		expect((await buildFetch('http://example.com/', { signal })).status).toBe(502);
+		expect((await buildFetch('http://example.com/', { signal })).status).toBe(403);
 		await expect(buildFetch('https://example.com/', { signal })).rejects.toThrow();
 		expect(targets).toEqual(['甲 http://example.com/', '乙 example.com:443']);
 	} finally {
@@ -74,6 +74,38 @@ it('本机 CMS 直连，重定向到外部后经过代理，代理失败不改�
 		expect(targets).toEqual(['example.com:443']);
 	} finally {
 		vi.unstubAllEnvs();
+		server.closeAllConnections();
+		server.close();
+	}
+});
+
+it('断线与服务器一时出错时再试；一直出错就交出最后的回应，改数据的请求只发一次', async () => {
+	const seen: string[] = [];
+	const server = createServer((request, response) => {
+		const { url = '', method } = request;
+		seen.push(`${method} ${url}`);
+		const times = seen.filter((item) => item.endsWith(url)).length;
+		if (url === '/drop' && times === 1) request.socket.destroy();
+		else if (url === '/busy' && times === 1) response.writeHead(503).end();
+		else if (url === '/down') response.writeHead(500).end('坏了');
+		else response.end('好了');
+	});
+	server.listen(0, '127.0.0.1');
+	await once(server, 'listening');
+	try {
+		const address = server.address();
+		if (!address || typeof address === 'string') throw new Error('测试服务没有端口');
+		const { downloader } = await import('./build-fetch.ts');
+		const get = async (path: string, init?: RequestInit) => {
+			seen.length = 0;
+			const response = await downloader(1)(`http://127.0.0.1:${address.port}${path}`, init);
+			return [response.status, await response.text(), seen.length];
+		};
+		expect(await get('/drop')).toEqual([200, '好了', 2]);
+		expect(await get('/busy')).toEqual([200, '好了', 2]);
+		expect(await get('/down')).toEqual([500, '坏了', 4]);
+		expect(await get('/down', { method: 'POST' })).toEqual([500, '坏了', 1]);
+	} finally {
 		server.closeAllConnections();
 		server.close();
 	}
