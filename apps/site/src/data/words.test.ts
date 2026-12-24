@@ -3,7 +3,8 @@ import { expect, it } from 'vitest';
 import { hyphenated, phrased } from './words.ts';
 
 it('短文字只在词界留折行点，去掉它们就是转义过的原文', () => {
-	expect(phrased('给博客写一个排版引擎')).toBe('给<wbr>博客<wbr>写<wbr>一个<wbr>排版<wbr>引擎');
+	// 介词跟着后面的词，不单独留在行尾。
+	expect(phrased('给博客写一个排版引擎')).toBe('给博客<wbr>写<wbr>一个<wbr>排版<wbr>引擎');
 	const text = '用 <wbr> 写 A&B，再看“结果”。';
 	expect(phrased(text).replaceAll('<wbr>', '')).toBe('用 &lt;wbr&gt; 写 A&amp;B，再看“结果”。');
 	// 标点跟着前面的词，开引号跟着后面的词。

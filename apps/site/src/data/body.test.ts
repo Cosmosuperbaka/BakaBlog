@@ -78,7 +78,7 @@ it('关于页拆成引文与左题右文的几节，标题前的内容不丢', (
 
 it('标题与图注只在词界留折行点，代码与网址不动', () => {
 	expect(decoratePost('<h2 id="a">给博客写<code>排版引擎</code>和说明</h2>')).toContain(
-		'<h2 id="a" data-phrases="">给<wbr>博客<wbr>写<code>排版引擎</code>和<wbr>说明',
+		'<h2 id="a" data-phrases="">给博客<wbr>写<code>排版引擎</code>和说明',
 	);
 	expect(decoratePost('<figure><figcaption>长沙的傍晚</figcaption></figure>')).toBe(
 		'<figure><figcaption data-phrases="">长沙的<wbr>傍晚</figcaption></figure>',
