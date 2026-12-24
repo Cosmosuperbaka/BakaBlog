@@ -1,7 +1,7 @@
 import { test as base, expect, type Page } from '@playwright/test';
 import { buildSite, type Environment } from './environment.ts';
 
-const environment: Environment = JSON.parse(process.env.E2E_ENVIRONMENT ?? '{}');
+export const environment: Environment = JSON.parse(process.env.E2E_ENVIRONMENT ?? '{}');
 
 export { expect };
 /** 用这枚令牌取内容，重新构建前台；不给就用现成的一枚。 */

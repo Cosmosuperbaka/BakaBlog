@@ -6,7 +6,7 @@ import tokens from '@bakablog/design/tokens.css?raw';
 import mathStyle from 'katex/dist/katex.min.css?url';
 import Footer from '../components/Footer.astro';
 import Masthead from '../components/Masthead.astro';
-import { buildHead, getData, jsonLd, urls } from '../data/index.ts';
+import { buildHead, getData, jsonLd, urls, type VisitTarget } from '../data/index.ts';
 
 interface Props {
 	url: string;
@@ -17,6 +17,7 @@ const { site } = data;
 const { url } = Astro.props;
 const info = data.pageInfo(url);
 const head = buildHead(data, info);
+const visit: VisitTarget | null = data.visits && { ...data.visits, page: info.visit };
 /** 手机浏览器的顶栏跟着纸色走；读者手动换昼夜时由 scripts/shell.ts 改。 */
 const [, day, night] = /--paper: light-dark\((.+?), (.+?)\)/u.exec(tokens) ?? [];
 /*
@@ -83,7 +84,7 @@ e.viewTransition.finished.finally(()=>name(tied,''));
 		{Astro.props.math && <link rel="stylesheet" href={mathStyle} />}
 		<slot name="head" />
 	</head>
-	<body>
+	<body data-visit={visit ? JSON.stringify(visit) : undefined}>
 		<a class="ui-skip" href="#ui-main">跳到正文</a>
 		<div class="ui-page">
 			<Masthead url={url} />
@@ -99,5 +100,8 @@ e.viewTransition.finished.finally(()=>name(tied,''));
 
 			void startTypeset();
 		</script>
+		{visit && <script>
+			import '../scripts/report.ts';
+		</script>}
 	</body>
 </html>

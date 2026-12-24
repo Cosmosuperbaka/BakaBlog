@@ -1,7 +1,13 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildPath, type ExportSnapshot, floors } from '@bakablog/contract';
+import {
+	buildPath,
+	type ExportSnapshot,
+	floors,
+	maxVisitSeconds,
+	visitPageSchema,
+} from '@bakablog/contract';
 import { XMLParser } from 'fast-xml-parser';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { buildFixture } from '../../fixtures/build.ts';
@@ -260,6 +266,26 @@ it('CMS 收这个前台的投稿、站点与单篇开关都打开时才能提交
 	expect(closed.post('sea').discussion.endpoint).toBeNull();
 	expect(closed.post('sea').discussion.floors).toHaveLength(2);
 	expect(closed.friendApply).toEqual({ enabled: false, endpoint: null });
+});
+
+it('设置开着、CMS 也收这个前台时才统计，每一页都知道自己算哪一页', () => {
+	const cms = 'https://cms.example.com';
+	const submissions = { origin: cms, readerOrigin: origin };
+	expect(data.visits).toBeNull();
+	expect(createData({ ...content, submissions }).visits).toEqual({
+		start: `${cms}/api/public/visits`,
+		progress: `${cms}/api/public/visits/:id`,
+		most: maxVisitSeconds,
+	});
+	const elsewhere = { ...submissions, readerOrigin: 'https://www.example.com' };
+	expect(createData({ ...content, submissions: elsewhere }).visits).toBeNull();
+	const site = { ...content.site, analytics: false };
+	expect(createData({ ...content, submissions, site }).visits).toBeNull();
+	for (const { url, visit } of data.routes) {
+		if (visit.kind === 'missing') expect(url).toBe(urls.notFound);
+		else expect(visitPageSchema.parse(visit)).toEqual(visit);
+	}
+	expect(data.pageInfo('/posts/sea/').visit).toEqual({ kind: 'post', slug: 'sea' });
 });
 
 it('每类页面的 head 有绝对地址、分享图和结构化数据，文章使用内容修改时间', () => {

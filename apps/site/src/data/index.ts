@@ -7,7 +7,7 @@ export type { ImageView } from './images.ts';
 export { picture } from './pictures.ts';
 export type { PostItem } from './render.ts';
 export { absolute, urls } from './urls.ts';
-export type { Discussion, PostView, SiteData } from './views.ts';
+export type { Discussion, PostView, SiteData, VisitTarget } from './views.ts';
 
 let data: SiteData | undefined;
 export function getData() {

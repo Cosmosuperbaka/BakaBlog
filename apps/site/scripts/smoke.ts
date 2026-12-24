@@ -29,6 +29,7 @@ for (const url of paths) {
 	assert.match(html, /property="og:image"/u, url);
 	const tree = fromHtml(html);
 	const styles: string[] = [];
+	const scripts: string[] = [];
 	let math = false;
 	let prose = false;
 	visit(tree, 'element', ({ tagName, properties }) => {
@@ -54,6 +55,7 @@ for (const url of paths) {
 				`${url} 加载了非派生资源：${properties.src}`,
 			);
 			assert.ok(existsSync(builtFile(properties.src)), properties.src);
+			if (tagName === 'script') scripts.push(read(properties.src));
 		}
 		if (typeof properties.srcSet === 'string') {
 			for (const candidate of properties.srcSet.split(',')) {
@@ -62,6 +64,13 @@ for (const url of paths) {
 			}
 		}
 	});
+	// 不统计时，页面里既没有上报的脚本，也没有上报的地址。
+	assert.equal(html.includes('data-visit='), Boolean(data.visits), url);
+	assert.equal(
+		scripts.some((script) => script.includes('globalPrivacyControl')),
+		Boolean(data.visits),
+		`${url} 的上报脚本与设置不符`,
+	);
 	for (const match of html.matchAll(/<style\b[^>]*>(.*?)<\/style>/gsu)) styles.push(match[1] ?? '');
 	// 换页过渡的开关排到样式表后面，过渡就会时有时无，肉眼很难发现。
 	const opened = html.indexOf('@view-transition');
