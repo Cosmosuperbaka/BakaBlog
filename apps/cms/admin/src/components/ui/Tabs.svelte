@@ -74,4 +74,12 @@ let {
 	.count {
 		font-weight: 400;
 	}
+	@media (forced-colors: active) {
+		.on:not(:focus-visible) {
+			outline: 0;
+		}
+		.on::after {
+			background-color: Highlight;
+		}
+	}
 </style>

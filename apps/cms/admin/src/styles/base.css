@@ -122,6 +122,19 @@ textarea {
 	background-color: var(--red-wash);
 }
 
+/* 系统的强制配色会把底色一概抹掉，眼前的、选中的那一项改用框线标出来。组件另有认法的自己盖过去。 */
+@media (forced-colors: active) {
+	:where(
+		[aria-current]:not([aria-current="false"]),
+		[aria-pressed="true"],
+		[aria-selected="true"],
+		:has(> input[type="radio"]:checked)
+	) {
+		outline: 2px solid Highlight;
+		outline-offset: -2px;
+	}
+}
+
 /* 等宽：编号、地址、令牌前缀、字节数这类要对齐的东西。 */
 code,
 kbd,

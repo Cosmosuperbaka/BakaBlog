@@ -19,4 +19,11 @@ let { of }: { of: number } = $props();
 		animation: ui-draw var(--t-rise) var(--ease-slide) backwards;
 		transition: scale var(--t-3) var(--ease-slide);
 	}
+	/* 系统的强制配色会把底色一概抹掉，画出来的线要自己留住。 */
+	@media (forced-colors: active) {
+		.share {
+			forced-color-adjust: none;
+			background-color: CanvasText;
+		}
+	}
 </style>
