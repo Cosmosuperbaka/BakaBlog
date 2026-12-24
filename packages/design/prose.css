@@ -1094,7 +1094,9 @@
 	}
 }
 
-/* 横滑的块在还有内容的那一侧渐隐，滑到头就收掉；滑不动的块没有滚动进度，动画不生效。 */
+/* 横滑的块在还有内容的那一侧渐隐，滑到头就收掉。
+ * 滑不动的块没有滚动进度，动画不生效，渐变缺了方向，整条遮罩作废：遮罩会裁掉边线外侧不满一个
+ * 像素的部分，用不上就不加。 */
 @property --prose-fade-start {
 	syntax: "<length>";
 	inherits: false;
@@ -1107,26 +1109,32 @@
 }
 @keyframes prose-fade {
 	from {
+		--prose-fade-to: 90deg;
 		--prose-fade-end: 2rem;
 	}
 	12%,
 	88% {
+		--prose-fade-to: 90deg;
 		--prose-fade-start: 2rem;
 		--prose-fade-end: 2rem;
 	}
 	to {
+		--prose-fade-to: 90deg;
 		--prose-fade-start: 2rem;
 	}
 }
 @supports (animation-timeline: scroll(self inline)) {
 	.prose :is(.md-table, .md-math, .md-mermaid) {
 		mask-image: linear-gradient(
-			to right,
+			var(--prose-fade-to),
 			transparent,
 			#000 var(--prose-fade-start) calc(100% - var(--prose-fade-end)),
 			transparent
 		);
-		animation: prose-fade linear both;
+		/* 逐项写：写成 animation 简写，压缩时会把时间线并进去，浏览器不认，整条失效。 */
+		animation-name: prose-fade;
+		animation-timing-function: linear;
+		animation-fill-mode: both;
 		animation-timeline: scroll(self inline);
 	}
 }

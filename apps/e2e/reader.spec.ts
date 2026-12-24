@@ -72,6 +72,23 @@ test('复制到的代码和页面上的一字不差', async ({ page, context }) 
 	);
 });
 
+test('手机上宽表格横着滑，还有内容的那一侧淡出去', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 800 });
+	await page.goto(article);
+	const table = page.locator('.md-table').first();
+	/** 样式压缩以后动画还在不在，只有在构建出来的页面里才看得出。 */
+	const faded = () =>
+		table.evaluate((element) => {
+			const { maskImage } = getComputedStyle(element);
+			return { left: maskImage.includes(') 32px'), right: maskImage.includes('100% - 32px') };
+		});
+	await expect.poll(faded).toEqual({ left: false, right: true });
+	await table.evaluate((element) => element.scrollTo(element.scrollWidth, 0));
+	await expect.poll(faded).toEqual({ left: true, right: false });
+	// 滑不动的不加遮罩，遮罩会裁掉边线。
+	await expect(page.locator('.md-math').first()).toHaveCSS('mask-image', 'none');
+});
+
 test('没有脚本也读得完，用不了的按钮不摆出来', async ({ browser }) => {
 	const page = await browser.newPage({ javaScriptEnabled: false });
 	await page.goto(article);
