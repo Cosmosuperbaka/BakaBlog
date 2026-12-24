@@ -76,6 +76,11 @@ it('启动配置写错时说清楚是哪一项，不把钩子地址写进错误�
 		trustedProxyHops: 1,
 		hookOrigins: ['https://a.example.com', 'https://b.example.com:8443'],
 	});
+	const platform = { CMS_DEPLOY_HOOK_TOKEN: 'build-token', CMS_DEPLOY_HOOK_BODY: '{"ref":"main"}' };
+	expect(configuration({ ...base, ...platform }, 80)).toMatchObject({
+		hookToken: 'build-token',
+		hookBody: '{"ref":"main"}',
+	});
 	for (const [env, message] of [
 		[{}, 'CMS_PASSWORD_HASH'],
 		[{ ...base, NODE_ENV: 'production' }, 'CMS_ORIGIN'],
@@ -85,6 +90,8 @@ it('启动配置写错时说清楚是哪一项，不把钩子地址写进错误�
 		[{ ...live, CMS_DEPLOY_HOOK_ORIGINS: 'https://a.example.com,secret' }, '第 2 项不是网站来源'],
 		[{ ...live, CMS_DEPLOY_HOOK_ORIGINS: 'https://a.example.com/secret' }, '第 1 项不是网站来源'],
 		[{ ...live, CMS_DEPLOY_HOOK_ORIGINS: 'http://a.example.com' }, '第 1 项要用 https'],
+		[{ ...live, CMS_DEPLOY_HOOK_TOKEN: 'secret\n' }, 'CMS_DEPLOY_HOOK_TOKEN'],
+		[{ ...live, CMS_DEPLOY_HOOK_BODY: 'ref=secret' }, 'CMS_DEPLOY_HOOK_BODY 不是 JSON'],
 	] as const) {
 		expect(() => configuration(env, 80)).toThrow(message);
 		expect(() => configuration(env, 80)).not.toThrow('secret');

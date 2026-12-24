@@ -55,6 +55,31 @@ it('只有会话能配置钩子，触发受来源限制并记录成功与失败'
 	});
 	expect(init?.body).toBeUndefined();
 });
+it('平台要令牌和参数时随钩子一起发，设置和部署记录里都不出现令牌', async () => {
+	const hookToken = 'build-token';
+	const hookBody = '{"ref":"master"}';
+	const upstream = vi
+		.fn<typeof fetch>()
+		.mockResolvedValueOnce(new Response(null, { status: 204 }))
+		.mockResolvedValueOnce(new Response(hookToken, { status: 401 }));
+	const f = await fixture({ hookOrigins: [origin], hookToken, hookBody }, { fetch: upstream });
+	await f.login();
+	const saved = await success(
+		c.deploySettingsSchema,
+		f.request('deploySettingsUpdate', { data: settings }),
+	);
+	const sent = await success(c.deployRecordSchema, f.request('deployTrigger'));
+	expect(sent).toMatchObject({ ok: true, httpStatus: 204 });
+	expect(upstream.mock.calls[0]?.[1]).toMatchObject({
+		method: 'POST',
+		headers: { authorization: `Bearer ${hookToken}`, 'content-type': 'application/json' },
+		body: hookBody,
+	});
+	const refused = await success(c.deployRecordSchema, f.request('deployTrigger'));
+	expect(refused).toMatchObject({ ok: false, httpStatus: 401 });
+	expect(refused.message).toContain('地址或令牌可能已经失效');
+	expect(JSON.stringify([saved, sent, refused])).not.toContain(hookToken);
+});
 it('提交后合并公开变更，失败保留待部署状态，新变更不会被在途请求覆盖', async () => {
 	const jobs = new Set<() => Promise<void>>();
 	const upstream = vi

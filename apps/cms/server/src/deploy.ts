@@ -12,10 +12,10 @@ const passing = (status: number | null) =>
 	status === null || status === 408 || status === 429 || status >= 500;
 
 /** 平台的回话与异常里可能带着完整的钩子地址，只按状态码给出固定的说法。 */
-function refusal(status: number | null, retry: number | undefined) {
+function refusal(status: number | null, retry: number | undefined, withToken: boolean) {
 	const later = retry === undefined ? '' : `，${retry} 分钟后自动再试`;
 	if (status === null) return later ? `没有连上平台${later}` : '没有连上平台，检查网络与钩子地址';
-	if (!passing(status)) return '平台没有接受，钩子地址可能已经失效';
+	if (!passing(status)) return `平台没有接受，钩子地址${withToken ? '或令牌' : ''}可能已经失效`;
 	return `平台${status >= 500 ? '那边出了错' : '正忙'}${later || '，稍后再试'}`;
 }
 
@@ -33,6 +33,8 @@ interface Request {
 
 export function deployments(deps: Dependencies, store: Documents) {
 	const { db } = deps;
+	/** 有的平台要带令牌和参数才肯构建。它们由运维写在环境变量里，不进数据库，也就不进备份。 */
+	const { hookToken, hookBody } = deps.config;
 	const settings = () => store.deploySettings.get('deploy');
 	const readProgress = db.prepare(
 		'SELECT generation,published,delivered_publication,last_actor,last_trigger FROM deploy_progress WHERE id=1',
@@ -78,6 +80,11 @@ export function deployments(deps: Dependencies, store: Documents) {
 				const response = await deps.fetch(url, {
 					method: 'POST',
 					redirect: 'error',
+					headers: {
+						...(hookBody && { 'content-type': 'application/json' }),
+						...(hookToken && { authorization: `Bearer ${hookToken}` }),
+					},
+					...(hookBody && { body: hookBody }),
 					signal: AbortSignal.any([AbortSignal.timeout(10_000), stopping.signal]),
 				});
 				httpStatus = response.status;
@@ -99,7 +106,7 @@ export function deployments(deps: Dependencies, store: Documents) {
 			message: ok
 				? '平台已接受请求'
 				: url
-					? refusal(httpStatus, retry)
+					? refusal(httpStatus, retry, Boolean(hookToken))
 					: '钩子地址不在运维允许的来源里，没有发出',
 			createdAt: deps.now().toISOString(),
 		};

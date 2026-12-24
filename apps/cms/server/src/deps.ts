@@ -26,6 +26,8 @@ export interface Dependencies {
 		commentPendingLimit?: number;
 		staticDir?: string;
 		hookOrigins?: readonly string[];
+		hookToken?: string;
+		hookBody?: string;
 		passwordHash: string;
 		origin: string;
 		production: boolean;

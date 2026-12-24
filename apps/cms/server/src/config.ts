@@ -1,5 +1,14 @@
 import type { Dependencies } from './deps.ts';
 
+function isJson(value: string) {
+	try {
+		JSON.parse(value);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
 /** 从环境变量读出配置。写错的在启动时就说清楚是哪一项，不带着错的设置跑起来。 */
 export function configuration(env: NodeJS.ProcessEnv, port: number): Dependencies['config'] {
 	const production = env.NODE_ENV === 'production';
@@ -22,6 +31,11 @@ export function configuration(env: NodeJS.ProcessEnv, port: number): Dependencie
 			);
 		if (production && !item.startsWith('https:')) throw new Error(`${problem}要用 https`);
 	}
+	const { CMS_DEPLOY_HOOK_TOKEN: hookToken, CMS_DEPLOY_HOOK_BODY: hookBody } = env;
+	if (hookToken && !/^[\x21-\x7e]+$/u.test(hookToken))
+		throw new Error('CMS_DEPLOY_HOOK_TOKEN 里混进了空格、换行或中文，检查是不是粘贴错了');
+	if (hookBody && !isJson(hookBody))
+		throw new Error('CMS_DEPLOY_HOOK_BODY 不是 JSON，要写成 {"ref":"master"} 这样');
 	return {
 		...(env.CMS_READER_ORIGIN && { readerOrigin: env.CMS_READER_ORIGIN }),
 		...(env.CMS_COMMENT_HASH_KEY && { commentHashKey: env.CMS_COMMENT_HASH_KEY }),
@@ -33,6 +47,8 @@ export function configuration(env: NodeJS.ProcessEnv, port: number): Dependencie
 		origin: env.CMS_ORIGIN || `http://localhost:${port}`,
 		production,
 		hookOrigins,
+		...(hookToken && { hookToken }),
+		...(hookBody && { hookBody }),
 		...(env.CMS_ADMIN_DIST && { staticDir: env.CMS_ADMIN_DIST }),
 		...(env.CMS_MAX_UPLOAD_BYTES && { maxUploadBytes: Number(env.CMS_MAX_UPLOAD_BYTES) }),
 	};
