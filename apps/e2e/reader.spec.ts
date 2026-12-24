@@ -48,6 +48,20 @@ test('换成夜间，别的页面和下次打开都记得', async ({ page }) => 
 	await expect.poll(paper).toBe(day);
 });
 
+test('读到一半刷新，直接停在原处，不先落到别处再跳回来', async ({ page }) => {
+	await page.addInitScript(() => {
+		const seen: number[] = [];
+		addEventListener('scroll', () => seen.push(Math.round(scrollY)));
+		Object.assign(window, { seen });
+	});
+	await page.goto('/posts/sampler/');
+	const seen = () => page.evaluate(() => (window as unknown as { seen: number[] }).seen);
+	await page.evaluate(() => scrollTo({ top: 3000, behavior: 'instant' }));
+	await expect.poll(seen).toEqual([3000]);
+	await page.reload();
+	await expect.poll(seen).toEqual([3000]);
+});
+
 test('代码里的空行也占满一行，行号不挤在一起', async ({ page }) => {
 	await page.goto('/posts/sampler/');
 	const lines = page.getByRole('figure', { name: 'TypeScript' }).locator('.line');

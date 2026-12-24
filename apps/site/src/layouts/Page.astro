@@ -59,6 +59,8 @@ e.viewTransition.finished.finally(()=>name(tied,''));
 		<script is:inline data-early set:html={early} />
 		{/* 换页过渡的开关必须赶在所有样式表之前：写在外链样式里时，别的样式先到，浏览器就当作没开，过渡会随机丢掉。 */}
 		<style is:inline>@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }</style>
+		{/* 刷新时 Chrome 拿还没套上样式的版面去找上次读到的那一段，会先落到别处再跳回来。先不找，照记下的位置恢复，脚本起来后再打开。 */}
+		<style is:inline>html { overflow-anchor: none; }</style>
 		<title>{head.title}</title>
 		<meta name="description" content={head.description} />
 		<meta name="author" content={site.author.name} />

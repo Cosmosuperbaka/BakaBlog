@@ -83,8 +83,8 @@ a:hover {
 	color: var(--red);
 }
 @media (prefers-reduced-motion: no-preference) {
-	/* 页内跳转滑过去，看得出从哪里到了哪里。 */
-	html {
+	/* 点了页内的链接滑过去，看得出从哪里到了哪里。记号由 scripts/shell.ts 加上。 */
+	html[data-glide] {
 		scroll-behavior: smooth;
 	}
 }
