@@ -113,7 +113,31 @@ export function watch(root: Root, selector: string, engine: Engine) {
 		intersection.observe(element);
 		resize.observe(element);
 	}
+	/**
+	 * 赶在画出来之前排好，不先闪一下浏览器自己排的样子：不多时一次读写，多了只先排首屏附近，
+	 * 其余仍由观察器分批处理。首次交叉通知可能晚许多帧，已处理的块收到时只更新远近。
+	 */
+	function prompt(elements: readonly HTMLElement[]) {
+		const ready: HTMLElement[] = [];
+		const short = elements.length <= firstBatch;
+		let remaining = 4096;
+		for (const element of elements) {
+			const item = managed.get(element);
+			const box = element.getBoundingClientRect();
+			if (!item || !box.width || !box.height) continue;
+			const near = box.bottom >= -margin && box.top <= window.innerHeight + margin;
+			if (!short && !near) continue;
+			const length = element.textContent.length;
+			if (length > remaining) continue;
+			remaining -= length;
+			item.near = near;
+			ready.push(element);
+			if (!remaining || ready.length >= firstBatch) break;
+		}
+		if (ready.length) batch(ready, prefix + version, retry);
+	}
 	const mutations = new MutationObserver((records) => {
+		const before = new Set(managed.keys());
 		let removed = false;
 		for (const record of records) {
 			for (const node of record.removedNodes) {
@@ -135,27 +159,11 @@ export function watch(root: Root, selector: string, engine: Engine) {
 				reset([element]);
 			}
 		}
+		prompt([...managed.keys()].filter((element) => !before.has(element)));
 		schedule();
 	});
 	root.querySelectorAll<HTMLElement>(selector).forEach(add);
-	// 首次交叉通知可能比字体就绪晚许多帧。短文一次读写，长文只先排首屏附近，
-	// 其余仍由观察器分批处理。已处理的块收到首次通知时只更新远近。
-	const initial: HTMLElement[] = [];
-	const short = managed.size <= firstBatch;
-	let remaining = 4096;
-	for (const [element, item] of managed) {
-		const box = element.getBoundingClientRect();
-		if (!box.width || !box.height) continue;
-		const near = box.bottom >= -margin && box.top <= window.innerHeight + margin;
-		if (!short && !near) continue;
-		const length = element.textContent.length;
-		if (length > remaining) continue;
-		remaining -= length;
-		item.near = near;
-		initial.push(element);
-		if (!remaining || initial.length >= firstBatch) break;
-	}
-	if (initial.length) batch(initial, prefix + version, retry);
+	prompt([...managed.keys()]);
 	mutations.observe(root, { subtree: true, childList: true });
 	schedule();
 	// 正文字体晚到时，先前按回退字体量的宽度全部作废；无关的字体不必重排。

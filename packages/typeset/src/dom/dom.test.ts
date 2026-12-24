@@ -400,6 +400,21 @@ describe('跟踪', () => {
 		expect(events.observed.size).toBe(0);
 		expect(document.head.children).toHaveLength(0);
 	});
+	it('后来加进来的段落不等下一帧，当场排好', async () => {
+		const events = observers(),
+			{ engine } = setup();
+		const stop = engine.watch(document, 'p');
+		const [late, hidden] = [paragraph(), paragraph()];
+		place(late, 100);
+		await mutated();
+		expect(late.dataset.bt).toBeTruthy();
+		// 还没有大小的等看得见再说。
+		expect(hidden.dataset.bt).toBeUndefined();
+		events.show(hidden);
+		events.frame();
+		expect(hidden.dataset.bt).toBeTruthy();
+		stop();
+	});
 	it('换宽后先排近处；没轮到的段落用样式规则交还给浏览器', () => {
 		const events = observers(),
 			{ engine } = setup();
