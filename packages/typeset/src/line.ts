@@ -333,6 +333,8 @@ export interface Goal {
 	indent: number;
 }
 
+/** 右侧的空余占到行宽的几成才算显眼。没有缝可拉的行常常只短一点，不该和短一大截的一样贵。 */
+const evident = 0.1;
 /** 词距放宽到多少倍时字距开始分担、到多少倍时用满。 */
 const share = { from: 0.25, to: 0.5 };
 const shared = (x: number) => Math.min(1, Math.max(0, (x - share.from) / (share.to - share.from)));
@@ -440,7 +442,9 @@ export function evaluate(
 			const letters = tone.tracking && lettering(g, s, e) * tone.tracking,
 				x = air > 0 ? stretch(slack, air, letters) : Infinity,
 				stretched = x * x * x,
-				short = q.shortfall[0] + (q.shortfall[1] * slack) / Math.max(width, 1);
+				blank = slack / Math.max(width, 1),
+				[fixed, slope] = tone.shortfall,
+				short = fixed * Math.min(1, blank / evident) + slope * blank;
 			if (stretched <= short) {
 				out.looseness = x;
 				out.used = width;

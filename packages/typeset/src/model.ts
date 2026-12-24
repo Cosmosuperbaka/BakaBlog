@@ -57,6 +57,13 @@ export interface Tone {
 	shortLast: number;
 	/** 字母之间最多加宽多少 em，词距放宽到 1.25 倍后开始分担。 */
 	tracking: number;
+	/**
+	 * 不拉满、在右侧留白的代价：固定一份，加上空余占行宽的比例乘系数，比拉满便宜时才用。空余不到
+	 * 行宽的一成时，固定的那份按比例收。
+	 * 汉字的缝隙拉到四分之一字宽仍算常规，短一截反而像段落结束；西文词距拉到三倍已经满行是洞，
+	 * 不如照参差的排法留着。
+	 */
+	shortfall: readonly [number, number];
 }
 
 /**
@@ -87,8 +94,6 @@ export interface Parameters {
 	 * 句末点号。代价是权重 × 可收宽度（em）× 收掉比例的平方。
 	 */
 	squeeze: readonly [number, number, number, number];
-	/** 不拉满、在右侧留白的代价：固定一份，加上空余占行宽的比例乘系数。比拉满便宜时才用。 */
-	shortfall: readonly [number, number];
 	/** 相对放宽超过这个数才算看得出来，只用于连续松行。 */
 	noticeable: number;
 
@@ -138,7 +143,6 @@ export const defaults: Readonly<Parameters> = {
 	tolerance: 0.02,
 	line: 0.004,
 	squeeze: [0.17, 0.03, 0.06, 0.4],
-	shortfall: [2, 30],
 	noticeable: 0.3,
 	insideWord: 0.04,
 	particle: 0.012,
@@ -165,6 +169,7 @@ export const defaults: Readonly<Parameters> = {
 		river: 0.04,
 		shortLast: 0.1,
 		tracking: 0,
+		shortfall: [12, 30],
 	},
 	latin: {
 		hyphen: 0.08,
@@ -175,6 +180,7 @@ export const defaults: Readonly<Parameters> = {
 		river: 0.075,
 		shortLast: 0.5,
 		tracking: 0.007,
+		shortfall: [2, 30],
 	},
 };
 

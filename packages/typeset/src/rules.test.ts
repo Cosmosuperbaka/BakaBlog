@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { atom, edge, font, text, width } from '../fixtures/paragraph.ts';
 import {
+	defaults,
 	type Fragment,
 	type LayoutOptions,
 	type Line,
@@ -389,6 +390,32 @@ describe('版式', () => {
 		const plan = lay('傍晚的风从江面上吹过来带着一点潮湿的气味岸边的灯亮起', 96);
 		for (const line of plan.lines.slice(0, -1)) expect(line.used).toBeCloseTo(96, 6);
 		expect(plan.lines.at(-1)!.used).toBe(plan.lines.at(-1)!.natural);
+	});
+	it('后面的整块放不下时，汉字缝隙拉到四分之一字宽才肯留短，西文词距三倍就留短', () => {
+		/** 一直加宽，直到这一行不再拉满，返回最松的一次。 */
+		const loosest = (content: string) => {
+			let x = 0;
+			for (let spare = 1; spare < 90; spare++) {
+				const line = lay([text(content), atom(100)], width(content, 10) + spare).lines[0]!;
+				if (line.used < line.available - 1) break;
+				x = line.looseness;
+			}
+			return x;
+		};
+		const gap = loosest('傍晚的风从江面上吹过来带着一点潮湿的气味') * defaults.hanGap;
+		expect(gap).toBeGreaterThan(0.25);
+		expect(gap).toBeLessThan(0.3);
+		const space = 1 + loosest('the wind comes over the river in the dusk');
+		expect(space).toBeGreaterThan(2.5);
+		expect(space).toBeLessThan(3.1);
+	});
+	it('整行都是代码时没有缝可拉，差一点点不当成留了一大截', () => {
+		const cost = (spare: number) => {
+			const code = text('reading_bank', { code: true });
+			return lay([code, atom(100)], width('reading_bank', 10) + spare).lines[0]!.cost;
+		};
+		expect(cost(2)).toBeLessThan(cost(20) / 5);
+		expect(cost(40)).toBeGreaterThan(cost(20));
 	});
 	it('西文末行的词距向上一行靠拢，不超过一成半', () => {
 		const plan = lay('the river had been rising since early on Tuesday and then it was gone', 130);
