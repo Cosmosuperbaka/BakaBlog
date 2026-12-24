@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import * as c from '@bakablog/contract';
 import { expect, it } from 'vitest';
 import { transaction } from '../db.ts';
@@ -110,6 +111,12 @@ it('每种实际变更都有记录，失败登录匿名，失败写入随事务�
 	await ok('commentStatus', { params: target, data: { status: 'approved' } });
 	await ok('commentReply', { params: target, data: { body: '正文标记' } });
 	await ok('commentDelete', { params: target });
+	const data = { id: randomUUID(), page: { kind: 'home' }, referrer: '', device: 'desktop' };
+	const headers = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0) Chrome/143.0.0.0' };
+	await f.request('visitStart', { auth: '', data, headers });
+	const today = { query: '?from=2026-01-01&to=2026-01-01' };
+	await ok('visitClear', today);
+	await unchanged('visitClear', today);
 	const backup = await f.request('backupDownload');
 	await backup.arrayBuffer();
 	const list = (query = '') =>

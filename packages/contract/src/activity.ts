@@ -23,6 +23,7 @@ const byPrefix: Record<string, ActivityGroup> = {
 	deploy: 'deploy',
 	backup: 'deploy',
 	auth: 'auth',
+	visits: 'content',
 };
 
 export function activityGroup(action: ActivityAction) {
@@ -59,4 +60,5 @@ export const actionLabel: Record<ActivityAction, string> = {
 	'token.delete': '删除了令牌',
 	'deploy.trigger': '触发了部署',
 	'backup.download': '下载了备份',
+	'visits.clear': '删除了访问记录',
 };

@@ -115,3 +115,14 @@ export const visitReportSchema = z.strictObject({
 	missing: z.array(z.strictObject({ path: z.string(), views: count, links: z.array(link) })),
 });
 export type VisitReport = z.infer<typeof visitReportSchema>;
+
+/** 删掉哪几天的记录，按站点时区，两头都算。删了找不回来。 */
+export const visitClearQuerySchema = z
+	.strictObject({ from: z.iso.date(), to: z.iso.date() })
+	.refine(({ from, to }) => from <= to, { path: ['to'], error: '结束日期不能早于开始日期' });
+export type VisitClearQuery = z.infer<typeof visitClearQuerySchema>;
+export const visitClearedSchema = z.strictObject({
+	/** 删了几次打开。 */
+	removed: count,
+});
+export type VisitCleared = z.infer<typeof visitClearedSchema>;

@@ -374,6 +374,11 @@ export function createApp(deps: Dependencies) {
 			contract.visitReportSchema,
 			({ range }) => visitors.report(range),
 		),
+		visitClear: endpoint(
+			paging(contract.visitClearQuerySchema),
+			contract.visitClearedSchema,
+			(days, { author }) => visitors.clear(days, author),
+		),
 		exportSnapshot: endpoint(empty, contract.exportSnapshotSchema, () => {
 			const { origin, readerOrigin } = deps.config;
 			return { ...cms.snapshot(), submissions: readerOrigin ? { origin, readerOrigin } : null };
@@ -419,6 +424,7 @@ export function createApp(deps: Dependencies) {
 					'trashPostList',
 					'activityList',
 					'visitReport',
+					'visitClear',
 				].includes(name)
 			)
 				query(noQuery, c);

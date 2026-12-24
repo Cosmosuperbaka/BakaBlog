@@ -295,6 +295,10 @@ export function createClient(options: { fetch?: Transport; onExpired?: () => voi
 		backupDownload: read('backupDownload', archive),
 		stats: read('stats', contract.statsResponseSchema),
 		visitReport: list('visitReport', contract.visitReportQuerySchema, contract.visitReportSchema),
+		visitClear: async (days: contract.VisitClearQuery) =>
+			request('visitClear', contract.visitClearedSchema, {
+				query: validate(contract.visitClearQuerySchema, days),
+			}),
 	} satisfies Record<Exclude<contract.RouteName, Elsewhere>, unknown>;
 }
 

@@ -429,6 +429,7 @@ export const activityActionSchema = z.enum([
 	'token.delete',
 	'deploy.trigger',
 	'backup.download',
+	'visits.clear',
 ]);
 export type ActivityAction = z.infer<typeof activityActionSchema>;
 

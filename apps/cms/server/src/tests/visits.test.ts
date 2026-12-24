@@ -551,6 +551,42 @@ it.each([
 	expect((await report(f, 'today')).previous).toEqual({ views: 1, visitors: 1 });
 });
 
+it('删掉几天的记录，别的日子不动，没人用着的条目一起清掉', async () => {
+	const f = await fixture();
+	await f.login();
+	const spam = 'https://spam.example.net/a';
+	await open(f, { referrer: 'https://www.google.com/' });
+	f.tick(day);
+	await open(f, { page: { kind: 'missing', path: '/a' }, referrer: spam }, { agent: iphone });
+	await open(f, { referrer: spam });
+	f.tick(day);
+	await open(f);
+	const clear = (query: string, auth?: string) =>
+		f.request('visitClear', { query, ...(auth === undefined ? {} : { auth }) });
+	await failure(clear('?from=2026-01-02&to=2026-01-01'), 400, 'invalid_input');
+	await failure(clear(''), 400, 'invalid_input');
+	const { token } = await f.token(['content:read', 'content:write', 'content:publish']);
+	await failure(clear('?from=2026-01-02&to=2026-01-02', `Bearer ${token}`), 403, 'forbidden');
+	expect(recorded(f)).toBe(4);
+
+	expect(await success(c.visitClearedSchema, clear('?from=2026-01-02&to=2026-01-02'))).toEqual({
+		removed: 2,
+	});
+	const { series, sources, missing } = await report(f);
+	expect(series.slice(-3).map(({ views }) => views)).toEqual([1, 0, 1]);
+	expect(sources.map(({ name }) => name).sort()).toEqual(['直接打开', '谷歌'].sort());
+	expect(missing).toEqual([]);
+	const left = (table: string) => f.db.prepare(`SELECT * FROM ${table}`).all();
+	expect(left('visit_pages')).toHaveLength(1);
+	expect(left('visit_referrers')).toHaveLength(2);
+	expect(left('visit_clients')).toHaveLength(1);
+	const { items } = await success(c.activityListResponseSchema, f.request('activityList'));
+	expect(items[0]).toMatchObject({ action: 'visits.clear', subject: '2026-01-02' });
+	// 清掉的地址再有人来，照样记。
+	await open(f, { referrer: spam });
+	expect((await report(f)).sources.map(({ name }) => name)).toContain('spam.example.net');
+});
+
 it('还没有人来过，各份名单都是空的', async () => {
 	const f = await fixture();
 	await f.login();

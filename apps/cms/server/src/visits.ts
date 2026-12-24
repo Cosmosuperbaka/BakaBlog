@@ -2,17 +2,19 @@ import { createHmac } from 'node:crypto';
 import type { SQLInputValue } from 'node:sqlite';
 import {
 	maxDailyVisits,
+	type VisitClearQuery,
 	type VisitProgress,
 	type VisitRange,
 	type VisitStart,
 } from '@bakablog/contract';
 import type { Context } from 'hono';
+import { activity } from './activity.ts';
 import type { authentication } from './auth.ts';
 import { sourceOf } from './client-address.ts';
 import type { content } from './content.ts';
 import { type Documents, transaction } from './db.ts';
 import type { Dependencies } from './deps.ts';
-import { dayLength, siteTime } from './site-time.ts';
+import { dayLength, dayOf, siteTime } from './site-time.ts';
 import {
 	describeAgent,
 	describeSource,
@@ -159,5 +161,19 @@ export function visits(
 			});
 		},
 		report: (range: VisitRange, lists?: ReportLists) => visitReport(deps, store, range, lists),
+		/** 删掉这几天的记录，连同再没有人用着的页面、来路与设备。 */
+		clear({ from, to }: VisitClearQuery, actor: string) {
+			const { changes } = db
+				.prepare('DELETE FROM visits WHERE day BETWEEN ? AND ?')
+				.run(dayOf(from), dayOf(to));
+			for (const [table, column] of [
+				['visit_pages', 'page'],
+				['visit_referrers', 'referrer'],
+				['visit_clients', 'client'],
+			])
+				db.exec(`DELETE FROM ${table} WHERE id NOT IN (SELECT ${column} FROM visits)`);
+			if (changes) activity(deps, 'visits.clear', actor, from === to ? from : `${from} 至 ${to}`);
+			return { removed: Number(changes) };
+		},
 	};
 }

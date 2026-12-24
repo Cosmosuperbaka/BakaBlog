@@ -328,6 +328,10 @@ it('内存 CMS：同源会话、全部管理操作、读者投稿、媒体和备
 		range: 'today',
 		totals: { views: 0, visitors: 0 },
 	});
+	expect(await api.visitClear({ from: '2025-01-01', to: '2025-12-31' })).toEqual({ removed: 0 });
+	await expect(api.visitClear({ from: '2025-12-31', to: '2025-01-01' })).rejects.toMatchObject({
+		fields: { to: '结束日期不能早于开始日期' },
+	});
 	const settings = deploySettings(api);
 	await settings.load();
 	if (!settings.form) throw new Error('缺少部署设置');

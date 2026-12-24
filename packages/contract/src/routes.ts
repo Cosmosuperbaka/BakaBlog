@@ -134,6 +134,7 @@ export const routes = {
 	visitStart: route('POST', '/api/public/visits', 'public'),
 	visitProgress: route('POST', '/api/public/visits/:id', 'public'),
 	visitReport: route('GET', '/api/visits', 'content:read'),
+	visitClear: route('DELETE', '/api/visits', 'session'),
 
 	/** 构建前台用的令牌放在托管平台上，只给它看得到公开内容的权限。 */
 	exportSnapshot: route('GET', '/api/export', 'site:build'),

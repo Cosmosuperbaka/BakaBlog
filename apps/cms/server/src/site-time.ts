@@ -23,8 +23,9 @@ export function siteTime(time: Date, timeZone: string) {
 	return { day: Math.floor(local / dayLength), hour: part.hour, local };
 }
 
-/** 第几天写成 2026-12-25。 */
+/** 第几天写成 2026-12-25，以及反过来。 */
 export const isoDay = (day: number) => new Date(day * dayLength).toISOString().slice(0, 10);
+export const dayOf = (date: string) => Date.parse(date) / dayLength;
 
 /** 往前数几个月，那个月的 1 号是第几天。 */
 export function monthStart(day: number, monthsAgo: number) {
