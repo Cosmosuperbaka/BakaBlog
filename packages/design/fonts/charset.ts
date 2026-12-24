@@ -7,7 +7,7 @@ import {
 	PAUSE,
 	STOP,
 	UNBREAKABLE_PAIR,
-} from '@bakablog/typeset/punctuation';
+} from 'paizi/punctuation';
 import type { Face } from './faces.ts';
 
 // 这些控制与格式字符由文本布局处理，无需从字体请求字形。

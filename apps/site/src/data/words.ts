@@ -2,8 +2,8 @@
  * 构建时就能定下来的折行信息：短文字的折行点直接写进 HTML，长西文词的断词点随页下发，
  * 读者不必下载整份断词模式。
  */
-import { createHyphenator, phrases } from '@bakablog/typeset';
-import { enUS } from '@bakablog/typeset/hyphens/en-us';
+import { createHyphenator, phrases } from 'paizi';
+import { enUS } from 'paizi/hyphens/en-us';
 
 const entities: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;' };
 

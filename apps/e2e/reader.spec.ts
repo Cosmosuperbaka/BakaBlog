@@ -24,7 +24,7 @@ test('搜一句话，刷新后结果还在，点开就是那一篇', async ({ pa
 	const hit = page.getByRole('main').getByRole('listitem').filter({ hasText: title });
 	await expect(hit.locator('mark')).toHaveText('贪心算法');
 	// 摘录也由引擎来排。
-	await expect(hit.locator('.hit__excerpt')).toHaveAttribute('data-bt', /./u);
+	await expect(hit.locator('.hit__excerpt')).toHaveAttribute('data-pz', /./u);
 	await page.reload();
 	await hit.getByRole('link').click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
@@ -94,10 +94,10 @@ for (const path of [article, '/posts/sampler/'])
 			await page.setViewportSize({ width, height: 800 });
 			await page.goto(path);
 			const prose = page.locator('.prose');
-			await expect(prose.locator('p.bt-set').first()).toBeVisible();
+			await expect(prose.locator('p.pz-set').first()).toBeVisible();
 			await expect(
 				prose.locator(
-					':is(p:not(.md-pull p, .md-poem p), li:not(:has(> :is(p, ul, ol)))):not(.bt-set)',
+					':is(p:not(.md-pull p, .md-poem p), li:not(:has(> :is(p, ul, ol)))):not(.pz-set)',
 				),
 			).toHaveCount(0);
 			const text = await plain.locator('.prose').textContent();
@@ -107,21 +107,21 @@ for (const path of [article, '/posts/sampler/'])
 			// 除此之外都要齐平，差几个像素就是没排准。字体晚到会整页重排，等它排完再量。
 			const uneven = () =>
 				prose.evaluate((root) =>
-					[...root.querySelectorAll('.bt-break')]
+					[...root.querySelectorAll('.pz-break')]
 						.map((line) => {
-							const block = line.closest('.bt-set') as HTMLElement;
+							const block = line.closest('.pz-set') as HTMLElement;
 							const { paddingRight } = getComputedStyle(block);
 							const edge = block.getBoundingClientRect().right - Number.parseFloat(paddingRight);
 							return (line.getClientRects()[0]?.right ?? Number.NaN) - edge;
 						})
 						.filter((offset) => !(offset < -17 || (offset > -0.5 && offset < 6))),
 				);
-			expect(await prose.locator('.bt-break').count()).toBeGreaterThan(0);
+			expect(await prose.locator('.pz-break').count()).toBeGreaterThan(0);
 			await expect.poll(uneven).toEqual([]);
 
 			const { copied, written, overflow } = await prose.evaluate((root) => {
 				// 换行和注音的括号本来就不会照样复制，不拿它们来比。
-				const longest = [...root.querySelectorAll('p.bt-set:not(:has(br, ruby))')].reduce((a, b) =>
+				const longest = [...root.querySelectorAll('p.pz-set:not(:has(br, ruby))')].reduce((a, b) =>
 					(a.textContent ?? '').length > (b.textContent ?? '').length ? a : b,
 				);
 				getSelection()?.selectAllChildren(longest);

@@ -73,7 +73,7 @@ for (const url of paths) {
 	// 少了引擎自己的样式，换行标记不起作用，接管过的段落会断错行。
 	if (prose)
 		assert.ok(
-			styles.some((style) => style.includes('.bt-set')),
+			styles.some((style) => style.includes('.pz-set')),
 			`${url} 缺少排版引擎的样式`,
 		);
 	const mathStyles = styles.filter((style) => /KaTeX_|\.katex-html/u.test(style));

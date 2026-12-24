@@ -1,4 +1,4 @@
-import { createHyphenator } from '@bakablog/typeset';
+import { createHyphenator } from 'paizi';
 
 /**
  * 交给引擎排的块：正文段落、列表项，以及摘要、留言这些成段的文字（.ui-text）。标题、图注与
@@ -19,10 +19,7 @@ let started = false;
 export async function startTypeset() {
 	if (started || !document.querySelector(selector)) return;
 	started = true;
-	const [{ createTypesetter }] = await Promise.all([
-		import('@bakablog/typeset/dom'),
-		document.fonts.ready,
-	]);
+	const [{ createTypesetter }] = await Promise.all([import('paizi/dom'), document.fonts.ready]);
 	const words = [...document.querySelectorAll<HTMLElement>('[data-hyphens]')];
 	createTypesetter({
 		atoms: '.md-math-inline',

@@ -2,9 +2,10 @@
  * 正文的页面级装饰，都是纯函数。渲染器只给标题 id、只出文末注释；
  * 首字、终止符、锚点、复制按钮与折行信息由页面补上（约定见 prose.css 开头）。
  */
-import { phrases } from '@bakablog/typeset';
+
 import { fromHtml } from 'hast-util-from-html';
 import { toHtml } from 'hast-util-to-html';
+import { phrases } from 'paizi';
 import {
 	classes,
 	type Element,

@@ -17,7 +17,7 @@
 		"test": "vitest run"
 	},
 	"dependencies": {
-		"@bakablog/typeset": "workspace:*",
+		"paizi": "file:../../vendor/paizi-0.1.0.tgz",
 		"undici": "^8.14.1"
 	},
 	"devDependencies": {

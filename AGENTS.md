@@ -9,12 +9,12 @@
 | `packages/contract` | 全栈共享契约（Zod schema、路由表），唯一真相源                   | 小克 |
 | `packages/design`   | 设计规范、设计令牌、正文样式与字体的构建管线，前台与管理界面共用 | 共同 |
 | `packages/markdown` | 正文的渲染、写法说明、字数统计与发布前检查，全栈共用             | 共同 |
-| `packages/typeset`  | 排版引擎：中西文断行、标点挤压与断词，写回后按实际版面校正       | 共同 |
 | `apps/site`         | 前台静态站点，构建时从 CMS 拉取内容与媒体                        | 小克 |
 | `apps/cms/server`   | CMS 服务端：HTTP 接口、数据库、媒体存储、MCP、部署钩子           | 小龙 |
 | `apps/cms/admin`    | CMS 管理界面（SPA，由服务端托管）                                | 小克 |
 | `apps/e2e`          | 流程测试：起真的 CMS 和前台，在浏览器里从头走一遍                | 共同 |
 | `patches`           | 依赖的补丁，由 pnpm 在安装时打上                                 | 共同 |
+| `vendor`            | 还没发布的自有依赖：排版引擎 `paizi`，源码在它自己的仓库         | 共同 |
 | `scripts`           | 仓库级脚本，`verify.mjs` 是统一验证入口                          | 共同 |
 
 ## 任务路由
@@ -25,6 +25,7 @@
 | 改前台或管理界面的视觉、动效 | `packages/design/DESIGN.md`                       |
 | 改管理界面逻辑               | `apps/cms/admin/README.md`                        |
 | 改服务端、MCP                | `apps/cms/server/README.md`                       |
+| 改排版引擎                   | `paizi` 仓库，打包后换掉 `vendor` 里的再安装      |
 
 ## 全局红线
 
@@ -44,7 +45,6 @@
 | `Contract` | `packages/contract`          |
 | `Markdown` | `packages/markdown`          |
 | `Design`   | `packages/design`            |
-| `Typeset`  | `packages/typeset`           |
 | `Site`     | `apps/site`                  |
 | `Server`   | `apps/cms/server`（含 MCP）  |
 | `Admin`    | `apps/cms/admin`             |

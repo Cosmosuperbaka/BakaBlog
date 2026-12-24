@@ -188,9 +188,6 @@ importers:
       '@bakablog/markdown':
         specifier: workspace:*
         version: link:../../packages/markdown
-      '@bakablog/typeset':
-        specifier: workspace:*
-        version: link:../../packages/typeset
       '@resvg/resvg-js':
         specifier: ^2.6.2
         version: 2.6.2
@@ -209,6 +206,9 @@ importers:
       pagefind:
         specifier: ^1.6.0
         version: 1.6.0
+      paizi:
+        specifier: file:../../vendor/paizi-0.1.0.tgz
+        version: file:vendor/paizi-0.1.0.tgz
       satori:
         specifier: ^0.64.3
         version: 0.64.3
@@ -244,9 +244,9 @@ importers:
 
   packages/design:
     dependencies:
-      '@bakablog/typeset':
-        specifier: workspace:*
-        version: link:../typeset
+      paizi:
+        specifier: file:../../vendor/paizi-0.1.0.tgz
+        version: file:vendor/paizi-0.1.0.tgz
       undici:
         specifier: ^8.14.1
         version: 8.14.1
@@ -387,24 +387,6 @@ importers:
       vite:
         specifier: ^8.4.2
         version: 8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1)
-      vitest:
-        specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.12)(happy-dom@21.0.4)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1))
-
-  packages/typeset:
-    devDependencies:
-      '@types/node':
-        specifier: ^26.6.12
-        version: 26.6.12
-      esbuild:
-        specifier: ^0.28.2
-        version: 0.28.2
-      happy-dom:
-        specifier: ^21.0.4
-        version: 21.0.4
-      typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@26.6.12)(happy-dom@21.0.4)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1))
@@ -2857,6 +2839,10 @@ packages:
   pagefind@1.6.0:
     resolution: {integrity: sha512-yeOd9EA0TUE1PUfbQIluBxzPadBG5/0BV48FAxwMVLkhZcOvwCz6TX4/a/Ofz97pF9/FwwT7CVbTC97BfmI+LQ==}
     hasBin: true
+
+  paizi@file:vendor/paizi-0.1.0.tgz:
+    resolution: {integrity: sha512-OsDhNWMvaxiTk3qZHF7OWrYIDPdLkEZt360n58Auk5sRdwj1UkPvQmroEHOKSHmaLHsjlSd5z0URHkEmEz2frw==, tarball: file:vendor/paizi-0.1.0.tgz}
+    version: 0.1.0
 
   pako@0.2.9:
     resolution: {integrity: sha512-NUcwaKxUxWrZLpDG+z/xZaCgQITkA/Dv4V/T6bw7VON6l1Xz/VnrBqrYjZQ12TamKHzITTfOEIYUj48y2KXImA==}
@@ -5369,6 +5355,7 @@ snapshots:
       '@esbuild/win32-arm64': 0.28.2
       '@esbuild/win32-ia32': 0.28.2
       '@esbuild/win32-x64': 0.28.2
+    optional: true
 
   escalade@3.2.0: {}
 
@@ -6566,6 +6553,8 @@ snapshots:
       '@pagefind/linux-x64': 1.6.0
       '@pagefind/windows-arm64': 1.6.0
       '@pagefind/windows-x64': 1.6.0
+
+  paizi@file:vendor/paizi-0.1.0.tgz: {}
 
   pako@0.2.9: {}
 

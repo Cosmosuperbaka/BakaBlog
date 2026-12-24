@@ -1,4 +1,4 @@
-import { createHyphenator } from '@bakablog/typeset';
+import { createHyphenator } from 'paizi';
 import { expect, it } from 'vitest';
 import { hyphenated, phrased } from './words.ts';
 

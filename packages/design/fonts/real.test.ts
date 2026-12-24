@@ -2,6 +2,9 @@ import { existsSync } from 'node:fs';
 import { copyFile, mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
+import { create } from 'fontkit';
+import fontverter from 'fontverter';
+import * as hb from 'harfbuzzjs';
 import {
 	CLOSING,
 	FULL_WIDTH_BY_FEATURE,
@@ -9,10 +12,7 @@ import {
 	PAUSE,
 	STOP,
 	UNBREAKABLE_PAIR,
-} from '@bakablog/typeset/punctuation';
-import { create } from 'fontkit';
-import fontverter from 'fontverter';
-import * as hb from 'harfbuzzjs';
+} from 'paizi/punctuation';
 import { describe, expect, test } from 'vitest';
 import { prepareFace } from './assets.ts';
 import { common, points } from './charset.ts';
