@@ -133,11 +133,12 @@ function key(event: KeyboardEvent) {
 			{#if item.status !== 'pending'}
 				<Button size="sm" variant="ghost" icon={Undo2} disabled={busy} onclick={() => moderate('pending')}>退回待审</Button>
 			{/if}
-			<span class="gap"></span>
-			{#if item.canSpamSource}
-				<Button size="sm" variant="ghost" disabled={busy} onclick={spamSource}>同来源全部拒绝</Button>
-			{/if}
-			<Button size="sm" variant="ghost" danger icon={Trash2} label="删除这条留言（含回复）" disabled={busy} onclick={remove} />
+			<div class="aside">
+				{#if item.canSpamSource}
+					<Button size="sm" variant="ghost" disabled={busy} onclick={spamSource}>同来源全部拒绝</Button>
+				{/if}
+				<Button size="sm" variant="ghost" danger icon={Trash2} label="删除这条留言（含回复）" disabled={busy} onclick={remove} />
+			</div>
 		</div>
 
 		{#if replying}
@@ -277,8 +278,10 @@ function key(event: KeyboardEvent) {
 		align-items: center;
 		gap: var(--s-2);
 	}
-	.gap {
-		flex: 1;
+	.aside {
+		display: flex;
+		gap: var(--s-2);
+		margin-inline-start: auto;
 	}
 	.reply {
 		display: grid;

@@ -100,7 +100,7 @@ async function restore() {
 				{:else if model.history.busy}
 					<Skeleton lines={12} />
 				{:else}
-					<EmptyState title="选一个版本" description="左边点一个时间，这里会标出它和现在的文章有哪些不同。" />
+					<EmptyState title="选一个版本" description="点一个时间，这里会标出它和现在的文章有哪些不同。" />
 				{/if}
 			</section>
 		</div>
@@ -134,7 +134,7 @@ async function restore() {
 		scrollbar-width: thin;
 	}
 	.latest {
-		color: var(--green);
+		color: var(--ink-soft);
 		font-size: var(--fs--2);
 		letter-spacing: 0.08em;
 	}
