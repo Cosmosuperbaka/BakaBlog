@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import * as c from '@bakablog/contract';
 import { describe, expect, it } from 'vitest';
 import { siteTime } from '../site-time.ts';
@@ -236,54 +237,43 @@ describe('不该记的不记', () => {
 	});
 });
 
-it('不留来源地址与浏览器标识，盐过了当天就删，隔天认不出是同一个人', async () => {
+it('不留来源地址、浏览器标识与盐，隔天认不出是同一个人', async () => {
 	const f = await fixture();
+	const salts: Buffer[] = [];
+	const { randomBytes } = f.deps;
+	f.deps.randomBytes = (size) => {
+		const bytes = randomBytes(size);
+		salts.push(bytes);
+		return bytes;
+	};
+	await f.restart();
 	const visitors = () =>
 		f.db
 			.prepare('SELECT visitor FROM visits ORDER BY at')
 			.all()
 			.map((row) => row.visitor);
-	const salts = () =>
-		f.db
-			.prepare('SELECT hex(salt) AS salt FROM visit_salt')
-			.all()
-			.map((row) => row.salt);
-	await open(f, {}, { peer: '198.51.100.7' });
-	await open(f, { page: { kind: 'about' } }, { peer: '198.51.100.7' });
-	// 重启不能让同一天的同一个人变成两个。
-	await f.restart();
-	await open(f, {}, { peer: '198.51.100.7' });
-	const [today] = visitors();
-	expect(visitors()).toEqual([today, today, today]);
-	const [salt] = salts();
-	expect(salts()).toHaveLength(1);
-
+	const peer = '198.51.100.7';
+	await open(f, {}, { peer });
+	await open(f, { page: { kind: 'about' } }, { peer });
+	// 换个地址或换个浏览器，都算另一位。
+	await open(f, {}, { peer: '198.51.100.8' });
+	await open(f, {}, { peer, agent: iphone });
 	// 站点时区的零点是 16:00Z，差一毫秒都还是今天。
-	await f.advance(16 * hour - 1);
-	expect(salts()).toEqual([salt]);
-	await f.advance(1);
-	expect(salts()).toEqual([]);
-	await open(f, {}, { peer: '198.51.100.7' });
-	expect(visitors()).toHaveLength(4);
-	expect(visitors()[3]).not.toBe(today);
-	expect(salts()).toHaveLength(1);
-	expect(salts()).not.toEqual([salt]);
+	f.tick(16 * hour - 1);
+	await open(f, {}, { peer });
+	const [today, again, neighbour, other, late] = visitors();
+	expect([again, late]).toEqual([today, today]);
+	expect(new Set([today, neighbour, other]).size).toBe(3);
+	f.tick(1);
+	await open(f, {}, { peer });
+	expect(visitors()[5]).not.toBe(today);
 
-	const tables = f.db
-		.prepare("SELECT name FROM sqlite_schema WHERE type='table'")
-		.all()
-		.map(({ name }) => JSON.stringify(f.db.prepare(`SELECT * FROM "${name}"`).all()));
-	expect(tables.join()).toContain('Chrome');
-	expect(tables.join()).not.toMatch(/198\.51\.100|AppleWebKit/);
-});
-
-it('没赶上定时的清理，下一位访客来时也会换掉旧盐', async () => {
-	const f = await fixture();
-	await open(f);
-	f.tick(day);
-	await open(f);
-	expect(f.db.prepare('SELECT count(*) AS n FROM visit_salt').get()?.n).toBe(1);
-	expect(f.db.prepare('SELECT count(DISTINCT visitor) AS n FROM visits').get()?.n).toBe(2);
+	// 删掉的东西也还在数据库文件里，所以从来不能写进去：主库与预写日志逐字节找。
+	const file = f.db.location() ?? '';
+	const saved = Buffer.concat([readFileSync(file), readFileSync(`${file}-wal`)]);
+	expect(salts).toHaveLength(2);
+	expect(saved.includes('Chrome')).toBe(true);
+	for (const secret of [...salts, peer, 'AppleWebKit']) expect(saved.includes(secret)).toBe(false);
 });
 
 it('进度只增不减，只认一天之内打开的', async () => {
@@ -537,7 +527,7 @@ describe('来源与浏览器', () => {
 
 it('日期与钟点按站点时区算', () => {
 	const at = new Date('2026-01-01T15:59:59.500Z');
-	expect(siteTime(at, 'Asia/Shanghai')).toEqual({ day: 20454, hour: 23, left: 1000 });
+	expect(siteTime(at, 'Asia/Shanghai')).toEqual({ day: 20454, hour: 23 });
 	expect(siteTime(at, 'America/New_York')).toMatchObject({ day: 20454, hour: 10 });
 	expect(siteTime(new Date('2026-01-01T16:00:00Z'), 'Asia/Shanghai')).toMatchObject({
 		day: 20455,

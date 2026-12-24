@@ -20,7 +20,6 @@ CREATE TABLE visits (
 );
 -- 同一天同一位访客的行挨在一起，数人数不必另外去重。
 CREATE INDEX visits_report ON visits(day, visitor, hour, page, referrer, client, seconds, depth);
-CREATE TABLE visit_salt (day INTEGER PRIMARY KEY NOT NULL, salt BLOB NOT NULL);
 
 -- 原来填的是站外统计服务的脚本，换成一个开关。前台要重建才会跟上，所以记作未同步；新库此时还没有站点设置。
 UPDATE settings SET data=json_set(data,'$.analytics',json('true')) WHERE id='site';

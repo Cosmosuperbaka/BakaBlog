@@ -38,15 +38,11 @@ export function visits(
 		return (counts.get(source) ?? 0) >= sourceLimit;
 	}
 
-	/** 当天的盐。换了一天就连同旧的一起换掉，前一天的访客从此认不出来。 */
-	function saltOf(day: number) {
-		const row = db.prepare('SELECT salt FROM visit_salt WHERE day=?').get(day);
-		if (row) return row.salt as Uint8Array;
-		db.exec('DELETE FROM visit_salt');
-		const salt = randomBytes(32);
-		db.prepare('INSERT INTO visit_salt(day,salt) VALUES(?,?)').run(day, salt);
-		return salt;
-	}
+	/**
+	 * 当天的盐，换了一天就换掉。只在内存里，从来不写进磁盘：过了当天，连服务端自己
+	 * 也没法把访客编号对回来源地址。重启会换一份盐，当天来过的人再来就另算一位。
+	 */
+	let today: { day: number; salt: Buffer } = { day: Number.NaN, salt: Buffer.alloc(0) };
 
 	/** 小表里的编号，还没有这一条就添上。 */
 	function entry(table: string, values: Record<string, SQLInputValue>) {
@@ -81,12 +77,13 @@ export function visits(
 			const source = household(c, config.trustedProxyHops ?? 0);
 			if (crowded(source, at)) return;
 			const { day, hour } = siteTime(time, site.timezone);
+			if (today.day !== day) today = { day, salt: randomBytes(32) };
 			transaction(db, () => {
 				if (db.prepare('SELECT 1 FROM visits WHERE id=?').get(id)) return;
-				const today = db.prepare('SELECT count(*) AS n FROM visits WHERE day=?').get(day);
-				if (Number(today?.n) >= dailyLimit) return;
+				const count = db.prepare('SELECT count(*) AS n FROM visits WHERE day=?').get(day);
+				if (Number(count?.n) >= dailyLimit) return;
 				// 取摘要的前 48 位，JavaScript 的整数装得下，一天里也撞不上。
-				const visitor = createHmac('sha256', saltOf(day))
+				const visitor = createHmac('sha256', today.salt)
 					.update(`${source}\0${agent}`)
 					.digest()
 					.readUIntBE(0, 6);
@@ -121,11 +118,5 @@ export function visits(
 			});
 		},
 		report: (range: VisitRange) => visitReport(deps, store, range),
-		/** 过了当天就删掉那天的盐，不等下一位访客来。返回再过多少毫秒换天。 */
-		expireSalt() {
-			const { day, left } = siteTime(now(), store.settings.get('site').timezone);
-			db.prepare('DELETE FROM visit_salt WHERE day<>?').run(day);
-			return left;
-		},
 	};
 }

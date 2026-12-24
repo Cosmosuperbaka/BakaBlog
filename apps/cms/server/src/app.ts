@@ -80,7 +80,7 @@ export function createApp(deps: Dependencies) {
 	cleanupBackups(deps);
 	const deploy = deployments(deps, store);
 	const visitors = visits(deps, store, auth, cms);
-	const jobs = maintenance(deps, cms, deploy, visitors);
+	const jobs = maintenance(deps, cms, deploy);
 	jobs.run();
 	const app = new Hono();
 
