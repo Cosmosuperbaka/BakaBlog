@@ -691,9 +691,11 @@
 }
 
 /* ── 代码块 ────────────────────────────────────────────
- * 顶栏是朱红底的语言标签、文件名与复制按钮；行号由计数器画出，选不中也复制不到。 */
+ * 顶栏是朱红底的语言标签、文件名与复制按钮；行号由计数器画出，选不中也复制不到。
+ * 上边线画在顶栏上：画在外框上时，Firefox 停在半个像素的滚动位置，会被顶栏的底色盖住。 */
 .prose .md-code {
 	border: var(--rule);
+	border-block-start: 0;
 	color: var(--ink);
 	font-family: var(--f-mono);
 	font-size: var(--prose-code);
@@ -711,7 +713,7 @@
 	min-block-size: 3rem;
 	box-sizing: border-box;
 	padding: 0.375rem 0.375rem 0.375rem 0.875rem;
-	border-block-end: var(--rule);
+	border-block: var(--rule);
 	font-size: 0.8125rem;
 	line-height: 1.5;
 	text-wrap: nowrap;
@@ -782,7 +784,8 @@
 	margin: 0;
 	overflow-x: auto;
 	font: inherit;
-	line-height: 1.75;
+	/* 取偶数像素，屏幕缩放到一倍半时也是整数，相邻两行的底色才接得上。 */
+	line-height: round(1.75em, 2px);
 	tab-size: 2;
 	scrollbar-color: var(--ink-faint) transparent;
 	scrollbar-width: thin;
@@ -834,17 +837,23 @@
 	color: light-dark(var(--shiki-light), var(--shiki-dark));
 	font-style: var(--shiki-light-font-style, inherit);
 }
+/* 左侧的色条用渐变画。内阴影在行的位置带小数时，会沿整行上下边缘漏出一道细线。 */
+.prose .md-code .line:is([data-highlight], [data-diff="add"], [data-diff="remove"]) {
+	background:
+		linear-gradient(var(--line-bar), var(--line-bar)) no-repeat 0 0 / 3px 100%,
+		var(--line-wash);
+}
 .prose .md-code .line[data-highlight] {
-	background: color-mix(in oklab, var(--red-wash) 60%, transparent);
-	box-shadow: inset 3px 0 0 var(--red);
+	--line-bar: var(--red);
+	--line-wash: color-mix(in oklab, var(--red-wash) 60%, transparent);
 }
 .prose .md-code .line[data-diff="add"] {
-	background: color-mix(in oklab, var(--green) 14%, transparent);
-	box-shadow: inset 3px 0 0 var(--green);
+	--line-bar: var(--green);
+	--line-wash: color-mix(in oklab, var(--green) 14%, transparent);
 }
 .prose .md-code .line[data-diff="remove"] {
-	background: color-mix(in oklab, var(--red) 13%, transparent);
-	box-shadow: inset 3px 0 0 var(--red);
+	--line-bar: var(--red);
+	--line-wash: color-mix(in oklab, var(--red) 13%, transparent);
 }
 .prose .md-code .line[data-diff="hunk"] {
 	background: var(--paper-lo);
