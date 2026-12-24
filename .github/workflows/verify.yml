@@ -13,14 +13,17 @@ concurrency:
 permissions:
   contents: read
 
+# Action 按提交号固定，注释写明对应的版本：标签可以改指别的实现，提交号不能。
 jobs:
   verify:
     name: 检查、测试与构建
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
       - name: 安装 pnpm
@@ -28,20 +31,20 @@ jobs:
         run: |
           npm install --global "$(node -p "require('./package.json').packageManager")"
           echo "store=$(pnpm store path)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.pnpm.outputs.store }}
           key: pnpm-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: pnpm-
       # 源字体有几十兆，裁好的子集也要算一阵。
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: packages/design/.cache
           key: fonts-${{ hashFiles('packages/design/fonts/*.ts') }}
           restore-keys: fonts-
       - run: pnpm install --frozen-lockfile
       - run: pnpm verify
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: 流程测试记录
@@ -53,7 +56,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - run: docker build --file apps/cms/Dockerfile --tag bakablog-cms .
       # 构建成功不等于能用：起一个，等它应答，再确认管理界面在里面。
       - name: 启动并应答
