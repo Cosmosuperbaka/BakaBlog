@@ -52,7 +52,8 @@ function report(target: VisitTarget) {
 	for (const sign of ['scroll', 'keydown', 'pointerdown', 'pointermove'])
 		addEventListener(sign, visit.stir, { capture: true, passive: true });
 	addEventListener('click', ({ target }) => {
-		if (target instanceof Element && target.closest('a[href^="#"]')) visit.jump();
+		const link = target instanceof Element && target.closest('a[href^="#"]');
+		if (link) visit.jump(link.hasAttribute('data-footnote-ref'));
 	});
 	look();
 }

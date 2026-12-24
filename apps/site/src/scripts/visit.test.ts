@@ -120,8 +120,24 @@ it('没有正文的页面只报停留；正文比屏幕短时不超过百分之�
 	expect(await plain.leave()).toEqual([{ seconds: 3, depth: 0 }]);
 	const short = open();
 	short.show();
+	short.wait(2);
 	short.scroll(0.95);
-	expect(await short.leave()).toEqual([{ seconds: 0, depth: 100 }]);
+	expect(await short.leave()).toEqual([{ seconds: 2, depth: 100 }]);
+});
+
+it('刚打开的两秒里不看读到哪里：恢复上次的位置、一眼就走都不算', async () => {
+	const page = open();
+	page.show();
+	for (const top of [0.9, 0.7, 0.5]) {
+		page.wait(0.6);
+		page.scroll(top);
+	}
+	page.wait(0.1);
+	expect(await page.leave()).toEqual([{ seconds: 1, depth: 0 }]);
+	// 接着读的，从停下的地方算起；换回标签页不用再等两秒。
+	page.show();
+	page.wait(0.2);
+	expect((await page.leave()).at(-1)).toEqual({ seconds: 2, depth: 70 });
 });
 
 it('还没滚到正文就走，读到的位置是 0', async () => {
@@ -135,8 +151,9 @@ it('还没滚到正文就走，读到的位置是 0', async () => {
 it('往回滚不减；点脚注跳到文末不算读到底，回到原处接着读才算', async () => {
 	const page = open();
 	page.show();
+	page.wait(2);
 	page.scroll(0.3);
-	page.jump();
+	page.jump(true);
 	// 平滑滚动一路经过的地方也不算。
 	for (const top of [0.35, 0.5, 0.65, 0.8]) {
 		page.wait(0.2);
@@ -149,6 +166,31 @@ it('往回滚不减；点脚注跳到文末不算读到底，回到原处接着�
 	page.wait(1);
 	page.scroll(0.3);
 	page.scroll(0.1);
+	page.scroll(0.6);
+	expect((await page.leave()).at(-1)).toMatchObject({ depth: 80 });
+});
+
+it('从目录跳到后面接着读照样算，路过的与没停下的不算', async () => {
+	const page = open();
+	page.show();
+	page.wait(5);
+	page.scroll(0);
+	page.jump(false);
+	page.wait(0.5);
+	page.scroll(0.8);
+	expect(await page.leave()).toMatchObject([{ depth: 20 }]);
+	page.show();
+	page.jump(false);
+	page.wait(2);
+	page.scroll(0.5);
+	expect((await page.leave()).at(-1)).toMatchObject({ depth: 70 });
+	// 正在看脚注时又从目录跳走，就不必再回去了。
+	page.show();
+	page.jump(true);
+	page.wait(2);
+	page.scroll(0.8);
+	page.jump(false);
+	page.wait(2);
 	page.scroll(0.6);
 	expect((await page.leave()).at(-1)).toMatchObject({ depth: 80 });
 });

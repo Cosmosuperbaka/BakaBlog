@@ -4,8 +4,8 @@ import type { VisitTarget } from '../data/views.ts';
 
 /** 这么久没有动静，就当人已经走开，往后不算停留。 */
 const idle = 3 * 60_000;
-/** 点了页内的链接，这么久之内的滚动是浏览器在带路。 */
-const leap = 2000;
+/** 刚打开、刚点了页内的链接，这么久之内的滚动是浏览器自己在动：恢复上次的位置，或者正滑过去。 */
+const glide = 2000;
 
 interface Options {
 	/** 只往前走的毫秒数。 */
@@ -26,17 +26,17 @@ export function follow({ now, view, most, start, progress }: Options) {
 	let since: number | null = null;
 	let spent = 0;
 	let reached = 0;
-	let leapt: number | null = null;
+	/** 到了这个时刻，看到的位置才是读者自己滚到的。 */
+	let steady = 0;
+	/** 点开脚注去了文末，还没有回来。 */
+	let away = false;
 	let sent: VisitProgress = { seconds: 0, depth: 0 };
 
-	/** 点开脚注会一下子到文末，那不算读到底；回到读过的地方再接着算。 */
 	function read() {
-		const seen = view();
-		if (!seen) return;
-		if (leapt !== null) {
-			if (now() < leapt + leap || seen.top > reached) return;
-			leapt = null;
-		}
+		const seen = now() < steady ? null : view();
+		// 去文末看脚注不算读到底，回到读过的地方再接着算。
+		if (!seen || (away && seen.top > reached)) return;
+		away = false;
 		reached = Math.max(reached, Math.min(seen.bottom, 1));
 	}
 	function settle(from: number) {
@@ -51,15 +51,18 @@ export function follow({ now, view, most, start, progress }: Options) {
 		show() {
 			if (since !== null) return;
 			since = now();
-			arrived ??= start();
+			if (arrived) return;
+			steady = since + glide;
+			arrived = start();
 		},
 		/** 读者动了一下。 */
 		stir() {
 			if (since !== null) since = settle(since);
 		},
-		/** 点了页内的链接。 */
-		jump() {
-			leapt = now();
+		/** 点了页内的链接。去看脚注的还会回来，从目录跳过去的就从那里接着读。 */
+		jump(note: boolean) {
+			steady = now() + glide;
+			away = note;
 		},
 		/** 页面看不见了。之后还回不回来说不准，每次都报。 */
 		leave() {
