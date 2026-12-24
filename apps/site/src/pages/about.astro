@@ -48,7 +48,7 @@ const showGuestbook = guestbook.enabled || guestbook.floors.length > 0;
 			</section>
 			{visits && <section class="part ui-rise ui-line" style="--i: 5" data-pagefind-ignore>
 				<h2 class="part__title" data-font="black">访问统计</h2>
-				<p class="part__body ui-text">我想知道哪几篇有人看，所以每打开一页记一次：是哪一页，什么时候，看了多久，读到哪里，从哪个网页过来，用的是手机、平板还是电脑，什么浏览器和系统。不用 Cookie，也不存 IP 地址；同一个人当天算一位访客，隔天再来就认不出了。浏览器里开了“不要跟踪”的，一次也不记。</p>
+				<p class="part__body ui-text">我想知道哪几篇有人看，所以每打开一页记一次：是哪一页，什么时候，看了多久，读到哪里，从哪个网页过来，用的是手机、平板还是电脑，什么浏览器和系统。不用 Cookie，也不存 IP 地址。当天会拿 IP 和浏览器算出一个编号，好知道是不是同一个人；算的时候掺了一串只用一天的随机数，过了当天就丢掉，隔天再来就认不出了。浏览器里开了“不要跟踪”的，一次也不记。</p>
 			</section>}
 			{site.author.links.length > 0 && <section class="part ui-rise ui-line" style="--i: 6" data-pagefind-ignore>
 				<h2 class="part__title" data-font="black">联系</h2>

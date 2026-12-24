@@ -115,7 +115,7 @@ function removeLink(index: number) {
 			<Checkbox name="analytics" bind:checked={form.analytics} hint="关闭后不再记新的访问，已经记下的还在。">统计访问</Checkbox>
 			<div class="about">
 				<p>每打开一页记一次：是哪一页，什么时候，看了多久，读到哪里，从哪个网页过来，用的是手机还是电脑，什么浏览器和系统。</p>
-				<p>不记是谁在看：不用 Cookie，不存 IP 地址。同一个人当天算一位访客，隔天再来就认不出了。</p>
+				<p>不记是谁在看：不用 Cookie，不存 IP 地址。当天拿 IP 和浏览器算一个编号，用来数有几位访客；算的时候掺了一串只用一天的随机数，隔天再来就认不出了。</p>
 				<p>搜索引擎的爬虫不算，登录过后台的浏览器也不算，你自己看多少遍都不影响数字。</p>
 			</div>
 		</FormSection>
