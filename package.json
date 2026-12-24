@@ -1,6 +1,12 @@
 {
 	"name": "bakablog",
 	"private": true,
+	"description": "个人博客：静态前台、内容管理后台与 MCP",
+	"license": "AGPL-3.0-only",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/Cosmosuperbaka/BakaBlog.git"
+	},
 	"type": "module",
 	"packageManager": "pnpm@10.17.1",
 	"engines": {
