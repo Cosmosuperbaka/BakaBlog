@@ -1,0 +1,68 @@
+name: 部署前台
+
+# 内容有改动时由 CMS 的部署钩子触发，程序有改动时等「验证」通过了再发，也可以在 Actions 页面手动跑。
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: [验证]
+    types: [completed]
+    branches: [master]
+
+# 排队，不打断正在发的那次。排队时又来了新的，只留最后一次。
+concurrency:
+  group: ${{ github.workflow }}
+
+permissions:
+  contents: read
+
+# Action 按提交号固定，理由见 verify.yml。
+jobs:
+  site:
+    name: 构建并发布
+    # 没配地址的仓库（比如别人派生的）直接跳过；别人的分支也可能叫 master，只认推送触发的那种。
+    if: >-
+      vars.SITE_URL && (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: production
+      url: ${{ vars.SITE_URL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - name: 安装 pnpm
+        id: pnpm
+        run: |
+          npm install --global "$(node -p "require('./package.json').packageManager")"
+          echo "store=$(pnpm store path)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm.outputs.store }}
+          key: pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-
+      # 裁过的字体、压过的图片和画过的分享图都按内容存着，没变的不用重做。每次都有新内容，所以每次都存一份新的。
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            packages/design/.cache
+            apps/site/.cache
+          key: site-${{ github.run_id }}
+          restore-keys: site-
+      - run: pnpm install --frozen-lockfile
+      - name: 构建
+        run: pnpm --filter @bakablog/site build
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
+          CMS_URL: ${{ vars.CMS_URL }}
+          CMS_TOKEN: ${{ secrets.CMS_TOKEN }}
+      - name: 发布
+        run: pnpm --filter @bakablog/site upload
+        env:
+          ESA_PROJECT: ${{ vars.ESA_PROJECT }}
+          ESA_ACCESS_KEY_ID: ${{ secrets.ESA_ACCESS_KEY_ID }}
+          ESA_ACCESS_KEY_SECRET: ${{ secrets.ESA_ACCESS_KEY_SECRET }}
