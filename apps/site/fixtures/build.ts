@@ -280,7 +280,7 @@ export async function buildFixture(root: string): Promise<ExportSnapshot> {
 			friendApplyEnabled: true,
 			categories: ['技术', '生活', '随笔', '游戏'],
 			license: 'reserved',
-			analytics: null,
+			analytics: true,
 			author: {
 				name: '小满',
 				bio: '写字，写代码，偶尔出门。',

@@ -48,3 +48,12 @@ export function sourceRange(address: string) {
 		block: `${network}:${(subnet & 0xff00).toString(16)}::/56`,
 	};
 }
+
+/** 只用来分辨来源、不必拒绝谁的地方用：代理层数填错时取不到来源，退回直连的那一方。 */
+export function household(c: Context, trustedHops: number) {
+	try {
+		return sourceRange(clientAddress(c, trustedHops)).household;
+	} catch {
+		return getConnInfo(c).remote.address ?? '';
+	}
+}

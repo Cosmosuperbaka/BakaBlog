@@ -17,6 +17,7 @@ import type { Dependencies } from './deps.ts';
 import { ApiError, invalid, parseInput, problemBody, report } from './errors.ts';
 import type { mediaFiles } from './media.ts';
 import type { uploadTickets } from './upload-tickets.ts';
+import type { visits } from './visits.ts';
 
 export function mcpEndpoint(
 	deps: Dependencies,
@@ -26,6 +27,7 @@ export function mcpEndpoint(
 	media: ReturnType<typeof mediaFiles>,
 	tickets: ReturnType<typeof uploadTickets>,
 	deploy: ReturnType<typeof deployments>,
+	visitors: ReturnType<typeof visits>,
 ) {
 	type Token = Extract<Identity, { kind: 'token' }>;
 	type ToolInputs = {
@@ -64,6 +66,11 @@ export function mcpEndpoint(
 		spam_comment: ({ id }, t) => ({ changed: cms.comments.moderate(id, 'spam', t.name) }),
 		reply_comment: ({ id, body }, t) => ({ id: cms.comments.reply(id, body, t.name).id }),
 		get_site: () => ({ site: store.settings.get('site'), stats: cms.stats() }),
+		get_visits: ({ range }) =>
+			({
+				warning: contract.untrustedVisitWarning,
+				untrustedReaderContent: visitors.report(range),
+			}) satisfies contract.McpVisitReportResult,
 		get_writing_guide: cms.guide,
 		check_post: ({ id }) => cms.checkPost(id),
 		schedule_post: ({ id, ...input }, t) => brief(cms.schedulePost(id, input, t.name)),

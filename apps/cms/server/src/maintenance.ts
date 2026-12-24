@@ -3,12 +3,14 @@ import type { content } from './content.ts';
 import type { deployments } from './deploy.ts';
 import { type Dependencies, timer } from './deps.ts';
 import { report } from './errors.ts';
+import type { visits } from './visits.ts';
 
 const day = 86400000;
 export function maintenance(
 	deps: Dependencies,
 	cms: ReturnType<typeof content>,
 	deploy: ReturnType<typeof deployments>,
+	visitors: ReturnType<typeof visits>,
 ) {
 	const { db } = deps;
 	const schedule = deps.schedule ?? timer;
@@ -57,6 +59,9 @@ export function maintenance(
 					deploy.run(actor, () => cms.publishDue(id, actor, at), true, 'schedule'),
 				);
 			next = cms.nextSchedule(at);
+		});
+		attempt('换掉访客的盐', () => {
+			next = Math.min(next, time + visitors.expireSalt());
 		});
 		wake(Math.min(next, failed ? time + 60_000 : nextCleanup));
 	}

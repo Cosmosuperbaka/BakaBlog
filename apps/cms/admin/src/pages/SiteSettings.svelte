@@ -7,7 +7,7 @@ import CategoryList from '../components/CategoryList.svelte';
 import Feedback from '../components/Feedback.svelte';
 import MediaRef from '../components/MediaRef.svelte';
 import SaveBar from '../components/system/SaveBar.svelte';
-import { licenseOptions, providerOptions, verificationLabels } from '../components/system/site.ts';
+import { licenseOptions, verificationLabels } from '../components/system/site.ts';
 import Button from '../components/ui/Button.svelte';
 import Checkbox from '../components/ui/Checkbox.svelte';
 import Field from '../components/ui/Field.svelte';
@@ -108,22 +108,15 @@ function removeLink(index: number) {
 			<Field label="附言" error={errors['footer.note']}><Input name="footer.note" bind:value={form.footer.note} /></Field>
 		</FormSection>
 
-		<FormSection title="访问统计" description="只在前台页面上加载所填的脚本。" columns={2} disabled={site.saving.busy}>
-			<div class="wide">
-				<Checkbox checked={!!form.analytics} onchange={(event) => model.analytics(event.currentTarget.checked)} hint="关闭时前台不加载任何统计脚本。">启用访问统计</Checkbox>
-				{#if form.analytics}
-					<div class="more" transition:fold>
-						<Field label="服务" error={errors['analytics.provider']}>
-							<Select name="analytics.provider" bind:value={form.analytics.provider} options={providerOptions} />
-						</Field>
-						<Field label="站点 ID" error={errors['analytics.siteId']}><Input name="analytics.siteId" bind:value={form.analytics.siteId} /></Field>
-						<div class="wide">
-							<Field label="脚本地址" hint="统计服务给的 script 地址，必须是完整的网址。" error={errors['analytics.scriptUrl']}>
-								<Input name="analytics.scriptUrl" placeholder="https://" bind:value={form.analytics.scriptUrl} />
-							</Field>
-						</div>
-					</div>
-				{/if}
+		<FormSection title="访问统计" description="数一数有多少人在读，读了多久，从哪里来。" disabled={site.saving.busy}>
+			{#if !admin.readerOrigin}
+				<Notice still tone="warn" title="现在还记不到访问">服务器没有配置前台来源（<code>CMS_READER_ORIGIN</code>），打开了也不会有记录。</Notice>
+			{/if}
+			<Checkbox name="analytics" bind:checked={form.analytics} hint="关闭后不再记新的访问，已经记下的还在。">统计访问</Checkbox>
+			<div class="about">
+				<p>每打开一页记一次：是哪一页，什么时候，看了多久，读到哪里，从哪个网页过来，用的是手机还是电脑，什么浏览器和系统。</p>
+				<p>不记是谁在看：不用 Cookie，不存 IP 地址。同一个人当天算一位访客，隔天再来就认不出了。</p>
+				<p>搜索引擎的爬虫不算，登录过后台的浏览器也不算，你自己看多少遍都不影响数字。</p>
 			</div>
 		</FormSection>
 
@@ -156,19 +149,15 @@ function removeLink(index: number) {
 		display: grid;
 		gap: var(--s-3);
 	}
-	.more {
+	.about {
 		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: var(--s-4) var(--s-5);
-		padding-block-start: var(--s-4);
+		gap: var(--s-2);
+		max-inline-size: 44rem;
+		color: var(--ink-soft);
+		font-size: var(--fs--1);
 	}
-	.more .wide {
-		grid-column: 1 / -1;
-	}
-	@media (width < 48rem) {
-		.more {
-			grid-template-columns: minmax(0, 1fr);
-		}
+	.about p {
+		margin: 0;
 	}
 	.links-head {
 		display: flex;

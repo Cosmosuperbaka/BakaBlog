@@ -174,7 +174,13 @@ it('备份可解包、固定读取时刻、包含回收站和历史，凭据及�
 	const bytes = Buffer.from(await res.arrayBuffer()),
 		files = unpack(bytes);
 	expect([...files.keys()].sort()).toEqual(
-		['content.json', 'posts/entry.md', 'about.md', `media/${media.id}/书影.gif`].sort(),
+		[
+			'content.json',
+			'visits.csv',
+			'posts/entry.md',
+			'about.md',
+			`media/${media.id}/书影.gif`,
+		].sort(),
 	);
 	const content = JSON.parse(files.get('content.json')?.toString() ?? '');
 	expect(Object.keys(content).sort()).toEqual(
@@ -235,6 +241,40 @@ it('备份可解包、固定读取时刻、包含回收站和历史，凭据及�
 	const interrupted = await f.request('backupDownload');
 	await interrupted.body?.cancel();
 	expect(readdirSync(f.mediaDir)).toEqual([]);
+});
+
+it('访问记录写成一份表格，含逗号的地址不串列，不带访客编号', async () => {
+	const f = await fixture();
+	await f.login();
+	const csv = async () => {
+		const res = await f.request('backupDownload');
+		return unpack(Buffer.from(await res.arrayBuffer()))
+			.get('visits.csv')
+			?.toString();
+	};
+	const head =
+		'\uFEFFtime,day,hour,page,post_id,path,source,link,device,browser,system,seconds,depth\n';
+	expect(await csv()).toBe(head);
+	const id = 'f3f7b0de-30a5-4b8e-9b53-0f2b5b7e2a10';
+	const reader = { auth: '', headers: { 'User-Agent': 'Mozilla/5.0 (X11; Linux) Firefox/140.0' } };
+	await f.request('visitStart', {
+		...reader,
+		data: {
+			id,
+			page: { kind: 'missing', path: '/a,"b"' },
+			referrer: 'https://example.net/x',
+			device: 'desktop',
+		},
+	});
+	await f.request('visitProgress', { ...reader, params: { id }, data: { seconds: 12, depth: 0 } });
+	const line =
+		'2026-01-01T00:00:00Z,2026-01-01,8,missing,,"/a,""b""",example.net,https://example.net/x,电脑,Firefox,Linux,12,0\n';
+	expect(await csv()).toBe(head + line);
+	// 分块写出时不丢行、不断行。
+	f.db.exec(`INSERT INTO visits
+		WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<1999)
+		SELECT 'copy-'||i,day,hour,at,visitor,page,referrer,client,seconds,depth FROM visits,n`);
+	expect(await csv()).toBe(head + line.repeat(2000));
 });
 
 it('ZIP 传输中读失败时中断流，日志和适配器收到的错误均不带内部路径', async () => {

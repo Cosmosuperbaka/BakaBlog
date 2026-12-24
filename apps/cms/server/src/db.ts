@@ -53,6 +53,7 @@ export const migrations = [
 	'008-submission-network',
 	'009-settings-version',
 	'010-upload-tickets',
+	'011-visits',
 ];
 
 function databaseVersion(db: DatabaseSync) {
@@ -137,7 +138,7 @@ export function initialize({ db, now }: Pick<Dependencies, 'db' | 'now'>) {
 				timezone: 'Asia/Shanghai',
 				footer: { icp: '', police: '', since: null, note: '' },
 				license: 'cc-by-nc-sa',
-				analytics: null,
+				analytics: true,
 				verification: { google: '', bing: '', baidu: '' },
 			});
 		} else if (version < 5) {

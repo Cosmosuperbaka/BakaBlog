@@ -40,6 +40,6 @@ export const site: SiteSettings = {
 	author: { name: '站主', bio: '', avatar: null, links: [] },
 	footer: { icp: '', police: '', since: null, note: '' },
 	license: 'cc-by-nc-sa',
-	analytics: null,
+	analytics: true,
 	verification: { google: '', bing: '', baidu: '' },
 };

@@ -126,6 +126,15 @@ export const routes = {
 	backupDownload: route('GET', '/api/backup', 'session'),
 
 	stats: route('GET', '/api/stats', 'content:read'),
+
+	/**
+	 * 前台打开一页报一次，读的过程中再报进度。请求体是 JSON，但按 text/plain 送：
+	 * 这样跨来源也算简单请求，不必先发预检。记没记都回 204，没有正文。
+	 */
+	visitStart: route('POST', '/api/public/visits', 'public'),
+	visitProgress: route('POST', '/api/public/visits/:id', 'public'),
+	visitReport: route('GET', '/api/visits', 'content:read'),
+
 	/** 构建前台用的令牌放在托管平台上，只给它看得到公开内容的权限。 */
 	exportSnapshot: route('GET', '/api/export', 'site:build'),
 } as const satisfies Record<string, RouteDef>;

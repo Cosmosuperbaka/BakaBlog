@@ -2,7 +2,10 @@ import type { TokenScope } from '@bakablog/contract';
 
 /** 令牌权限范围的中文名与一句说明；顺序即新建对话框里的排列。 */
 export const scopeInfo: Record<TokenScope, { label: string; hint: string }> = {
-	'content:read': { label: '读取内容', hint: '读文章、关于页、友链、图片、标签与写作约定。' },
+	'content:read': {
+		label: '读取内容',
+		hint: '读文章、关于页、友链、图片、标签、写作约定与访问统计。',
+	},
 	'content:write': {
 		label: '写草稿',
 		hint: '新建与修改草稿，不能发布。要配图的话，连「上传媒体」一起选。',

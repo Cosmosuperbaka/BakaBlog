@@ -470,6 +470,18 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 				store.posts.list(`WHERE deleted_at IS NULL AND ${hasSlug}`, slug, slug)[0] ?? missing()
 			);
 		},
+		/**
+		 * 读者打开的这个地址是哪一篇。前台还没重建时，改过的地址、撤回的文章都还在读者那边，照样认；
+		 * 从来没有公开过的不认。
+		 */
+		publicPostId(slug: string) {
+			const find = (where: string, ...args: string[]) =>
+				db
+					.prepare(`SELECT id FROM posts WHERE ${where} AND data->>'publishedAt' IS NOT NULL`)
+					.get(...args)?.id as string | undefined;
+			// 旧地址要翻遍所有文章，先按现在的地址找。
+			return find('slug=?', slug) ?? find(hasSlug, slug, slug) ?? null;
+		},
 		releaseSlug(id: string, slug: string, author: string) {
 			const post = getPost(id);
 			if (!post.previousSlugs.includes(slug)) missing();

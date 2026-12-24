@@ -1,11 +1,10 @@
 import { createHash, createHmac } from 'node:crypto';
 import type { ApiTokenCreate, RouteAccess } from '@bakablog/contract';
 import { apiTokenSchema } from '@bakablog/contract';
-import { getConnInfo } from '@hono/node-server/conninfo';
 import type { Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { activity } from './activity.ts';
-import { clientAddress, sourceRange } from './client-address.ts';
+import { household } from './client-address.ts';
 import { transaction } from './db.ts';
 import type { Dependencies } from './deps.ts';
 import { ApiError, missing } from './errors.ts';
@@ -85,14 +84,6 @@ export function authentication(deps: Dependencies) {
 			.get(sealed(value), time);
 		return row && value;
 	}
-	/** 代理层数填错时取不到来源，退回直连的那一方，不能因此谁都登录不了。 */
-	function source(c: Context) {
-		try {
-			return sourceRange(clientAddress(c, config.trustedProxyHops ?? 0)).household;
-		} catch {
-			return getConnInfo(c).remote.address ?? '';
-		}
-	}
 	// 校验一次要占一大块内存，排队一个个来，免得有人同时乱试时拖垮整个服务。
 	let turn: Promise<unknown> = Promise.resolve();
 	function verify(password: string) {
@@ -103,6 +94,9 @@ export function authentication(deps: Dependencies) {
 
 	return {
 		session,
+		/** 这个浏览器登录过后台，不管会话还在不在：会话只有几天，站主隔一阵回来看自己的站，也还是站主。 */
+		isOwner: (c: Context) =>
+			session(c).kind === 'session' || Boolean(knownDevice(c, now().getTime())),
 		verifyOrigin(c: Context) {
 			if (c.req.header('Origin') !== origin)
 				throw new ApiError('forbidden', '请求来源与管理界面不符');
@@ -125,7 +119,7 @@ export function authentication(deps: Dependencies) {
 		async login(c: Context, password: string) {
 			const time = now().getTime();
 			const device = knownDevice(c, time);
-			const bucket = digest(device ?? source(c));
+			const bucket = digest(device ?? household(c, config.trustedProxyHops ?? 0));
 			const cutoff = time - attemptWindow;
 			function checkLimit(where: string, value: string | number, limit: number) {
 				// 从新到旧数到上限的那一次，等它过了窗口就又空出一次。

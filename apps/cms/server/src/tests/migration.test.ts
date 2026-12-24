@@ -99,7 +99,13 @@ it('新库使用默认站名、空关于页和默认开关，重开保留修改'
 	initialize({ db, now });
 	const store = documents(db);
 	const settings = store.settings.get('site');
-	expect(settings).toMatchObject({ title: 'BakaBlog', categories, friendApplyEnabled: true });
+	expect(settings).toMatchObject({
+		title: 'BakaBlog',
+		categories,
+		friendApplyEnabled: true,
+		analytics: true,
+	});
+	expect(db.prepare('SELECT count(*) AS n FROM pending_changes').get()?.n).toBe(0);
 	expect(store.about.get('about')).toEqual({
 		version: 1,
 		body: '',
@@ -131,6 +137,7 @@ it.each([1, 2, 3, 4, 5])('从文件库版本 %i 直接升级，备份仍是原�
 	expect(db.prepare('PRAGMA user_version').get()?.user_version).toBe(migrations.length);
 	expect(store.settings.get('site')).toEqual({
 		...site,
+		analytics: true,
 		version: 1,
 		commentsEnabled: version === 1,
 		guestbookEnabled: version === 1,
@@ -158,6 +165,24 @@ it.each([1, 2, 3, 4, 5])('从文件库版本 %i 直接升级，备份仍是原�
 	expect(before.prepare('PRAGMA integrity_check').get()?.integrity_check).toBe('ok');
 	initialize({ db, now });
 	expect(readdirSync(dir.path).filter((name) => name.endsWith('.bak'))).toHaveLength(1);
+});
+
+it.each([
+	null,
+	{ provider: 'umami', scriptUrl: 'https://stats.example.com/script.js', siteId: 'a' },
+])('统计原来填的是 %j，升级后一律是开着的开关，并标为未同步', (analytics) => {
+	using db = new DatabaseSync(':memory:');
+	oldDatabase(db, 10);
+	db.prepare("UPDATE settings SET data=json_set(data,'$.version',4,'$.analytics',json(?))").run(
+		JSON.stringify(analytics),
+	);
+	db.exec('UPDATE deploy_progress SET generation=9');
+	initialize({ db, now });
+	expect(documents(db).settings.get('site')).toMatchObject({ version: 4, analytics: true });
+	expect(db.prepare('SELECT kind,object_id,generation FROM pending_changes').all()).toEqual([
+		{ kind: 'settings', object_id: '', generation: 10 },
+	]);
+	expect(db.prepare('SELECT count(*) AS n FROM visits').get()?.n).toBe(0);
 });
 
 it('升级时按现在的算法重算文章与最近一版修订的字数，更早的修订照旧', () => {
@@ -366,7 +391,7 @@ it('版本四迁移保留公开文章和回收站，按创建记录、最早修�
 	).toEqual([
 		{ kind: 'about', object_id: '', generation: 10 },
 		{ kind: 'post', object_id: 'first', generation: 10 },
-		{ kind: 'settings', object_id: '', generation: 10 },
+		{ kind: 'settings', object_id: '', generation: 11 },
 	]);
 	expect(db.prepare('SELECT published,delivered_publication FROM deploy_progress').get()).toEqual({
 		published: 7,

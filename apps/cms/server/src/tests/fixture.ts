@@ -16,6 +16,8 @@ const hash = hashPassword(password, cheap);
 export const readerOrigin = 'https://blog.example.com';
 export const commentHashKey = '09'.repeat(32);
 export const origin = 'https://example.com';
+/** 读者的页面会提交的几个接口，来源是前台。 */
+const fromReader = ['commentSubmit', 'friendApply', 'visitStart', 'visitProgress'];
 const releases: (() => Promise<void>)[] = [];
 afterEach(async () => {
 	for (const release of releases.splice(0)) await release();
@@ -85,27 +87,28 @@ export async function fixture(
 			auth?: string;
 			origin?: string | null;
 			query?: string;
+			headers?: Record<string, string>;
 			peer?: string;
 			forwarded?: string;
 		} = {},
 	) {
 		const method = contract.routes[name].method;
-		const headers = new Headers();
+		const headers = new Headers(options.headers);
 		const credential = options.auth ?? cookie;
 		if (credential) {
 			if (credential.startsWith('Bearer ')) headers.set('Authorization', credential);
 			else headers.set('Cookie', credential);
 		}
 		if (options.origin !== null && method !== 'GET')
-			headers.set(
-				'Origin',
-				options.origin ??
-					(name === 'commentSubmit' || name === 'friendApply' ? readerOrigin : origin),
-			);
+			headers.set('Origin', options.origin ?? (fromReader.includes(name) ? readerOrigin : origin));
 		if (options.forwarded) headers.set('X-Forwarded-For', options.forwarded);
 		const init: RequestInit = { method, headers };
 		if (options.data !== undefined) {
-			headers.set('Content-Type', 'application/json');
+			headers.set(
+				'Content-Type',
+				options.headers?.['Content-Type'] ??
+					(name.startsWith('visit') ? 'text/plain;charset=UTF-8' : 'application/json'),
+			);
 			init.body = JSON.stringify(versioned(name, options.data));
 		}
 		if (options.form) init.body = options.form;

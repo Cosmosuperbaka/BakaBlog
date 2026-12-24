@@ -159,7 +159,7 @@ describe('站点设置', () => {
 		author: { name: '庭主', bio: '', avatar: null, links: [] },
 		footer: { icp: '', police: '', since: null, note: '' },
 		license: 'cc-by-nc-sa',
-		analytics: null,
+		analytics: true,
 		verification: { google: '', bing: '', baidu: '' },
 	};
 
@@ -230,12 +230,6 @@ it('读者会点开的网址只收网页地址，已经存下的照样读得出�
 				bio: '',
 				avatar: null,
 				links: [{ label: '链接', url }],
-			}),
-		统计脚本: (scriptUrl: string) =>
-			siteSettingsUpdateSchema.shape.analytics.safeParse({
-				provider: 'umami',
-				scriptUrl,
-				siteId: 'a',
 			}),
 	};
 	for (const [name, check] of Object.entries(accepted)) {

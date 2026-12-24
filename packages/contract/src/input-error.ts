@@ -9,7 +9,6 @@ const required: Record<string, string> = {
 	mediaId: '请选择图片',
 	password: '请填写密码',
 	label: '请填写链接名称',
-	siteId: '请填写站点标识',
 	tags: '请填写标签',
 	category: '请选择分类',
 	categories: '请至少留一个分类',

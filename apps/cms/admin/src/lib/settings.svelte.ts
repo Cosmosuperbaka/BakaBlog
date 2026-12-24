@@ -127,10 +127,6 @@ export function siteSettings(api: Client) {
 		removeLink(index: number) {
 			site.form?.author.links.splice(index, 1);
 		},
-		analytics(enabled: boolean) {
-			if (site.form)
-				site.form.analytics = enabled ? { provider: 'umami', scriptUrl: '', siteId: '' } : null;
-		},
 	};
 }
 

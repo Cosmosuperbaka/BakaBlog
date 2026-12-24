@@ -13,3 +13,4 @@ export { limits } from './limits.ts';
 export * from './mcp.ts';
 export { submissionReceivedSchema } from './reader.ts';
 export * from './routes.ts';
+export * from './visits.ts';

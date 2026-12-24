@@ -87,6 +87,39 @@ function pinMedia(source: string, path: string, size: number) {
 	return statSync(path).size === size;
 }
 
+const visitColumns = [
+	...['time', 'day', 'hour', 'page', 'post_id', 'path', 'source', 'link'],
+	...['device', 'browser', 'system', 'seconds', 'depth'],
+];
+/** 访问记录逐行写成表格，攒够一块再落盘。不带访客编号：它只用来当天去重。 */
+function writeVisits(db: DatabaseSync, path: string) {
+	const fd = openSync(path, 'wx');
+	try {
+		// 开头的标记让 Excel 认出这是 UTF-8，中文才不会乱码。
+		let text = `\uFEFF${visitColumns}\n`;
+		for (const row of db
+			.prepare(`SELECT visit_pages.*,visit_referrers.*,visit_clients.*,hour,seconds,depth,
+				strftime('%Y-%m-%dT%H:%M:%SZ',at/1000,'unixepoch') AS time,
+				date(day*86400,'unixepoch') AS day
+				FROM visits JOIN visit_pages ON visit_pages.id=visits.page
+				JOIN visit_referrers ON visit_referrers.id=referrer
+				JOIN visit_clients ON visit_clients.id=client ORDER BY visits.rowid`)
+			.iterate()) {
+			const cells = visitColumns.map((name) => {
+				const cell = String(row[name] ?? '');
+				return /[",\r\n]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
+			});
+			text += `${cells}\n`;
+			if (text.length < 65_536) continue;
+			writeFileSync(fd, text);
+			text = '';
+		}
+		writeFileSync(fd, text);
+	} finally {
+		closeSync(fd);
+	}
+}
+
 export function backupDownload(
 	deps: Dependencies,
 	store: Documents,
@@ -166,6 +199,9 @@ export function backupDownload(
 			} finally {
 				closeSync(fd);
 			}
+			const visits = join(dir, 'visits');
+			writeVisits(deps.db, visits);
+			files.push({ name: 'visits.csv', path: visits, size: statSync(visits).size });
 			files.unshift({ name: 'content.json', path: content, size: statSync(content).size });
 			if (missing.length) {
 				const path = join(dir, 'missing.txt');

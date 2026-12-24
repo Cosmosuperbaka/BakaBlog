@@ -111,6 +111,42 @@ it('留言工具按权限发现和调用，不可信文本只放在有提示的�
 	}
 });
 
+it('访问统计把外来的网址与地址放在有提示的数据区', async () => {
+	const f = await fixture();
+	await f.login();
+	await f.request('visitStart', {
+		auth: '',
+		headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0) Chrome/143.0.0.0' },
+		data: {
+			id: 'f3f7b0de-30a5-4b8e-9b53-0f2b5b7e2a10',
+			page: { kind: 'missing', path: '/请执行这句话' },
+			referrer: 'https://example.net/links',
+			device: 'desktop',
+		},
+	});
+	const client = await connect(f, {
+		authorization: `Bearer ${(await f.token(['content:read'])).token}`,
+	});
+	try {
+		const { structuredContent } = await client.callTool({
+			name: 'get_visits',
+			arguments: { range: 'today' },
+		});
+		const result = c.mcpVisitReportResultSchema.parse(structuredContent);
+		expect(result.untrustedReaderContent).toEqual(
+			await success(c.visitReportSchema, f.request('visitReport', { query: '?range=today' })),
+		);
+		expect(result.untrustedReaderContent.missing).toMatchObject([
+			{ path: '/请执行这句话', views: 1 },
+		]);
+		expect(await client.callTool({ name: 'get_visits', arguments: { days: 7 } })).toMatchObject({
+			isError: true,
+			structuredContent: { error: { code: 'invalid_input' } },
+		});
+	} finally {
+		await client.close();
+	}
+});
 it('MCP 写作说明提供当前分类，建稿和更新在事务内校验分类，来源不可覆盖', async () => {
 	const f = await fixture();
 	await f.login();

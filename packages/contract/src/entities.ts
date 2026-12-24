@@ -313,14 +313,8 @@ export const siteSettingsSchema = z.strictObject({
 		note: z.string().trim().max(120),
 	}),
 	license: licenseSchema,
-	/** 访问统计；只在前台页面上加载所填的脚本。 */
-	analytics: z
-		.strictObject({
-			provider: z.enum(['umami', 'plausible']),
-			scriptUrl: z.url(),
-			siteId: z.string().trim().min(1).max(80),
-		})
-		.nullable(),
+	/** 统计访问，记什么见 visits.ts。关着时前台不上报，服务端也不记。 */
+	analytics: z.boolean(),
 	/** 各搜索引擎站长平台给的验证码，留空即不输出对应标签。 */
 	verification: z.strictObject({
 		google: z.string().trim().max(100),
@@ -329,7 +323,7 @@ export const siteSettingsSchema = z.strictObject({
 	}),
 });
 export type SiteSettings = z.infer<typeof siteSettingsSchema>;
-const { author, analytics } = siteSettingsSchema.shape;
+const { author } = siteSettingsSchema.shape;
 const authorLink = author.shape.links.element;
 /** 作者的联系方式：网页，或 `mailto:` 开头的邮箱。 */
 const contactUrl = z
@@ -342,7 +336,6 @@ export const siteSettingsUpdateSchema = siteSettingsSchema.omit({ version: true 
 	author: author.extend({
 		links: z.array(authorLink.extend({ url: contactUrl })).max(limits.authorLinks),
 	}),
-	analytics: analytics.unwrap().extend({ scriptUrl: webUrl }).nullable(),
 	/** 改了名的分类，旧名对新名。用着旧名的文章会一起改，不给就当作去掉旧的、另加新的。 */
 	categoryRenames: z.record(categorySchema, categorySchema).default({}),
 });

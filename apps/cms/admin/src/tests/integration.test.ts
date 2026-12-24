@@ -324,6 +324,10 @@ it('内存 CMS：同源会话、全部管理操作、读者投稿、媒体和备
 	expect(access.list.items[0]).not.toHaveProperty('token');
 	await access.remove(access.list.items[0]?.id ?? '');
 	expect(access.list.items).toHaveLength(0);
+	expect(await api.visitReport({ range: 'today' })).toMatchObject({
+		range: 'today',
+		totals: { views: 0, visitors: 0 },
+	});
 	const settings = deploySettings(api);
 	await settings.load();
 	if (!settings.form) throw new Error('缺少部署设置');

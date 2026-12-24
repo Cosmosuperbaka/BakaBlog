@@ -66,8 +66,8 @@ it('提交后合并公开变更，失败保留待部署状态，新变更不会�
 		{
 			fetch: upstream,
 			schedule: (job, delay) => {
-				// 每日维护与停机期限不归这里管。
-				if ([86_400_000, 5000].includes(delay)) return () => {};
+				// 几小时后的维护与停机期限不归这里管。
+				if (delay > 3_600_000 || delay === 5000) return () => {};
 				// 停笔一秒后发，或失败一分钟后重试。
 				expect([1000, 60_000]).toContain(delay);
 				jobs.add(job);

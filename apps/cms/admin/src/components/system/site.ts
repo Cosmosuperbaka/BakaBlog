@@ -12,11 +12,6 @@ export const licenseOptions: { value: License; label: string }[] = [
 	{ value: 'cc0', label: 'CC0 放弃权利' },
 ];
 
-export const providerOptions = [
-	{ value: 'umami' as const, label: 'Umami' },
-	{ value: 'plausible' as const, label: 'Plausible' },
-];
-
 export const verificationLabels = {
 	google: 'Google 验证码',
 	bing: 'Bing 验证码',

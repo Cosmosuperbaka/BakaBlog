@@ -19,7 +19,6 @@ const info = data.pageInfo(url);
 const head = buildHead(data, info);
 /** 手机浏览器的顶栏跟着纸色走；读者手动换昼夜时由 scripts/shell.ts 改。 */
 const [, day, night] = /--paper: light-dark\((.+?), (.+?)\)/u.exec(tokens) ?? [];
-const { analytics } = site;
 /*
  * 全站唯一的早期脚本，做首帧之前必须定下的三件事，不发请求：
  * 1. 昼夜，免得闪一下。只读本机存的偏好，存储不可用（隐私模式等）时跟随系统；昼夜开关（scripts/shell.ts）读写同一个键。
@@ -83,8 +82,6 @@ e.viewTransition.finished.finally(()=>name(tied,''));
 		<link rel="stylesheet" href={urls.fontStyle(url)} />
 		{Astro.props.math && <link rel="stylesheet" href={mathStyle} />}
 		<slot name="head" />
-		{analytics?.provider === 'umami' && <script is:inline defer src={analytics.scriptUrl} data-website-id={analytics.siteId}></script>}
-		{analytics?.provider === 'plausible' && <script is:inline defer src={analytics.scriptUrl} data-domain={analytics.siteId}></script>}
 	</head>
 	<body>
 		<a class="ui-skip" href="#ui-main">跳到正文</a>

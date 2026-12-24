@@ -73,12 +73,14 @@ interface RequestOptions {
 	transport?: Transport;
 }
 
-/** 不由后台发的请求：读者投稿、构建前台、Agent 与脚本自查和传图；图片由浏览器直接按地址取。 */
+/** 不由后台发的请求：读者投稿与上报访问、构建前台、Agent 与脚本自查和传图；图片由浏览器直接按地址取。 */
 type Elsewhere =
 	| 'commentSubmit'
 	| 'commentPreflight'
 	| 'friendApply'
 	| 'friendApplyPreflight'
+	| 'visitStart'
+	| 'visitProgress'
 	| 'exportSnapshot'
 	| 'postCheck'
 	| 'tagList'
@@ -292,6 +294,7 @@ export function createClient(options: { fetch?: Transport; onExpired?: () => voi
 		),
 		backupDownload: read('backupDownload', archive),
 		stats: read('stats', contract.statsResponseSchema),
+		visitReport: list('visitReport', contract.visitReportQuerySchema, contract.visitReportSchema),
 	} satisfies Record<Exclude<contract.RouteName, Elsewhere>, unknown>;
 }
 

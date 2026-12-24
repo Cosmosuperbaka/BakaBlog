@@ -24,6 +24,7 @@ import { mcpEndpoint } from './mcp.ts';
 import { mediaFiles } from './media.ts';
 import { adminFiles } from './static.ts';
 import { uploadTickets } from './upload-tickets.ts';
+import { visits } from './visits.ts';
 
 export type { Dependencies } from './deps.ts';
 
@@ -34,11 +35,16 @@ interface Call {
 	author: string;
 }
 type Decoder<T> = (c: Context) => T | Promise<T>;
-const jsonType = /^application\/json(?:[ \t]*;[ \t]*charset=(?:utf-8|"utf-8"))?$/i;
 const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
-function body<S extends z.ZodType>(schema: S, limit = 3 * 1024 * 1024): Decoder<z.output<S>> {
+function body<S extends z.ZodType>(
+	schema: S,
+	limit = 3 * 1024 * 1024,
+	type = 'application/json',
+): Decoder<z.output<S>> {
+	const accepted = new RegExp(`^${type}(?:[ \\t]*;[ \\t]*charset=(?:utf-8|"utf-8"))?$`, 'i');
 	return async (c) => {
-		if (!jsonType.test(c.req.header('Content-Type') ?? '')) invalid('$', '需要 JSON 请求体');
+		if (!accepted.test(c.req.header('Content-Type') ?? ''))
+			invalid('$', `请求体须是按 ${type} 送的 JSON`);
 		// 允许契约最大正文按 JSON 的六字节转义形式传输。
 		const bytes = await readBytes(c, limit);
 		let value: unknown;
@@ -57,6 +63,12 @@ async function empty(c: Context) {
 function paging<S extends z.ZodType>(schema: S): Decoder<z.output<S>> {
 	return (c) => query(schema, c);
 }
+/** 读者从前台页面提交的几个接口，只收约定的那个前台发来的。 */
+const readerPaths: ReadonlySet<string> = new Set(
+	(['commentSubmit', 'friendApply', 'visitStart', 'visitProgress'] as const).map(
+		(name) => contract.routes[name].path,
+	),
+);
 
 export function createApp(deps: Dependencies) {
 	initialize(deps);
@@ -67,7 +79,8 @@ export function createApp(deps: Dependencies) {
 	const tickets = uploadTickets(deps);
 	cleanupBackups(deps);
 	const deploy = deployments(deps, store);
-	const jobs = maintenance(deps, cms, deploy);
+	const visitors = visits(deps, store, auth, cms);
+	const jobs = maintenance(deps, cms, deploy, visitors);
 	jobs.run();
 	const app = new Hono();
 
@@ -105,6 +118,14 @@ export function createApp(deps: Dependencies) {
 				transaction(deps.db, () => save(value, address));
 			}
 			return c.json(accepted);
+		};
+	}
+	/** 前台报来的访问：按 text/plain 送的 JSON，记没记都是同一个空回应。 */
+	function visit<S extends z.ZodType>(schema: S, save: (input: z.output<S>, call: Call) => void) {
+		const decode = body(schema, 4 * 1024, 'text/plain');
+		return async (call: Call) => {
+			save(await decode(call.c), call);
+			return call.c.body(null, 204);
 		};
 	}
 	function preflight({ c }: Call) {
@@ -344,6 +365,15 @@ export function createApp(deps: Dependencies) {
 		),
 		tokenDelete: endpoint(empty, null, (_, { id, author }) => auth.deleteToken(id, author)),
 		stats: endpoint(empty, contract.statsResponseSchema, () => cms.stats()),
+		visitStart: visit(contract.visitStartSchema, (input, { c }) => visitors.start(c, input)),
+		visitProgress: visit(contract.visitProgressSchema, (input, { id }) =>
+			visitors.progress(id, input),
+		),
+		visitReport: endpoint(
+			paging(contract.visitReportQuerySchema),
+			contract.visitReportSchema,
+			({ range }) => visitors.report(range),
+		),
 		exportSnapshot: endpoint(empty, contract.exportSnapshotSchema, () => {
 			const { origin, readerOrigin } = deps.config;
 			return { ...cms.snapshot(), submissions: readerOrigin ? { origin, readerOrigin } : null };
@@ -365,10 +395,7 @@ export function createApp(deps: Dependencies) {
 		const { method, path, access } = contract.routes[name];
 		app.on(method, path, async (c) => {
 			if (name !== 'mediaFile') c.header('Cache-Control', 'no-store');
-			if (
-				path === contract.routes.commentSubmit.path ||
-				path === contract.routes.friendApply.path
-			) {
+			if (readerPaths.has(path)) {
 				c.header(
 					'Vary',
 					method === 'OPTIONS'
@@ -391,6 +418,7 @@ export function createApp(deps: Dependencies) {
 					'mediaDelete',
 					'trashPostList',
 					'activityList',
+					'visitReport',
 				].includes(name)
 			)
 				query(noQuery, c);
@@ -406,7 +434,7 @@ export function createApp(deps: Dependencies) {
 			});
 		});
 	}
-	app.all(contract.MCP_PATH, mcpEndpoint(deps, auth, store, cms, media, tickets, deploy));
+	app.all(contract.MCP_PATH, mcpEndpoint(deps, auth, store, cms, media, tickets, deploy, visitors));
 	if (deps.config.staticDir) app.get('*', adminFiles(deps.config.staticDir));
 	app.notFound(() => missing());
 	app.onError((error, c) => {

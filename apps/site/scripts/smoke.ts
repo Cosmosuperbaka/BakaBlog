@@ -46,8 +46,7 @@ for (const url of paths) {
 		// 内联脚本只允许结构化数据与首帧前必须跑完的那一段（data-early，见 layouts/Page.astro）。
 		if (tagName === 'script' && !properties.src && properties.dataEarly === undefined)
 			assert.equal(properties.type, 'application/ld+json', url);
-		// 只有后台填的统计脚本来自站外。
-		if (typeof properties.src === 'string' && properties.src !== data.site.analytics?.scriptUrl) {
+		if (typeof properties.src === 'string') {
 			assert.ok(
 				tagName === 'script'
 					? properties.src.startsWith('/_astro/')
