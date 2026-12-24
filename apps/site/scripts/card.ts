@@ -1,4 +1,5 @@
 // 构建期生成 1200×630 的分享图：题名、站名与日期，线和颜色与页面一致。
+import { shorten } from '@bakablog/markdown/render';
 import type { PostItem as Post } from '../src/data/render.ts';
 import type { SiteData } from '../src/data/views.ts';
 import { color } from './palette.ts';
@@ -21,10 +22,6 @@ const box = (style: Style, ...children: (Node | string)[]): Node => ({
 	type: 'div',
 	props: { style: { display: 'flex', ...style }, children },
 });
-
-/** 截到指定字数，避免长标题或长摘要撑破版面。 */
-const clip = (text: string, max: number) =>
-	[...text].length > max ? `${[...text].slice(0, max - 1).join('')}…` : text;
 
 const brand = { fontFamily: 'Baka Fraunces, Baka Serif Black', fontWeight: 900 } as const;
 
@@ -55,14 +52,15 @@ function siteCard(site: Site) {
 		box(
 			{ flexDirection: 'column', alignItems: 'center' },
 			box({ ...brand, fontSize: size, fontStyle: 'italic', lineHeight: 1.1 }, site.title),
-			box({ marginTop: 28, fontSize: 34, letterSpacing: 8 }, clip(site.subtitle, 24)),
+			box({ marginTop: 28, fontSize: 34, letterSpacing: 8 }, shorten(site.subtitle, 24)),
 		),
 		box({ height: 7, borderTop: `2px solid ${ink}`, borderBottom: `2px solid ${ink}` }),
 	);
 }
 
 function postCard(site: Site, post: Post) {
-	const title = clip(post.title, 40);
+	// 题名与摘要都可能很长，截短才不撑破版面。
+	const title = shorten(post.title, 40);
 	return frame(
 		box(
 			{
@@ -86,7 +84,7 @@ function postCard(site: Site, post: Post) {
 			),
 			box(
 				{ marginTop: 22, fontSize: 28, lineHeight: 1.65, color: inkSoft },
-				clip(post.summary, 68),
+				shorten(post.summary, 68),
 			),
 		),
 		box({ fontSize: 26, color: inkSoft }, post.dateText),

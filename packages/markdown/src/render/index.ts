@@ -243,7 +243,7 @@ function joint(before: Piece, after: Piece, chinese: boolean) {
 }
 
 /** 截到 limit 个字以内：后半截里有整句就收在句末，没有就收在停顿处，再没有才从中间截断。 */
-function shorten(text: string, limit: number) {
+export function shorten(text: string, limit: number): string {
 	let count = 0;
 	/** 留一个字的位置给省略号。 */
 	let end = 0;
