@@ -151,4 +151,31 @@ describe('内容没变就一点不动', () => {
 		expect(items()).toHaveLength(2);
 		for (const [index, item] of items().entries()) expect(item).toBe(before[index]);
 	});
+
+	it('同一种问题太多时先列三处，展开后焦点在刚露出来的那一处', async () => {
+		const repeat = (code: string, count: number): LintIssue[] =>
+			Array.from({ length: count }, (_, at) => ({
+				level: 'warning',
+				code,
+				message: code,
+				line: at + 1,
+			}));
+		const app = mount(CheckPanel, {
+			target: document.body,
+			props: { issues: [...repeat('alt', 6), ...repeat('link', 4)], onlocate: vi.fn() },
+		});
+		cleanups.push(() => void unmount(app));
+		flushSync();
+		const rows = (code: string) =>
+			[...document.querySelectorAll('li')]
+				.map((item) => item.querySelector('button')?.textContent)
+				.filter((text) => text?.startsWith(code) || text?.startsWith('还有'));
+		expect(rows('alt')).toEqual(['alt第 1 行', 'alt第 2 行', 'alt第 3 行', '还有 3 处同样的问题']);
+		expect(rows('link')).toContain('link第 4 行');
+		[...document.querySelectorAll('button')]
+			.find((button) => button.textContent?.startsWith('还有'))
+			?.click();
+		await vi.waitFor(() => expect(document.activeElement?.textContent).toBe('alt第 4 行'));
+		expect(rows('alt')).toHaveLength(6);
+	});
 });
