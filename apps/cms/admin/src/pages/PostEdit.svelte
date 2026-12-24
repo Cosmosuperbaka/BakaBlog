@@ -456,14 +456,12 @@ function onkeydown(event: KeyboardEvent) {
 	}
 	.sheet {
 		--editor-min: calc(100dvh - var(--bar-h));
-		--measure: 42.5rem;
 		flex: 1;
 	}
 	.title {
-		inline-size: 100%;
-		max-inline-size: calc(42.5rem + 2.5rem);
+		inline-size: round(down, min(100% - 2 * var(--editor-pad), var(--column)), var(--fs-body));
 		margin-inline: auto;
-		padding: 2.25rem 1.25rem 0;
+		padding-block-start: 2.25rem;
 	}
 	.title textarea {
 		display: block;

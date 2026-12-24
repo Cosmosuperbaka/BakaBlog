@@ -98,7 +98,7 @@ async function closed() {
 		font-weight: 700;
 	}
 	h1 {
-		inline-size: min(42.5rem, 100% - 2 * var(--gutter));
+		inline-size: round(down, min(100% - 2 * var(--gutter), var(--column)), var(--fs-body));
 		margin: 3.5rem auto 0.5rem;
 		font-family: var(--f-black);
 		font-size: clamp(1.75rem, 1.2rem + 2.4vw, 2.75rem);

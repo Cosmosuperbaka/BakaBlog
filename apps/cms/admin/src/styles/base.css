@@ -33,6 +33,8 @@
 	--hover: color-mix(in oklab, var(--ink) 6%, transparent);
 	--press: color-mix(in oklab, var(--ink) 11%, transparent);
 	--sidebar-w: 14.5rem;
+	/* 正文栏的宽，和前台一样最多四十个字。题名与源码跟着它走，才和正文落在同一列。 */
+	--column: calc(40 * var(--fs-body));
 	/* 升起的距离比前台小：天天用的工具，动作要短。 */
 	--rise: 8px;
 }

@@ -253,7 +253,7 @@ function pick(item: SlashItem) {
 	[data-mode='source'] > :global(div) {
 		display: grid;
 		inline-size: 100%;
-		max-inline-size: calc(var(--measure, 42.5rem) + 6.75rem);
+		max-inline-size: calc(var(--column) + 6.75rem);
 		margin-inline: auto;
 	}
 	footer {
