@@ -3,17 +3,17 @@ import type { Media, MediaRef } from '@bakablog/contract';
 export interface ImageAsset {
 	width: number;
 	height: number;
+	/** 图载入前铺的底色。 */
 	placeholder: string;
+	/** 单独引用这张图时用的一份。 */
 	src: string;
 	variants: { width: number; height: number; avif: string; webp: string }[];
+	/** 会动的图另有整段的动画，variants 里是它的第一帧。 */
+	motion?: { width: number; webp: string }[];
 }
 
 export interface ImageView extends ImageAsset {
 	alt: string;
-}
-
-export function srcset(image: ImageAsset, format: 'avif' | 'webp') {
-	return image.variants.map((variant) => `${variant[format]} ${variant.width}w`).join(', ');
 }
 
 export type ImageRecord = Pick<Media, 'id' | 'path'> & { asset: ImageAsset };
@@ -22,7 +22,6 @@ export type ImageRecord = Pick<Media, 'id' | 'path'> & { asset: ImageAsset };
 export function imageLibrary(records: ImageRecord[]) {
 	const byId = new Map(records.map(({ id, asset }) => [id, asset]));
 	const media = new Map(records.map(({ path, asset }) => [path, asset]));
-	const bySrc = new Map(records.map(({ asset }) => [asset.src, asset]));
 	function image({ mediaId, alt }: MediaRef): ImageView | null {
 		const asset = byId.get(mediaId);
 		return asset ? { ...asset, alt } : null;
@@ -36,5 +35,5 @@ export function imageLibrary(records: ImageRecord[]) {
 			return;
 		}
 	}
-	return { image, find, media, bySrc };
+	return { image, find, media };
 }

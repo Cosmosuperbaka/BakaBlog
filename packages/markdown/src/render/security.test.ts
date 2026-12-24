@@ -51,7 +51,6 @@ const corpus = [
 		'伪造渲染结果',
 		'<span class="md-spoiler" data-slot="0">文字</span><a id="fn-1" href="/x">卡</a><div class="md-code">码</div>',
 	],
-	['派生图地址', '![图](/media/id/photo.jpg)'],
 ] as const;
 
 const classes: Record<string, string[]> = {
@@ -93,7 +92,7 @@ const attributes: Record<string, string[]> = {
 	del: [],
 	br: [],
 	a: ['href', 'title', 'rel', 'target', 'dataExternal'],
-	img: ['src', 'srcSet', 'alt', 'className', 'loading', 'decoding'],
+	img: ['src', 'alt', 'className', 'loading', 'decoding'],
 	ruby: [],
 	rt: [],
 	rp: [],
@@ -191,15 +190,7 @@ describe('正文进入预览 DOM 前的边界', () => {
 	});
 
 	it.each(corpus)('%s', async (_, source) => {
-		const result = await render(source, {
-			resolveImage: () => ({
-				src: '/cover.png',
-				sources: [
-					{ src: '/small.png', width: 320 },
-					{ src: 'ftp://example.com/x', width: 640 },
-				],
-			}),
-		});
+		const result = await render(source);
 		const tree = fragment(result.html);
 		expect(result.html).toMatchSnapshot();
 		visit(tree, (node) => {
@@ -224,14 +215,6 @@ describe('正文进入预览 DOM 前的边界', () => {
 					expect(['https:', 'http:']).toContain(
 						new URL(String(value), 'https://example.com/').protocol,
 					);
-				if (key === 'srcSet')
-					for (const candidate of String(value).split(', ')) {
-						const parts = /^(\S+) ([1-9]\d*)w$/.exec(candidate);
-						expect(parts).not.toBeNull();
-						expect(['https:', 'http:']).toContain(
-							new URL(String(parts?.[1]), 'https://example.com/').protocol,
-						);
-					}
 			}
 		}
 		expect(plainText(tree)).not.toContain('注释保密');

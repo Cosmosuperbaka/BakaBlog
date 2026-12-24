@@ -1,9 +1,9 @@
 ---
 import '@bakablog/design/prose.css';
+import { toHtml } from 'hast-util-to-html';
 import Discussion from '../../components/Discussion.astro';
-import Picture from '../../components/Picture.astro';
 import { decoratePost } from '../../data/body.ts';
-import { absolute, getData, urls } from '../../data/index.ts';
+import { absolute, getData, picture, urls } from '../../data/index.ts';
 import { phrased } from '../../data/words.ts';
 import Page from '../../layouts/Page.astro';
 
@@ -43,7 +43,7 @@ const cover = post?.cover && !post.body.html.includes(post.cover.src) ? post.cov
 				<span>{post.words} 字</span>
 				<span>{post.readingMinutes} 分钟</span>
 			</p>
-			{cover && <figure class="cover ui-rise" style="--i: 3"><Picture image={cover} sizes="(width < 48rem) 100vw, 45rem" /></figure>}
+			{cover && <figure class="cover ui-rise" style="--i: 3" set:html={toHtml(picture({ alt: cover.alt, fetchPriority: 'high' }, cover))} />}
 			<div class="prose ui-rise" style="--i: 4" data-post-body data-hyphens={body.hyphens || undefined} set:html={body.html} />
 			{post.tags.length > 0 && <ul class="tags ui-rise" role="list" aria-label="标签" style="--i: 5">
 				{post.tags.map((tag) => <li>#{tag}</li>)}
@@ -125,6 +125,7 @@ const cover = post?.cover && !post.body.html.includes(post.cover.src) ? post.cov
 	}
 	.cover :global(img) {
 		inline-size: 100%;
+		background: var(--placeholder);
 	}
 	.prose {
 		/* 正文栏两侧到纸边的留白；100vw 含滚动条，多让出一点。 */

@@ -7,10 +7,9 @@ import {
 	type RenderContext,
 	type RenderOptions,
 } from '@bakablog/markdown/render';
-import { visit } from 'unist-util-visit';
 import { dateParts, fullDate } from './dates.ts';
 import { type ImageRecord, imageLibrary } from './images.ts';
-import { placePictures } from './pictures.ts';
+import { placeMedia } from './pictures.ts';
 import { urls } from './urls.ts';
 
 function published<T extends { publishedAt: string | null; id: string }>(entry: T) {
@@ -67,30 +66,8 @@ export async function prepareContent(
 		media: library.media,
 		posts: cards,
 		siteHost: new URL(origin).host,
-		resolveImage(path) {
-			const asset = find(path);
-			return (
-				asset && {
-					...asset,
-					full: asset.src,
-					// 正文栏最宽 45rem；认得 auto 的浏览器按实际显示的宽度挑。
-					sizes: 'auto, (min-width: 48rem) 45rem, 100vw',
-					sources: asset.variants.map(({ width, webp }) => ({ width, src: webp })),
-				}
-			);
-		},
 	};
-	const renderer = createRenderer({
-		themes,
-		transform(tree) {
-			visit(tree, 'element', ({ tagName, properties }) => {
-				const { href } = properties;
-				if (tagName !== 'a' || typeof href !== 'string' || !href.startsWith(urls.media)) return;
-				properties.href = find(href.split(/[?#]/, 1)[0] ?? href)?.src;
-			});
-			placePictures(tree, library.bySrc);
-		},
-	});
+	const renderer = createRenderer({ themes, transform: (tree) => placeMedia(tree, find) });
 	async function render(name: string, body: string) {
 		missing.clear();
 		const result = await renderer.render(body, context);

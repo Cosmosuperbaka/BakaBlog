@@ -34,7 +34,7 @@ function fullText({ html, mermaidSources }: RenderResult, base: string) {
 				},
 			];
 		}
-		for (const key of ['src', 'href', 'dataFull']) {
+		for (const key of ['src', 'href']) {
 			const value = props[key];
 			if (typeof value === 'string') props[key] = absolute(value, base);
 		}

@@ -1,7 +1,6 @@
 import type { Element } from 'hast';
 import { h } from 'hastscript';
 import { webUrl } from '../address.ts';
-import { limits } from './budget.ts';
 import { isTag } from './inline.ts';
 import type { RenderContext } from './types.ts';
 
@@ -27,18 +26,17 @@ export function decorateLink(link: Element, hostname: string | undefined) {
 	}
 }
 
-const positive = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0;
 const imageUrl = (src: unknown) =>
 	typeof src === 'string' && !src.trimStart().startsWith('#') && !!webUrl(src);
 
-function placeholder(value: string) {
-	if (/^#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i.test(value)) return value;
-	if (
-		value.length <= limits.placeholderChars &&
-		(value.length - value.indexOf(',') - 1) % 4 === 0 &&
-		/^data:image\/(?:webp|png|jpeg|avif);base64,[a-zA-Z0-9+/]+={0,2}$/.test(value)
-	)
-		return `url("${value}")`;
+/** 媒体库里登记的尺寸。地址里的汉字可以写成百分号编码，也可能编码得不对。 */
+function mediaInfo(url: string, { media }: RenderContext) {
+	const path = url.split(/[?#]/, 1)[0] as string;
+	const info = media?.get(path);
+	if (info) return info;
+	try {
+		return media?.get(decodeURI(path));
+	} catch {}
 }
 
 function imageInfo(img: Element, context: RenderContext) {
@@ -52,47 +50,8 @@ function imageInfo(img: Element, context: RenderContext) {
 	const url = src.replace(/#(?:wide|full)$/, '');
 	if (imageUrl(url)) props.src = url;
 	else delete props.src;
-	if (/^\/media\/[^/?#]+\/[^/?#]+/.test(url)) {
-		const path = url.split(/[?#]/, 1)[0] as string;
-		let key = path;
-		if (!context.media?.has(path)) {
-			try {
-				key = decodeURI(path);
-			} catch {}
-		}
-		const info = context.media?.get(key);
-		const resolved = context.resolveImage?.(key, info);
-		const width = positive(resolved?.width) ? resolved.width : info?.width;
-		const height = positive(resolved?.height) ? resolved.height : info?.height;
-		if (positive(width)) props.width = width;
-		if (positive(height)) props.height = height;
-		if (resolved) {
-			if (imageUrl(resolved.src)) props.src = resolved.src;
-			// 空白和逗号是 srcset 的分隔符，不能让一个候选引入另一个地址。
-			const candidates = Array.isArray(resolved.sources)
-				? resolved.sources.filter(
-						(s) =>
-							s &&
-							imageUrl(s.src) &&
-							!/[,\s]/u.test(s.src) &&
-							Number.isInteger(s.width) &&
-							s.width > 0,
-					)
-				: [];
-			if (candidates.length) {
-				props.srcSet = candidates.map((s) => `${s.src} ${BigInt(s.width)}w`).join(', ');
-				if (
-					typeof resolved.sizes === 'string' &&
-					resolved.sizes.length <= limits.imageSizesChars &&
-					/^[a-z\d\s(),.%:+*/<>=-]+$/i.test(resolved.sizes)
-				)
-					props.sizes = resolved.sizes;
-			}
-			if (resolved.full && imageUrl(resolved.full)) props.dataFull = resolved.full;
-			const css = typeof resolved.placeholder === 'string' && placeholder(resolved.placeholder);
-			if (css) props.style = `--placeholder: ${css}`;
-		}
-	}
+	const info = mediaInfo(url, context);
+	if (info) Object.assign(props, { width: info.width, height: info.height });
 	return { size, caption };
 }
 
@@ -129,7 +88,7 @@ export function images() {
 				);
 				if (img.position) figure.position = img.position;
 				const { width, height } = img.properties;
-				if (items.length > 1 && positive(width) && positive(height) && positive(width / height))
+				if (items.length > 1 && typeof width === 'number' && typeof height === 'number')
 					figure.properties.style = `--ratio: ${width / height}`;
 				if (caption) figure.children.push(h('figcaption', caption));
 				return figure;

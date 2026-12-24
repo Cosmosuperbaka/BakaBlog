@@ -125,7 +125,7 @@ it('正文原图链接也要改写，外部图片不能让静态阅读发起第�
 	expect(html).toContain('外图');
 });
 
-/** 只渲染一段正文，用来看失效的图怎么退。 */
+/** 只渲染一段正文，用来看图怎么放、失效了怎么退。 */
 async function renderBody(body: string, records = images) {
 	const [entry] = snapshot.posts;
 	if (!entry) throw new Error('示例缺少文章');
@@ -136,6 +136,36 @@ async function renderBody(body: string, records = images) {
 	);
 	return prepared.posts[0]?.body.html.replaceAll('\n', '');
 }
+
+const wave = '![浪](/media/wave/wave.png)';
+it.each([
+	['单张', wave, ['auto, (min-width: 48rem) 45rem, 100vw']],
+	['宽图', '![浪](/media/wave/wave.png#wide)', ['auto, (min-width: 71rem) 63rem, 100vw']],
+	['通栏图', '![浪](/media/wave/wave.png#full)', ['auto, (min-width: 71rem) 67rem, 100vw']],
+	[
+		'引用里的宽图伸不出去',
+		'> ![浪](/media/wave/wave.png#wide)',
+		['auto, (min-width: 48rem) 45rem, 100vw'],
+	],
+	['并排两张', `${wave}${wave}`, Array(2).fill('auto, (min-width: 71rem) 31.5rem, 50vw')],
+	['夹在字里', `看${wave}去`, ['auto, 3rem']],
+])('按版面上的宽度给浏览器挑图：%s', async (_, body, expected) => {
+	const html = (await renderBody(body)) ?? '';
+	const sizes = [...html.matchAll(/<img[^>]* sizes="([^"]+)"/gu)].map((match) => match[1]);
+	expect(sizes).toEqual(expected);
+	expect(html).toContain('<source type="image/avif" srcset="/media/wave.avif');
+	expect(html).toContain('style="--placeholder: #012345"');
+});
+
+it('会动的图先给整段的动画，不想看动效的读者只看第一帧', async () => {
+	const moving = images.map((record) => ({
+		...record,
+		asset: { ...record.asset, motion: [{ width: 480, webp: '/media/moving.webp' }] },
+	}));
+	expect(await renderBody(wave, moving)).toContain(
+		'<picture><source type="image/webp" media="(prefers-reduced-motion: no-preference)" srcset="/media/moving.webp 480w" ',
+	);
+});
 
 it.each([
 	['有替代文字', '![浪](/media/gone/a.png)', '<span class="md-alt">浪</span></figure>'],
@@ -161,7 +191,6 @@ it.each([
 it('没有替代文字也没有图注的失效图不留空框，图组只剩一张就按单张排', async () => {
 	const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 	const gone = '![](/media/gone/a.png)';
-	const wave = '![浪](/media/wave/wave.png)';
 	expect(await renderBody(`甲\n\n${gone}\n\n[${gone}](/posts/)\n\n${gone}${gone}\n\n乙`)).toBe(
 		'<p>甲</p><p>乙</p>',
 	);

@@ -3,7 +3,8 @@ import type { Content } from './render.ts';
 import { createData, type SiteData } from './views.ts';
 
 export { buildHead, jsonLd } from './head.ts';
-export { type ImageView, srcset } from './images.ts';
+export type { ImageView } from './images.ts';
+export { picture } from './pictures.ts';
 export type { PostItem } from './render.ts';
 export { absolute, urls } from './urls.ts';
 export type { Discussion, PostView, SiteData } from './views.ts';

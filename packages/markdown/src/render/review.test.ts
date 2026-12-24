@@ -1,7 +1,7 @@
 import { toString as plainText } from 'hast-util-to-string';
 import katex from 'katex';
 import { expect, it } from 'vitest';
-import { excerpt, type ResolvedImage } from './index.ts';
+import { excerpt } from './index.ts';
 import { checkedRenderer, elements, fragment, only, required, shape } from './test-tree.ts';
 
 const { render } = checkedRenderer();
@@ -9,8 +9,8 @@ const external = 'target="_blank" rel="noopener noreferrer" data-external=""';
 const literal = (s: string) => `<span class="md-literal" style="white-space: pre-wrap">${s}</span>`;
 const math = (value: string) =>
 	`<div class="md-math">${katex.renderToString(value, { displayMode: true })}</div>`;
-const img = (alt: string, src: string, attrs = '') =>
-	`<img alt="${alt}" src="${src}" loading="lazy" decoding="async" ${attrs}>`;
+const img = (alt: string, src: string) =>
+	`<img alt="${alt}" src="${src}" loading="lazy" decoding="async">`;
 const figure = (body: string, attrs = '') => `<figure class="md-figure" ${attrs}>${body}</figure>`;
 function same(html: string, expected: string) {
 	expect(shape(fragment(html))).toEqual(shape(fragment(expected)));
@@ -196,80 +196,6 @@ it.each([
 	['Version 3.1 is out, and more', 13, 'Version 3.1…'],
 	['Pneumonoultramicroscopic', 6, 'Pneum…'],
 ] as const)('摘要 %s', (md, max, want) => expect(excerpt(md, max)).toBe(want));
-
-it('派生图校验每个地址、描述符、占位与尺寸', async () => {
-	const source = '![图](/media/id/photo.jpg)';
-	async function check(input: ResolvedImage, attrs = '', src = '/cover.png') {
-		same(
-			(await render(source, { resolveImage: () => input })).html,
-			figure(img('图', src, attrs), 'data-size="normal"'),
-		);
-	}
-	await check(
-		{
-			src: '/cover.png',
-			sources: [{ src: 'ftp://example.com/cover.png', width: 320 }],
-			sizes: '80vw',
-			placeholder: '#ddd',
-		},
-		'style="--placeholder: #ddd"',
-	);
-	await check(
-		{
-			src: 'ftp://example.com/p',
-			full: 'mailto:x@example.com',
-			width: -1,
-			height: Infinity,
-			placeholder: 'inherit',
-			sizes: '80vw',
-		},
-		'',
-		'/media/id/photo.jpg',
-	);
-	const sources = [
-		{ src: '/a', width: 32 },
-		{ src: '/b, /c', width: 4 },
-		{ src: '/d', width: 1.5 },
-		{ src: '/e', width: 0 },
-	];
-	const srcset = 'srcset="/a 32w"';
-	for (const color of ['#123', '#abcd', '#abcdef', '#12345678'])
-		await check(
-			{ src: '/cover.png', sources, placeholder: color },
-			`${srcset} style="--placeholder: ${color}"`,
-		);
-	for (const format of ['webp', 'png', 'jpeg', 'avif']) {
-		const data = `data:image/${format};base64,AA==`;
-		await check(
-			{ src: '/cover.png', placeholder: data },
-			`style="--placeholder: url(&quot;${data}&quot;)"`,
-		);
-	}
-	const prefix = 'data:image/png;base64,';
-	const data = prefix + 'A'.repeat(Math.floor((4096 - prefix.length) / 4) * 4);
-	await check(
-		{ src: '/cover.png', placeholder: data },
-		`style="--placeholder: url(&quot;${data}&quot;)"`,
-	);
-	for (const placeholder of [
-		`${data}AAAA`,
-		...['A', 'AA=A', 'A==='].map((s) => prefix + s),
-		'#12',
-		'url(x)',
-		'data:image/svg+xml;base64,AA==',
-		`${prefix}?`,
-	])
-		await check({ src: '/cover.png', placeholder });
-	const sizes = `${' '.repeat(196)}80vw`;
-	await check({ src: '/cover.png', sources, sizes }, `${srcset} sizes="${sizes}"`);
-	for (const invalid of [`${sizes} `, 'calc(20vw);'])
-		await check({ src: '/cover.png', sources, sizes: invalid }, srcset);
-	const result = await render(`${source}\n${source}`, {
-		resolveImage: () => ({ src: '/a', width: Number.MAX_VALUE, height: Number.MIN_VALUE }),
-	});
-	const item = figure(img('图', '/a', `width="${Number.MAX_VALUE}" height="${Number.MIN_VALUE}"`));
-	same(result.html, `<div class="md-gallery" data-count="2">${item}${item}</div>`);
-});
 
 it.each(['details', 'summary'])('软换行后的 %s 在遮罩内按字面显示', async (tag) => {
 	const md = `||甲\n<${tag}>秘密</${tag}>||`;

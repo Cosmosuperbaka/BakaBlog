@@ -1,5 +1,5 @@
 import { toString as plainText } from 'hast-util-to-string';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { languages } from '../languages.ts';
 import { createRenderer, excerpt } from './index.ts';
 import { checkedRenderer, elements, fragment, only, required } from './test-tree.ts';
@@ -109,18 +109,8 @@ describe('共享正文', () => {
 		expect(elements(tree, 'p')).toHaveLength(2);
 		expect((await render('[本站](https://example.com)')).html).toContain('data-external');
 	});
-	it('单图、带链接的图、图组、行内图和派生图共用媒体尺寸', async () => {
+	it('单图、带链接的图、图组与行内图都带上媒体库里的尺寸', async () => {
 		const src = '/media/demo-a/河.jpg';
-		const resolveImage = vi.fn(() => ({
-			src: '/derived.jpg',
-			sources: [
-				{ src: '/small.jpg', width: 320 },
-				{ src: '/derived.jpg', width: 640 },
-			],
-			sizes: '75vw',
-			full: '/full.jpg',
-			placeholder: '#ddd',
-		}));
 		const tree = fragment(
 			(
 				await render(
@@ -131,24 +121,18 @@ describe('共享正文', () => {
 						'#full)\n![二](/remote.jpg)\n\n行内![三](' +
 						src +
 						' "只作图注")文字',
-					{ media: new Map([[src, { width: 600, height: 400 }]]), resolveImage },
+					{ media: new Map([[src, { width: 600, height: 400 }]]) },
 				)
 			).html,
 		);
-		expect(resolveImage).toHaveBeenCalledTimes(3);
-		expect(resolveImage).toHaveBeenCalledWith(src, { width: 600, height: 400 });
 		const [standalone, group1, group2] = elements(tree, 'figure');
 		expect(standalone?.properties).toEqual({ className: ['md-figure'], dataSize: 'wide' });
 		expect(only(standalone, 'a').properties.href).toBe('/large');
 		expect(plainText(only(tree, 'figcaption'))).toBe('图注');
 		expect(only(standalone, 'img').properties).toEqual({
-			src: '/derived.jpg',
-			srcSet: '/small.jpg 320w, /derived.jpg 640w',
-			sizes: '75vw',
+			src: `${encodeURI(src)}?v=2`,
 			width: 600,
 			height: 400,
-			dataFull: '/full.jpg',
-			style: '--placeholder: #ddd',
 			alt: '河',
 			loading: 'lazy',
 			decoding: 'async',

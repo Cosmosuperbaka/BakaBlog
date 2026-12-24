@@ -1,6 +1,11 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { type ExportSnapshot, type Media, maxImagePixels } from '@bakablog/contract';
+import {
+	type ExportSnapshot,
+	type Media,
+	maxImagePixels,
+	maxMotionPixels,
+} from '@bakablog/contract';
 import { buildFetch } from '@bakablog/design/build-fetch';
 import sharp, { type Sharp } from 'sharp';
 import type { ImageAsset, ImageRecord } from '../src/data/images.ts';
@@ -9,13 +14,19 @@ import { cache, digest, output, save } from './files.ts';
 import { color } from './palette.ts';
 
 const widths = [480, 960, 1440, 1920];
+/** 动画每一帧都要占字节，不出更大的。 */
+const motionWidths = [480, 960];
 // 双格式共用同一套尺寸，取 WebP（16383）和 AVIF（16384）较小的单边上限。
 const maxSide = 16383;
 const quality = { avif: 52, webp: 82 };
 const papers = Object.values(color('paper'));
 
-function variantsOf(asset: ImageAsset) {
-	return asset.variants.flatMap(({ avif, webp }) => [basename(avif), basename(webp)]);
+function filesOf({ variants, motion = [] }: ImageAsset) {
+	const urls = [
+		...variants.flatMap(({ avif, webp }) => [avif, webp]),
+		...motion.map((m) => m.webp),
+	];
+	return urls.map((url) => basename(url));
 }
 
 function luminance(hex: string) {
@@ -52,20 +63,28 @@ async function backdrop(image: Sharp, hasAlpha: boolean) {
 function cachedAsset(manifest: string, directory: string) {
 	try {
 		const asset: ImageAsset = JSON.parse(readFileSync(manifest, 'utf8'));
-		if (variantsOf(asset).every((name) => existsSync(join(directory, name)))) return asset;
+		if (filesOf(asset).every((name) => existsSync(join(directory, name)))) return asset;
 	} catch {}
 }
 
 export async function deriveImage(bytes: Buffer, directory: string): Promise<ImageAsset> {
-	const settings = [widths, quality, papers, sharp.versions, maxImagePixels, maxSide, 3];
+	const settings = [widths, motionWidths, quality, papers, sharp.versions, maxSide, 4];
 	const key = digest(JSON.stringify([digest(bytes), settings]));
 	const manifest = join(directory, `${key}.json`);
 	const cached = cachedAsset(manifest, directory);
 	if (cached) return cached;
 	const image = sharp(bytes, { limitInputPixels: maxImagePixels }).autoOrient();
-	const { autoOrient, hasAlpha } = await image.metadata();
+	const { autoOrient, hasAlpha, delay = [] } = await image.metadata();
 	const { width } = autoOrient;
 	const placeholder = await backdrop(image, hasAlpha);
+	async function encode(source: Sharp, format: keyof typeof quality) {
+		const { data, info } = await source
+			.toFormat(format, { quality: quality[format] })
+			.toBuffer({ resolveWithObject: true });
+		const name = `${digest(data).slice(0, 24)}-${info.width}.${format}`;
+		save(join(directory, name), data);
+		return { src: urls.media + name, width: info.width, height: info.height };
+	}
 	const variants: ImageAsset['variants'] = [];
 	for (const size of widths) {
 		const resized = image.clone().resize({
@@ -74,29 +93,31 @@ export async function deriveImage(bytes: Buffer, directory: string): Promise<Ima
 			fit: 'inside',
 			withoutEnlargement: true,
 		});
-		async function encode(format: keyof typeof quality) {
-			const result = await resized
-				.clone()
-				.toFormat(format, { quality: quality[format] })
-				.toBuffer({ resolveWithObject: true });
-			const { width, height } = result.info;
-			const name = `${digest(result.data).slice(0, 24)}-${width}.${format}`;
-			save(join(directory, name), result.data);
-			return { src: urls.media + name, width, height };
-		}
-		const [avif, webp] = await Promise.all([encode('avif'), encode('webp')]);
+		const [avif, webp] = await Promise.all([
+			encode(resized.clone(), 'avif'),
+			encode(resized.clone(), 'webp'),
+		]);
 		variants.push({ width: webp.width, height: webp.height, avif: avif.src, webp: webp.src });
 		// 达到原宽或触及高度上限后，更大的目标档位只会重复当前尺寸。
 		if (webp.width === width || webp.height === maxSide || webp.width < size) break;
 	}
 	const largest = variants.at(-1);
 	if (!largest) throw new Error('未生成派生图');
+	const motion: { width: number; webp: string }[] = [];
+	// AVIF 编不出动画，整段的只有 WebP。
+	for (const size of delay.length > 1 ? motionWidths : []) {
+		const moving = sharp(bytes, { animated: true, limitInputPixels: maxMotionPixels });
+		const file = await encode(moving.resize({ width: size, withoutEnlargement: true }), 'webp');
+		motion.push({ width: file.width, webp: file.src });
+		if (width <= size) break;
+	}
 	const asset: ImageAsset = {
 		width: largest.width,
 		height: largest.height,
-		src: largest.webp,
+		src: motion.at(-1)?.webp ?? largest.webp,
 		placeholder,
 		variants,
+		...(motion.length > 0 && { motion }),
 	};
 	save(manifest, JSON.stringify(asset));
 	return asset;
@@ -138,7 +159,7 @@ export async function publishImages(snapshot: Pick<ExportSnapshot, 'media'>, bas
 				{ cause },
 			);
 		});
-		for (const name of variantsOf(asset)) copyFileSync(join(directory, name), join(target, name));
+		for (const name of filesOf(asset)) copyFileSync(join(directory, name), join(target, name));
 		records.push({ id: item.id, path: item.path, asset });
 	}
 	return records;

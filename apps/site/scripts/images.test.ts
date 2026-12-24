@@ -13,9 +13,10 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
+import { toHtml } from 'hast-util-to-html';
 import sharp from 'sharp';
 import { afterAll, expect, it, vi } from 'vitest';
-import { srcset } from '../src/data/images.ts';
+import { picture } from '../src/data/pictures.ts';
 import { digest, save } from './files.ts';
 import { deriveImage, publishImages } from './images.ts';
 
@@ -127,6 +128,41 @@ it.each([
 	expect((await deriveImage(solid, directory)).placeholder).toBe(stroke);
 });
 
+it('会动的图另出整段的动画，各帧间隔不变；第一帧照常出两种格式', async () => {
+	const pages = await Promise.all(
+		['#224466', '#884411', '#335577'].map((background) =>
+			sharp({ create: { width: 600, height: 300, channels: 3, background } })
+				.png()
+				.toBuffer(),
+		),
+	);
+	const bytes = await sharp(pages, { join: { animated: true } })
+		.gif({ delay: [40, 80, 120], loop: 2 })
+		.toBuffer();
+	const asset = await deriveImage(bytes, directory);
+	expect(asset.variants.map(({ width }) => width)).toEqual([480, 600]);
+	expect(asset.motion?.map(({ width }) => width)).toEqual([480, 600]);
+	expect(asset.src).toBe(asset.motion?.[1]?.webp);
+	// 按路径读会一直占着文件，后面就删不掉了。
+	const read = (url = '') => sharp(readFileSync(join(directory, basename(url)))).metadata();
+	for (const { webp, width } of asset.motion ?? [])
+		expect(await read(webp)).toMatchObject({
+			width,
+			height: width / 2,
+			pages: 3,
+			delay: [40, 80, 120],
+			loop: 2,
+		});
+	const [still] = asset.variants;
+	expect((await read(still?.webp)).pages).toBeUndefined();
+	// 缓存里少了动画的那一份也要重做。
+	const file = join(directory, basename(asset.src));
+	unlinkSync(file);
+	expect(await deriveImage(bytes, directory)).toEqual(asset);
+	expect(statSync(file).size).toBeGreaterThan(0);
+	expect((await deriveImage(await example('#224466'), directory)).motion).toBeUndefined();
+});
+
 it('小竖图先按方向纠正尺寸，再按实际像素收尾', async () => {
 	const bytes = await sharp({ create: { width: 180, height: 120, channels: 3, background: 'red' } })
 		.withMetadata({ orientation: 6 })
@@ -150,10 +186,11 @@ it.each([
 		expect(asset).toMatchObject({ ...size, variants: [size] });
 		const [variant] = asset.variants;
 		if (!variant) throw new Error('未生成派生图');
+		const html = toHtml(picture({}, asset));
 		for (const format of ['avif', 'webp'] as const) {
 			const src = variant[format];
 			expect(src.endsWith(`-${actual}.${format}`)).toBe(true);
-			expect(srcset(asset, format)).toBe(`${src} ${actual}w`);
+			expect(html).toContain(`srcset="${src} ${actual}w"`);
 			const output = readFileSync(join(directory, basename(src)));
 			expect(await sharp(output).metadata()).toMatchObject(size);
 		}

@@ -21,7 +21,6 @@ export type {
 	RenderContext,
 	RenderOptions,
 	RenderResult,
-	ResolvedImage,
 } from './types.ts';
 
 const writer = unified()

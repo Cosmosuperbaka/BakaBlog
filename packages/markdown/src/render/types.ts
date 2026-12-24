@@ -6,16 +6,6 @@ export interface MediaInfo {
 	height: number;
 }
 
-export interface ResolvedImage {
-	src: string;
-	sources?: readonly { src: string; width: number }[];
-	sizes?: string;
-	width?: number;
-	height?: number;
-	full?: string;
-	placeholder?: string;
-}
-
 export interface PostCard {
 	title: string;
 	summary: string;
@@ -28,8 +18,6 @@ export interface RenderContext {
 	media?: ReadonlyMap<string, MediaInfo>;
 	posts?: ReadonlyMap<string, PostCard>;
 	siteHost?: string;
-	/** 只接收去掉查询和片段的媒体路径。返回值由调用方生成，没有这张图就不给。 */
-	resolveImage?: (path: string, info: MediaInfo | undefined) => ResolvedImage | undefined;
 }
 
 export interface RenderOptions {

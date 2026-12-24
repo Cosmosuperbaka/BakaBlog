@@ -29,8 +29,6 @@ exports[`正文进入预览 DOM 前的边界 > 标签和属性 1`] = `
 "
 `;
 
-exports[`正文进入预览 DOM 前的边界 > 派生图地址 1`] = `"<figure class="md-figure" data-size="normal"><img src="/cover.png" alt="图" loading="lazy" decoding="async" srcset="/small.png 320w"></figure>"`;
-
 exports[`正文进入预览 DOM 前的边界 > 白名单属性 1`] = `"<details open class="md-details"><summary>点开</summary><div class="md-details-body"><abbr title="缩写">词</abbr><sub>下</sub><sup>上</sup><mark>亮</mark><ins>增</ins><del>删</del><br></div></details>"`;
 
 exports[`正文进入预览 DOM 前的边界 > 行内与实体协议 1`] = `"<p>甲 乙 丙 丁 空</p>"`;

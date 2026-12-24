@@ -1,12 +1,9 @@
-import type { Heading, MediaInfo, PostCard } from '@bakablog/markdown/render';
+import type { Heading, RenderContext } from '@bakablog/markdown/render';
 
-/** 发给渲染线程的请求。只带能结构化克隆的数据，所以没有 resolveImage。 */
+/** 发给渲染线程的请求。 */
 export interface RenderRequest {
 	markdown: string;
-	context: {
-		media?: ReadonlyMap<string, MediaInfo>;
-		posts?: ReadonlyMap<string, PostCard>;
-	};
+	context: RenderContext;
 }
 
 export interface RenderOutput {

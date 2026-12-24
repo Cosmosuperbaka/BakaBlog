@@ -17,8 +17,6 @@ export const limits = Object.freeze({
 	mermaidChars: 12_000,
 	cacheEntries: 128,
 	cacheChars: 2_000_000,
-	imageSizesChars: 200,
-	placeholderChars: 4096,
 	mathChars: 8000,
 	mathDepth: 500,
 	mathSize: 20,
