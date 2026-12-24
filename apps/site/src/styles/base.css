@@ -63,9 +63,13 @@ body {
 	padding: 0;
 	list-style: none;
 }
-:is(img, svg, picture) {
+:is(img, svg) {
 	display: block;
 	max-inline-size: 100%;
+}
+/* 只是一组备选的文件，自己不占地方：夹在字里的图才不会把一段话拆开。 */
+picture {
+	display: contents;
 }
 img {
 	block-size: auto;

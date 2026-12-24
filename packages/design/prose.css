@@ -272,6 +272,7 @@
 	display: inline;
 	block-size: 1.25em;
 	inline-size: auto;
+	background: var(--placeholder);
 	vertical-align: -0.25em;
 }
 
