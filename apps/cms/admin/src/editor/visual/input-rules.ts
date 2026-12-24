@@ -5,8 +5,8 @@ import {
 	textblockTypeInputRule,
 	wrappingInputRule,
 } from 'prosemirror-inputrules';
-import type { MarkType } from 'prosemirror-model';
-import { TextSelection } from 'prosemirror-state';
+import type { MarkType, Node } from 'prosemirror-model';
+import { type EditorState, TextSelection } from 'prosemirror-state';
 import { insertBlocks } from './commands.ts';
 import { readMarkdown } from './markdown.ts';
 import { type CalloutKind, schema } from './schema.ts';
@@ -39,6 +39,16 @@ function literal(pattern: RegExp) {
 		});
 		return found ? state.tr.replaceWith(start + lead.length, end, block.content) : null;
 	});
+}
+
+/** 打完的这一段整个换成一块，光标落到后面一段的开头。 */
+function become(state: EditorState, start: number, end: number, block: Node) {
+	const tr = state.tr.delete(start, end);
+	const after = insertBlocks(tr, [block]) + block.nodeSize;
+	if (!tr.doc.resolve(after).nodeAfter) tr.insert(after, nodes.paragraph.create());
+	return tr.doc.resolve(after).nodeAfter?.isTextblock
+		? tr.setSelection(TextSelection.create(tr.doc, after + 1))
+		: tr;
 }
 
 export const rules = inputRules({
@@ -76,15 +86,17 @@ export const rules = inputRules({
 				title: '',
 			});
 		}),
-		new InputRule(/^(?:---|\*\*\*|———|——-)$/, (state, _match, start, end) => {
-			const $start = state.doc.resolve(start);
-			if ($start.parent.type !== nodes.paragraph) return null;
-			const tr = state.tr.delete(start, end);
-			const at = insertBlocks(tr, [nodes.rule.create()]);
-			const $after = tr.doc.resolve(at + 1);
-			return $after.nodeAfter?.isTextblock
-				? tr.setSelection(TextSelection.create(tr.doc, at + 2))
-				: tr;
+		new InputRule(/^(?:---|\*\*\*|———|——-)$/, (state, _match, start, end) =>
+			state.doc.resolve(start).parent.type === nodes.paragraph
+				? become(state, start, end, nodes.rule.create())
+				: null,
+		),
+		// 独占一段的 $$…$$ 是公式块。
+		new InputRule(/^\$\$[^$]+\$\$$/, (state, match, start, end) => {
+			const $end = state.doc.resolve(end);
+			if ($end.parent.type !== nodes.paragraph || end !== $end.end()) return null;
+			const block = readMarkdown(match[0]).doc.firstChild;
+			return block?.type === nodes.raw ? become(state, start, end, block) : null;
 		}),
 		pair('**', marks.strong, /(^|[^*])\*\*([^\s*](?:[^*]*[^\s*])?)\*\*$/),
 		pair('*', marks.em, /(^|[^*])\*([^\s*](?:[^*]*[^\s*])?)\*$/),

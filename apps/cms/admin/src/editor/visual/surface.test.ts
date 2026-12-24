@@ -120,6 +120,20 @@ describe('边打边转换', () => {
 		expect(text).toBe(expected);
 	});
 
+	it('独占一段的公式打完就成块，后面还有字的不算', () => {
+		const kinds = () => view().state.doc.children.map(({ type }) => type.name);
+		open('');
+		type('$$E = mc^2$$');
+		expect(text).toBe('$$E = mc^2$$');
+		type('后文');
+		expect(text).toBe('$$E = mc^2$$\n\n后文');
+		expect(kinds()).toEqual(['raw', 'paragraph']);
+		open('后文');
+		type('$$a$$');
+		expect(kinds()).toEqual(['paragraph']);
+		expect(view().state.doc.textContent).toBe('$$a$$后文');
+	});
+
 	it('刚转换完按退格，还原成打的字', () => {
 		open('');
 		type('## ');
