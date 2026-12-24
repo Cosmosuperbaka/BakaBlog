@@ -146,7 +146,7 @@ it('未保存时阻止跳转与关闭，可取消后退，确认后支持前进'
 });
 
 it('筛选与页码记在地址里，返回时滚动位置照旧，回列表的链接也落在原处，刷新都不丢', async () => {
-	const { admin, browser, history, location, login } = environment(paths.posts);
+	const { admin, browser, history, location, login, transport } = environment(paths.posts);
 	await admin.start();
 	expect(history).toHaveProperty('scrollRestoration', 'manual');
 	await login();
@@ -177,7 +177,8 @@ it('筛选与页码记在地址里，返回时滚动位置照旧，回列表的�
 
 	browser.scrollY = 77;
 	admin.beforeUnload({ preventDefault: vi.fn() } as unknown as BeforeUnloadEvent);
-	const reloaded = createAdmin(browser as unknown as Window);
+	const reloaded = createAdmin(browser as unknown as Window, transport);
+	await reloaded.start();
 	expect(reloaded.top).toBe(77);
 	expect(reloaded.list).toEqual({ path: '/?status=draft&page=2', top: 640 });
 	history.go(-1);

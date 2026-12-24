@@ -566,6 +566,7 @@ it('名单列到一百项、每项十个网址，给 Agent 的再少一些', asy
 	}
 	for (let i = 0; i < 11; i++) await open(f, { referrer: `https://site-7.example.net/${i}` });
 	await open(f, { referrer: `${readerOrigin}/about/` });
+	await open(f, { page: { kind: 'missing', path: '/7' } });
 	const { totals, pages, sources, missing } = await report(f);
 	expect(missing).toHaveLength(100);
 	expect(sources).toHaveLength(100);
@@ -574,7 +575,7 @@ it('名单列到一百项、每项十个网址，给 Agent 的再少一些', asy
 	expect(pages[0]?.sources).toHaveLength(10);
 	expect(pages[0]?.sources[0]).toEqual({ name: 'site-7.example.net', views: 12 });
 	// 名单截短了，合计仍是全部的。
-	expect(totals).toMatchObject({ views: 101 + 101 + 11 + 1, inside: 1, missing: 101 });
+	expect(totals).toMatchObject({ views: 101 + 101 + 11 + 1 + 1, inside: 1, missing: 102 });
 });
 
 it('改了时区以后，刚才记下的还算在今天', async () => {
@@ -588,8 +589,8 @@ it('改了时区以后，刚才记下的还算在今天', async () => {
 	);
 	// 上海已经是 1 日早上八点，纽约还是 31 日晚上七点。
 	for (const range of c.visitRangeSchema.options) {
-		const { to, totals, series } = await report(f, range);
-		expect(to).toBe('2025-12-31');
+		const { since, to, totals, series } = await report(f, range);
+		expect([since, to]).toEqual(['2025-12-31', '2025-12-31']);
 		expect(totals.views).toBe(1);
 		expect(series.at(-1)?.views).toBe(1);
 	}

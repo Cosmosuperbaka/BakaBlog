@@ -243,6 +243,7 @@ it('来路的网址可以展开，读者那边来的字不当标记', async () =
 	expect(link?.getAttribute('href')).toBe('https://www.zhihu.com/question/1');
 	expect(link?.rel).toBe('noopener noreferrer nofollow');
 	expect(words('code')).toEqual(['/<b>旧地址</b>/']);
+	expect(words('[data-row] .part').at(-1)).toBe('100%');
 });
 
 it('没有找不到的地址时不留空名单', async () => {
