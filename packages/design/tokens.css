@@ -28,6 +28,8 @@
 	--green: light-dark(#2f5d50, #93c2af);
 	--ochre: light-dark(#80560c, #d8ae63);
 	--line: light-dark(#cfc6b5, #3d3830);
+	/* 弹窗与抽屉后面的遮罩，日夜都是压暗。 */
+	--veil: light-dark(rgb(27 26 23 / 0.35), rgb(8 7 5 / 0.62));
 
 	/* ── 角色 ───────────────────────────────────────────── */
 	--focus: var(--red);

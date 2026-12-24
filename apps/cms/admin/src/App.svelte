@@ -297,7 +297,7 @@ onMount(() => {
 		}
 	}
 	.drawer::backdrop {
-		background-color: color-mix(in oklab, var(--ink) 35%, transparent);
+		background-color: var(--veil);
 		opacity: 0;
 		transition:
 			opacity var(--t-2) var(--ease-rise),
