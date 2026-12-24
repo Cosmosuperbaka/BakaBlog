@@ -28,6 +28,9 @@
 	--prose-small: 0.875rem;
 	--prose-code: 0.9375rem;
 	--prose-wide: min(var(--prose-bleed, 0px), 8em);
+	/* 列表、引文与脚注缩进多少，提示框两边各空多少。 */
+	--prose-indent: 1.6em;
+	--prose-inset: 1.4em;
 
 	max-inline-size: var(--measure);
 	color: var(--ink);
@@ -37,6 +40,16 @@
 	font-weight: 400;
 	line-height: var(--lh-body);
 	overflow-wrap: break-word;
+}
+
+/* 每一栏的宽都正好是整数个字：没有标点可收的行也排得满，不必挤或撑开。不到一个字的零头放进缩进，
+ * 提示框分到两边。这里的百分数与 em 按用到它的那一处算；不认 round() 的浏览器用上面的定数。 */
+@supports (inline-size: round(1px, 1px)) {
+	.prose {
+		--prose-indent: calc(100% - round(down, 100% - 1.6em, 1em));
+		--prose-inset: calc((100% - round(down, 100% - 2.8em, 1em)) / 2);
+		max-inline-size: round(down, min(100%, var(--measure)), 1em);
+	}
 }
 
 /* ── 原生基线 ──────────────────────────────────────────
@@ -327,7 +340,7 @@
 
 /* ── 列表 ────────────────────────────────────────────── */
 .prose :is(ul, ol) {
-	padding-inline-start: 1.6em;
+	padding-inline-start: var(--prose-indent);
 	font-size: var(--prose-list);
 }
 .prose li > :is(ul, ol) {
@@ -346,6 +359,7 @@
 	font-family: var(--f-latin);
 }
 .prose ul {
+	padding-inline-start: calc(var(--prose-indent) - 0.5em);
 	list-style-type: "—";
 }
 .prose ul > li {
@@ -386,7 +400,7 @@
 
 /* ── 引文：一句话的排成朱红大字，长引文保持正文字号 ──── */
 .prose blockquote {
-	padding-inline-start: 1.4em;
+	padding-inline-start: calc(var(--prose-indent) - 2px);
 	border-inline-start: 2px solid var(--red);
 	color: var(--ink-soft);
 	font-size: var(--prose-list);
@@ -444,7 +458,7 @@
 /* ── 提示框：压下去的纸，顶上一道粗线；类型靠标题的字与颜色 ─ */
 .prose .md-callout {
 	--prose-kind: var(--ink);
-	padding: 1.1em 1.4em;
+	padding: 1.1em var(--prose-inset);
 	border-block-start: 2px solid var(--prose-kind);
 	background: var(--paper-lo);
 	font-size: var(--prose-list);
@@ -1053,7 +1067,7 @@
 }
 .prose .md-footnotes li {
 	position: relative;
-	padding-inline-start: 1.5em;
+	padding-inline-start: var(--prose-indent);
 	scroll-margin-block-start: 2rem;
 }
 .prose .md-footnotes li::before {

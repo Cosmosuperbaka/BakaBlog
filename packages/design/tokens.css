@@ -87,6 +87,12 @@
 		--lh-body: 1.95;
 		--gutter: 1.25rem;
 	}
+	/* 页边匀出或收进一点，让正文正好是整数个字宽。 */
+	@supports (inline-size: round(1px, 1px)) {
+		:root {
+			--gutter: calc((100vw - round(100vw - 2.5rem, var(--fs-body))) / 2);
+		}
+	}
 }
 
 @media (prefers-reduced-motion: reduce) {

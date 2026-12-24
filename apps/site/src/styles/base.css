@@ -112,11 +112,18 @@ a:hover {
 
 /* 成段的文字。脚本就位后由排版引擎接管，在那之前用浏览器自带的能力把断行做好。 */
 .ui-text {
+	max-inline-size: var(--measure);
 	text-align: justify;
 	line-break: strict;
 	overflow-wrap: anywhere;
 	text-spacing-trim: normal;
 	text-wrap: pretty;
+}
+/* 和正文一样取整数个字宽，见 prose.css。 */
+@supports (inline-size: round(1px, 1px)) {
+	.ui-text {
+		max-inline-size: round(down, min(100%, var(--measure)), 1em);
+	}
 }
 /* 题名这类短文字：构建时已经在词与词之间放好 <wbr>，只许在那里折行。 */
 [data-phrases] {

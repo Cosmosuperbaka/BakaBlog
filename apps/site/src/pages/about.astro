@@ -77,25 +77,21 @@ const showGuestbook = guestbook.enabled || guestbook.floors.length > 0;
 		color: var(--red);
 	}
 	.part {
-		display: flex;
-		flex-wrap: wrap;
+		display: grid;
+		grid-template-columns: 11.25rem minmax(0, 1fr);
 		gap: 0.625rem 3rem;
 		padding-block: 2.125rem;
 	}
 	.part__title {
-		flex: 0 0 11.25rem;
 		font-size: 1.25rem;
 		line-height: 1.7;
 	}
 	.part__body {
 		--fs-body: 1.0625rem;
-		flex: 1 1 20rem;
+		grid-column: 2;
 		min-inline-size: 0;
 		font-size: 1.0625rem;
 		line-height: 2;
-	}
-	.part:not(:has(.part__title)) .part__body {
-		margin-inline-start: 14.25rem;
 	}
 	.type__row {
 		display: flex;
@@ -140,11 +136,11 @@ const showGuestbook = guestbook.enabled || guestbook.floors.length > 0;
 		line-height: 1.6;
 	}
 	@media (width < 48rem) {
-		.part__title {
-			flex-basis: 100%;
+		.part {
+			grid-template-columns: minmax(0, 1fr);
 		}
-		.part:not(:has(.part__title)) .part__body {
-			margin-inline-start: 0;
+		.part__body {
+			grid-column: 1;
 		}
 	}
 </style>
