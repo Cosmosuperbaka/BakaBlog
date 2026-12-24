@@ -1,6 +1,7 @@
 ---
 import '@bakablog/design/prose.css';
 import { readFileSync } from 'node:fs';
+import project from '../../../../package.json';
 import PageTitle from '../components/PageTitle.astro';
 import { urls } from '../data/index.ts';
 import Page from '../layouts/Page.astro';
@@ -48,6 +49,7 @@ const fonts = [
 const software = [
 	['Astro', '把站点生成为静态页面', 'https://astro.build/'],
 	['unified · remark · rehype', '把 Markdown 正文转成 HTML', 'https://unifiedjs.com/'],
+	['paizi', '给每一段正文逐行排版', 'https://github.com/Cosmosuperbaka/paizi'],
 	['Shiki', '代码高亮', 'https://shiki.style/'],
 	['KaTeX', '数学公式', 'https://katex.org/'],
 	['Pagefind', '静态全文搜索', 'https://pagefind.app/'],
@@ -59,6 +61,9 @@ const software = [
 	['ProseMirror 与 CodeMirror', '内容管理后台的编辑器', 'https://prosemirror.net/'],
 	['subset-font 与 fontkit', '按页面裁切字体', 'https://github.com/papandreou/subset-font'],
 ] as const;
+
+// 改过的程序拿去联网服务，也要给出改过的源码：地址只在仓库的 package.json 里写一次，派生仓库改那一处就对。
+const source = project.repository.url.replace(/^git\+|\.git$/gu, '');
 ---
 <Page url={urls.credits}>
 	<PageTitle title="致谢" aside="Credits" />
@@ -94,6 +99,10 @@ const software = [
 				</div>
 			))}
 		</dl>
+	</section>
+	<section class="block" aria-labelledby="source">
+		<h2 class="ui-rise" data-font="black" id="source">源码</h2>
+		<p>这个站的前台和内容管理后台都是开源的，以 <a class="ui-link" href="https://www.gnu.org/licenses/agpl-3.0.html" rel="license">GNU AGPL 3.0</a> 许可发布，<a class="ui-link" href={source}>源码在这里</a>。文章和图片不在其中，它们的许可写在页脚。</p>
 	</section>
 </Page>
 
