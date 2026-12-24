@@ -229,7 +229,8 @@ it.each([
 
 it.each([404, 500])('媒体库回 %i：确实没有的图跳过并说明，别的失败仍然中断构建', async (status) => {
 	const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-	const server = createServer((_, response) => response.writeHead(status).end()).listen(0);
+	const server = createServer((_, response) => response.writeHead(status).end());
+	server.listen(0, '127.0.0.1');
 	await once(server, 'listening');
 	const item = {
 		id: 'gone',
@@ -243,7 +244,7 @@ it.each([404, 500])('媒体库回 %i：确实没有的图跳过并说明，别�
 		createdAt: '2026-01-01T00:00:00Z',
 	};
 	try {
-		const base = `http://localhost:${(server.address() as AddressInfo).port}`;
+		const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 		const result = publishImages({ media: [item] }, base);
 		if (status === 404) {
 			expect(await result).toEqual([]);
