@@ -48,6 +48,17 @@ test('换成夜间，别的页面和下次打开都记得', async ({ page }) => 
 	await expect.poll(paper).toBe(day);
 });
 
+test('代码里的空行也占满一行，行号不挤在一起', async ({ page }) => {
+	await page.goto('/posts/sampler/');
+	const lines = page.getByRole('figure', { name: 'TypeScript' }).locator('.line');
+	const tops = await lines.evaluateAll((all) =>
+		all.map((line) => line.getBoundingClientRect().top),
+	);
+	expect(await lines.nth(2).textContent()).toBe('');
+	const gaps = tops.slice(1).map((top, i) => top - (tops[i] ?? 0));
+	expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThan(1);
+});
+
 test('复制到的代码和页面上的一字不差', async ({ page, context }) => {
 	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
 	await page.goto(article);

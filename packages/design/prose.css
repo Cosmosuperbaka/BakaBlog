@@ -813,7 +813,10 @@
 	display: inline-block;
 	box-sizing: border-box;
 	min-inline-size: 100%;
+	/* 空行里没有字，也要撑满一行，行号与底色才落在原位。 */
+	min-block-size: 1lh;
 	padding-inline: calc(var(--gutter-size) + 3rem) 1.25rem;
+	vertical-align: top;
 	counter-increment: line;
 }
 .prose .md-code .line::before {
