@@ -4,17 +4,23 @@ import CopyButton from '../ui/CopyButton.svelte';
 import Panel from '../ui/Panel.svelte';
 import { scopeInfo } from './scopes.ts';
 
-/** MCP 的接入说明：地址由页面所在的同源地址拼出，令牌写成占位符，不会出现真实的值。 */
+/** MCP 的接入说明：地址由页面所在的同源地址拼出。token 是刚创建、还显示着的那一枚，平时写成占位符。 */
+let { token }: { token: string | undefined } = $props();
 const endpoint = `${location.origin}${MCP_PATH}`;
-const command = `claude mcp add --transport http bakablog ${endpoint} --header "Authorization: Bearer <令牌>"`;
-const config = JSON.stringify(
-	{
-		mcpServers: {
-			bakablog: { type: 'http', url: endpoint, headers: { Authorization: 'Bearer <令牌>' } },
+const header = $derived(`Bearer ${token ?? '<令牌>'}`);
+const command = $derived(
+	`claude mcp add --transport http bakablog ${endpoint} --header "Authorization: ${header}"`,
+);
+const config = $derived(
+	JSON.stringify(
+		{
+			mcpServers: {
+				bakablog: { type: 'http', url: endpoint, headers: { Authorization: header } },
+			},
 		},
-	},
-	null,
-	2,
+		null,
+		2,
+	),
 );
 const tools = Object.entries(mcpTools).map(([name, tool]) => ({
 	name,
@@ -38,7 +44,13 @@ const tools = Object.entries(mcpTools).map(([name, tool]) => ({
 		<div class="block">
 			<div class="head"><span class="ui-label">其他客户端的配置</span><CopyButton text={config} /></div>
 			<pre class="code">{config}</pre>
-			<p class="note">把 <code>&lt;令牌&gt;</code> 换成上面创建时显示的那串值。令牌只在创建时显示一次，请直接配进客户端，不要发在聊天里。</p>
+			<p class="note">
+				{#if token}
+					已经填好刚创建的令牌，请直接配进客户端，不要发在聊天里。
+				{:else}
+					把 <code>&lt;令牌&gt;</code> 换成创建令牌时显示的那串值；新建一枚，这里会自动填好。
+				{/if}
+			</p>
 			<p class="note">客户端报 OAuth 或注册出错，多半是令牌抄错了、已经到期或被吊销，先看看上面的列表。</p>
 		</div>
 		<details class="tools">

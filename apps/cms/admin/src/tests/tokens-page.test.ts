@@ -44,6 +44,41 @@ afterEach(async () => {
 	resetStage();
 });
 
+/** 页面里接入说明的整段文字。 */
+const guide = () =>
+	[...document.querySelectorAll('.guide .code')].map((node) => node.textContent).join('\n');
+async function create(scopes: ApiToken['scopes']) {
+	api.tokenCreate = async () => ({ token: 'baka_1234_secret', record: { ...token, scopes } });
+	app = mount(Tokens, { target: document.body });
+	await vi.waitFor(() => expect(document.body.textContent).toContain(token.name));
+	const press = (text: string) => {
+		[...document.querySelectorAll('button')]
+			.find((node) => node.textContent.trim() === text)
+			?.click();
+		flushSync();
+	};
+	press('新建令牌');
+	press('创建令牌');
+	await vi.waitFor(() => expect(document.querySelector('.token')).not.toBeNull());
+	flushSync();
+	return press;
+}
+
+it('新令牌显示着的时候，接入命令已经填好它，关掉后换回占位', async () => {
+	const press = await create(['content:write']);
+	expect(guide().match(/Bearer baka_1234_secret/g)).toHaveLength(2);
+	expect(guide()).not.toContain('<令牌>');
+	press('我已保存好，关闭');
+	await vi.waitFor(() => expect(guide().match(/Bearer <令牌>/g)).toHaveLength(2));
+	expect(guide()).not.toContain('secret');
+});
+
+it('只用来构建前台的令牌不填进接入命令', async () => {
+	await create(['site:build']);
+	expect(guide()).not.toContain('secret');
+	expect(document.querySelector('.secret')?.textContent).not.toContain('接入 MCP');
+});
+
 async function revoke(list: typeof api.postList) {
 	const posts = vi.fn(list);
 	api.postList = posts;

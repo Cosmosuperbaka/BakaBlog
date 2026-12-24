@@ -127,6 +127,7 @@ export const apiTokenCreatedSchema = z.strictObject({
 	token: z.string(),
 	record: apiTokenSchema,
 });
+export type ApiTokenCreated = z.infer<typeof apiTokenCreatedSchema>;
 
 export const statsResponseSchema = z.strictObject({
 	posts: z.strictObject({

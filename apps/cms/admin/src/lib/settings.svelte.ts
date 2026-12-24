@@ -1,4 +1,4 @@
-import type { SiteSettings, TokenScope } from '@bakablog/contract';
+import type { ApiTokenCreated, SiteSettings, TokenScope } from '@bakablog/contract';
 import { ApiError, type Client } from './api.ts';
 import { Collection, Task, toTimestamp } from './state.svelte.ts';
 
@@ -159,26 +159,26 @@ export function tokens(api: Client) {
 	const list = new Collection(api.tokenList);
 	const action = new Task();
 	const form = $state({ name: '', scopes: [] as TokenScope[], expiresAt: '' });
-	let secret = $state<string | null>(null);
+	/** 刚创建的那一枚，明文只在这里有。关掉、再建或吊销以后就没了。 */
+	let created = $state<ApiTokenCreated | null>(null);
 	function dismiss() {
-		secret = null;
+		created = null;
 	}
 	return {
 		list,
 		action,
 		form,
 		dismiss,
-		get secret() {
-			return secret;
+		get created() {
+			return created;
 		},
 		create: () =>
 			action.run(async () => {
 				dismiss();
-				const result = await api.tokenCreate({
+				created = await api.tokenCreate({
 					...form,
 					expiresAt: form.expiresAt ? toTimestamp(form.expiresAt) : null,
 				});
-				secret = result.token;
 				form.name = form.expiresAt = '';
 				form.scopes = [];
 				await list.load();

@@ -1,5 +1,5 @@
 <script lang="ts">
-import type { ApiToken } from '@bakablog/contract';
+import { type ApiToken, mcpTools } from '@bakablog/contract';
 import KeyRound from '@lucide/svelte/icons/key-round';
 import Plus from '@lucide/svelte/icons/plus';
 import { onMount } from 'svelte';
@@ -23,6 +23,12 @@ import { tokens } from '../lib/settings.svelte.ts';
 
 const model = tokens(api);
 let creating = $state(false);
+/** 刚创建的令牌里有 Agent 用得上的权限，接入说明就直接填好它。 */
+const forAgent = $derived(
+	Object.values(mcpTools).some((tool) => model.created?.record.scopes.includes(tool.scope))
+		? model.created?.token
+		: undefined,
+);
 
 onMount(() => {
 	void model.list.load();
@@ -31,7 +37,7 @@ onMount(() => {
 
 // 创建成功后令牌值出现，对话框随之让位。
 $effect(() => {
-	if (model.secret) creating = false;
+	if (model.created) creating = false;
 });
 
 function expiry(item: ApiToken, now = Date.now()) {
@@ -58,17 +64,17 @@ async function revoke(item: ApiToken) {
 </script>
 
 <div class="page enter">
-	{#if model.secret}
+	{#if model.created}
 		<section class="secret" aria-labelledby="secret-title" data-own-motion transition:fold>
 			<header>
 				<KeyRound size={18} strokeWidth={1.6} aria-hidden="true" />
 				<h2 id="secret-title">令牌已创建</h2>
 				<Badge tone="warn">只显示这一次</Badge>
 			</header>
-			<p>关掉这里就再也看不到这串值了。请现在就复制，配进用它的客户端；丢了只能吊销重建。</p>
+			<p>{forAgent ? '下面「接入 MCP」里的命令和配置已经填好了它，复制就能用。' : ''}关掉这里就再也看不到这串值了，丢了只能吊销重建。</p>
 			<div class="value">
-				<input class="token" readonly value={model.secret} aria-label="新令牌的值" onfocus={(event) => event.currentTarget.select()} />
-				<CopyButton text={model.secret} size="md" variant="primary" />
+				<input class="token" readonly value={model.created.token} aria-label="新令牌的值" onfocus={(event) => event.currentTarget.select()} />
+				<CopyButton text={model.created.token} size="md" variant="primary" />
 			</div>
 			<div class="after"><Button onclick={model.dismiss}>我已保存好，关闭</Button></div>
 		</section>
@@ -118,7 +124,7 @@ async function revoke(item: ApiToken) {
 		{/if}
 	</Panel>
 
-	<McpGuide />
+	<McpGuide token={forAgent} />
 </div>
 
 <CreateDialog bind:open={creating} {model} />

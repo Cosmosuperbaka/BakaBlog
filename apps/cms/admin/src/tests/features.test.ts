@@ -553,7 +553,7 @@ it('令牌必须选权限，部署表单保留服务端字段错误，约定只�
 	access.form.name = '测试';
 	await access.create();
 	expect(access.action.fields.scopes).toBeTruthy();
-	expect(access.secret).toBeNull();
+	expect(access.created).toBeNull();
 	api.deploySettingsGet = async () => ({ version: 1, autoDeploy: false, hookUrl: null });
 	api.deploySettingsUpdate = vi
 		.fn()

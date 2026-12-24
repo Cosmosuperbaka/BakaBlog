@@ -318,9 +318,9 @@ it('内存 CMS：同源会话、全部管理操作、读者投稿、媒体和备
 	access.form.name = '只读';
 	access.form.scopes = ['content:read'];
 	await access.create();
-	expect(access.secret).toBeTruthy();
+	expect(access.created?.token).toBeTruthy();
 	access.dismiss();
-	expect(access.secret).toBeNull();
+	expect(access.created).toBeNull();
 	expect(access.list.items[0]).not.toHaveProperty('token');
 	await access.remove(access.list.items[0]?.id ?? '');
 	expect(access.list.items).toHaveLength(0);
