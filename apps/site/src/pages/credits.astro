@@ -3,7 +3,7 @@ import '@bakablog/design/prose.css';
 import { readFileSync } from 'node:fs';
 import project from '../../../../package.json';
 import PageTitle from '../components/PageTitle.astro';
-import { urls } from '../data/index.ts';
+import { getData, urls } from '../data/index.ts';
 import Page from '../layouts/Page.astro';
 
 /*
@@ -64,6 +64,7 @@ const software = [
 
 // 改过的程序拿去联网服务，也要给出改过的源码：地址只在仓库的 package.json 里写一次，派生仓库改那一处就对。
 const source = project.repository.url.replace(/^git\+|\.git$/gu, '');
+const { site } = getData();
 ---
 <Page url={urls.credits}>
 	<PageTitle title="致谢" aside="Credits" />
@@ -102,7 +103,7 @@ const source = project.repository.url.replace(/^git\+|\.git$/gu, '');
 	</section>
 	<section class="block" aria-labelledby="source">
 		<h2 class="ui-rise" data-font="black" id="source">源码</h2>
-		<p>这个站的前台和内容管理后台都是开源的，以 <a class="ui-link" href="https://www.gnu.org/licenses/agpl-3.0.html" rel="license">GNU AGPL 3.0</a> 许可发布，<a class="ui-link" href={source}>源码在这里</a>。文章和图片不在其中，它们的许可写在页脚。</p>
+		<p>这个站的前台和内容管理后台都是开源的，以 <a class="ui-link" href="https://www.gnu.org/licenses/agpl-3.0.html" rel="license">GNU AGPL 3.0</a> 许可发布，<a class="ui-link" href={source}>源码在这里</a>。文章和图片不在其中，{site.license === 'reserved' ? '版权归作者所有' : '它们的许可写在页脚'}。</p>
 	</section>
 </Page>
 
