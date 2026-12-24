@@ -1,0 +1,17 @@
+{
+	"name": "@bakablog/e2e",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"e2e": "playwright test",
+		"typecheck": "tsc -p tsconfig.json"
+	},
+	"devDependencies": {
+		"@bakablog/contract": "workspace:*",
+		"@modelcontextprotocol/sdk": "^1.32.2",
+		"@playwright/test": "^1.66.1",
+		"@types/node": "^26.6.12",
+		"typescript": "^7.0.2"
+	}
+}

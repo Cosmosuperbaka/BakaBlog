@@ -1,4 +1,4 @@
-// 统一验证入口：静态检查、类型检查、测试、构建，任一步失败即退出。
+// 统一验证入口：静态检查、类型检查、单元测试、流程测试、构建，任一步失败即退出。
 import { spawnSync } from 'node:child_process';
 
 function fail(message, code = 1) {
@@ -6,7 +6,8 @@ function fail(message, code = 1) {
 	process.exit(code);
 }
 
-const steps = ['lint', 'typecheck', 'test', 'build'];
+// 流程测试会拿临时的 CMS 构建一遍前台，所以排在构建前面，最后留下的是正常的产物。
+const steps = ['lint', 'typecheck', 'test', 'e2e', 'build'];
 const only = process.argv.slice(2);
 const unknown = only.filter((name) => !steps.includes(name));
 if (unknown.length > 0)

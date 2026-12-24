@@ -13,6 +13,8 @@
 | `apps/site`         | 前台静态站点，构建时从 CMS 拉取内容与媒体                        | 小克 |
 | `apps/cms/server`   | CMS 服务端：HTTP 接口、数据库、媒体存储、MCP、部署钩子           | 小龙 |
 | `apps/cms/admin`    | CMS 管理界面（SPA，由服务端托管）                                | 小克 |
+| `apps/e2e`          | 流程测试：起真的 CMS 和前台，在浏览器里从头走一遍                | 共同 |
+| `patches`           | 依赖的补丁，由 pnpm 在安装时打上                                 | 共同 |
 | `scripts`           | 仓库级脚本，`verify.mjs` 是统一验证入口                          | 共同 |
 
 ## 任务路由
@@ -37,19 +39,21 @@
 
 `type(scope): 中文摘要`，type 取 `feat fix docs style refactor perf test build ci chore revert`。
 
-| scope      | 范围                        |
-| ---------- | --------------------------- |
-| `Contract` | `packages/contract`         |
-| `Markdown` | `packages/markdown`         |
-| `Design`   | `packages/design`           |
-| `Typeset`  | `packages/typeset`          |
-| `Site`     | `apps/site`                 |
-| `Server`   | `apps/cms/server`（含 MCP） |
-| `Admin`    | `apps/cms/admin`            |
-| `Core`     | 工具链、仓库级脚本与文档    |
+| scope      | 范围                         |
+| ---------- | ---------------------------- |
+| `Contract` | `packages/contract`          |
+| `Markdown` | `packages/markdown`          |
+| `Design`   | `packages/design`            |
+| `Typeset`  | `packages/typeset`           |
+| `Site`     | `apps/site`                  |
+| `Server`   | `apps/cms/server`（含 MCP）  |
+| `Admin`    | `apps/cms/admin`             |
+| `Core`     | 工具链、流程测试、脚本与文档 |
 
 按路径点名暂存，不用 `git add -A`；不加任何工具或模型署名。
 
 ## 验证
 
-`pnpm verify` 依次跑静态检查、类型检查、测试、构建；可加步骤名只跑一部分，例如 `pnpm verify typecheck test`。
+`pnpm verify` 依次跑静态检查、类型检查、单元测试、流程测试、构建；可加步骤名只跑一部分，例如 `pnpm verify typecheck test`。
+
+流程测试用机器上装好的 Chrome，单跑是 `pnpm e2e`。跑完会删掉前台的产物：那是连着临时 CMS 的，不能拿去部署。
