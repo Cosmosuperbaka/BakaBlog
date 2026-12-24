@@ -249,6 +249,8 @@ export function createAdmin(browser: Window, transport?: Transport) {
 		start() {
 			// 内容都是后取的，浏览器自己放不准位置。
 			history.scrollRestoration = 'manual';
+			// 从地址栏新打开的一页没有序号，又从头数起，别落到这个标签页最早那一页停下的地方。
+			if (!history.state) delete trail.tops[index];
 			history.replaceState({ index }, '', address());
 			return check();
 		},

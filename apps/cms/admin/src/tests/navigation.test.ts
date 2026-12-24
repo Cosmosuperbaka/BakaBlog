@@ -13,24 +13,27 @@ import { watchEditor, watchGuard } from './watch.svelte.ts';
 function environment(path: string, readerOrigin: string | null = null) {
 	const location = new URL(path, 'https://example.com');
 	const confirm = vi.fn(() => false);
-	const stack = [location.href];
+	const stack: { href: string; state: { index: number } | null }[] = [
+		{ href: location.href, state: null },
+	];
 	let position = 0;
 	const history = {
+		/** 新打开的网址没有记号，由页面自己写进去。 */
 		get state() {
-			return { index: position };
+			return stack[position]?.state ?? null;
 		},
-		replaceState(_: unknown, _title: string, next: string) {
+		replaceState(state: { index: number }, _title: string, next: string) {
 			location.href = new URL(next, location).href;
-			stack[position] = location.href;
+			stack[position] = { href: location.href, state };
 		},
-		pushState(_: unknown, _title: string, next: string) {
+		pushState(state: { index: number }, title: string, next: string) {
 			position++;
 			stack.splice(position);
-			this.replaceState(_, _title, next);
+			this.replaceState(state, title, next);
 		},
 		go(delta: number) {
 			position += delta;
-			location.href = stack[position] ?? '';
+			location.href = stack[position]?.href ?? '';
 		},
 	};
 	let authenticated = false;
@@ -188,6 +191,19 @@ it('存着的位置认不得时从头来过', () => {
 	const admin = createAdmin(browser as unknown as Window);
 	expect(admin.top).toBe(0);
 	expect(admin.list).toEqual({ path: paths.posts, top: 0 });
+});
+
+it('从地址栏新打开的一页从头看起，不落到这个标签页最早那一页停下的地方', async () => {
+	const { browser, transport } = environment(paths.comments);
+	const list = { path: '/?status=draft', top: 640 };
+	browser.sessionStorage.setItem(
+		'bakablog:admin:trail',
+		JSON.stringify({ tops: { 0: 640 }, list }),
+	);
+	const admin = createAdmin(browser as unknown as Window, transport);
+	await admin.start();
+	expect(admin.top).toBe(0);
+	expect(admin.list).toEqual(list);
 });
 
 it('用着用着登录过期：页面与没存的内容留在原处，重新登录后接着用并马上补存', async () => {
