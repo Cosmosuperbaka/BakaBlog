@@ -1,7 +1,7 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { type AddressInfo, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,6 +9,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import {
 	apiTokenCreatedSchema,
 	buildPath,
+	mediaListResponseSchema,
+	postSchema,
 	type RouteName,
 	routes,
 	siteSettingsSchema,
@@ -28,12 +30,17 @@ export interface Environment {
 	token: string;
 }
 
-async function freePort() {
+/** 先占住一个空闲的端口，要用时再放开：前台的地址一开始就得定下来，一分多钟后才真的起服务。 */
+async function reserve() {
 	const server = createServer().listen(0);
 	await once(server, 'listening');
 	const { port } = server.address() as AddressInfo;
-	server.close();
-	return port;
+	async function release() {
+		server.close();
+		await once(server, 'close');
+		return String(port);
+	}
+	return { origin: `http://localhost:${port}`, release };
 }
 
 /** 记下子进程说的话，出错时一起报。 */
@@ -54,8 +61,8 @@ async function run(command: string, cwd: string, env: Record<string, string> = {
 /** 以站主身份调接口，只用来布置场景；要测的操作都在界面上做。 */
 async function owner(cms: string, password: string) {
 	let cookie = '';
-	async function call(name: RouteName, data?: object) {
-		const response = await fetch(cms + buildPath(name), {
+	async function call(name: RouteName, data?: object, params?: Record<string, string>) {
+		const response = await fetch(cms + buildPath(name, params), {
 			method: routes[name].method,
 			headers: { Origin: cms, Cookie: cookie, 'Content-Type': 'application/json' },
 			...(data && { body: JSON.stringify(data) }),
@@ -75,6 +82,22 @@ async function owner(cms: string, password: string) {
 			return apiTokenCreatedSchema.parse(created).token;
 		},
 	};
+}
+
+/** 发一篇把正文的写法都用上的文章，版面接不接得住看它。 */
+async function publishSampler({ call }: Awaited<ReturnType<typeof owner>>) {
+	const file = join(apps, '../packages/markdown/src/render/fixtures/showcase.md');
+	const [image] = mediaListResponseSchema.parse(await call('mediaList')).items;
+	if (!image) throw new Error('示例内容里没有图片');
+	const body = (await readFile(file, 'utf8')).replace(/\/media\/[^/]+\/[\w.]+/gu, image.path);
+	const post = await call('postCreate', {
+		title: '正文写法样张',
+		slug: 'sampler',
+		category: '技术',
+		body: `“把船停好。”他说完就上了岸，沿着石阶往上走。\n\n${body}`,
+	});
+	const { id, version } = postSchema.parse(post);
+	await call('postPublish', { expectedVersion: version }, { id });
 }
 
 /** 按 CMS 里现在的内容构建前台。 */
@@ -100,7 +123,7 @@ export default async function start() {
 		const child = spawn(process.execPath, args, { cwd, env: { ...process.env, ...env } });
 		running.push(child);
 		const said = listen(child);
-		const deadline = Date.now() + 30_000;
+		const deadline = Date.now() + 2 * 60_000;
 		while (child.exitCode === null && Date.now() < deadline) {
 			const answer = await fetch(url).catch(() => null);
 			if (answer?.ok) return;
@@ -110,15 +133,17 @@ export default async function start() {
 	}
 	try {
 		const password = randomBytes(12).toString('hex');
-		const cms = `http://localhost:${await freePort()}`;
-		const site = `http://localhost:${await freePort()}`;
+		const cmsPort = await reserve();
+		const sitePort = await reserve();
+		const cms = cmsPort.origin;
+		const site = sitePort.origin;
 		await run('pnpm build', join(apps, 'cms/admin'));
 		await serve(
 			['src/main.ts'],
 			join(apps, 'cms/server'),
 			{
 				NODE_ENV: 'development',
-				PORT: new URL(cms).port,
+				PORT: await cmsPort.release(),
 				CMS_DATA_DIR: data,
 				CMS_ORIGIN: cms,
 				CMS_READER_ORIGIN: site,
@@ -146,6 +171,7 @@ export default async function start() {
 				'media:write',
 			]),
 		});
+		await publishSampler(admin);
 		const environment = {
 			cms,
 			site,
@@ -154,7 +180,7 @@ export default async function start() {
 		};
 		await buildSite(environment);
 		await serve(
-			['node_modules/astro/bin/astro.mjs', 'preview', '--port', new URL(site).port],
+			['node_modules/astro/bin/astro.mjs', 'preview', '--port', await sitePort.release()],
 			siteDir,
 			{},
 			site,

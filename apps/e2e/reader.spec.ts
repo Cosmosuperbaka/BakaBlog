@@ -70,31 +70,56 @@ test('没有脚本也读得完，用不了的按钮不摆出来', async ({ brows
 	await page.close();
 });
 
-for (const width of [1280, 390])
-	test(`${width} 宽：正文都由引擎排，字一个不多一个不少，选中复制也不带换行`, async ({
-		page,
-		browser,
-	}) => {
-		const plain = await browser.newPage({ javaScriptEnabled: false });
-		await plain.goto(article);
-		await page.setViewportSize({ width, height: 800 });
-		await page.goto(article);
-		await expect(page.locator('.prose p.bt-set').first()).toBeVisible();
-		await expect(page.locator('.prose p:not(.bt-set, .md-pull p, .md-poem p)')).toHaveCount(0);
-		expect(await page.locator('.prose').textContent()).toBe(
-			await plain.locator('.prose').textContent(),
-		);
-		const paragraph = page.locator('.prose p', { hasText: '这里最容易出错的是字宽' });
-		expect(await paragraph.locator('.bt-break').count()).toBeGreaterThan(0);
-		expect(
-			await paragraph.evaluate((node) => {
-				getSelection()?.selectAllChildren(node);
-				return getSelection()?.toString();
-			}),
-		).toBe(await paragraph.textContent());
-		const overflow = await page.evaluate(
-			() => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-		);
-		expect(overflow).toBe(0);
-		await plain.close();
-	});
+for (const path of [article, '/posts/sampler/'])
+	for (const width of [1280, 390])
+		test(`${path} 在 ${width} 宽下都由引擎排：行尾对齐，字不多不少，选中复制不带换行`, async ({
+			page,
+			browser,
+		}) => {
+			const plain = await browser.newPage({ javaScriptEnabled: false });
+			await plain.goto(path);
+			await page.setViewportSize({ width, height: 800 });
+			await page.goto(path);
+			const prose = page.locator('.prose');
+			await expect(prose.locator('p.bt-set').first()).toBeVisible();
+			await expect(
+				prose.locator(
+					':is(p:not(.md-pull p, .md-poem p), li:not(:has(> :is(p, ul, ol)))):not(.bt-set)',
+				),
+			).toHaveCount(0);
+			const text = await plain.locator('.prose').textContent();
+			expect(await prose.textContent()).toBe(text);
+
+			// 行尾的西文标点会往外伸一点；拆不开的长串放不下时，上一行索性留短，差出一个字以上。
+			// 除此之外都要齐平，差几个像素就是没排准。字体晚到会整页重排，等它排完再量。
+			const uneven = () =>
+				prose.evaluate((root) =>
+					[...root.querySelectorAll('.bt-break')]
+						.map((line) => {
+							const block = line.closest('.bt-set') as HTMLElement;
+							const { paddingRight } = getComputedStyle(block);
+							const edge = block.getBoundingClientRect().right - Number.parseFloat(paddingRight);
+							return (line.getClientRects()[0]?.right ?? Number.NaN) - edge;
+						})
+						.filter((offset) => !(offset < -17 || (offset > -0.5 && offset < 6))),
+				);
+			expect(await prose.locator('.bt-break').count()).toBeGreaterThan(0);
+			await expect.poll(uneven).toEqual([]);
+
+			const { copied, written, overflow } = await prose.evaluate((root) => {
+				// 换行和注音的括号本来就不会照样复制，不拿它们来比。
+				const longest = [...root.querySelectorAll('p.bt-set:not(:has(br, ruby))')].reduce((a, b) =>
+					(a.textContent ?? '').length > (b.textContent ?? '').length ? a : b,
+				);
+				getSelection()?.selectAllChildren(longest);
+				const { scrollWidth, clientWidth } = document.documentElement;
+				return {
+					copied: getSelection()?.toString(),
+					written: longest.textContent,
+					overflow: scrollWidth - clientWidth,
+				};
+			});
+			expect(copied).toBe(written);
+			expect(overflow).toBe(0);
+			await plain.close();
+		});
