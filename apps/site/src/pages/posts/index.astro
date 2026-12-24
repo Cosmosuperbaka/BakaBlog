@@ -11,7 +11,7 @@ const order = (index: number) => `--i: ${Math.min(index, 8) + 1}`;
 ---
 <Page url={urls.posts}>
 	<PageTitle title="文章" aside="Archive" />
-	{archive.length === 0 && <p class="ui-empty">还没有文章。</p>}
+	{archive.length === 0 && <p class="ui-empty">还没有文章。写好的会按年份列在这里。</p>}
 	{archive.map(({ year, months }) => (
 		<section class="year" aria-labelledby={`y${year}`}>
 			<h2 class="year__name ui-rise" style={order(0)} data-font="latin" id={`y${year}`}>{year}</h2>

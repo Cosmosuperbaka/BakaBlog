@@ -6,7 +6,7 @@ import Page from '../layouts/Page.astro';
 
 /* 首页只按时间排：最新一篇作头条，其后几篇编号列出，其余去文章页看。 */
 const recentCount = 6;
-const { posts, site } = getData();
+const { posts } = getData();
 const [lead, ...rest] = posts;
 const recent = rest.slice(0, recentCount);
 ---
@@ -18,7 +18,14 @@ const recent = rest.slice(0, recentCount);
 			{lead.summary && <p class="lead__summary ui-text ui-rise" data-hyphens={hyphenated(lead.summary) || undefined} style="--i: 2">{lead.summary}</p>}
 			<p class="ui-rise" style="--i: 3"><a class="lead__more" data-font="bold" href={lead.url} aria-label={`阅读全文：${lead.title}`}><span class="ui-ink">阅读全文 <span class="ui-arrow">→</span></span></a></p>
 		</article>
-	) : <p class="ui-empty">还没有文章。{site.author.name}写下的第一篇会出现在这里。</p>}
+	) : (
+		<section class="lead ui-rule" aria-labelledby="first">
+			<p class="lead__meta ui-rise"><span class="lead__new" data-font="bold">即将</span></p>
+			<h2 class="lead__title ui-rise" data-font="black" id="first" style="--i: 1">第一篇还在写</h2>
+			<p class="lead__summary ui-text ui-rise" style="--i: 2">写好就放上来。订阅以后，新文章会自己送到你的阅读器里。</p>
+			<p class="ui-rise" style="--i: 3"><a class="lead__more" data-font="bold" href={urls.rss}><span class="ui-ink">订阅 RSS <span class="ui-arrow">→</span></span></a></p>
+		</section>
+	)}
 	{recent.length > 0 && <section class="recent" aria-labelledby="recent">
 		<h2 class="recent__head ui-rise" data-font="bold" id="recent" style="--i: 4">近期文章</h2>
 		<ol class="recent__list" role="list">
