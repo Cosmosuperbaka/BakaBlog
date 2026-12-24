@@ -14,7 +14,8 @@ import { aboutPage } from '../lib/settings.svelte.ts';
 import { siteIndex } from '../lib/site-index.svelte.ts';
 
 const model = aboutPage(api);
-const updatedAt = $derived(model.current?.updatedAt);
+/** 一次都没存过时，这个时间是建库那一刻，不拿出来说。 */
+const updatedAt = $derived(model.current?.body ? model.current.updatedAt : undefined);
 onMount(() => {
 	void model.load();
 });

@@ -44,9 +44,12 @@ onMount(() => {
 			{:else if stats.pendingChanges}
 				<h2 class="appear">有 <span class="latin red"><Count value={stats.pendingChanges} /></span> 处改动未同步到前台</h2>
 				<p class="appear">重新构建之后读者才看得到。</p>
-			{:else}
+			{:else if stats.lastDeploy}
 				<h2 class="appear">前台已是最新</h2>
-				<p class="appear">{stats.lastDeploy ? `上次请求构建：${when(stats.lastDeploy.createdAt)}。` : '还没有构建过。'}</p>
+				<p class="appear">上次请求构建：{when(stats.lastDeploy.createdAt)}。</p>
+			{:else}
+				<h2 class="appear">前台还没有构建过</h2>
+				<p class="appear">第一次构建之后，读者才看得到网站。</p>
 			{/if}
 		</div>
 		<Button variant="primary" busy={deploy.action.busy} disabled={deploy.hooked === false || settings.dirty} onclick={rebuild}>重新构建前台</Button>

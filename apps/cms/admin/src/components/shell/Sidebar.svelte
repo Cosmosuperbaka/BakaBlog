@@ -28,6 +28,8 @@ function count(key: Section) {
 	return '';
 }
 const pending = $derived(stats?.pendingChanges ?? 0);
+/** 刚装好、什么都没发布过：没有改动要同步，但前台也还不存在。 */
+const unbuilt = $derived(!pending && stats?.lastDeploy === null);
 </script>
 
 <div class="sidebar">
@@ -49,13 +51,15 @@ const pending = $derived(stats?.pendingChanges ?? 0);
 	</nav>
 	<div class="sync">
 		<p class="state" role="status">
-			<span class={['dot', !stats ? 'idle' : !pending && stats.lastDeploy?.ok !== false && 'done']} aria-hidden="true"></span>
+			<span class={['dot', !stats || unbuilt ? 'idle' : !pending && stats.lastDeploy?.ok !== false && 'done']} aria-hidden="true"></span>
 			{#if !stats}
 				<span class="appear">正在读取同步状态</span>
 			{:else if stats.lastDeploy?.ok === false}
 				<a class="appear" href={paths.deploy}>上一次构建请求没有成功</a>
 			{:else if pending}
 				<span class="appear">有 <Count value={pending} /> 处改动未同步到前台</span>
+			{:else if unbuilt}
+				<span class="appear">前台还没有构建过</span>
 			{:else}
 				<span class="appear">前台已是最新</span>
 			{/if}
