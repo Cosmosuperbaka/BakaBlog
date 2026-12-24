@@ -48,7 +48,9 @@ export class LatestWorker<Request, Result> {
 		worker.onmessage = (event: MessageEvent<WorkerReply<Result>>) => this.#receive(event.data);
 		worker.onerror = (event) => {
 			event.preventDefault();
-			this.#fail(`${this.#name}没能启动${event.message ? `：${event.message}` : ''}`);
+			// 脚本取不到时没有原因可说，多半是后台更新过、旧的文件已经换掉。
+			const reason = event.message ? `：${event.message}` : '，存好以后刷新页面试试';
+			this.#fail(`${this.#name}没能启动${reason}`);
 		};
 		worker.onmessageerror = () => this.#fail(`${this.#name}收到了无法读取的结果`);
 		this.#worker = worker;

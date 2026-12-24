@@ -107,8 +107,8 @@ onMount(() => {
 	{#if Current}
 		<Current />
 	{:else if failed}
-		<EmptyState title="这一页没有载入" description="网络不太稳，或者后台刚刚更新过。">
-			{#snippet actions()}<Button variant="primary" onclick={() => view && fetchPage(view)}>重试</Button>{/snippet}
+		<EmptyState title="这一页没有载入" description="网络不太稳，或者后台刚刚更新过，刷新一下就好。">
+			{#snippet actions()}<Button variant="primary" onclick={() => location.reload()}>刷新页面</Button>{/snippet}
 		</EmptyState>
 	{:else if view}
 		<Skeleton rows={6} label="正在载入页面" />

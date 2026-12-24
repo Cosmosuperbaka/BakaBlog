@@ -57,7 +57,7 @@ const modes: { value: EditorMode; label: string }[] = [
 const other = (now: EditorMode): EditorMode => (now === 'visual' ? 'source' : 'visual');
 /** 正在用的编辑面。mode 是想要的方式，新的取回来以前两者可以不同，原来的一直能写。 */
 let current = $state.raw<{ mode: EditorMode; make: MakeSurface }>();
-// 动态加载编辑器与编辑面；失败（断网、发布后旧分块已换）时给出重试，而不是留一块空白。
+// 动态加载编辑器与编辑面。取不到多半是后台更新过、旧的脚本已经换掉，重试没有用，要刷新页面。
 async function load() {
 	const now = mode;
 	const [{ default: Editor }, make] = await Promise.all([
@@ -68,7 +68,7 @@ async function load() {
 	prefetchSurface(other(now));
 	return Editor;
 }
-let editor = $state(load());
+const editor = load();
 $effect(() => {
 	const next = mode;
 	if (!current || next === current.mode) return;
@@ -79,7 +79,7 @@ $effect(() => {
 		() => {
 			if (mode !== next || !current) return;
 			mode = current.mode;
-			toast('另一种编辑方式没有载入，先留在这里。检查网络后再切一次。', 'danger');
+			toast('另一种编辑方式没有载入，先留在这里。存好以后刷新页面，再切一次。', 'danger');
 		},
 	);
 });
@@ -144,8 +144,8 @@ onMount(() => {
 		{/if}
 	{:catch}
 		<Notice tone="danger" title="编辑器没有载入">
-			<p>网络不太稳，或者后台刚刚更新过。重试一次，仍不行就刷新页面。</p>
-			{#snippet actions()}<Button size="sm" onclick={() => (editor = load())}>重试</Button>{/snippet}
+			<p>网络不太稳，或者后台刚刚更新过，刷新一下就好。</p>
+			{#snippet actions()}<Button size="sm" onclick={() => location.reload()}>刷新页面</Button>{/snippet}
 		</Notice>
 	{/await}
 	{#if error}<p class="error" role="alert" transition:fold>{error}</p>{/if}

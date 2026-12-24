@@ -4,7 +4,7 @@ import { LatestWorker } from '../lib/latest-worker.ts';
 const workers: FakeWorker[] = [];
 class FakeWorker {
 	onmessage?: (event: { data: unknown }) => void;
-	onerror?: (event: { message: string; preventDefault(): void }) => void;
+	onerror?: (event: { message?: string; preventDefault(): void }) => void;
 	sent: { id: number; request: string }[] = [];
 	terminate = vi.fn();
 	constructor() {
@@ -68,4 +68,8 @@ it('线程算不出来时带回原因；浏览器不让创建时也只是报错'
 	});
 	expect(() => blocked.send('一')).not.toThrow();
 	expect(log).toContain('预览没能启动：不允许');
+	const missing = client();
+	missing.send('一');
+	workers.at(-1)?.onerror?.({ preventDefault() {} });
+	expect(log).toContain('预览没能启动，存好以后刷新页面试试');
 });
