@@ -63,7 +63,7 @@ function arrive(panel: HTMLElement) {
 			<dl class="groups">
 				{#each groups as [title, list, kind] (kind)}
 					<div class="group" data-kind={kind}>
-						<dt>{title}</dt>
+						<dt class="ui-label">{title}</dt>
 						<dd>
 							{#each fieldLabels(list as (keyof PostForm)[]) as name (name)}
 								<span class="chip">{name}</span>
@@ -143,11 +143,6 @@ function arrive(panel: HTMLElement) {
 		padding: var(--s-2) var(--s-3);
 		background: var(--paper-hi);
 		border: 1px solid var(--line);
-	}
-	dt {
-		color: var(--ink-soft);
-		font-size: var(--fs--2);
-		letter-spacing: 0.12em;
 	}
 	dd {
 		display: flex;

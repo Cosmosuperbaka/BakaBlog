@@ -1,7 +1,7 @@
 <script lang="ts">
 import { MCP_PATH, mcpTools } from '@bakablog/contract';
+import CopyButton from '../ui/CopyButton.svelte';
 import Panel from '../ui/Panel.svelte';
-import CopyButton from './CopyButton.svelte';
 import { scopeInfo } from './scopes.ts';
 
 /** MCP 的接入说明：地址由页面所在的同源地址拼出，令牌写成占位符，不会出现真实的值。 */

@@ -1,6 +1,5 @@
 <script lang="ts">
 import type { Media, MediaUsage } from '@bakablog/contract';
-import Copy from '@lucide/svelte/icons/copy';
 import ExternalLink from '@lucide/svelte/icons/external-link';
 import Trash2 from '@lucide/svelte/icons/trash-2';
 import { editPath, paths, revisionPath } from '../../lib/admin.svelte.ts';
@@ -9,6 +8,7 @@ import Feedback from '../Feedback.svelte';
 import { bytes, fullTime, when } from '../time.ts';
 import { titles } from '../titles.ts';
 import Button from '../ui/Button.svelte';
+import CopyButton from '../ui/CopyButton.svelte';
 import { develop } from '../ui/motion.ts';
 import Notice from '../ui/Notice.svelte';
 import { ask, toast } from '../ui/overlays.svelte.ts';
@@ -35,15 +35,6 @@ const current = $derived(references?.filter(({ kind }) => kind !== 'revision') ?
 /** 点过删除却还有地方在用。 */
 let refused = $state(false);
 
-async function copy() {
-	try {
-		await navigator.clipboard.writeText(item.path);
-		toast('路径已复制');
-	} catch {
-		toast('没能复制，请手动选中路径', 'warn');
-	}
-}
-
 async function remove() {
 	refused = false;
 	// 打开详情之后，别处可能又用上或换掉了它，问之前重查一遍。
@@ -68,14 +59,14 @@ async function remove() {
 	</a>
 	<h3 class="name">{item.filename}</h3>
 	<dl class="facts">
-		<div><dt>尺寸</dt><dd>{item.width} × {item.height}</dd></div>
-		<div><dt>大小</dt><dd>{bytes(item.size)}</dd></div>
-		<div><dt>格式</dt><dd>{item.mime.replace('image/', '').toUpperCase()}</dd></div>
-		<div><dt>上传</dt><dd><time datetime={item.createdAt} title={fullTime(item.createdAt)}>{when(item.createdAt)}</time></dd></div>
+		<div><dt class="ui-label">尺寸</dt><dd>{item.width} × {item.height}</dd></div>
+		<div><dt class="ui-label">大小</dt><dd>{bytes(item.size)}</dd></div>
+		<div><dt class="ui-label">格式</dt><dd>{item.mime.replace('image/', '').toUpperCase()}</dd></div>
+		<div><dt class="ui-label">上传</dt><dd><time datetime={item.createdAt} title={fullTime(item.createdAt)}>{when(item.createdAt)}</time></dd></div>
 	</dl>
 	<div class="path">
 		<code>{item.path}</code>
-		<Button variant="ghost" size="sm" icon={Copy} label="复制路径" onclick={copy} />
+		<CopyButton variant="ghost" text={item.path} label="复制路径" bare />
 		<Button variant="ghost" size="sm" icon={ExternalLink} label="打开原图" href={item.path} target="_blank" rel="noreferrer" />
 	</div>
 
@@ -144,11 +135,6 @@ async function remove() {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: var(--s-2) var(--s-3);
 		margin: 0;
-	}
-	dt {
-		color: var(--ink-soft);
-		font-size: var(--fs--2);
-		letter-spacing: 0.1em;
 	}
 	dd {
 		margin: 0;
