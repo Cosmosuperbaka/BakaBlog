@@ -75,14 +75,33 @@ export const visitReportSchema = z.strictObject({
 	/** 起止日期，按站点时区，两头都算。 */
 	from: z.iso.date(),
 	to: z.iso.date(),
-	totals: z.strictObject({ ...traffic, ...reading }),
-	/** 往前挪同样长的一段，截到同一个钟点；all 没有前一段。 */
+	/** 最早的一条记录在哪一天；从来没有人来过时为 null。 */
+	since: z.iso.date().nullable(),
+	totals: z.strictObject({
+		...traffic,
+		...reading,
+		/** 在站内互相点开的有几次，这些不在 sources 里。 */
+		inside: count,
+		/** 打开的地址找不到的有几次，这些不在 pages 里。 */
+		missing: count,
+	}),
+	/**
+	 * 往前挪同样长的一段，截到同一个钟点。all 没有前一段；那一段还没有统计满时也不给，
+	 * 拿不完整的去比，流量平稳也会像是涨了好几倍。
+	 */
 	previous: z.strictObject(traffic).nullable(),
 	/**
 	 * 走势。at 写到这一格的精度：today 每小时一格（2026-12-25T08），week 与 month 每天一格（2026-12-25），
 	 * year 与 all 每月一格（2026-12）。没人来的格子也在，值是 0；今天只到此刻这一小时。
 	 */
-	series: z.array(z.strictObject({ at: z.string(), ...traffic })),
+	series: z.array(
+		z.strictObject({
+			at: z.string(),
+			...traffic,
+			/** 这一格里发布的文章的题名，撤回与删掉的不算。 */
+			posts: z.array(z.string()),
+		}),
+	),
 	/** 记满了的日子，那天后来的都没有记，数字偏少。 */
 	full: z.array(z.iso.date()),
 	/** 打开最多的 100 个页面，不含找不到的地址，那些在 missing 里。 */
@@ -95,6 +114,8 @@ export const visitReportSchema = z.strictObject({
 			postId: idSchema.nullable(),
 			...traffic,
 			...reading,
+			/** 这一页的读者从哪来，最多的 10 个；从站内点开的合成一项「站内」。 */
+			sources: z.array(tally),
 		}),
 	),
 	/** 从站外来的 100 个最多的来源；站内互相点开的不算。 */

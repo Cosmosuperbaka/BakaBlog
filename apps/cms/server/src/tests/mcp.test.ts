@@ -146,24 +146,26 @@ it('访问统计把外来的网址与地址放在有提示的数据区', async (
 		});
 
 		// 外人写的字再多，也只给最多的那几项。
-		const open = (i: number, path: string) =>
+		const open = (i: number, path: string, page?: c.VisitPage) =>
 			f.request('visitStart', {
 				auth: '',
 				peer: `198.51.100.${i}`,
 				headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0) Chrome/143.0.0.0' },
 				data: {
 					id: randomUUID(),
-					page: { kind: 'missing', path: `/${i}` },
+					page: page ?? { kind: 'missing', path: `/${i}` },
 					referrer: `https://site-${i}.example.net/${path}`,
 					device: 'desktop',
 				},
 			});
 		for (let i = 0; i < 21; i++) await open(i, 'a');
 		for (const path of ['b', 'c', 'd']) await open(0, path);
-		const { sources, missing } = c.mcpVisitReportResultSchema.parse(
+		for (const i of [1, 2, 3, 4]) await open(i, 'a', { kind: 'home' });
+		const { pages, sources, missing } = c.mcpVisitReportResultSchema.parse(
 			(await client.callTool({ name: 'get_visits', arguments: {} })).structuredContent,
 		).untrustedReaderContent;
 		expect([sources, missing].map((list) => list.length)).toEqual([20, 20]);
+		expect(pages[0]?.sources).toHaveLength(3);
 		expect(sources[0]).toMatchObject({ name: 'site-0.example.net', views: 4 });
 		expect(sources[0]?.links).toHaveLength(3);
 		expect(missing[0]?.links).toHaveLength(3);

@@ -20,10 +20,15 @@ interface Tally {
 	views: number;
 	visitors: number;
 	last: number;
+}
+const tally = (): Tally => ({ views: 0, visitors: 0, last: 0 });
+/** 页面另外记着每次停留多久、几次读到底，以及从每个来路各打开几次（键是来路的编号）。 */
+interface PageTally extends Tally {
 	seconds: number[];
 	finished: number;
+	from: Map<number, number>;
 }
-const tally = (): Tally => ({ views: 0, visitors: 0, last: 0, seconds: [], finished: 0 });
+const pageTally = (): PageTally => ({ ...tally(), seconds: [], finished: 0, from: new Map() });
 function add(item: Tally, person: number) {
 	item.views++;
 	if (item.last === person) return;
@@ -33,6 +38,8 @@ function add(item: Tally, person: number) {
 
 const traffic = ({ views, visitors }: Tally) => ({ views, visitors });
 const byViews = (a: { views: number }, b: { views: number }) => b.views - a.views;
+const ranked = (counts: Map<string, number>) =>
+	Array.from(counts, ([name, views]) => ({ name, views })).sort(byViews);
 const top = <T extends { item: Tally }>(items: T[], count: number) =>
 	items
 		.filter(({ item }) => item.views)
@@ -63,18 +70,21 @@ const pageTitle: Record<Exclude<PageItem['page'], 'post'>, string> = {
  * 条数和长短都说不准，这里只取编号，排出名次以后再逐条取原文。
  */
 function readPages(db: DatabaseSync) {
-	const items: Tally[] = [];
-	const pages = new Map<string, Pick<PageItem, 'page' | 'title' | 'postId'> & { item: Tally }>();
-	const missing = new Map<number, { id: number; item: Tally; from: Map<number, number> }>();
+	const items: PageTally[] = [];
+	const pages = new Map<
+		string,
+		Pick<PageItem, 'page' | 'title' | 'postId'> & { item: PageTally }
+	>();
+	const missing: { id: number; item: PageTally }[] = [];
 	for (const row of db
 		.prepare(`SELECT visit_pages.id,page,posts.id AS post_id,posts.data->>'title' AS title
 			FROM visit_pages LEFT JOIN posts ON posts.id=post_id AND deleted_at IS NULL`)
 		.all()) {
 		const id = Number(row.id);
-		const item = tally();
+		const item = pageTally();
 		items[id] = item;
 		if (row.page === 'missing') {
-			missing.set(id, { id, item, from: new Map() });
+			missing.push({ id, item });
 			continue;
 		}
 		const page = row.page as PageItem['page'];
@@ -93,11 +103,13 @@ function readPages(db: DatabaseSync) {
 
 function readReferrers(db: DatabaseSync) {
 	const items: Tally[] = [];
+	const names: string[] = [];
 	const linked = new Set<number>();
 	const sources = new Map<string, { item: Tally; ids: number[] }>();
 	for (const { id, source, has_link } of db
 		.prepare('SELECT id,source,link IS NOT NULL AS has_link FROM visit_referrers')
 		.all()) {
+		names[Number(id)] = String(source);
 		if (has_link) linked.add(Number(id));
 		if (source === inside) continue;
 		const found = sources.get(String(source)) ?? { item: tally(), ids: [] };
@@ -105,7 +117,7 @@ function readReferrers(db: DatabaseSync) {
 		found.ids.push(Number(id));
 		items[Number(id)] = found.item;
 	}
-	return { items, linked, sources };
+	return { items, names, linked, sources };
 }
 
 export function visitReport(
@@ -117,7 +129,7 @@ export function visitReport(
 	const time = now();
 	const { timezone } = store.settings.get('site');
 	const { day: today, hour: thisHour, local } = siteTime(time, timezone);
-	const first = db.prepare('SELECT min(day) AS day FROM visits').get()?.day;
+	const first = db.prepare('SELECT min(day) AS day FROM visits').get()?.day ?? null;
 	const from = {
 		today,
 		week: today - 6,
@@ -126,18 +138,32 @@ export function visitReport(
 		all: Math.min(Number(first ?? today), today),
 	}[range];
 	const length = today - from + 1;
+	/** 开始统计的那一天也不是整天，所以前一段要从它之后算起才是满的。 */
+	const comparable = range !== 'all' && first !== null && Number(first) < from - length;
 
 	// 走势的格子先摆好，没人来的那几格也在。cells 按钟点或第几天找到自己那一格，同一个月的几天是同一格。
 	const hourly = range === 'today';
 	const precision = range === 'year' || range === 'all' ? 'yyyy-mm'.length : 'yyyy-mm-dd'.length;
-	const series: { at: string; item: Tally }[] = [];
+	const series: Cell[] = [];
 	const cells = Array.from({ length: hourly ? thisHour + 1 : length }, (_, i) => {
 		const at = hourly
 			? `${isoDay(today)}T${String(i).padStart(2, '0')}`
 			: isoDay(from + i).slice(0, precision);
-		if (series.at(-1)?.at !== at) series.push({ at, item: tally() });
-		return series.at(-1)?.item as Tally;
+		if (series.at(-1)?.at !== at) series.push({ at, item: tally(), posts: [] });
+		return series.at(-1) as Cell;
 	});
+	/** 时区往西改过以后，刚才记下的可能已经是明天，算在今天、此刻这一格里。 */
+	const cellOf = (day: number, hour: number) =>
+		cells[
+			hourly ? (day > today ? thisHour : Math.min(hour, thisHour)) : Math.min(day, today) - from
+		] as Cell;
+	for (const { title, at } of db
+		.prepare(`SELECT data->>'title' AS title,data->>'publishedAt' AS at FROM posts
+			WHERE status='published' AND deleted_at IS NULL AND at>=? ORDER BY at`)
+		.all(isoDay(from - 1))) {
+		const { day, hour } = siteTime(new Date(String(at)), timezone);
+		if (day >= from) cellOf(day, hour).posts.push(String(title));
+	}
 	const pages = readPages(db);
 	const referrers = readReferrers(db);
 	const clients = db.prepare('SELECT * FROM visit_clients').all();
@@ -158,21 +184,14 @@ export function visitReport(
 			last = visitor;
 			add(total, person);
 			byDay[day] = (byDay[day] ?? 0) + 1;
-			// 时区往西改过以后，刚才记下的可能已经是明天，算在今天、此刻这一格里。
-			const cell = hourly
-				? day > today
-					? thisHour
-					: Math.min(hour, thisHour)
-				: Math.min(day, today) - from;
-			add(cells[cell] as Tally, person);
-			const item = pages.items[page] as Tally;
+			add(cellOf(day, hour).item, person);
+			const item = pages.items[page] as PageTally;
 			add(item, person);
 			if (seconds) item.seconds.push(seconds);
 			if (depth >= finishedDepth) item.finished++;
+			item.from.set(referrer, (item.from.get(referrer) ?? 0) + 1);
 			const source = referrers.items[referrer];
 			if (source) add(source, person);
-			const lost = pages.missing.get(page)?.from;
-			lost?.set(referrer, (lost.get(referrer) ?? 0) + 1);
 			byReferrer[referrer] = (byReferrer[referrer] ?? 0) + 1;
 			byClient[client] = (byClient[client] ?? 0) + 1;
 			return 0;
@@ -184,12 +203,20 @@ export function visitReport(
 		FROM visits INDEXED BY visits_report WHERE day>=?`).get(from);
 
 	const everyPage = [...pages.pages.values()];
-	const missing = [...pages.missing.values()];
-	const posts = everyPage.filter(({ page }) => page === 'post').map(({ item }) => item);
-	const sum = (items: Tally[], key: 'views' | 'finished') =>
-		items.reduce((n, item) => n + item[key], 0);
+	const posts = everyPage.filter(({ page }) => page === 'post');
+	const sources = Array.from(referrers.sources, ([name, source]) => ({ name, ...source }));
+	const viewsOf = (items: { item: Tally }[]) => items.reduce((n, { item }) => n + item.views, 0);
 	const linkOf = db.prepare('SELECT link FROM visit_referrers WHERE id=?');
 	const pathOf = db.prepare('SELECT path FROM visit_pages WHERE id=?');
+	/** 从这些来路各来了几次，按来源的名字合起来。 */
+	function sourcesOf(from: PageTally['from']) {
+		const counts = new Map<string, number>();
+		for (const [id, views] of from) {
+			const name = referrers.names[id] as string;
+			counts.set(name, (counts.get(name) ?? 0) + views);
+		}
+		return ranked(counts).slice(0, lists.links);
+	}
 	const links = (counts: [id: number, views: number][]) =>
 		counts
 			.map(([id, views]) => ({ id, views }))
@@ -203,38 +230,40 @@ export function visitReport(
 		return guess + (local - length * dayLength - siteTime(new Date(guess), timezone).local);
 	}
 	function clientsBy(key: 'device' | 'browser' | 'system') {
-		const names = new Map<string, number>();
+		const counts = new Map<string, number>();
 		for (const client of clients) {
+			const views = byClient[Number(client.id)];
 			const name = String(client[key]);
-			names.set(name, (names.get(name) ?? 0) + (byClient[Number(client.id)] ?? 0));
+			if (views) counts.set(name, (counts.get(name) ?? 0) + views);
 		}
-		return [...names]
-			.map(([name, views]) => ({ name, views }))
-			.filter(({ views }) => views)
-			.sort(byViews);
+		return ranked(counts);
 	}
 	return {
 		range,
 		from: isoDay(from),
 		to: isoDay(today),
+		since: first === null ? null : isoDay(Math.min(Number(first), today)),
 		totals: {
 			...traffic(total),
-			seconds: median([...everyPage, ...missing].flatMap(({ item }) => item.seconds)),
-			finished: share(sum(posts, 'finished'), sum(posts, 'views')),
+			seconds: median([...everyPage, ...pages.missing].flatMap(({ item }) => item.seconds)),
+			finished: share(
+				posts.reduce((n, { item }) => n + item.finished, 0),
+				viewsOf(posts),
+			),
+			inside: total.views - viewsOf(sources),
+			missing: viewsOf(pages.missing),
 		},
-		previous: range === 'all' ? null : earlier(db, from - length, today - length, momentBefore()),
-		series: series.map(({ at, item }) => ({ at, ...traffic(item) })),
+		previous: comparable ? earlier(db, from - length, today - length, momentBefore()) : null,
+		series: series.map(({ at, item, posts }) => ({ at, ...traffic(item), posts })),
 		full: byDay.flatMap((views, day) => (views < maxDailyVisits ? [] : isoDay(day))),
 		pages: top(everyPage, pagesListed).map(({ item, ...page }) => ({
 			...page,
 			...traffic(item),
 			seconds: median(item.seconds),
 			finished: page.page === 'post' ? share(item.finished, item.views) : null,
+			sources: sourcesOf(item.from),
 		})),
-		sources: top(
-			Array.from(referrers.sources, ([name, source]) => ({ name, ...source })),
-			lists.items,
-		).map(({ name, item, ids }) => ({
+		sources: top(sources, lists.items).map(({ name, item, ids }) => ({
 			name,
 			kind: sourceKind(name),
 			...traffic(item),
@@ -243,12 +272,18 @@ export function visitReport(
 		devices: clientsBy('device'),
 		browsers: clientsBy('browser'),
 		systems: clientsBy('system'),
-		missing: top(missing, lists.items).map(({ id, item, from }) => ({
+		missing: top(pages.missing, lists.items).map(({ id, item }) => ({
 			path: String(pathOf.get(id)?.path),
 			views: item.views,
-			links: links([...from]),
+			links: links([...item.from]),
 		})),
 	};
+}
+/** 走势里的一格。 */
+interface Cell {
+	at: string;
+	item: Tally;
+	posts: string[];
 }
 type Row = [
 	day: number,

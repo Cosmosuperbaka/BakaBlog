@@ -82,13 +82,14 @@ it('打开几次、几位访客、读了多久、从哪来，报表里各归各�
 		range: 'week',
 		from: '2025-12-26',
 		to: '2026-01-01',
-		totals: { views: 4, visitors: 2, seconds: 31, finished: 0.5 },
-		previous: { views: 0, visitors: 0 },
+		since: '2026-01-01',
+		totals: { views: 4, visitors: 2, seconds: 31, finished: 0.5, inside: 2, missing: 1 },
+		previous: null,
 		series: [
 			...['2025-12-26', '2025-12-27', '2025-12-28', '2025-12-29', '2025-12-30', '2025-12-31'].map(
-				(at) => ({ at, views: 0, visitors: 0 }),
+				(at) => ({ at, views: 0, visitors: 0, posts: [] }),
 			),
-			{ at: '2026-01-01', views: 4, visitors: 2 },
+			{ at: '2026-01-01', views: 4, visitors: 2, posts: ['有人看的文章'] },
 		],
 		full: [],
 		pages: [
@@ -100,6 +101,10 @@ it('打开几次、几位访客、读了多久、从哪来，报表里各归各�
 				visitors: 2,
 				seconds: 31,
 				finished: 0.5,
+				sources: [
+					{ name: '谷歌', views: 1 },
+					{ name: 'blog.example.net', views: 1 },
+				],
 			},
 			{
 				page: 'home',
@@ -109,6 +114,7 @@ it('打开几次、几位访客、读了多久、从哪来，报表里各归各�
 				visitors: 1,
 				seconds: null,
 				finished: null,
+				sources: [{ name: '站内', views: 1 }],
 			},
 		],
 		sources: [
@@ -451,17 +457,70 @@ it('走势按范围分格，前一段截到同一个钟点', async () => {
 	const month = await report(f, 'month');
 	expect(month).toMatchObject({ from: '2025-12-03', totals: { views: 5, visitors: 4 } });
 	expect(month.series).toHaveLength(30);
-	expect(month.series.at(-2)).toEqual({ at: '2025-12-31', views: 2, visitors: 2 });
+	expect(month.series.at(-2)).toEqual({ at: '2025-12-31', views: 2, visitors: 2, posts: [] });
 
 	const year = await report(f, 'year');
 	expect(year).toMatchObject({ from: '2025-02-01', totals: { views: 6, visitors: 5 } });
 	expect(year.series).toHaveLength(12);
-	expect(year.series[1]).toEqual({ at: '2025-03', views: 1, visitors: 1 });
+	expect(year.series[1]).toEqual({ at: '2025-03', views: 1, visitors: 1, posts: [] });
 
 	const all = await report(f, 'all');
 	expect(all).toMatchObject({ from: '2025-03-05', previous: null, totals: { views: 6 } });
 	expect(all.series[0]?.at).toBe('2025-03');
 	expect(all.series).toHaveLength(11);
+});
+
+it('前一段还没有统计满时不拿来比', async () => {
+	const f = await fixture();
+	await f.login();
+	await open(f);
+	const compared = async () => {
+		const ranges = ['today', 'week', 'month', 'year'] as const;
+		const reports = await Promise.all(ranges.map((range) => report(f, range)));
+		return ranges.filter((_, i) => reports[i]?.previous);
+	};
+	// 头一天是从半道上开始记的，也不算满。
+	for (const [days, expected] of [
+		[1, []],
+		[2, ['today']],
+		[13, ['today']],
+		[14, ['today', 'week']],
+		[59, ['today', 'week']],
+		[60, ['today', 'week', 'month']],
+		[400, ['today', 'week', 'month']],
+	] as const) {
+		f.tick(Date.parse('2026-01-01') + days * day - f.deps.now().getTime());
+		await f.login();
+		expect(await compared(), `第 ${days} 天`).toEqual(expected);
+	}
+	expect((await report(f)).since).toBe('2026-01-01');
+});
+
+it('走势里写着那时发布了哪几篇，日子按站点时区算，撤回与删掉的不算', async () => {
+	const f = await fixture();
+	await f.login();
+	const posts = [];
+	for (const title of ['早上的', '早上的第二篇', '撤回的', '删掉的']) {
+		posts.push(await publish(f, { title, slug: `post-${posts.length}` }));
+		f.tick(minute);
+	}
+	const [, , withdrawn, trashed] = posts as c.Post[];
+	await success(c.postSchema, f.request('postUnpublish', { params: { id: withdrawn?.id ?? '' } }));
+	expect((await f.request('postDelete', { params: { id: trashed?.id ?? '' } })).status).toBe(204);
+	// 站点时区的零点是 16:00Z。
+	f.tick(Date.parse('2026-01-01T16:00:00Z') - f.deps.now().getTime());
+	await f.login();
+	await publish(f, { title: '过了零点的', slug: 'late' });
+
+	const told = async (range: c.VisitRange) =>
+		(await report(f, range)).series.flatMap(({ at, posts }) => posts.map((title) => [at, title]));
+	expect(await told('week')).toEqual([
+		['2026-01-01', '早上的'],
+		['2026-01-01', '早上的第二篇'],
+		['2026-01-02', '过了零点的'],
+	]);
+	expect(await told('today')).toEqual([['2026-01-02T00', '过了零点的']]);
+	expect(await told('year')).toHaveLength(3);
 });
 
 it('两位访客轮流打开，各份名单里都只数成两位', async () => {
@@ -504,11 +563,16 @@ it('名单列到一百项、每项十个网址，给 Agent 的再少一些', asy
 		await open(f, { page: { kind: 'missing', path: `/${i}` } }, { peer });
 	}
 	for (let i = 0; i < 11; i++) await open(f, { referrer: `https://site-7.example.net/${i}` });
-	const { sources, missing } = await report(f);
+	await open(f, { referrer: `${readerOrigin}/about/` });
+	const { totals, pages, sources, missing } = await report(f);
 	expect(missing).toHaveLength(100);
 	expect(sources).toHaveLength(100);
 	expect(sources[1]).toMatchObject({ name: 'site-7.example.net', views: 12 });
 	expect(sources[1]?.links).toHaveLength(10);
+	expect(pages[0]?.sources).toHaveLength(10);
+	expect(pages[0]?.sources[0]).toEqual({ name: 'site-7.example.net', views: 12 });
+	// 名单截短了，合计仍是全部的。
+	expect(totals).toMatchObject({ views: 101 + 101 + 11 + 1, inside: 1, missing: 101 });
 });
 
 it('改了时区以后，刚才记下的还算在今天', async () => {
@@ -536,6 +600,7 @@ it.each([
 ])('%s的那天，前一段仍截到钟面上的同一个时刻', async (_, yesterday, hours) => {
 	const f = await fixture();
 	await f.login();
+	await open(f);
 	const site = await success(c.siteSettingsSchema, f.request('siteSettingsGet'));
 	await success(
 		c.siteSettingsSchema,
@@ -594,9 +659,10 @@ it('还没有人来过，各份名单都是空的', async () => {
 		range: 'all',
 		from: '2026-01-01',
 		to: '2026-01-01',
-		totals: { views: 0, visitors: 0, seconds: null, finished: null },
+		since: null,
+		totals: { views: 0, visitors: 0, seconds: null, finished: null, inside: 0, missing: 0 },
 		previous: null,
-		series: [{ at: '2026-01', views: 0, visitors: 0 }],
+		series: [{ at: '2026-01', views: 0, visitors: 0, posts: [] }],
 		full: [],
 		pages: [],
 		sources: [],

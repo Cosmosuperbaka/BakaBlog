@@ -29,14 +29,17 @@ const week = [3, 0, 2, 8, 1, 8, 4].map((views, i) => ({
 	at: `2026-12-${19 + i}`,
 	views,
 	visitors: Math.ceil(views / 2),
+	posts: i === 3 ? ['看海'] : [],
 }));
 const full: VisitReport = {
 	range: 'week',
 	from: '2026-12-19',
 	to: '2026-12-25',
-	totals: { views: 26, visitors: 14, seconds: 82, finished: 0.4 },
+	since: '2026-10-01',
+	totals: { views: 26, visitors: 14, seconds: 82, finished: 0.4, inside: 18, missing: 2 },
 	previous: { views: 40, visitors: 14 },
 	series: week,
+	full: [],
 	pages: [
 		{
 			page: 'post',
@@ -46,6 +49,11 @@ const full: VisitReport = {
 			visitors: 9,
 			seconds: 150,
 			finished: 0.5,
+			sources: [
+				{ name: '知乎', views: 6 },
+				{ name: '站内', views: 5 },
+				{ name: '直接打开', views: 1 },
+			],
 		},
 		{
 			page: 'home',
@@ -55,6 +63,7 @@ const full: VisitReport = {
 			visitors: 6,
 			seconds: null,
 			finished: null,
+			sources: [{ name: '站内', views: 6 }],
 		},
 		{
 			page: 'post',
@@ -64,6 +73,7 @@ const full: VisitReport = {
 			visitors: 1,
 			seconds: 9,
 			finished: 0,
+			sources: [{ name: '站内', views: 1 }],
 		},
 	],
 	sources: [
@@ -83,9 +93,9 @@ const full: VisitReport = {
 };
 const nothing: VisitReport = {
 	...full,
-	totals: { views: 0, visitors: 0, seconds: null, finished: null },
+	totals: { views: 0, visitors: 0, seconds: null, finished: null, inside: 0, missing: 0 },
 	previous: { views: 0, visitors: 0 },
-	series: week.map(({ at }) => ({ at, views: 0, visitors: 0 })),
+	series: week.map(({ at }) => ({ at, views: 0, visitors: 0, posts: [] })),
 	pages: [],
 	sources: [],
 	devices: [],
@@ -264,6 +274,7 @@ it('今天还没到的钟点有位置，但读不到', async () => {
 		at: `2026-12-25T0${hour}`,
 		views,
 		visitors: views,
+		posts: [],
 	}));
 	place.search = 'range=today';
 	await show({ ...full, from: '2026-12-25', series });
