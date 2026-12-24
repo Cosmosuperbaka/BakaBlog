@@ -16,10 +16,10 @@
 		opacity: 0;
 	}
 }
-/* 画线：线从起点画到终点，起点由 transform-origin 定。 */
+/* 画线：线从起点画到终点，起点由 transform-origin 定。竖着画的把 --draw 写成 1 0。 */
 @keyframes ui-draw {
 	from {
-		scale: 0 1;
+		scale: var(--draw, 0 1);
 	}
 }
 /* 印出：大字从基线下方露出来。上下左右多留的余量是给斜体出头的笔画。 */

@@ -11,6 +11,7 @@ export const paths = {
 	friends: '/friends',
 	comments: '/comments',
 	about: '/about',
+	visits: '/visits',
 	site: '/settings',
 	library: '/settings/media',
 	tokens: '/settings/tokens',

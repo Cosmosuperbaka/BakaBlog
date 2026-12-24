@@ -27,6 +27,7 @@ const pages = {
 	friends: () => import('./pages/Friends.svelte'),
 	comments: () => import('./pages/Comments.svelte'),
 	about: () => import('./pages/About.svelte'),
+	visits: () => import('./pages/Visits.svelte'),
 	site: () => import('./pages/SiteSettings.svelte'),
 	library: () => import('./pages/Media.svelte'),
 	tokens: () => import('./pages/Tokens.svelte'),

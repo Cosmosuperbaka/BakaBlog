@@ -8,7 +8,7 @@ import ThemeToggle from '../ui/ThemeToggle.svelte';
 import { type Section, sections } from './nav.ts';
 
 /**
- * 侧栏：品牌、五项导航，底部是未同步的改动与「重新构建前台」，再下面是昼夜、前台与退出。
+ * 侧栏：品牌、六项导航，底部是未同步的改动与「重新构建前台」，再下面是昼夜、前台与退出。
  * 宽窗口常驻，窄窗口装进抽屉。
  */
 let { current }: { current: Section | null } = $props();

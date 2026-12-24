@@ -14,7 +14,7 @@ async function open(page: Page, path: string, options = {}) {
 	expect((await reported).status()).toBe(204);
 }
 
-test('读者读完一篇再走，报表里看得到；站主自己看不算', async ({ admin, page }) => {
+test('读者读完一篇再走，后台看得到；站主自己看不算', async ({ admin, page }) => {
 	async function report() {
 		const path = `${buildPath('visitReport')}?range=today`;
 		return visitReportSchema.parse(await (await admin.request.get(path)).json());
@@ -58,4 +58,18 @@ test('读者读完一篇再走，报表里看得到；站主自己看不算', as
 		views: 1,
 		finished: 0,
 	});
+
+	await admin.goto(environment.cms);
+	await admin.getByRole('link', { name: '访问', exact: true }).click();
+	await admin.getByRole('button', { name: '今天' }).click();
+	await expect(admin).toHaveURL('/visits?range=today');
+	await expect(admin.locator('dl')).toContainText(/打开\s*3\s*次.*访客\s*1\s*人/);
+	await expect(admin.getByRole('slider', { name: /走势/ })).toBeVisible();
+	await expect(admin.getByText('知乎')).toBeVisible();
+	await expect(admin.getByText('/posts/没有这一篇/', { exact: true })).toBeVisible();
+	const row = admin.getByRole('row', { name: /给博客写一个排版引擎/ });
+	await expect(row).toContainText('100%');
+	await row.getByRole('link').click();
+	await expect(admin).toHaveURL(/\/posts\/.+/);
+	await expect(admin.getByRole('textbox', { name: '标题' })).toHaveValue('给博客写一个排版引擎');
 });

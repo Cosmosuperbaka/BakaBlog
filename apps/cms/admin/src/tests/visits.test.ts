@@ -1,0 +1,417 @@
+// @vitest-environment happy-dom
+
+import type { SiteSettings, VisitRange, VisitReport } from '@bakablog/contract';
+import { flushSync, mount, tick, unmount } from 'svelte';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { ApiError } from '../lib/api.ts';
+import { admin, api } from '../lib/app.ts';
+import Visits from '../pages/Visits.svelte';
+import { motionStage, resetStage } from './motion-stage.ts';
+
+const place = vi.hoisted(() => ({
+	search: '',
+	readerOrigin: 'https://blog.example.com' as string | null,
+}));
+vi.mock('../lib/app.ts', async () => ({
+	api: (await import('../lib/api.ts')).createClient(),
+	admin: {
+		get readerOrigin() {
+			return place.readerOrigin;
+		},
+		query: () => new URLSearchParams(place.search),
+		annotate: vi.fn((query: URLSearchParams) => {
+			place.search = String(query);
+		}),
+	},
+}));
+
+const week = [3, 0, 2, 8, 1, 8, 4].map((views, i) => ({
+	at: `2026-12-${19 + i}`,
+	views,
+	visitors: Math.ceil(views / 2),
+}));
+const full: VisitReport = {
+	range: 'week',
+	from: '2026-12-19',
+	to: '2026-12-25',
+	totals: { views: 26, visitors: 14, seconds: 82, finished: 0.4 },
+	previous: { views: 40, visitors: 14 },
+	series: week,
+	pages: [
+		{
+			page: 'post',
+			title: '看海',
+			postId: 'sea',
+			views: 13,
+			visitors: 9,
+			seconds: 150,
+			finished: 0.5,
+		},
+		{
+			page: 'home',
+			title: '首页',
+			postId: null,
+			views: 6,
+			visitors: 6,
+			seconds: null,
+			finished: null,
+		},
+		{
+			page: 'post',
+			title: '已删除的文章',
+			postId: null,
+			views: 1,
+			visitors: 1,
+			seconds: 9,
+			finished: 0,
+		},
+	],
+	sources: [
+		{
+			name: '知乎',
+			kind: 'social',
+			views: 6,
+			visitors: 5,
+			links: [{ url: 'https://www.zhihu.com/question/1', views: 6 }],
+		},
+		{ name: '直接打开', kind: 'direct', views: 2, visitors: 2, links: [] },
+	],
+	devices: [{ name: '电脑', views: 26 }],
+	browsers: Array.from({ length: 8 }, (_, i) => ({ name: `浏览器${i + 1}`, views: 8 - i })),
+	systems: Array.from({ length: 6 }, (_, i) => ({ name: `系统${i + 1}`, views: 6 - i })),
+	missing: [{ path: '/<b>旧地址</b>/', views: 2, links: [] }],
+};
+const nothing: VisitReport = {
+	...full,
+	totals: { views: 0, visitors: 0, seconds: null, finished: null },
+	previous: { views: 0, visitors: 0 },
+	series: week.map(({ at }) => ({ at, views: 0, visitors: 0 })),
+	pages: [],
+	sources: [],
+	devices: [],
+	browsers: [],
+	systems: [],
+	missing: [],
+};
+
+let app: ReturnType<typeof mount> | undefined;
+let read: ReturnType<typeof vi.fn<(query: { range: VisitRange }) => Promise<VisitReport>>>;
+let analytics: () => Promise<boolean>;
+const all = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)];
+const words = (selector: string) =>
+	all(selector).map((node) => node.textContent.replace(/\s+/g, ' ').trim());
+const button = (name: string) => {
+	const found = all('button').find((node) => node.textContent.trim() === name);
+	if (!found) throw new Error(`没有「${name}」这个按钮`);
+	return found;
+};
+const chosen = () => words('button[aria-pressed="true"]');
+async function show(report: VisitReport = full) {
+	read.mockImplementation(async ({ range }) => ({ ...report, range }));
+	app = mount(Visits, { target: document.body });
+	await settled();
+}
+async function settled() {
+	await vi.waitFor(() => {
+		flushSync();
+		expect(all('[aria-busy="true"]')).toEqual([]);
+	});
+}
+
+beforeEach(() => {
+	motionStage();
+	Object.assign(place, { search: '', readerOrigin: 'https://blog.example.com' });
+	vi.mocked(admin.annotate).mockClear();
+	read = vi.fn();
+	analytics = async () => true;
+	Object.assign(api, {
+		visitReport: read,
+		siteSettingsGet: async () => ({ analytics: await analytics() }) as SiteSettings,
+	});
+});
+afterEach(async () => {
+	if (app) await unmount(app);
+	app = undefined;
+	resetStage();
+});
+
+it('四个大数字各带一句说明，前两个和前一段比', async () => {
+	await show();
+	expect(words('.figure')).toEqual([
+		'打开 26次 比前 7 天少 35%',
+		'访客 14人 和前 7 天一样多',
+		'停留 1分22秒 每次打开的中位数',
+		'读到底 40% 占文章打开次数',
+	]);
+});
+
+it('文章能点进编辑页，页面与删掉的文章不能；占比按全部打开次数算', async () => {
+	await show();
+	const rows = all('tr[data-row]');
+	expect(rows.map((row) => row.querySelector('a')?.getAttribute('href'))).toEqual([
+		'/posts/sea',
+		undefined,
+		undefined,
+	]);
+	expect(rows[0]?.querySelector<HTMLElement>('.share')?.style.scale).toBe('0.5 1');
+	expect(words('tr[data-row]:nth-child(2) .none')).toEqual(['停留—', '读到底—']);
+});
+
+it('名单按自己的合计算占比，来路的网址可以展开，读者那边来的字不当标记', async () => {
+	await show();
+	const [first, second] = all('ol [data-row]');
+	expect(first?.querySelector('.part')?.textContent).toBe('75%');
+	expect(second?.textContent).toContain('看不出从哪个网页来');
+	const link = first?.querySelector<HTMLAnchorElement>('details a');
+	expect(link?.getAttribute('href')).toBe('https://www.zhihu.com/question/1');
+	expect(link?.rel).toBe('noopener noreferrer nofollow');
+	expect(words('code')).toEqual(['/<b>旧地址</b>/']);
+});
+
+it('没有找不到的地址时不留空名单', async () => {
+	await show({ ...full, missing: [] });
+	expect(words('h2')).not.toContain('找不到的地址');
+});
+
+it('长名单先收着，展开后焦点到刚露出来的第一项；只多一项的不收', async () => {
+	await show();
+	expect(document.body.textContent).toContain('系统6');
+	expect(document.body.textContent).not.toContain('浏览器6');
+	button('还有 3 个').click();
+	await tick();
+	await tick();
+	expect(document.activeElement?.querySelector('.name')?.textContent.trim()).toBe('浏览器6');
+	expect(words('button').filter((text) => text.startsWith('还有'))).toEqual([]);
+});
+
+const slider = () => all('[role="slider"]')[0] as HTMLElement;
+const reading = () => words('.when')[0];
+const press = (key: string, init: KeyboardEventInit = {}) => {
+	const event = new KeyboardEvent('keydown', {
+		key,
+		bubbles: true,
+		cancelable: true,
+		...init,
+	});
+	slider().dispatchEvent(event);
+	flushSync();
+	return event;
+};
+
+it('平时读最多的那一格，一样多取最近的', async () => {
+	await show();
+	expect(reading()).toBe('最多的是12月24日 周四');
+	expect(words('.key')).toEqual(['打开 8 次', '访客 4 人']);
+	expect(all('.cell.on')).toEqual([]);
+});
+
+it('键盘从最近一格起逐格走，到头停住，离开后放下', async () => {
+	await show();
+	slider().focus();
+	flushSync();
+	expect(reading()).toBe('12月25日 周五');
+	expect(press('ArrowRight').defaultPrevented).toBe(true);
+	expect(slider().getAttribute('aria-valuenow')).toBe('6');
+	press('ArrowLeft');
+	press('ArrowDown');
+	expect(slider().getAttribute('aria-valuetext')).toBe('12月23日 周三，打开 1 次，访客 1 人');
+	expect(all('.cell').findIndex((cell) => cell.classList.contains('on'))).toBe(4);
+	press('Home');
+	press('ArrowLeft');
+	expect(reading()).toBe('12月19日 周六');
+	press('End');
+	expect(reading()).toBe('12月25日 周五');
+	expect(press('ArrowLeft', { altKey: true }).defaultPrevented).toBe(false);
+	expect(press('Tab').defaultPrevented).toBe(false);
+	expect(reading()).toBe('12月25日 周五');
+	slider().blur();
+	flushSync();
+	expect(reading()).toBe('最多的是12月24日 周四');
+});
+
+const point = (type: string, x: number, pointerType = 'mouse') => {
+	slider().getBoundingClientRect = () => ({ left: 100, width: 700 }) as DOMRect;
+	slider().dispatchEvent(new PointerEvent(type, { clientX: x, pointerType, bubbles: true }));
+	flushSync();
+};
+
+it('鼠标指着哪一格读哪一格，移开就放下；点过的留着', async () => {
+	await show();
+	point('pointermove', 110);
+	expect(reading()).toBe('12月19日 周六');
+	point('pointermove', 799);
+	expect(reading()).toBe('12月25日 周五');
+	point('pointerleave', 900);
+	expect(reading()).toBe('最多的是12月24日 周四');
+	point('pointerdown', 210);
+	point('pointermove', 310);
+	expect(reading()).toBe('12月21日 周一');
+	point('pointerleave', 900);
+	expect(reading()).toBe('12月20日 周日');
+});
+
+it('手指左右滑也逐格读，抬起后留在那一格', async () => {
+	await show();
+	point('pointerdown', 110, 'touch');
+	point('pointermove', 450, 'touch');
+	point('pointermove', 2000, 'touch');
+	point('pointerleave', 2000, 'touch');
+	expect(reading()).toBe('12月22日 周二');
+});
+
+it('今天还没到的钟点有位置，但读不到', async () => {
+	const series = [5, 2].map((views, hour) => ({
+		at: `2026-12-25T0${hour}`,
+		views,
+		visitors: views,
+	}));
+	place.search = 'range=today';
+	await show({ ...full, from: '2026-12-25', series });
+	expect(all('.cell')).toHaveLength(24);
+	expect(all('.bar')).toHaveLength(4);
+	point('pointermove', 700);
+	expect(reading()).toBe('最多的是0:00–1:00');
+	expect(slider().getAttribute('aria-valuemax')).toBe('1');
+});
+
+it('读屏有一张同样数据的表', async () => {
+	await show();
+	const table = all('table').find((node) => node.querySelector('caption')?.textContent === '走势');
+	const rows = [...(table?.querySelectorAll('tbody tr') ?? [])];
+	expect(rows.map((row) => [...row.children].map((cell) => cell.textContent))).toEqual(
+		week.map(({ at, views, visitors }) => [
+			expect.stringContaining(`12月${at.slice(-2)}日`),
+			`${views}`,
+			`${visitors}`,
+		]),
+	);
+});
+
+it('从地址里读是哪一段，认不得的当没写', async () => {
+	place.search = 'range=year';
+	await show();
+	expect(read).toHaveBeenLastCalledWith({ range: 'year' });
+	expect(chosen()).toEqual(['近一年']);
+	await unmount(app as object);
+	place.search = 'range=decade';
+	await show();
+	expect(read).toHaveBeenLastCalledWith({ range: 'week' });
+	expect(place.search).toBe('');
+});
+
+it('换一段时先留着上一份，读成了才写进地址；默认的那段不写', async () => {
+	await show();
+	let arrive = (_: VisitReport) => {};
+	read.mockReturnValueOnce(new Promise((ok) => (arrive = ok)));
+	button('近 30 天').click();
+	flushSync();
+	expect(chosen()).toEqual(['近 30 天']);
+	expect(all('.report.stale')).toHaveLength(1);
+	expect(words('.figure')[0]).toContain('26');
+	expect(place.search).toBe('');
+	arrive({ ...full, range: 'month', totals: { ...full.totals, views: 77 } });
+	await settled();
+	expect(all('.stale')).toEqual([]);
+	expect(words('.figure')[0]).toContain('77');
+	expect(place.search).toBe('range=month');
+	button('近 7 天').click();
+	await settled();
+	expect(place.search).toBe('');
+});
+
+it('连着换两段，迟到的那份不算', async () => {
+	await show();
+	let late = (_: VisitReport) => {};
+	read.mockReturnValueOnce(new Promise((ok) => (late = ok)));
+	button('近一年').click();
+	button('全部').click();
+	await settled();
+	late({ ...full, range: 'year' });
+	await tick();
+	flushSync();
+	expect(chosen()).toEqual(['全部']);
+	expect(place.search).toBe('range=all');
+	expect(words('.figure')[0]).toContain('从开始统计到现在');
+});
+
+const waiting = () => all('[aria-label="正在读取访问记录"]');
+it('第一次读时有占位，读不到时说一遍原因，重试读的还是那一段', async () => {
+	place.search = 'range=month';
+	read.mockRejectedValueOnce(new ApiError(503, 'internal', '数据库正忙'));
+	read.mockResolvedValueOnce({ ...full, range: 'month' });
+	app = mount(Visits, { target: document.body });
+	flushSync();
+	expect(waiting()).toHaveLength(1);
+	await vi.waitFor(() => {
+		flushSync();
+		expect(words('[role="alert"]')).toEqual(['数据库正忙 重试']);
+	});
+	expect(waiting()).toEqual([]);
+	expect(document.body.textContent).not.toContain('没有人来');
+	button('重试').click();
+	await settled();
+	expect(read).toHaveBeenLastCalledWith({ range: 'month' });
+	expect(words('[role="alert"]')).toEqual([]);
+	expect(all('.figure')).toHaveLength(4);
+});
+
+it('换一段没读成：旧的淡着留在页面上，地址不变', async () => {
+	await show();
+	read.mockRejectedValueOnce(new ApiError(0, 'network', '网络请求失败'));
+	button('近一年').click();
+	await settled();
+	expect(words('[role="alert"]')[0]).toContain('连不上服务器');
+	expect(all('.report.stale')).toHaveLength(1);
+	expect(place.search).toBe('');
+});
+
+it('一次都没有时只说没有人来，可以去看全部', async () => {
+	await show(nothing);
+	expect(words('h3, .empty')[0]).toContain('近 7 天没有人来');
+	expect(all('.figure, [role="slider"], table')).toEqual([]);
+	button('看全部').click();
+	await settled();
+	expect(place.search).toBe('range=all');
+	expect(document.body.textContent).toContain('还没有人来过');
+	expect(words('button')).not.toContain('看全部');
+});
+
+it('这一段没有、前一段有时，留着大数字作比较', async () => {
+	place.search = 'range=today';
+	await show({ ...nothing, previous: { views: 5, visitors: 3 } });
+	expect(words('.figure')).toEqual([
+		'打开 0次 比昨天这时候少 5 次',
+		'访客 0人 比昨天这时候少 3 人',
+		'停留 — 每次打开的中位数',
+		'读到底 — 占文章打开次数',
+	]);
+	expect(document.body.textContent).toContain('今天还没有人来');
+	expect(all('[role="slider"]')).toEqual([]);
+});
+
+it('统计关着：没有数字时说明原因并带去设置，有旧数字时提示在上面', async () => {
+	analytics = async () => false;
+	await show(nothing);
+	expect(document.body.textContent).toContain('统计关着');
+	expect(document.body.textContent).not.toContain('没有人来');
+	expect(all('a').map((node) => node.getAttribute('href'))).toEqual(['/settings']);
+	await unmount(app as object);
+	await show();
+	expect(words('.notice')[0]).toContain('统计关着');
+	expect(all('.figure')).toHaveLength(4);
+});
+
+it('没有开放前台来源：说清要配什么，这时不提开关', async () => {
+	place.readerOrigin = null;
+	analytics = async () => false;
+	await show(nothing);
+	expect(document.body.textContent).toContain('CMS_READER_ORIGIN');
+	expect(document.body.textContent).not.toContain('统计关着');
+});
+
+it('读不到站点设置时照样给报表，不乱说统计关着', async () => {
+	analytics = () => Promise.reject(new ApiError(500, 'internal', '坏了'));
+	await show();
+	expect(all('.figure')).toHaveLength(4);
+	expect(words('.notice')).toEqual([]);
+});

@@ -9,6 +9,7 @@ export const titles: Record<Screen, string> = {
 	friends: '友链',
 	comments: '留言',
 	about: '关于页',
+	visits: '访问',
 	site: '站点',
 	library: '图片',
 	tokens: '令牌与 MCP',
@@ -18,13 +19,14 @@ export const titles: Record<Screen, string> = {
 	backup: '备份',
 };
 
-/** 侧栏的五项。回收站归在文章下，设置下的各页归在设置下。 */
-export type Section = 'posts' | 'friends' | 'comments' | 'about' | 'settings';
+/** 侧栏的六项。回收站归在文章下，设置下的各页归在设置下。 */
+export type Section = 'posts' | 'friends' | 'comments' | 'about' | 'visits' | 'settings';
 export const sections: { key: Section; label: string; href: Screen }[] = [
 	{ key: 'posts', label: '文章', href: 'posts' },
 	{ key: 'friends', label: '友链', href: 'friends' },
 	{ key: 'comments', label: '留言', href: 'comments' },
 	{ key: 'about', label: '关于页', href: 'about' },
+	{ key: 'visits', label: '访问', href: 'visits' },
 	{ key: 'settings', label: '设置', href: 'site' },
 ];
 
