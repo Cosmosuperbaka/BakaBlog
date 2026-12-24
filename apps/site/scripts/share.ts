@@ -33,7 +33,7 @@ export async function publishCards({ site, posts }: SiteData) {
 				height,
 				fonts,
 			});
-			save(file, new Resvg(svg, { font: { loadSystemFonts: false } }).render().asPng());
+			await save(file, new Resvg(svg, { font: { loadSystemFonts: false } }).render().asPng());
 		}
 		const target = join(output, path);
 		mkdirSync(dirname(target), { recursive: true });

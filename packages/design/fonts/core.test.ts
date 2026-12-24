@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { create } from 'fontkit';
@@ -8,7 +8,7 @@ import { codePoints, prepareFace, sweepCache, version } from './assets.ts';
 import { common, planChunks, points, unicodeRange } from './charset.ts';
 import { type Face, faces } from './faces.ts';
 import { checksum, rewriteSfnt, roleNames } from './sfnt.ts';
-import { atomicFile, digest, ensureSource, sourcePath } from './sources.ts';
+import { digest, ensureSource, sourcePath } from './sources.ts';
 
 const temporary: string[] = [];
 async function temp() {
@@ -80,27 +80,6 @@ test('构建时清掉旧版本的产物和换下来的源字体，在用的与�
 	const files = left.filter((entry) => entry.isFile()).map((entry) => entry.name);
 	expect(files.sort()).toEqual(kept.map((path) => path.split('/')[1]).sort());
 	await expect(sweepCache(join(dir, '还没有缓存'))).resolves.toBeUndefined();
-});
-test('目标被别的进程占着时隔一会儿再改名，别的错误马上抛出', async () => {
-	const dir = await temp();
-	const path = join(dir, 'font');
-	const write = (temporary: string) => writeFile(temporary, '新');
-	const wait = vi.fn(async () => {});
-	const refused = (code: string) => Object.assign(new Error(code), { code });
-	const replace = vi
-		.fn(rename)
-		.mockRejectedValueOnce(refused('EPERM'))
-		.mockRejectedValueOnce(refused('EBUSY'));
-	await atomicFile(path, write, { replace, wait });
-	expect(await readFile(path, 'utf8')).toBe('新');
-	expect(wait.mock.calls).toEqual([[20], [40]]);
-	replace.mockReset().mockRejectedValue(refused('EPERM'));
-	await expect(atomicFile(path, write, { replace, wait })).rejects.toThrow('EPERM');
-	expect(replace).toHaveBeenCalledTimes(7);
-	replace.mockReset().mockRejectedValue(refused('ENOSPC'));
-	await expect(atomicFile(path, write, { replace, wait })).rejects.toThrow('ENOSPC');
-	expect(replace).toHaveBeenCalledTimes(1);
-	expect(await readdir(dir)).toEqual(['font']);
 });
 test('空缓存下载、校验、替换损坏文件，命中时跳过下载', async () => {
 	const dir = await temp();

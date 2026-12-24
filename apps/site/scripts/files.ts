@@ -1,6 +1,7 @@
-import { createHash, randomUUID } from 'node:crypto';
-import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { atomicFile } from '@bakablog/design/atomic-file';
 
 export function digest(input: Buffer | string) {
 	return createHash('sha256').update(input).digest('hex');
@@ -15,13 +16,7 @@ export function builtFile(url: string) {
 }
 
 /** 写完整了才换上正式的文件名。缓存只看文件在不在，写到一半的不能留下来冒充。 */
-export function save(path: string, data: string | Buffer) {
-	mkdirSync(dirname(path), { recursive: true });
-	const temporary = `${path}.${randomUUID()}.tmp`;
-	try {
-		writeFileSync(temporary, data);
-		renameSync(temporary, path);
-	} finally {
-		rmSync(temporary, { force: true });
-	}
+export async function save(path: string, data: string | Buffer) {
+	await mkdir(dirname(path), { recursive: true });
+	await atomicFile(path, (temporary) => writeFile(temporary, data));
 }

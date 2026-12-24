@@ -240,8 +240,8 @@ export function missingHan(files: readonly { family: string; missing: string }[]
 	);
 }
 
-export function writeStyle(folder: string, url: string, css: string) {
-	save(join(folder, decodeURIComponent(urls.fontStyle(url))), css);
+export async function writeStyle(folder: string, url: string, css: string) {
+	await save(join(folder, decodeURIComponent(urls.fontStyle(url))), css);
 }
 
 /** 预加载每页首屏都要的两片：正文宋体与站名。 */

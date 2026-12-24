@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import fontverter from 'fontverter';
 import { Blob, Font, Face as HbFace } from 'harfbuzzjs';
 import subsetFont from 'subset-font';
+import { atomicFile } from '../atomic-file.ts';
 import {
 	compactChunks,
 	includesIgnoredCodePoint,
@@ -12,7 +13,7 @@ import {
 } from './charset.ts';
 import { type Face, faces } from './faces.ts';
 import { rewriteSfnt, roleNames } from './sfnt.ts';
-import { atomicFile, digest, isMissing, sourcePath } from './sources.ts';
+import { digest, isMissing, sourcePath } from './sources.ts';
 
 interface Asset {
 	name: string;

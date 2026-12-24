@@ -4,6 +4,7 @@
 	"private": true,
 	"type": "module",
 	"exports": {
+		"./atomic-file": "./atomic-file.ts",
 		"./build-fetch": "./build-fetch.ts",
 		"./code-theme": "./code-theme.ts",
 		"./fonts": "./fonts/index.ts",

@@ -27,7 +27,7 @@ async function picture(
 	const bytes = await sharp({ create: { width, height, channels: 3, background } })
 		.png()
 		.toBuffer();
-	save(join(root, id, filename), bytes);
+	await save(join(root, id, filename), bytes);
 	return {
 		id,
 		filename,

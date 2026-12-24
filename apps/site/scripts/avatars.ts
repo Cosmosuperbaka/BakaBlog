@@ -40,7 +40,7 @@ export async function publishAvatars(
 			if (!avatarUrl) return;
 			const kept = join(cache, 'avatars', `${digest(avatarUrl)}.webp`);
 			try {
-				save(kept, await download(avatarUrl, request));
+				await save(kept, await download(avatarUrl, request));
 			} catch (error) {
 				const reason = error instanceof Error ? error.message : String(error);
 				const known = existsSync(kept);
@@ -51,7 +51,7 @@ export async function publishAvatars(
 			}
 			const bytes = readFileSync(kept);
 			const url = `${urls.media}${digest(bytes).slice(0, 24)}-${side}.webp`;
-			save(join(output, url), bytes);
+			await save(join(output, url), bytes);
 			avatars.set(id, url);
 		}),
 	);

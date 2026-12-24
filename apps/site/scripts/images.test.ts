@@ -209,7 +209,7 @@ it.each([
 	const data = kind === '损坏' ? bytes.subarray(0, 42) : bytes;
 	const id = 'legacy';
 	const filename = '旧图.png';
-	save(join(directory, 'examples', id, filename), data);
+	await save(join(directory, 'examples', id, filename), data);
 	const item = {
 		id,
 		filename,

@@ -1,9 +1,10 @@
 import { copyFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { atomicFile } from '../atomic-file.ts';
 import { type prepareFace, sweepCache } from './assets.ts';
 import { faces } from './faces.ts';
 import type { BuildOptions } from './index.ts';
-import { atomicFile, defaultCache } from './sources.ts';
+import { defaultCache } from './sources.ts';
 
 function quoted(value: string) {
 	return `"${value.replace(/["\\\n\r\f]/gu, (c) => `\\${c.charCodeAt(0).toString(16)} `)}"`;

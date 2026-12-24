@@ -26,7 +26,7 @@ if (process.argv.includes('--dev')) {
 		output,
 		subsetPlan({ serif: text, bold: text, black: text, mono: text }),
 	);
-	for (const { url } of data.routes) writeStyle(output, url, fonts.css);
+	for (const { url } of data.routes) await writeStyle(output, url, fonts.css);
 } else {
 	const pages = pageTexts(data);
 	const shared = sharedText(data, pages);
@@ -35,7 +35,7 @@ if (process.argv.includes('--dev')) {
 		const plan =
 			url === urls.search ? searchPlan(usage, pages.values()) : subsetPlan(usage, shared);
 		const fonts = await emitFonts(dist, plan);
-		writeStyle(dist, url, fonts.css);
+		await writeStyle(dist, url, fonts.css);
 		const file = builtFile(url);
 		writeFileSync(file, withPreload(readFileSync(file, 'utf8'), fonts.files));
 		// 搜索页带着全站的字，不是真正用到的地方。

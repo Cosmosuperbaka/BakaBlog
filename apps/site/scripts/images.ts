@@ -82,7 +82,7 @@ export async function deriveImage(bytes: Buffer, directory: string): Promise<Ima
 			.toFormat(format, { quality: quality[format] })
 			.toBuffer({ resolveWithObject: true });
 		const name = `${digest(data).slice(0, 24)}-${info.width}.${format}`;
-		save(join(directory, name), data);
+		await save(join(directory, name), data);
 		return { src: urls.media + name, width: info.width, height: info.height };
 	}
 	const variants: ImageAsset['variants'] = [];
@@ -119,7 +119,7 @@ export async function deriveImage(bytes: Buffer, directory: string): Promise<Ima
 		variants,
 		...(motion.length > 0 && { motion }),
 	};
-	save(manifest, JSON.stringify(asset));
+	await save(manifest, JSON.stringify(asset));
 	return asset;
 }
 
@@ -138,7 +138,7 @@ async function original(item: Media, base?: string) {
 	if (!response.ok) throw new Error(`下载媒体失败：${item.id} HTTP ${response.status}`);
 	const bytes = Buffer.from(await response.arrayBuffer());
 	if (digest(bytes) !== item.sha256) throw new Error(`媒体 ${item.id} 的内容与快照不符`);
-	save(file, bytes);
+	await save(file, bytes);
 	return bytes;
 }
 
