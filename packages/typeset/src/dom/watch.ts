@@ -12,6 +12,8 @@ interface Engine {
 	forget(families: string[]): boolean;
 }
 const own = '.bt-run,.bt-break';
+/** 计算样式里的宽度只写到千分位，观察器给的是原数，差这一丝不算换宽。版面的最小单位是 1/64 像素。 */
+const differs = (a: number, b: number) => Math.abs(a - b) > 0.01;
 
 export function watch(root: Root, selector: string, engine: Engine) {
 	const { batch, reset } = engine;
@@ -93,7 +95,7 @@ export function watch(root: Root, selector: string, engine: Engine) {
 			if (!item) continue;
 			// 直接接管的段落可能在第一次尺寸通知前就换宽。
 			const previous = item.width ?? engine.width(element);
-			if (previous !== undefined && previous !== contentRect.width) changed = true;
+			if (previous !== undefined && differs(previous, contentRect.width)) changed = true;
 			item.width = contentRect.width;
 		}
 		if (changed) renew();

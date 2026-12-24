@@ -427,6 +427,21 @@ describe('跟踪', () => {
 		expect(engine.inspect(near)?.plan?.lines[0]?.available).toBe(84);
 		stop();
 	});
+	it('宽度带小数时，首次尺寸通知和计算样式差一丝不算换宽', () => {
+		const events = observers(),
+			{ engine } = setup();
+		const element = paragraph(story, 105.312);
+		place(element, 100);
+		const stop = engine.watch(document, 'p');
+		events.show(element);
+		events.frame();
+		const rule = document.head.querySelector('style');
+		events.width(element, 105.3125);
+		expect(rule?.textContent).toBe('');
+		events.width(element, 105.328125);
+		expect(rule?.textContent).not.toBe('');
+		stop();
+	});
 	it('重排带首字下沉的段落时，先撤掉旧的一版再量首字旁边的行', () => {
 		const events = observers(),
 			{ engine, styles, layout } = setup(),
