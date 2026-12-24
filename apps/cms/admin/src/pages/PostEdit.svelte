@@ -1,5 +1,5 @@
 <script lang="ts">
-import { limits, unpublishable } from '@bakablog/contract';
+import { type LintIssue, limits, unpublishable } from '@bakablog/contract';
 import { onMount, untrack } from 'svelte';
 import { MediaQuery } from 'svelte/reactivity';
 import Body from '../components/Body.svelte';
@@ -115,7 +115,6 @@ const review = new Review(() => ({
 }));
 const section = $derived(currentSection(review.sections, line));
 const issues = $derived(review.issues);
-const blocking = $derived(issues.filter((issue) => issue.level === 'error').length);
 
 /** 保存快捷键：草稿立即保存，已发布文章就是「更新」。 */
 async function commit() {
@@ -134,24 +133,23 @@ function goto(at: number) {
 }
 /** 发布与定时之前：服务器不会收的，带到那一处去改；其余的由作者决定要不要先改。 */
 async function clear(action: '发布' | '定时') {
+	const tell = ({ line, message }: LintIssue) =>
+		line === null ? message : `第 ${line} 行：${message}`;
 	const stop = issues.find(({ code }) => unpublishable.has(code));
-	if (!stop)
+	if (!stop) {
+		const [first, ...others] = issues.filter(({ level }) => level === 'error');
 		return (
-			!blocking ||
+			!first ||
 			ask({
 				title: `还有问题没改，仍然${action}？`,
-				message: `发布前检查发现 ${blocking} 处要改的地方。`,
+				message: `${tell(first)}${others.length ? `另外还有 ${others.length} 处要改，都列在「发布前检查」里。` : ''}`,
 				confirm: `仍然${action}`,
 				danger: true,
 			})
 		);
-	const line = stop.line ?? 1;
-	const fix = await ask({
-		title: `现在还不能${action}`,
-		message: stop.line === null ? stop.message : `第 ${line} 行：${stop.message}`,
-		confirm: '去改',
-	});
-	if (fix) goto(line);
+	}
+	const fix = await ask({ title: `现在还不能${action}`, message: tell(stop), confirm: '去改' });
+	if (fix) goto(stop.line ?? 1);
 	return false;
 }
 async function publish() {

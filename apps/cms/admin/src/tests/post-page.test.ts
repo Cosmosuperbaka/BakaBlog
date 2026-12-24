@@ -366,10 +366,12 @@ it('服务器不会收的问题，发布与定时之前带到那一行去改；�
 	button(query('.bar'), '发布').click();
 	expect(await answer('现在还不能发布', true)).toBe('正文是空的。｜去改');
 
-	type('body', '见[旧文](/posts/gone/)');
-	await reviewed('gone 不存在');
+	type('body', '见[旧文](/posts/gone/)\n\n再见[一篇](/posts/lost/)');
+	await reviewed('lost 不存在');
 	button(query('.bar'), '发布').click();
-	expect(await answer('还有问题没改，仍然发布？', false)).toContain('仍然发布');
+	expect(await answer('还有问题没改，仍然发布？', false)).toBe(
+		'第 1 行：站内链接指向的文章 gone 不存在或尚未发布。另外还有 1 处要改，都列在「发布前检查」里。｜仍然发布',
+	);
 	expect(api.postPublish).not.toHaveBeenCalled();
 	expect(api.postSchedule).not.toHaveBeenCalled();
 	button(query('.bar'), '发布').click();
