@@ -1,0 +1,41 @@
+name: 问题报告
+description: 页面打不开、显示不对、后台报错，都可以在这里说
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: 不用懂技术，写清楚发生了什么就够了。看不懂的项可以跳过。
+  - type: dropdown
+    id: area
+    attributes:
+      label: 在哪里遇到的
+      options:
+        - 看文章、看图、目录或搜索
+        - 留言或申请友链
+        - 后台写作与管理
+        - 让 Agent 发文章（MCP）
+        - 自己部署时遇到的问题
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: 发生了什么
+      description: 你看到了什么，本来以为会怎样。是哪一页，可以附上链接。
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 怎么能再次遇到
+      description: 按顺序写你做过的操作。只出现过一次也没关系。
+  - type: textarea
+    id: logs
+    attributes:
+      label: 截图或报错
+      description: 可以直接把截图粘贴到这里。请先遮住地址、令牌等私人信息。
+  - type: input
+    id: environment
+    attributes:
+      label: 用的什么设备
+      placeholder: 例如：安卓手机 Chrome、Windows Edge、iPhone Safari

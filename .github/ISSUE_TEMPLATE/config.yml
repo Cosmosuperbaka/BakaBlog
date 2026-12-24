@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 断行、标点与间距
+    url: https://github.com/Cosmosuperbaka/paizi/issues/new/choose
+    about: 正文的排版由 paizi 负责，这类问题请提到那边
+  - name: 安全问题
+    url: https://github.com/Cosmosuperbaka/BakaBlog/security/advisories/new
+    about: 漏洞请私下报告，不要公开提 Issue
