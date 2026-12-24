@@ -17,6 +17,7 @@ import {
 	type MediaDeleteQuery,
 	type MediaUsage,
 	maxImagePixels,
+	maxMotionPixels,
 	type mediaListQuerySchema,
 	mediaSchema,
 	refusedImage,
@@ -60,16 +61,23 @@ async function imageInfo(bytes: Buffer) {
 	} catch {
 		return invalid('file', '图片损坏或无法解码');
 	}
-	const { width, height } = metadata.autoOrient;
+	const { pages = 1, autoOrient } = metadata;
+	const { width, height } = autoOrient;
 	if (width * height > maxImagePixels)
 		return invalid(
 			'file',
 			`图片像素超过上限（宽 × 高最多 ${maxImagePixels} 像素），请缩小尺寸后再上传`,
 		);
-	// 用带硬上限的新实例实际解码首帧，拒绝只有合法文件头的损坏图片。
+	if (width * height * pages > maxMotionPixels)
+		return invalid(
+			'file',
+			`动图太大（宽 × 高 × 帧数最多 ${maxMotionPixels} 像素），请剪短或缩小尺寸后再上传`,
+		);
+	// 用带硬上限的新实例把每一帧实际解码一遍，拒绝只有合法文件头的损坏图片。
+	const animated = pages > 1;
+	const limitInputPixels = animated ? maxMotionPixels : maxImagePixels;
 	try {
-		await sharp(bytes, { limitInputPixels: maxImagePixels })
-			.autoOrient()
+		await sharp(bytes, { animated, limitInputPixels })
 			.resize(1, 1, { fit: 'fill' })
 			.raw()
 			.toBuffer();

@@ -43,6 +43,8 @@ export const mediaRefSchema = z.strictObject({
 export type MediaRef = z.infer<typeof mediaRefSchema>;
 
 export const maxImagePixels = 64_000_000;
+/** 动图各帧的像素加起来最多这么多。 */
+export const maxMotionPixels = 1_000_000_000;
 
 export const mediaMimeSchema = z.enum([
 	'image/png',

@@ -384,3 +384,31 @@ it('恰好达到上限的真实图片仍能上传', async () => {
 	const item = await success(contract.mediaSchema, f.request('mediaUpload', { form }), 201);
 	expect(item.width * item.height).toBe(contract.maxImagePixels);
 });
+
+/** 几帧一模一样的小方块铺在指定大小的画布上，文件很小，解码后可以很大。 */
+function gif(width: number, height: number, frames: number) {
+	const head = Buffer.from('474946383961000000008000001122330000ff', 'hex');
+	head.writeUInt16LE(width, 6);
+	head.writeUInt16LE(height, 8);
+	const frame = Buffer.from('21f90400060000002c0000000001000100000202440100', 'hex');
+	return Buffer.concat([head, ...Array(frames).fill(frame), Buffer.from('3b', 'hex')]);
+}
+
+it('动图按每一帧检查：太大的、后面的帧坏了的都不收', async () => {
+	const f = await fixture();
+	await f.login();
+	function upload(bytes: Buffer) {
+		const form = new FormData();
+		form.append('file', new Blob([bytes]), '浪.gif');
+		return f.request('mediaUpload', { form });
+	}
+	const item = await success(contract.mediaSchema, upload(gif(40, 30, 3)), 201);
+	expect(item).toMatchObject({ mime: 'image/gif', width: 40, height: 30 });
+	const huge = await failure(upload(gif(2000, 2000, 300)), 400, 'invalid_input');
+	expect(huge.fields?.file).toContain('动图太大');
+	const broken = gif(40, 30, 3);
+	broken.subarray(-4, -2).fill(0xff);
+	const error = await failure(upload(broken), 400, 'invalid_input');
+	expect(error.fields?.file).toBe('图片损坏或无法解码');
+	expect(readdirSync(f.mediaDir)).toEqual([item.id]);
+});
