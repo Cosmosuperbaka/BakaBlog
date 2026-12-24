@@ -20,6 +20,8 @@ CREATE TABLE visits (
 );
 -- 同一天同一位访客的行挨在一起，数人数不必另外去重。
 CREATE INDEX visits_report ON visits(day, visitor, hour, page, referrer, client, seconds, depth);
+-- 读者打开旧地址时要找是哪一篇。索引里只有改过网址的文章，不必把每一篇的正文都翻开。
+CREATE INDEX posts_former ON posts(data->'$.previousSlugs') WHERE data->'$.previousSlugs'<>'[]';
 
 -- 原来填的是站外统计服务的脚本，换成一个开关。前台要重建才会跟上，所以记作未同步；新库此时还没有站点设置。
 UPDATE settings SET data=json_set(data,'$.analytics',json('true')) WHERE id='site';

@@ -4,7 +4,7 @@ import { apiTokenSchema } from '@bakablog/contract';
 import type { Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { activity } from './activity.ts';
-import { household } from './client-address.ts';
+import { sourceOf } from './client-address.ts';
 import { transaction } from './db.ts';
 import type { Dependencies } from './deps.ts';
 import { ApiError, missing } from './errors.ts';
@@ -119,7 +119,7 @@ export function authentication(deps: Dependencies) {
 		async login(c: Context, password: string) {
 			const time = now().getTime();
 			const device = knownDevice(c, time);
-			const bucket = digest(device ?? household(c, config.trustedProxyHops ?? 0));
+			const bucket = digest(device ?? sourceOf(c, config.trustedProxyHops ?? 0).household);
 			const cutoff = time - attemptWindow;
 			function checkLimit(where: string, value: string | number, limit: number) {
 				// 从新到旧数到上限的那一次，等它过了窗口就又空出一次。

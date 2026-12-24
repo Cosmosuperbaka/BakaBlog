@@ -243,7 +243,7 @@ it('备份可解包、固定读取时刻、包含回收站和历史，凭据及�
 	expect(readdirSync(f.mediaDir)).toEqual([]);
 });
 
-it('访问记录写成一份表格，含逗号的地址不串列，不带访客编号', async () => {
+it('访问记录写成一份表格，含逗号的地址不串列，像公式的不会算，不带访客编号', async () => {
 	const f = await fixture();
 	await f.login();
 	const csv = async () => {
@@ -275,6 +275,9 @@ it('访问记录写成一份表格，含逗号的地址不串列，不带访客�
 		WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<1999)
 		SELECT 'copy-'||i,day,hour,at,visitor,page,referrer,client,seconds,depth FROM visits,n`);
 	expect(await csv()).toBe(head + line.repeat(2000));
+	// 等号开头的字，表格软件会当成公式算。
+	f.db.exec("UPDATE visit_referrers SET source='=1+1'");
+	expect(await csv()).toContain(",'=1+1,https://example.net/x,");
 });
 
 it('ZIP 传输中读失败时中断流，日志和适配器收到的错误均不带内部路径', async () => {

@@ -475,12 +475,16 @@ export function content(deps: Dependencies, store: Documents, wake: (time: numbe
 		 * 从来没有公开过的不认。
 		 */
 		publicPostId(slug: string) {
-			const find = (where: string, ...args: string[]) =>
-				db
-					.prepare(`SELECT id FROM posts WHERE ${where} AND data->>'publishedAt' IS NOT NULL`)
-					.get(...args)?.id as string | undefined;
-			// 旧地址要翻遍所有文章，先按现在的地址找。
-			return find('slug=?', slug) ?? find(hasSlug, slug, slug) ?? null;
+			const find = (from: string) =>
+				db.prepare(`SELECT posts.id FROM ${from}=? AND data->>'publishedAt' IS NOT NULL`).get(slug)
+					?.id as string | undefined;
+			// 谁都能来问，不能为一个不存在的地址翻遍所有文章：旧地址只在改过网址的几篇里找，条件要写得和索引一样。
+			return (
+				find('posts WHERE slug') ??
+				find(`posts,json_each(data->'$.previousSlugs')
+					WHERE data->'$.previousSlugs'<>'[]' AND value`) ??
+				null
+			);
 		},
 		releaseSlug(id: string, slug: string, author: string) {
 			const post = getPost(id);

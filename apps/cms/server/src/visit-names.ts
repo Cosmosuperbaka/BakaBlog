@@ -6,6 +6,8 @@ type SourceKind = VisitReport['sources'][number]['kind'];
 /** 从自己的页面点过来的，不算来源。 */
 export const inside = '站内';
 export const direct = '直接打开';
+/** 当天新来的网站太多，不再逐个记名字时归到这里。 */
+export const elsewhere = '其他网站';
 
 /** 认得出的来源，按去掉 www. 的域名找，前面的先认。安卓应用打开时给的是包名。 */
 const sites: [name: string, kind: SourceKind, host: RegExp][] = [
@@ -18,7 +20,7 @@ const sites: [name: string, kind: SourceKind, host: RegExp][] = [
 	['神马搜索', 'search', /(^|\.)sm\.cn$/],
 	['DuckDuckGo', 'search', /(^|\.)duckduckgo\.com$/],
 	['Yandex', 'search', /(^|\.)yandex\.[a-z.]{2,6}$/],
-	['微信', 'social', /^mp\.weixin\.qq\.com$/],
+	['微信', 'social', /(^|\.)(weixin|weixin110|wx)\.qq\.com$/],
 	['QQ', 'social', /(^|\.)qq\.com$/],
 	['微博', 'social', /(^|\.)(weibo\.(com|cn)|t\.cn)$/],
 	['知乎', 'social', /(^|\.)zhihu\.com$/],
@@ -51,6 +53,8 @@ const kinds = new Map<string, SourceKind>([
 	...sites.map(([name, kind]) => [name, kind] as const),
 ]);
 export const sourceKind = (name: string) => kinds.get(name) ?? 'site';
+/** 名字是这里定的，不是照抄引荐网址里的域名。 */
+export const isNamed = (name: string) => name === inside || kinds.has(name);
 
 // 套壳的都带着 Chrome 与 Safari 的字样，所以排在它们前面。
 const browsers: [name: string, agent: RegExp][] = [
@@ -88,9 +92,9 @@ export const deviceName: Record<VisitDevice, string> = {
 	desktop: '电脑',
 };
 
-// CUBOT 是手机牌子。
+// CUBOT 是手机牌子。如今的浏览器都不再自称 compatible，这么写的是各家抓取程序。
 const robots =
-	/(?<!cu)bot|crawl|spider|slurp|headless|lighthouse|pagespeed|preview|prerender|externalhit|mediapartners|inspectiontool|archiver|monitor/i;
+	/(?<!cu)bot|compatible;|crawl|spider|slurp|headless|lighthouse|pagespeed|preview|prerender|externalhit|mediapartners|inspectiontool|archiver|monitor/i;
 /** 不带浏览器标识的也不是人在看。 */
 export const isRobot = (agent: string) => !agent || robots.test(agent);
 
@@ -106,12 +110,18 @@ export function describeAgent(agent: string, device: VisitDevice) {
 	};
 }
 
+/** 正常的域名、应用包名与 IP。网址规范还许主机名里带等号、引号之类，那样的是有人编出来的。 */
+const hostname = /^(?:[a-z\d_][\w.-]{0,252}|\[[a-f\d:]+\])$/i;
+/** 引荐网址再长就不留了，只记是哪个网站。中文地址编码以后一个字占九个字符。 */
+const longestLink = 500;
+
 /** 从哪来，以及引荐页的网址。站外的多半只给到域名，那样的网址没有用处，不留。 */
 export function describeSource(referrer: string, agent: string, site: string) {
 	const url = URL.parse(referrer);
-	if (!url || !/^(?:https?|android-app):$/.test(url.protocol))
+	if (!url || !/^(?:https?|android-app):$/.test(url.protocol) || !hostname.test(url.hostname))
 		return { source: find(apps, agent) ?? direct, link: null };
-	const link = url.origin + url.pathname;
+	const address = url.origin + url.pathname;
+	const link = address.length > longestLink ? null : address;
 	if (url.origin === site) return { source: inside, link };
 	const host = url.hostname.replace(/^www\./, '');
 	return {

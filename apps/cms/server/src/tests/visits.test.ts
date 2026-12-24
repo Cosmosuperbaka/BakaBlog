@@ -90,6 +90,7 @@ it('打开几次、几位访客、读了多久、从哪来，报表里各归各�
 			),
 			{ at: '2026-01-01', views: 4, visitors: 2 },
 		],
+		full: [],
 		pages: [
 			{
 				page: 'post',
@@ -222,8 +223,21 @@ describe('不该记的不记', () => {
 		expect(recorded(f)).toBe(102);
 	});
 
-	it('一天最多两万行，隔天重新算', async () => {
+	it('一个人要得到的一整段 IPv6 合起来十分钟最多三百次，别的段与 IPv4 不受影响', async () => {
 		const f = await fixture();
+		for (let i = 0; i < 302; i++) await open(f, {}, { peer: `2001:db8:0:${(i % 4) + 1}::1` });
+		expect(recorded(f)).toBe(300);
+		await open(f, {}, { peer: '2001:db8:1::1' });
+		await open(f, {}, { peer: '192.0.2.9' });
+		expect(recorded(f)).toBe(302);
+		f.tick(10 * minute);
+		await open(f, {}, { peer: '2001:db8:0:1::1' });
+		expect(recorded(f)).toBe(303);
+	});
+
+	it('一天最多两万行，隔天重新算，报表里说明哪一天记满了', async () => {
+		const f = await fixture();
+		await f.login();
 		await open(f);
 		f.db.exec(`INSERT INTO visits(id,day,hour,at,visitor,page,referrer,client)
 			WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<19998)
@@ -234,6 +248,57 @@ describe('不该记的不记', () => {
 		f.tick(day);
 		await open(f);
 		expect(recorded(f)).toBe(20_001);
+		expect((await report(f)).full).toEqual(['2026-01-01']);
+	});
+
+	it('外人写的字一天各自最多添五百条新的，多出来的不占地方也不挡着正常的访问', async () => {
+		const f = await fixture();
+		await f.login();
+		const peer = (i: number) => ({ peer: `198.51.${i >> 8}.${i & 255}` });
+		const link = (i: number) => `https://site-${i}.example.net/${'长'.repeat(40)}`;
+		await open(f, { referrer: link(0) });
+		for (let i = 0; i < 510; i++) {
+			await open(f, { page: { kind: 'missing', path: `/${i}${'长'.repeat(200)}` } }, peer(i));
+			await open(f, { referrer: link(i) }, peer(i));
+		}
+		const count = (table: string) =>
+			Number(f.db.prepare(`SELECT count(*) AS n FROM ${table}`).get()?.n);
+		// 首页一条，找不到的地址五百条；直接打开与其他网站之外，来路也是五百条。
+		expect(count('visit_pages')).toBe(501);
+		expect(count('visit_referrers')).toBe(501);
+		// 找不到的地址不再添时那一次不记，来路不再添时照样记，只是不留网址。
+		expect(recorded(f)).toBe(1 + 500 + 510);
+		const known = f.db.prepare(
+			`SELECT source,link FROM visits JOIN visit_referrers ON visit_referrers.id=referrer
+				ORDER BY visits.rowid DESC LIMIT 1`,
+		);
+		expect(known.get()).toMatchObject({ source: '其他网站', link: null });
+		await open(f, { referrer: 'https://mp.weixin.qq.com/s/abc' }, peer(600));
+		expect(known.get()).toMatchObject({ source: '微信', link: null });
+		await open(f, { referrer: link(3) }, peer(601));
+		expect(known.get()).toMatchObject({ source: 'site-3.example.net' });
+
+		f.tick(day);
+		await open(f, { referrer: link(600) }, peer(600));
+		expect(known.get()).toMatchObject({ source: 'site-600.example.net' });
+	});
+
+	it('打开一篇不存在的文章，不会把每一篇的正文都翻一遍', async () => {
+		const f = await fixture();
+		const asked: string[] = [];
+		const prepare = f.db.prepare.bind(f.db);
+		f.db.prepare = (sql) => {
+			asked.push(sql);
+			return prepare(sql);
+		};
+		await open(f, { page: { kind: 'post', slug: 'nowhere' } });
+		const plans = asked
+			.filter((sql) => sql.includes('publishedAt'))
+			.map((sql) => prepare(`EXPLAIN QUERY PLAN ${sql}`).all('nowhere')[0]?.detail);
+		expect(plans).toEqual([
+			expect.stringContaining('(slug=?)'),
+			expect.stringContaining('posts_former'),
+		]);
 	});
 });
 
@@ -399,6 +464,93 @@ it('走势按范围分格，前一段截到同一个钟点', async () => {
 	expect(all.series).toHaveLength(11);
 });
 
+it('两位访客轮流打开，各份名单里都只数成两位', async () => {
+	const f = await fixture();
+	await f.login();
+	for (const peer of ['192.0.2.1', '192.0.2.2', '192.0.2.1', '192.0.2.2']) {
+		await open(f, { referrer: 'https://www.google.com/' }, { peer });
+		f.tick(hour);
+	}
+	const { totals, series, pages, sources } = await report(f);
+	for (const item of [totals, series.at(-1), pages[0], sources[0]])
+		expect(item).toMatchObject({ views: 4, visitors: 2 });
+});
+
+it('名单从多到少排，停留取中间那个，读过九成五就算读到底', async () => {
+	const f = await fixture();
+	await f.login();
+	await publish(f, { title: '后来居上', slug: 'later' });
+	await open(f);
+	for (const [seconds, depth] of [
+		[600, 95],
+		[10, 94],
+		[20, 100],
+	] as const)
+		await progress(f, await open(f, { page: { kind: 'post', slug: 'later' } }), seconds, depth);
+	const { pages } = await report(f);
+	expect(pages.map(({ title, views }) => [title, views])).toEqual([
+		['后来居上', 3],
+		['首页', 1],
+	]);
+	expect(pages[0]).toMatchObject({ seconds: 20, finished: 0.667 });
+});
+
+it('名单列到一百项、每项十个网址，给 Agent 的再少一些', async () => {
+	const f = await fixture();
+	await f.login();
+	for (let i = 0; i < 101; i++) {
+		const peer = `198.51.100.${i}`;
+		await open(f, { referrer: `https://site-${i}.example.net/` }, { peer });
+		await open(f, { page: { kind: 'missing', path: `/${i}` } }, { peer });
+	}
+	for (let i = 0; i < 11; i++) await open(f, { referrer: `https://site-7.example.net/${i}` });
+	const { sources, missing } = await report(f);
+	expect(missing).toHaveLength(100);
+	expect(sources).toHaveLength(100);
+	expect(sources[1]).toMatchObject({ name: 'site-7.example.net', views: 12 });
+	expect(sources[1]?.links).toHaveLength(10);
+});
+
+it('改了时区以后，刚才记下的还算在今天', async () => {
+	const f = await fixture();
+	await f.login();
+	await open(f);
+	const site = await success(c.siteSettingsSchema, f.request('siteSettingsGet'));
+	await success(
+		c.siteSettingsSchema,
+		f.request('siteSettingsUpdate', { data: { ...site, timezone: 'America/New_York' } }),
+	);
+	// 上海已经是 1 日早上八点，纽约还是 31 日晚上七点。
+	for (const range of c.visitRangeSchema.options) {
+		const { to, totals, series } = await report(f, range);
+		expect(to).toBe('2025-12-31');
+		expect(totals.views).toBe(1);
+		expect(series.at(-1)?.views).toBe(1);
+	}
+	expect((await report(f, 'today')).series.at(-1)?.at).toBe('2025-12-31T19');
+});
+
+it.each([
+	['秋天拨回一小时', '2026-10-31T14:30:00Z', 25],
+	['春天拨快一小时', '2026-03-07T15:30:00Z', 23],
+])('%s的那天，前一段仍截到钟面上的同一个时刻', async (_, yesterday, hours) => {
+	const f = await fixture();
+	await f.login();
+	const site = await success(c.siteSettingsSchema, f.request('siteSettingsGet'));
+	await success(
+		c.siteSettingsSchema,
+		f.request('siteSettingsUpdate', { data: { ...site, timezone: 'America/New_York' } }),
+	);
+	// 昨天十点半与它的下一分钟各来一位；今天十点半时，前一段只该算上头一位。
+	f.tick(Date.parse(yesterday) - f.deps.now().getTime());
+	await open(f, {}, { peer: '192.0.2.1' });
+	f.tick(minute);
+	await open(f, {}, { peer: '192.0.2.2' });
+	f.tick(hours * hour - minute);
+	await f.login();
+	expect((await report(f, 'today')).previous).toEqual({ views: 1, visitors: 1 });
+});
+
 it('还没有人来过，各份名单都是空的', async () => {
 	const f = await fixture();
 	await f.login();
@@ -409,6 +561,7 @@ it('还没有人来过，各份名单都是空的', async () => {
 		totals: { views: 0, visitors: 0, seconds: null, finished: null },
 		previous: null,
 		series: [{ at: '2026-01', views: 0, visitors: 0 }],
+		full: [],
 		pages: [],
 		sources: [],
 		devices: [],
@@ -462,11 +615,19 @@ describe('来源与浏览器', () => {
 		['https://tieba.baidu.com/p/1', '百度贴吧', 'social'],
 		['https://link.zhihu.com/', '知乎', 'social'],
 		['https://t.co/abc', 'X', 'social'],
+		['https://weixin110.qq.com/cgi-bin/x', '微信', 'social'],
+		['https://wx.qq.com/', '微信', 'social'],
+		['https://y.qq.com/', 'QQ', 'social'],
 		['android-app://com.google.android.googlequicksearchbox/', '谷歌', 'search'],
 		['https://www.example.net/', 'example.net', 'site'],
 		['https://netflix.com/', 'netflix.com', 'site'],
 		['https://google.example.com/', 'google.example.com', 'site'],
 		['https://xn--fiq228c.example/', '中文.example', 'site'],
+		['https://192.0.2.1:8080/a', '192.0.2.1', 'site'],
+		['http://[2001:db8::1]/a', '[2001:db8::1]', 'site'],
+		['https://=hyperlink("example.net","点我")/', '直接打开', 'direct'],
+		['https://-1+2.example/', '直接打开', 'direct'],
+		[`https://${'a'.repeat(260)}/`, '直接打开', 'direct'],
 		['', '直接打开', 'direct'],
 		['about:blank', '直接打开', 'direct'],
 	])('%s 是 %s', (referrer, name, kind) => {
@@ -481,6 +642,9 @@ describe('来源与浏览器', () => {
 		expect(link('https://example.net/a?b=1#c')).toBe('https://example.net/a');
 		expect(link('android-app://com.example/a')).toBeNull();
 		expect(link(`${readerOrigin}/`)).toBe(`${readerOrigin}/`);
+		// 编码以后太长的不留。
+		expect(link(`https://example.net/${'长'.repeat(50)}`)).toHaveLength(470);
+		expect(link(`https://example.net/${'长'.repeat(60)}`)).toBeNull();
 	});
 
 	it('没有引荐页时看是不是在应用里打开的', () => {
@@ -518,7 +682,10 @@ describe('来源与浏览器', () => {
 	});
 
 	it('爬虫与检测工具认得出，名字里碰巧带 bot 的手机不算', () => {
-		for (const agent of ['bingbot/2.0', 'Baiduspider', 'HeadlessChrome/143', 'Chrome-Lighthouse'])
+		for (const agent of [
+			...['bingbot/2.0', 'Baiduspider', 'HeadlessChrome/143', 'Chrome-Lighthouse'],
+			`${chrome} (compatible; GoogleOther)`,
+		])
 			expect(isRobot(agent), agent).toBe(true);
 		expect(isRobot('Mozilla/5.0 (Linux; Android 13; CUBOT X70) Chrome/143')).toBe(false);
 		expect(isRobot(chrome)).toBe(false);
@@ -527,7 +694,11 @@ describe('来源与浏览器', () => {
 
 it('日期与钟点按站点时区算', () => {
 	const at = new Date('2026-01-01T15:59:59.500Z');
-	expect(siteTime(at, 'Asia/Shanghai')).toEqual({ day: 20454, hour: 23 });
+	expect(siteTime(at, 'Asia/Shanghai')).toEqual({
+		day: 20454,
+		hour: 23,
+		local: Date.parse('2026-01-01T23:59:59Z'),
+	});
 	expect(siteTime(at, 'America/New_York')).toMatchObject({ day: 20454, hour: 10 });
 	expect(siteTime(new Date('2026-01-01T16:00:00Z'), 'Asia/Shanghai')).toMatchObject({
 		day: 20455,

@@ -35,6 +35,8 @@ export type VisitStart = z.infer<typeof visitStartSchema>;
 
 /** 一次打开最多记这么多秒。 */
 export const maxVisitSeconds = 3 * 60 * 60;
+/** 全站一天最多记这么多次，满了以后来的不记，免得有人把磁盘写满。 */
+export const maxDailyVisits = 20_000;
 
 /** 到此刻为止的累计值，不是增量：送丢一次、重复送到都不影响结果。 */
 export const visitProgressSchema = z.strictObject({
@@ -81,6 +83,8 @@ export const visitReportSchema = z.strictObject({
 	 * year 与 all 每月一格（2026-12）。没人来的格子也在，值是 0；今天只到此刻这一小时。
 	 */
 	series: z.array(z.strictObject({ at: z.string(), ...traffic })),
+	/** 记满了的日子，那天后来的都没有记，数字偏少。 */
+	full: z.array(z.iso.date()),
 	/** 打开最多的 100 个页面，不含找不到的地址，那些在 missing 里。 */
 	pages: z.array(
 		z.strictObject({

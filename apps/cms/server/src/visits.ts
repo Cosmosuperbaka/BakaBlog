@@ -1,21 +1,34 @@
 import { createHmac } from 'node:crypto';
 import type { SQLInputValue } from 'node:sqlite';
-import type { VisitProgress, VisitRange, VisitStart } from '@bakablog/contract';
+import {
+	maxDailyVisits,
+	type VisitProgress,
+	type VisitRange,
+	type VisitStart,
+} from '@bakablog/contract';
 import type { Context } from 'hono';
 import type { authentication } from './auth.ts';
-import { household } from './client-address.ts';
+import { sourceOf } from './client-address.ts';
 import type { content } from './content.ts';
 import { type Documents, transaction } from './db.ts';
 import type { Dependencies } from './deps.ts';
-import { siteTime } from './site-time.ts';
-import { describeAgent, describeSource, deviceName, isRobot } from './visit-names.ts';
-import { visitReport } from './visit-report.ts';
+import { dayLength, siteTime } from './site-time.ts';
+import {
+	describeAgent,
+	describeSource,
+	deviceName,
+	elsewhere,
+	isNamed,
+	isRobot,
+} from './visit-names.ts';
+import { type ReportLists, visitReport } from './visit-report.ts';
 
+// 几道上限都不防存心伪造，只不让人把磁盘写满，也不让一个人占光全站当天的名额。
 const tenMinutes = 600_000;
-const oneDay = 86_400_000;
-/** 同一来源十分钟里最多记几次，一天合起来最多记几行。不防存心伪造，只不让人把磁盘写满。 */
-const sourceLimit = 100;
-const dailyLimit = 20_000;
+/** 十分钟里最多记几次：先按一户算，再按一个人要得到的一整段 IPv6 合起来算。 */
+const sourceLimits = [100, 300];
+/** 找不到的地址与引荐网址是外人写的字，一天里各自最多添这么多条新的。 */
+const strangeLimit = 500;
 
 export function visits(
 	deps: Dependencies,
@@ -26,31 +39,51 @@ export function visits(
 	const { db, now, randomBytes, config } = deps;
 
 	/** 最近十分钟里记下的，按先后排；个数由每天的总数封顶。只在内存里，不落库。 */
-	const recent: { source: string; at: number }[] = [];
+	const recent: { sources: string[]; at: number }[] = [];
 	const counts = new Map<string, number>();
-	function crowded(source: string, time: number) {
+	const countOf = (source: string) => counts.get(source) ?? 0;
+	function crowded(sources: string[], time: number) {
 		for (let first = recent[0]; first && first.at <= time - tenMinutes; first = recent[0]) {
 			recent.shift();
-			const left = (counts.get(first.source) ?? 0) - 1;
-			if (left > 0) counts.set(first.source, left);
-			else counts.delete(first.source);
+			for (const source of first.sources) {
+				const left = countOf(source) - 1;
+				if (left) counts.set(source, left);
+				else counts.delete(source);
+			}
 		}
-		return (counts.get(source) ?? 0) >= sourceLimit;
+		return sources.some((source, i) => countOf(source) >= Number(sourceLimits[i]));
 	}
 
 	/**
-	 * 当天的盐，换了一天就换掉。只在内存里，从来不写进磁盘：过了当天，连服务端自己
-	 * 也没法把访客编号对回来源地址。重启会换一份盐，当天来过的人再来就另算一位。
+	 * 只管一天的几样，换了一天就全部换掉。盐只在内存里，从来不写进磁盘：过了当天，
+	 * 连服务端自己也没法把访客编号对回来源地址。重启会换一份盐，当天来过的人再来就另算一位。
 	 */
-	let today: { day: number; salt: Buffer } = { day: Number.NaN, salt: Buffer.alloc(0) };
+	let today: { day: number; salt: Buffer; added: Map<string, number> } = {
+		day: Number.NaN,
+		salt: Buffer.alloc(0),
+		added: new Map(),
+	};
 
 	/** 小表里的编号，还没有这一条就添上。 */
-	function entry(table: string, values: Record<string, SQLInputValue>) {
-		const names = Object.keys(values);
+	const entry = (table: string, values: Record<string, SQLInputValue>) =>
+		find(table, values) ?? insert(table, values);
+	/** 同上，但里面有外人写的字：当天添满了就不再添。 */
+	function strangeEntry(table: string, values: Record<string, SQLInputValue>) {
+		const added = today.added.get(table) ?? 0;
+		const id = find(table, values);
+		if (id !== undefined || added >= strangeLimit) return id;
+		today.added.set(table, added + 1);
+		return insert(table, values);
+	}
+	function find(table: string, values: Record<string, SQLInputValue>) {
+		const same = Object.keys(values).map((name) => `${name} IS ?`);
 		const row = db
-			.prepare(`SELECT id FROM ${table} WHERE ${names.map((name) => `${name} IS ?`).join(' AND ')}`)
+			.prepare(`SELECT id FROM ${table} WHERE ${same.join(' AND ')}`)
 			.get(...Object.values(values));
-		if (row) return Number(row.id);
+		return row && Number(row.id);
+	}
+	function insert(table: string, values: Record<string, SQLInputValue>) {
+		const names = Object.keys(values);
 		const { lastInsertRowid } = db
 			.prepare(`INSERT INTO ${table}(${names}) VALUES(${names.map(() => '?')})`)
 			.run(...Object.values(values));
@@ -70,27 +103,35 @@ export function visits(
 				auth.isOwner(c)
 			)
 				return;
-			const postId = page.kind === 'post' ? cms.publicPostId(page.slug) : null;
-			if (page.kind === 'post' && !postId) return;
 			const time = now();
 			const at = time.getTime();
-			const source = household(c, config.trustedProxyHops ?? 0);
-			if (crowded(source, at)) return;
+			const { household, network } = sourceOf(c, config.trustedProxyHops ?? 0);
+			const sources = network ? [household, network] : [household];
+			if (crowded(sources, at)) return;
+			const postId = page.kind === 'post' ? cms.publicPostId(page.slug) : null;
+			if (page.kind === 'post' && !postId) return;
 			const { day, hour } = siteTime(time, site.timezone);
-			if (today.day !== day) today = { day, salt: randomBytes(32) };
+			if (today.day !== day) today = { day, salt: randomBytes(32), added: new Map() };
+			// 取摘要的前 48 位，JavaScript 的整数装得下，一天里也撞不上。
+			const visitor = createHmac('sha256', today.salt)
+				.update(`${household}\0${agent}`)
+				.digest()
+				.readUIntBE(0, 6);
 			transaction(db, () => {
 				if (db.prepare('SELECT 1 FROM visits WHERE id=?').get(id)) return;
 				const count = db.prepare('SELECT count(*) AS n FROM visits WHERE day=?').get(day);
-				if (Number(count?.n) >= dailyLimit) return;
-				// 取摘要的前 48 位，JavaScript 的整数装得下，一天里也撞不上。
-				const visitor = createHmac('sha256', today.salt)
-					.update(`${source}\0${agent}`)
-					.digest()
-					.readUIntBE(0, 6);
-				const path =
+				if (Number(count?.n) >= maxDailyVisits) return;
+				const opened =
 					page.kind === 'missing'
-						? page.path.replace(/[\p{Cc}\p{Bidi_Control}]/gu, '\uFFFD').toWellFormed()
-						: null;
+						? strangeEntry('visit_pages', {
+								post_id: null,
+								page: page.kind,
+								path: page.path.replace(/[\p{Cc}\p{Bidi_Control}]/gu, '\uFFFD').toWellFormed(),
+							})
+						: entry('visit_pages', { post_id: postId, page: page.kind, path: null });
+				if (!opened) return;
+				const from = describeSource(referrer, agent, config.readerOrigin ?? '');
+				const source = isNamed(from.source) ? from.source : elsewhere;
 				db.prepare(`INSERT INTO visits(id,day,hour,at,visitor,page,referrer,client)
 					VALUES(?,?,?,?,?,?,?,?)`).run(
 					id,
@@ -98,12 +139,12 @@ export function visits(
 					hour,
 					at,
 					visitor,
-					entry('visit_pages', { post_id: postId, page: page.kind, path }),
-					entry('visit_referrers', describeSource(referrer, agent, config.readerOrigin ?? '')),
+					opened,
+					strangeEntry('visit_referrers', from) ?? entry('visit_referrers', { source, link: null }),
 					entry('visit_clients', { device: deviceName[device], ...describeAgent(agent, device) }),
 				);
-				recent.push({ source, at });
-				counts.set(source, (counts.get(source) ?? 0) + 1);
+				recent.push({ sources, at });
+				for (const source of sources) counts.set(source, countOf(source) + 1);
 			});
 		},
 		/** 送来的是累计值，先后到达的次序不保证，所以只增不减。过了一天的不再认。 */
@@ -114,9 +155,9 @@ export function visits(
 				id,
 				seconds,
 				depth,
-				since: now().getTime() - oneDay,
+				since: now().getTime() - dayLength,
 			});
 		},
-		report: (range: VisitRange) => visitReport(deps, store, range),
+		report: (range: VisitRange, lists?: ReportLists) => visitReport(deps, store, range, lists),
 	};
 }

@@ -106,7 +106,8 @@ function writeVisits(db: DatabaseSync, path: string) {
 				JOIN visit_clients ON visit_clients.id=client ORDER BY visits.rowid`)
 			.iterate()) {
 			const cells = visitColumns.map((name) => {
-				const cell = String(row[name] ?? '');
+				// 来源与地址是外人写的。等号之类开头的字，表格软件会当成公式算，前面垫一个撇号。
+				const cell = String(row[name] ?? '').replace(/^[=+\-@\t\r]/, "'$&");
 				return /[",\r\n]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
 			});
 			text += `${cells}\n`;

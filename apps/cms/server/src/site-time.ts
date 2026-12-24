@@ -1,6 +1,9 @@
-const dayLength = 86_400_000;
+export const dayLength = 86_400_000;
 
-/** 站点时区里是哪一天（从 1970-01-01 数起的第几天）、几点。 */
+/**
+ * 站点时区里是哪一天（从 1970-01-01 数起的第几天）、几点。local 是那里钟面上的时刻，
+ * 当作世界时写成毫秒数，用来比较两个时刻在钟面上差多少。
+ */
 export function siteTime(time: Date, timeZone: string) {
 	const part = Object.fromEntries(
 		new Intl.DateTimeFormat('en', {
@@ -17,7 +20,7 @@ export function siteTime(time: Date, timeZone: string) {
 			.map(({ type, value }) => [type, Number(value)]),
 	) as Record<'year' | 'month' | 'day' | 'hour' | 'minute' | 'second', number>;
 	const local = Date.UTC(part.year, part.month - 1, part.day, part.hour, part.minute, part.second);
-	return { day: Math.floor(local / dayLength), hour: part.hour };
+	return { day: Math.floor(local / dayLength), hour: part.hour, local };
 }
 
 /** 第几天写成 2026-12-25。 */

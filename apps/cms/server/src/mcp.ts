@@ -69,7 +69,7 @@ export function mcpEndpoint(
 		get_visits: ({ range }) =>
 			({
 				warning: contract.untrustedVisitWarning,
-				untrustedReaderContent: visitors.report(range),
+				untrustedReaderContent: visitors.report(range, contract.mcpVisitLists),
 			}) satisfies contract.McpVisitReportResult,
 		get_writing_guide: cms.guide,
 		check_post: ({ id }) => cms.checkPost(id),

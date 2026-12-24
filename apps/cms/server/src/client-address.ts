@@ -34,26 +34,27 @@ export function clientAddress(c: Context, trustedHops: number) {
 
 /**
  * 限次数时算作同一个来源的范围。IPv6 一户至少分到一个 /64，在里面换地址不算新来源；
- * 有的一户分到 /56，再给出这一段供合计用。IPv4 没有这回事。
+ * 有的一户分到 /56，一个人还能要到一整个 /48，再给出这两段供合计用。IPv4 没有这回事。
  */
 export function sourceRange(address: string) {
-	if (isIP(address) !== 6) return { household: address, block: null };
+	if (isIP(address) !== 6) return { household: address, block: null, network: null };
 	const [left = [], right] = address.split('::').map((half) => half.split(':').filter(Boolean));
 	const zeros = right ? Array<string>(8 - left.length - right.length).fill('0') : [];
 	const groups = [...left, ...zeros, ...(right ?? [])];
-	const network = groups.slice(0, 3).join(':');
+	const prefix = groups.slice(0, 3).join(':');
 	const subnet = Number.parseInt(groups[3] ?? '', 16);
 	return {
-		household: `${network}:${subnet.toString(16)}::/64`,
-		block: `${network}:${(subnet & 0xff00).toString(16)}::/56`,
+		household: `${prefix}:${subnet.toString(16)}::/64`,
+		block: `${prefix}:${(subnet & 0xff00).toString(16)}::/56`,
+		network: `${prefix}::/48`,
 	};
 }
 
 /** 只用来分辨来源、不必拒绝谁的地方用：代理层数填错时取不到来源，退回直连的那一方。 */
-export function household(c: Context, trustedHops: number) {
+export function sourceOf(c: Context, trustedHops: number) {
 	try {
-		return sourceRange(clientAddress(c, trustedHops)).household;
+		return sourceRange(clientAddress(c, trustedHops));
 	} catch {
-		return getConnInfo(c).remote.address ?? '';
+		return { household: getConnInfo(c).remote.address ?? '', block: null, network: null };
 	}
 }
