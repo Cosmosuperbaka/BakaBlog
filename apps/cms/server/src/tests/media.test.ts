@@ -397,7 +397,7 @@ function gif(width: number, height: number, frames: number) {
 it('动图按每一帧检查：太大的、后面的帧坏了的都不收', async () => {
 	const f = await fixture();
 	await f.login();
-	function upload(bytes: Buffer) {
+	function upload(bytes: ReturnType<typeof gif>) {
 		const form = new FormData();
 		form.append('file', new Blob([bytes]), '浪.gif');
 		return f.request('mediaUpload', { form });
