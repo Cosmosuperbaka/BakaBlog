@@ -23,7 +23,7 @@ import {
 
 /**
  * 编辑器顶上的工具条，两种模式共用。左右方向键在按钮之间移动，Tab 一步跨过整条。
- * 始终是一行：窗口窄些时按钮跟着收窄，手机上横向滑动。撤销放在最前面，手机上没有快捷键可用。
+ * 始终是一行：窗口窄些时按钮跟着收窄，再窄就横向滑动。撤销放在最前面，手机上没有快捷键可用。
  */
 let {
 	active,
@@ -161,8 +161,10 @@ const named = (tool: Tool) => (tool.key ? `${tool.label}（${keyLabel(tool.key)}
 		align-items: center;
 		gap: 2px;
 		padding: 0.5rem var(--editor-pad, 1rem);
+		overflow-x: auto;
 		border-block-end: 1px solid var(--line);
 		background: var(--paper-hi);
+		scrollbar-width: none;
 	}
 	select,
 	button {
@@ -190,7 +192,7 @@ const named = (tool: Tool) => (tool.key ? `${tool.label}（${keyLabel(tool.key)}
 		display: grid;
 		flex: 0 1 2.375rem;
 		place-items: center;
-		min-inline-size: 1.75rem;
+		min-inline-size: 1.7rem;
 		padding: 0;
 	}
 	select:hover,
@@ -214,10 +216,6 @@ const named = (tool: Tool) => (tool.key ? `${tool.label}（${keyLabel(tool.key)}
 		background: var(--line);
 	}
 	@media (width < 48rem) {
-		.tools {
-			overflow-x: auto;
-			scrollbar-width: none;
-		}
 		button {
 			flex: none;
 			inline-size: 2.75rem;

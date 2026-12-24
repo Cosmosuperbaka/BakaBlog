@@ -127,9 +127,14 @@ onMount(() => {
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
 	}
-	@media (width < 64rem) {
+	/* 编辑框要放得下整条工具栏，窗口不够宽就把右栏挪到下面。 */
+	@media (width < 88rem) {
 		.layout {
 			grid-template-columns: minmax(0, 1fr);
+		}
+		.facts {
+			grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+			align-items: start;
 		}
 	}
 </style>
