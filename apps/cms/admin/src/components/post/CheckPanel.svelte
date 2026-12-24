@@ -69,7 +69,7 @@ const names = { error: '要改', warning: '建议', hint: '提示' };
 					<button type="button" class="rest" onclick={() => open(issue.code)}>还有 {rest} 处同样的问题</button>
 				{:else if issue.line !== null}
 					{@const line = issue.line}
-					<button type="button" title="跳到这一行" onclick={() => onlocate(line)}>{issue.message}<span class="line">第 {line} 行</span></button>
+					<button type="button" title="跳到这一行" onclick={() => onlocate(line)}>{issue.message}&ensp;<span class="line">第 {line} 行</span></button>
 				{:else}
 					<span>{issue.message}</span>
 				{/if}
@@ -125,7 +125,6 @@ const names = { error: '要改', warning: '建议', hint: '提示' };
 		color: var(--ink-soft);
 	}
 	.line {
-		margin-inline-start: 0.5em;
 		color: var(--ink-soft);
 		font-size: var(--fs--2);
 		white-space: nowrap;

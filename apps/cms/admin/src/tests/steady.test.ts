@@ -170,12 +170,17 @@ describe('内容没变就一点不动', () => {
 			[...document.querySelectorAll('li')]
 				.map((item) => item.querySelector('button')?.textContent)
 				.filter((text) => text?.startsWith(code) || text?.startsWith('还有'));
-		expect(rows('alt')).toEqual(['alt第 1 行', 'alt第 2 行', 'alt第 3 行', '还有 3 处同样的问题']);
-		expect(rows('link')).toContain('link第 4 行');
+		expect(rows('alt')).toEqual([
+			'alt\u2002第 1 行',
+			'alt\u2002第 2 行',
+			'alt\u2002第 3 行',
+			'还有 3 处同样的问题',
+		]);
+		expect(rows('link')).toContain('link\u2002第 4 行');
 		[...document.querySelectorAll('button')]
 			.find((button) => button.textContent?.startsWith('还有'))
 			?.click();
-		await vi.waitFor(() => expect(document.activeElement?.textContent).toBe('alt第 4 行'));
+		await vi.waitFor(() => expect(document.activeElement?.textContent).toBe('alt\u2002第 4 行'));
 		expect(rows('alt')).toHaveLength(6);
 	});
 });
