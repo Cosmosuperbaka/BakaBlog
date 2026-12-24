@@ -8,3 +8,6 @@ overrides:
   "svgo@4.1.0>css-what": "^8.1.0"
 patchedDependencies:
   micromark-util-edit-map@1.0.0: patches/micromark-util-edit-map@1.0.0.patch
+# 平台对应的可执行文件随可选依赖装好，不用再跑安装脚本。
+ignoredBuiltDependencies:
+  - esbuild
