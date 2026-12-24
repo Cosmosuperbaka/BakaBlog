@@ -23,6 +23,8 @@ test('搜一句话，刷新后结果还在，点开就是那一篇', async ({ pa
 	await page.getByRole('searchbox').fill('贪心算法');
 	const hit = page.getByRole('main').getByRole('listitem').filter({ hasText: title });
 	await expect(hit.locator('mark')).toHaveText('贪心算法');
+	// 摘录也由引擎来排。
+	await expect(hit.locator('.hit__excerpt')).toHaveAttribute('data-bt', /./u);
 	await page.reload();
 	await hit.getByRole('link').click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);

@@ -10,9 +10,15 @@ const selector = [
 	'.ui-text',
 ].join(',');
 
-/** 等正文字体到齐再接管，之前是浏览器的原生排版。 */
+let started = false;
+
+/**
+ * 等正文字体到齐再接管，之前是浏览器的原生排版。页面上还没有要排的段落就先不载入引擎；
+ * 接管以后，后来加进来的段落由它自己看着。
+ */
 export async function startTypeset() {
-	if (!document.querySelector(selector)) return;
+	if (started || !document.querySelector(selector)) return;
+	started = true;
 	const [{ createTypesetter }] = await Promise.all([
 		import('@bakablog/typeset/dom'),
 		document.fonts.ready,
