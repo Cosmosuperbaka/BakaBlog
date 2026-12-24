@@ -12,14 +12,51 @@
 docker build --file apps/cms/Dockerfile --tag bakablog-cms .
 ```
 
-容器监听 3000 端口，数据库和图片都放在 `/var/lib/bakablog`，要挂到持久的卷上，一起备份。
+容器监听 3000 端口，数据库和图片都在 `/var/lib/bakablog`。在服务器上找个目录放 `compose.yaml`：
+
+```yaml
+services:
+  cms:
+    image: bakablog-cms
+    restart: unless-stopped
+    env_file:
+      - path: cms.env
+        format: raw # 按原样读，JSON 里的引号不会被去掉
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./data:/var/lib/bakablog
+```
+
+旁边建好 `data` 目录，让编号 1000 的用户能写；以后备份，就备份整个目录。接着生成后台密码的哈希：
+
+```sh
+docker run --rm -it bakablog-cms node apps/cms/server/src/cli/hash-password.ts
+```
+
+把它和[下面说的变量](#环境变量)一起写进 `cms.env`，运行 `docker compose up -d` 就起来了。
+
+### 反向代理
+
+外面要有一层 HTTPS。以 Nginx 为例：
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:3000;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    client_max_body_size 20m;
+}
+```
+
+只有这一层时，`CMS_TRUSTED_PROXY_HOPS` 填 1。`X-Forwarded-For` 要像这样写成实际连过来的地址，不要相信对方自己带的。
 
 ### 环境变量
 
 全部变量见 [`apps/cms/server/.env.example`](../apps/cms/server/.env.example)，约束与取舍见[服务端说明](../apps/cms/server/README.md)。要点：
 
-- 必须走 HTTPS。`CMS_ORIGIN` 填浏览器里访问后台的那个地址，反向代理要原样转发 `Origin`。
-- 密码的哈希用 `apps/cms/server/src/cli/hash-password.ts` 生成，密码至少 12 个字符。
+- `CMS_ORIGIN` 填浏览器里访问后台的那个 HTTPS 地址。
+- `CMS_PASSWORD_HASH` 填上面生成的哈希，密码至少 12 个字符。
 - 部署钩子的来源要先写进 `CMS_DEPLOY_HOOK_ORIGINS`，之后才能在后台填钩子地址。
 - 要收读者的留言、友链申请和访问数，就配上 `CMS_READER_ORIGIN`（和前台的 `SITE_URL` 是同一个来源）、`CMS_COMMENT_HASH_KEY` 与 `CMS_TRUSTED_PROXY_HOPS`，前台下次构建时自己接上。
 
