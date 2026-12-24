@@ -1,5 +1,5 @@
 import type { FontSource } from '../model.ts';
-import { split } from './split.ts';
+import { dress, hold, split } from './split.ts';
 
 /** 量宽所需的全部字体条件。画布不继承页面样式，逐项从计算样式抄过去。 */
 export interface FontKey {
@@ -17,9 +17,29 @@ export interface TextSpan {
 	end: number;
 }
 
+/** 一行从哪里到哪里，都是视口坐标。 */
+export interface Row {
+	left: number;
+	right: number;
+	top: number;
+}
+export interface Probe {
+	element: HTMLElement;
+	/** 段首的浮动，空行垫在它后面。 */
+	after: Element | undefined;
+	/** 各行多高，0 是空行自己的高度。 */
+	heights: readonly number[];
+	/** 段首有样式生成的内容，例如编号。 */
+	prefixed?: boolean;
+}
+
+export interface Written extends Pick<Probe, 'element' | 'after'> {
+	ends: readonly ChildNode[];
+}
+
 /** 页面几何的唯一入口，测试里可以整个替换。 */
 export interface Layout {
-	style(element: Element): CSSStyleDeclaration;
+	style(element: Element, pseudo?: '::before' | '::after'): CSSStyleDeclaration;
 	box(element: Element): Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>;
 	/** 行内元素可能已经折行，按各段外框相加。 */
 	atomWidth(element: Element): number;
@@ -28,8 +48,12 @@ export interface Layout {
 	fullWidth(key: FontKey): string;
 	/** 各段文字在页面里的实际宽度。同一节点里的几段要按先后排列，不能重叠。 */
 	textWidths(spans: readonly TextSpan[]): number[];
-	/** 段首浮动后面，前 count 行各自从哪里开始。 */
-	lineStarts(items: readonly { element: Element; float: Element; count: number }[]): number[][];
+	/** 浏览器自己排的第一行占到哪里，wrapped 表示后面还有别的行。 */
+	firstRow(element: Element): (Pick<Row, 'left' | 'right'> & { wrapped: boolean }) | undefined;
+	/** 段首垫几行空行，量出每行从哪里到哪里。旁边有浮动的行会窄一些。 */
+	probe(items: readonly Probe[]): Row[][];
+	/** 写好以后各行行框的上沿。ends 是除末行外每行行尾的换行。 */
+	tops(items: readonly Written[]): number[][];
 	/** 换行标记所在行的行尾位置。 */
 	lineEnd(marker: Element): number;
 	/** 页面字体变了，丢掉按旧字体量出来的结论。 */
@@ -56,8 +80,20 @@ function transformed(text: string, transform: string, lang: string) {
 	return text;
 }
 
+function mark(name: string) {
+	const span = document.createElement('span');
+	span.className = name;
+	return span;
+}
+
 export function browserLayout(): Layout {
 	const canvas = document.createElement('canvas').getContext('2d');
+	/** 每个还活着的 Range 都会拖慢之后的每一次改动，所以只用这一个，用完挪回文档开头。 */
+	const range = document.createRange();
+	const release = () => {
+		range.setStart(document, 0);
+		range.collapse(true);
+	};
 	const fonts = new Map<string, FontSource>();
 	const shapes = new Map<string, { lead: string; fullWidth: string }>();
 	let current: FontKey | undefined;
@@ -157,7 +193,7 @@ export function browserLayout(): Layout {
 		return keeps;
 	}
 	return {
-		style: (element) => getComputedStyle(element),
+		style: (element, pseudo) => getComputedStyle(element, pseudo),
 		box: (element) => element.getBoundingClientRect(),
 		atomWidth: (element) =>
 			[...element.getClientRects()].reduce((sum, rect) => sum + rect.width, 0),
@@ -174,39 +210,87 @@ export function browserLayout(): Layout {
 					return start ? split(node, start, undo) : node;
 				})
 				.reverse();
-			const range = document.createRange();
 			const widths = nodes.map((node) => {
 				range.selectNodeContents(node);
 				return range.getBoundingClientRect().width;
 			});
+			release();
 			for (const restore of undo.reverse()) restore();
 			return widths;
 		},
-		lineStarts(items) {
-			// 浮动挡住几行要看浏览器怎么累加行高，差一丝就是一整行，算不准。在浮动后面插一串
-			// 换行标记，每个标记独占一行，它的左缘就是那一行的起点。
+		firstRow(element) {
+			const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+			let row: { left: number; right: number; bottom: number } | undefined,
+				wrapped = false;
+			while (!wrapped && walker.nextNode()) {
+				const node = walker.currentNode as Text;
+				// 只要第一行，长段落不必把每一行都量出来。
+				for (let from = 0; !wrapped && from < node.length; from += 200) {
+					range.setStart(node, from);
+					range.setEnd(node, Math.min(from + 200, node.length));
+					for (const { left, right, top, bottom, width } of range.getClientRects()) {
+						if (!width) continue;
+						wrapped = !!row && left < row.right - 1 && (top + bottom) / 2 > row.bottom;
+						if (wrapped) break;
+						row = {
+							left: row?.left ?? left,
+							right: Math.max(row?.right ?? right, right),
+							bottom: Math.max(row?.bottom ?? bottom, bottom),
+						};
+					}
+				}
+			}
+			release();
+			return row && { ...row, wrapped };
+		},
+		probe(items) {
 			const undo: (() => void)[] = [];
-			const stacks = items.map(({ element, float, count }) => {
-				const markers = Array.from({ length: count }, () => {
-					const marker = document.createElement('span');
-					marker.className = 'bt-break';
-					return marker;
+			const heights = items.map(({ element }) => getComputedStyle(element).height);
+			const pins = items.map(({ element, after, heights: rows }, i) => {
+				const box = mark('bt-rows');
+				const pairs = rows.map((height) => {
+					const [start, end] = [mark('bt-pin'), mark('bt-pin')] as const;
+					if (height) start.style.blockSize = `${height}px`;
+					box.append(start, ' ', end, mark('bt-break'));
+					return [start, end] as const;
 				});
-				const classes = element.getAttribute('class');
-				element.classList.add('bt-set');
-				float.after(...markers);
-				undo.push(() => {
-					for (const marker of markers) marker.remove();
-					if (classes === null) element.removeAttribute('class');
-					else element.setAttribute('class', classes);
-				});
-				return markers;
+				// 高度按住不动，免得垫了空行把下面的段落推离浮动。
+				undo.push(dress(element, 'bt-set', 'bt-probe'), hold(element, heights[i] ?? ''), () =>
+					box.remove(),
+				);
+				if (after) after.after(box);
+				else element.prepend(box);
+				return pairs;
 			});
-			const starts = stacks.map((markers) =>
-				markers.map((marker) => marker.getClientRects()[0]?.left ?? NaN),
+			const result = pins.map((rows) =>
+				rows.map(([start, end]) => {
+					const { left, top } = start.getBoundingClientRect();
+					return { left, top, right: end.getBoundingClientRect().left };
+				}),
 			);
+			// 两端对齐会把段首生成的字也撑开，这样的第一行改成靠左再量一次起点。
+			const prefixed = items.flatMap((item, i) => (item.prefixed ? [i] : []));
+			for (const i of prefixed) items[i]?.element.classList.remove('bt-probe');
+			for (const i of prefixed) {
+				const [row] = result[i] ?? [],
+					pin = pins[i]?.[0]?.[0];
+				if (row && pin) row.left = pin.getBoundingClientRect().left;
+			}
 			for (const restore of undo) restore();
-			return starts;
+			return result;
+		},
+		tops(items) {
+			const pins = items.map(({ element, after, ends }) =>
+				[after, ...ends].map((node) => {
+					const pin = mark('bt-pin');
+					if (node) node.after(pin);
+					else element.prepend(pin);
+					return pin;
+				}),
+			);
+			const result = pins.map((rows) => rows.map((pin) => pin.getBoundingClientRect().top));
+			for (const pin of pins.flat()) pin.remove();
+			return result;
 		},
 		lineEnd(marker) {
 			// 换行之后的内容属于下一行，只看第一段。
@@ -216,10 +300,11 @@ export function browserLayout(): Layout {
 			let before: Node | null = marker.previousSibling;
 			while (before?.lastChild) before = before.lastChild;
 			if (!(before instanceof Text) || !/[ \t\r\n\f]$/u.test(before.data)) return first.right;
-			const range = document.createRange();
 			range.setStart(before, before.data.replace(/[ \t\r\n\f]+$/u, '').length);
 			range.setEnd(before, before.length);
-			return first.right - range.getBoundingClientRect().width;
+			const { width } = range.getBoundingClientRect();
+			release();
+			return first.right - width;
 		},
 		forget: () => shapes.clear(),
 	};

@@ -1,5 +1,6 @@
 import type { Plan, Run } from '../model.ts';
-import { split } from './split.ts';
+import type { Source } from './read.ts';
+import { dress, split } from './split.ts';
 
 const px = (value: number) => `${Number(value.toFixed(4))}px`;
 
@@ -17,18 +18,11 @@ function styled(span: HTMLElement, run: Run, plan: Plan) {
  * 把规划写进段落：每串间距包一个 span，每个行尾插一个空的换行标记。只拆分文本节点、
  * 插入元素，不替换原有节点，返回的函数按相反顺序全部还原。
  */
-export function write(
-	element: HTMLElement,
-	plan: Plan,
-	nodes: readonly ChildNode[],
-	generation: string,
-) {
-	const undo: (() => void)[] = [];
+export function write(element: HTMLElement, plan: Plan, { nodes, boxes }: Source) {
+	const undo = [dress(element, 'bt-set'), ...boxes.map((box) => dress(box, 'bt-atom'))];
 	const document = element.ownerDocument;
 	const breaks: { line: number; marker: HTMLElement }[] = [];
-	const classes = element.getAttribute('class');
-	element.classList.add('bt-set');
-	element.dataset.bt = generation;
+	element.dataset.bt = 'set';
 	// 从后往前写，前面的偏移才不会因为拆分而失效。
 	for (let row = plan.lines.length - 1; row >= 0; row--) {
 		const line = plan.lines[row] as Plan['lines'][number];
@@ -64,10 +58,6 @@ export function write(
 		breaks,
 		undo() {
 			for (const restore of undo.reverse()) restore();
-			element.classList.remove('bt-set');
-			if (classes === null) element.removeAttribute('class');
-			else if (classes.trim().split(/\s+/u).join(' ') === element.className)
-				element.className = classes;
 			delete element.dataset.bt;
 		},
 	};

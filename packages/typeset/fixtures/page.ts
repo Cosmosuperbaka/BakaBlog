@@ -4,11 +4,29 @@ import { type Random, width } from './paragraph.ts';
 type Styles = Partial<Record<keyof CSSStyleDeclaration, string>>;
 const px = (value: string | undefined) => Number.parseFloat(value ?? '') || 0;
 
+export interface Float {
+	side: 'left' | 'right';
+	width: number;
+	top: number;
+	bottom: number;
+}
+interface Row {
+	/** 行尾的换行，末行没有。 */
+	marker: Element | null;
+	/** 从首行缩进或行首算起的内容宽度。 */
+	width: number;
+	height: number;
+}
+const lineHeight = 20;
+
 /**
  * 没有真实版面时的替身：按写回以后的节点、类名与行内样式，逐字算出每一行的行尾位置，
- * 规则与浏览器一致，不经过引擎内部的数据。
+ * 规则与浏览器一致，不经过引擎内部的数据。段落从上到下紧挨着摞起来，floats 是它们之外的
+ * 浮动；段首自己的浮动用 data-width 写宽度、data-lines 写挡几行；data-tall 写这个元素把
+ * 所在的行撑到多高；data-before、data-after 是样式在元素前后生成的文字。
  */
 export function page(options: { size?: number; drift?: (text: string) => number } = {}) {
+	const floats: Float[] = [];
 	const styles = new Map<Element, Styles>();
 	const size = options.size ?? 10;
 	/** 页面里实际的字宽，可以故意和量宽接口给的不一样。 */
@@ -48,17 +66,30 @@ export function page(options: { size?: number; drift?: (text: string) => number 
 			paddingRight: '0px',
 			borderLeftWidth: '0px',
 			borderRightWidth: '0px',
+			get height() {
+				return element.matches('p')
+					? `${rows(element).reduce((sum, { height }) => sum + height, 0)}px`
+					: 'auto';
+			},
 			...own(element),
 		}) as unknown as CSSStyleDeclaration;
+	const indent = (paragraph: Element) => px(style(paragraph).textIndent);
+	/** 样式生成的内容，写在 data-before 与 data-after 里。 */
+	const pseudo = (element: Element, name: '::before' | '::after') => {
+		const content = element.getAttribute(`data-${name.slice(2)}`);
+		const { fontSize } = style(element);
+		return { ...style(document.body), fontSize, content: content ? `"${content}"` : 'none' };
+	};
+	const generated = (element: Element, name: 'before' | 'after') =>
+		width(element.getAttribute(`data-${name}`) ?? '', px(style(element).fontSize));
 
-	/** 走一遍段落，返回每个换行标记前那一行的宽度，最后一项是末行。 */
-	function measure(paragraph: Element) {
-		const ends = new Map<Element | null, number>();
-		// 段首浮动用 data-width 与 data-lines 写明占多宽、挡几行。
-		const float = paragraph.querySelector('[data-lines]'),
-			taken = px(float?.getAttribute('data-width') ?? ''),
-			lines = px(float?.getAttribute('data-lines') ?? '');
-		let total = px(style(paragraph).textIndent) + (lines ? taken : 0),
+	const stale = (paragraph: Element) => paragraph.getAttribute('data-bt') === 'stale';
+	/** 走一遍段落，逐行给出内容有多宽、多高。 */
+	function content(paragraph: Element): Row[] {
+		const result: Row[] = [];
+		const float = paragraph.querySelector('[data-lines]');
+		let total = 0,
+			height = lineHeight,
 			pending: number | undefined,
 			started = false;
 		const flush = () => {
@@ -66,8 +97,9 @@ export function page(options: { size?: number; drift?: (text: string) => number 
 			pending = undefined;
 		};
 		const close = (marker: Element | null) => {
-			ends.set(marker, total);
-			total = ends.size < lines ? taken : 0;
+			result.push({ marker, width: total, height });
+			total = 0;
+			height = lineHeight;
 			pending = undefined;
 			started = false;
 		};
@@ -91,6 +123,7 @@ export function page(options: { size?: number; drift?: (text: string) => number 
 			}
 			if (!(node instanceof HTMLElement)) return;
 			if (node.matches('.bt-break')) {
+				if (stale(paragraph)) return;
 				if (node.classList.contains('bt-hyphen')) total += width('-', context.fontSize);
 				close(node);
 				return;
@@ -101,6 +134,7 @@ export function page(options: { size?: number; drift?: (text: string) => number 
 			}
 			const computed = style(node);
 			if (computed.display === 'none' || node === float) return;
+			height = Math.max(height, px(node.dataset.tall));
 			if (node.matches('img')) {
 				flush();
 				started = true;
@@ -108,25 +142,104 @@ export function page(options: { size?: number; drift?: (text: string) => number 
 				return;
 			}
 			// 行内盒的边缘不会被折叠，前面待定的空格要先落下来。
-			const before = px(node.style.marginInlineStart) + px(computed.paddingLeft);
+			const run = node.matches('.bt-run') && !stale(paragraph) ? node : undefined;
+			const before =
+				px(run?.style.marginInlineStart) + px(computed.paddingLeft) + generated(node, 'before');
 			if (before && started) flush();
 			total += before;
 			for (const child of node.childNodes)
 				walk(child, {
 					fontSize: px(computed.fontSize),
-					...(node.matches('.bt-run') ? { run: node } : context.run && { run: context.run }),
+					...(run ? { run } : context.run && { run: context.run }),
 				});
-			total += px(computed.paddingRight);
+			total += px(computed.paddingRight) + generated(node, 'after');
 		}
 		for (const child of paragraph.childNodes)
 			walk(child, { fontSize: px(style(paragraph).fontSize) });
 		close(null);
-		return ends;
+		return result;
+	}
+	/** 从 top 开始、高 height 的一行，两头被浮动挡到哪里。 */
+	function edges(paragraph: Element, start: number, top: number, height: number) {
+		const own = paragraph.querySelector('[data-lines]');
+		const all = [...floats];
+		if (own)
+			all.push({
+				side: style(own).cssFloat === 'right' ? 'right' : 'left',
+				width: px(own.getAttribute('data-width') ?? ''),
+				top: start,
+				bottom: start + px(own.getAttribute('data-lines') ?? '') * lineHeight,
+			});
+		const widths = (side: Float['side']) =>
+			all
+				.filter((float) => float.side === side && float.top < top + height && float.bottom > top)
+				.map(({ width }) => width);
+		return {
+			left: Math.max(0, ...widths('left')),
+			right: px(style(paragraph).width) - Math.max(0, ...widths('right')),
+		};
+	}
+	/** 还没写回的段落由浏览器自己折行：一行排满再换下一行。 */
+	function fill(paragraph: Element, start: number, rows: readonly Row[]) {
+		const result: Row[] = [];
+		let top = start;
+		for (const { marker, width, height } of rows) {
+			let rest = width + (result.length ? 0 : indent(paragraph) + generated(paragraph, 'before'));
+			do {
+				const { left, right } = edges(paragraph, start, top, height);
+				const room = Math.max(1, right - left);
+				result.push({ marker: rest > room ? null : marker, width: Math.min(rest, room), height });
+				rest -= room;
+				top += height;
+			} while (rest > 0 && result.length < 500);
+		}
+		return result;
+	}
+	function rows(paragraph: Element, start = top(paragraph)) {
+		const own = content(paragraph);
+		return paragraph.querySelector('.bt-break') && !stale(paragraph)
+			? own
+			: fill(paragraph, start, own);
+	}
+	function top(paragraph: Element) {
+		let result = 0;
+		if (!floats.length) return result;
+		for (const other of document.querySelectorAll('p')) {
+			if (other === paragraph) break;
+			for (const { height } of rows(other, result)) result += height;
+		}
+		return result;
+	}
+	/** 每行从哪里到哪里。heights 里的 0 是空行自己的高度。 */
+	function spans(paragraph: Element, heights: readonly number[]) {
+		const start = top(paragraph);
+		let y = start;
+		return heights.map((value, line) => {
+			const height = value || lineHeight,
+				{ left, right } = edges(paragraph, start, y, height);
+			y += height;
+			const from = line ? 0 : indent(paragraph) + generated(paragraph, 'before');
+			return { left: left + from, right, top: y - height };
+		});
+	}
+	/** 每个换行标记所在行的行尾位置，最后一项是末行。 */
+	function measure(paragraph: Element) {
+		const lines = content(paragraph);
+		const places = spans(
+			paragraph,
+			lines.map(({ height }) => height),
+		);
+		return new Map(lines.map(({ marker, width }, i) => [marker, (places[i]?.left ?? 0) + width]));
 	}
 
 	const layout: Layout = {
-		style,
-		box: () => ({ left: 0, top: 0, width: 0, height: 20 }),
+		style: (element, name) => (name ? pseudo(element, name) : style(element)),
+		box: (element) => ({
+			left: 0,
+			top: 0,
+			width: 0,
+			height: element.matches('p') ? px(style(element).height) : lineHeight,
+		}),
 		atomWidth: (element) => px(element.getAttribute('width') ?? ''),
 		font: ({ font }) => ({ id: font, measure: width }),
 		fullWidth: () => '“”‘’—',
@@ -134,13 +247,24 @@ export function page(options: { size?: number; drift?: (text: string) => number 
 			spans.map(({ node, start, end }) =>
 				advance(node.data.slice(start, end), px(style(node.parentElement as Element).fontSize)),
 			),
-		lineStarts: (items) =>
-			items.map(({ float, count }) =>
-				Array.from({ length: count }, (_, line) =>
-					line < px(float.getAttribute('data-lines') ?? '')
-						? px(float.getAttribute('data-width') ?? '')
-						: 0,
-				),
+		firstRow(paragraph) {
+			const [line] = content(paragraph),
+				[span] = spans(paragraph, [0]);
+			if (!line || !span) return;
+			const wrapped = span.left + line.width > span.right;
+			return {
+				left: span.left,
+				right: wrapped ? span.right : span.left + line.width,
+				wrapped: wrapped || !!line.marker,
+			};
+		},
+		probe: (items) => items.map(({ element, heights }) => spans(element, heights)),
+		tops: (items) =>
+			items.map(({ element }) =>
+				spans(
+					element,
+					content(element).map(({ height }) => height),
+				).map((span) => span.top),
 			),
 		lineEnd: (marker) => {
 			const paragraph = marker.closest('[data-bt]') as Element,
@@ -151,7 +275,7 @@ export function page(options: { size?: number; drift?: (text: string) => number 
 		},
 		forget: () => undefined,
 	};
-	return { layout, styles, measure };
+	return { layout, styles, floats, measure };
 }
 
 const phrases = [

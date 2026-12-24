@@ -1,31 +1,34 @@
 export type Root = Document | ShadowRoot | HTMLElement;
-let sequence = 0;
 const margin = 480;
 const firstBatch = 24;
 
 interface Engine {
-	batch(elements: HTMLElement[], generation: string, retry: (element: HTMLElement) => void): void;
+	batch(elements: Iterable<HTMLElement>, retry: (element: HTMLElement) => void): void;
 	reset(elements: Iterable<HTMLElement>): void;
-	/** 上一次排这一段时的宽度。 */
-	width(element: HTMLElement): number | undefined;
+	/** 先交还给浏览器折行，等着重排。 */
+	expire(element: HTMLElement): void;
+	/** 上一次排这一段时的宽高。 */
+	size(element: HTMLElement): { width: number; height?: number } | undefined;
+	/** 段内的图片、公式换了大小。 */
+	resized(element: HTMLElement): boolean;
+	/** 旁边的浮动和排的时候不一样了的段落。float 是刚出现或刚变了大小的浮动。 */
+	moved(elements: Iterable<HTMLElement>, float?: Element): HTMLElement[];
 	/** 新到的字体如果用在排过的段落里，就丢掉量过的字宽并返回 true。 */
 	forget(families: string[]): boolean;
 }
-const own = '.bt-run,.bt-break';
-/** 计算样式里的宽度只写到千分位，观察器给的是原数，差这一丝不算换宽。版面的最小单位是 1/64 像素。 */
+const own = '.bt-run,.bt-break,.bt-pin,.bt-rows';
+/** 计算样式里的尺寸只写到千分位，观察器给的是原数，差这一丝不算变。版面的最小单位是 1/64 像素。 */
 const differs = (a: number, b: number) => Math.abs(a - b) > 0.01;
+const floats = (element: Element) => getComputedStyle(element).cssFloat !== 'none';
 
 export function watch(root: Root, selector: string, engine: Engine) {
 	const { batch, reset } = engine;
-	const managed = new Map<HTMLElement, { width?: number; near?: boolean }>();
+	const managed = new Map<HTMLElement, { near?: boolean }>();
 	const urgent = new Set<HTMLElement>();
 	const idle = new Set<HTMLElement>();
-	const prefix = `${++sequence}-`;
-	let version = 0;
-	const rule = document.createElement('style');
-	const scope = root.getRootNode();
-	const container = scope instanceof ShadowRoot ? scope : document.head;
-	container.append(rule);
+	/** 范围本身。它的高度变了，里面的段落离浮动的远近就可能变了。 */
+	const whole =
+		root instanceof Document ? root.body : root instanceof ShadowRoot ? root.host : root;
 	let frame = 0,
 		timer = 0,
 		limit = 2;
@@ -37,7 +40,7 @@ export function watch(root: Root, selector: string, engine: Engine) {
 			if (elements.length >= limit) break;
 		}
 		const start = performance.now();
-		batch(elements, prefix + version, retry);
+		batch(elements, retry);
 		const elapsed = performance.now() - start;
 		limit = Math.max(
 			1,
@@ -88,23 +91,51 @@ export function watch(root: Root, selector: string, engine: Engine) {
 		{ rootMargin: `${margin}px` },
 	);
 	const resize = new ResizeObserver((entries) => {
-		let changed = false;
+		const changed: HTMLElement[] = [];
 		for (const { target, contentRect } of entries) {
-			const element = target as HTMLElement;
-			const item = managed.get(element);
-			if (!item) continue;
-			// 直接接管的段落可能在第一次尺寸通知前就换宽。
-			const previous = item.width ?? engine.width(element);
-			if (previous !== undefined && differs(previous, contentRect.width)) changed = true;
-			item.width = contentRect.width;
+			const element = target as HTMLElement,
+				last = managed.has(element) && engine.size(element);
+			// 收起来的段落没有大小，展开以后还是原来的宽度就不必重排。
+			if (!last || !contentRect.width) continue;
+			if (differs(last.width, contentRect.width)) expire(element);
+			else if (last.height !== undefined && differs(last.height, contentRect.height)) {
+				expire(element);
+				changed.push(element);
+			}
 		}
-		if (changed) renew();
+		prompt(changed);
+		follow();
+		schedule();
 	});
-	/** 全部重排。还没轮到的段落先交还给浏览器折行，免得沿用旧宽度的断行。 */
-	function renew() {
-		const stale = `[data-bt^="${prefix}"]:not([data-bt="${prefix}${++version}"])`;
-		rule.textContent = `@media not print {${stale}{white-space:normal!important}${stale} .bt-run{margin-inline-start:0!important;letter-spacing:inherit!important;word-spacing:inherit!important}${stale} .bt-break{display:none}}`;
-		for (const element of managed.keys()) enqueue(element);
+	function expire(element: HTMLElement) {
+		engine.expire(element);
+		enqueue(element);
+	}
+	/**
+	 * 段落离旁边的浮动远了近了，当场重排。它的高矮一变，后面一段也跟着变，所以一轮一轮核对到
+	 * 都对上为止。
+	 */
+	function follow(float?: Element) {
+		for (let round = 0; round < 8; round++) {
+			const moved = engine.moved(managed.keys(), float);
+			if (!moved.length) return;
+			moved.forEach(expire);
+			prompt(moved);
+		}
+	}
+	/** 图片载入或加载失败后大小会变：在段内就重排那一段，浮在旁边就核对后面的段落。 */
+	function loaded({ target }: Event) {
+		if (!(target instanceof Element)) return;
+		const element = target.closest<HTMLElement>(selector);
+		if (element && managed.has(element) && engine.resized(element)) {
+			expire(element);
+			prompt([element]);
+		}
+		for (let node: Element | null = target; node && node !== whole; node = node.parentElement) {
+			if (!floats(node)) continue;
+			follow(node);
+			break;
+		}
 		schedule();
 	}
 	function add(element: HTMLElement) {
@@ -134,10 +165,11 @@ export function watch(root: Root, selector: string, engine: Engine) {
 			ready.push(element);
 			if (!remaining || ready.length >= firstBatch) break;
 		}
-		if (ready.length) batch(ready, prefix + version, retry);
+		if (ready.length) batch(ready, retry);
 	}
 	const mutations = new MutationObserver((records) => {
 		const before = new Set(managed.keys());
+		const floated: Element[] = [];
 		let removed = false;
 		for (const record of records) {
 			for (const node of record.removedNodes) {
@@ -145,12 +177,12 @@ export function watch(root: Root, selector: string, engine: Engine) {
 			}
 			for (const node of record.addedNodes) {
 				if (!(node instanceof HTMLElement) || node.matches(own) || !root.contains(node)) continue;
+				if (floats(node)) floated.push(node);
 				if (node.matches(selector)) add(node);
 				node.querySelectorAll<HTMLElement>(selector).forEach(add);
 			}
 		}
 		if (removed) {
-			if (!rule.parentNode) container.append(rule);
 			for (const element of managed.keys()) {
 				if (root.contains(element)) continue;
 				intersection.unobserve(element);
@@ -160,21 +192,30 @@ export function watch(root: Root, selector: string, engine: Engine) {
 			}
 		}
 		prompt([...managed.keys()].filter((element) => !before.has(element)));
+		if (removed) follow();
+		floated.forEach(follow);
 		schedule();
 	});
 	root.querySelectorAll<HTMLElement>(selector).forEach(add);
 	prompt([...managed.keys()]);
 	mutations.observe(root, { subtree: true, childList: true });
+	resize.observe(whole);
+	for (const type of ['load', 'error']) root.addEventListener(type, loaded, true);
 	schedule();
-	// 正文字体晚到时，先前按回退字体量的宽度全部作废；无关的字体不必重排。
 	const fonts = (root.ownerDocument ?? document).fonts;
 	const refresh = (event: Event) => {
 		const { fontfaces = [] } = event as Partial<FontFaceSetLoadEvent>;
-		if (engine.forget(fontfaces.map(({ family }) => family.replace(/^["']|["']$/gu, '')))) renew();
+		// 正文字体晚到时，先前按回退字体量的宽度全部作废；公式的字体晚到，只重排变了宽的段落。
+		const all = engine.forget(fontfaces.map(({ family }) => family.replace(/^["']|["']$/gu, '')));
+		const changed = [...managed.keys()].filter((element) => all || engine.resized(element));
+		changed.forEach(expire);
+		if (!all) prompt(changed);
+		schedule();
 	};
 	fonts.addEventListener('loadingdone', refresh);
 	return () => {
 		fonts.removeEventListener('loadingdone', refresh);
+		for (const type of ['load', 'error']) root.removeEventListener(type, loaded, true);
 		mutations.disconnect();
 		resize.disconnect();
 		intersection.disconnect();
@@ -183,6 +224,5 @@ export function watch(root: Root, selector: string, engine: Engine) {
 		else clearTimeout(timer);
 		reset(managed.keys());
 		managed.clear();
-		rule.remove();
 	};
 }
