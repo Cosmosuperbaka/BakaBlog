@@ -37,7 +37,7 @@ test('读者读完一篇再走，后台看得到；站主自己看不算', async
 	await open(page, '/posts/没有这一篇/');
 
 	await expect.poll(report).toMatchObject({
-		totals: { views: 3, visitors: 1 },
+		totals: { views: 3, visitors: 1, inside: 1, missing: 1 },
 		sources: [
 			{
 				name: '知乎',
@@ -51,12 +51,18 @@ test('读者读完一篇再走，后台看得到；站主自己看不算', async
 	});
 	const { pages } = await report();
 	const read = pages.find(({ title }) => title === '给博客写一个排版引擎');
-	expect(read).toMatchObject({ page: 'post', views: 1, visitors: 1, finished: 1 });
+	expect(read).toMatchObject({
+		...{ page: 'post', views: 1, visitors: 1, finished: 1 },
+		sources: [{ name: '知乎', views: 1 }],
+		inside: 0,
+	});
 	expect(read?.seconds).toBeGreaterThanOrEqual(40);
 	expect(read?.seconds).toBeLessThan(180);
 	expect(pages.find(({ title }) => title === '雨停之后去看海')).toMatchObject({
 		views: 1,
 		finished: 0,
+		sources: [],
+		inside: 1,
 	});
 
 	await admin.goto(environment.cms);
@@ -65,11 +71,21 @@ test('读者读完一篇再走，后台看得到；站主自己看不算', async
 	await expect(admin).toHaveURL('/visits?range=today');
 	await expect(admin.locator('dl')).toContainText(/打开\s*3\s*次.*访客\s*1\s*人/);
 	await expect(admin.getByRole('slider', { name: /走势/ })).toBeVisible();
-	await expect(admin.getByText('知乎')).toBeVisible();
+	await expect(admin.getByRole('listitem').filter({ hasText: '知乎' })).toBeVisible();
+	await expect(admin.getByText('另有 1 次是在站内互相点开的，不算来源。')).toBeVisible();
 	await expect(admin.getByText('/posts/没有这一篇/', { exact: true })).toBeVisible();
-	const row = admin.getByRole('row', { name: /给博客写一个排版引擎/ });
+	const pagesTable = admin.getByRole('table', { name: '文章与页面' });
+	const row = pagesTable.getByRole('row', { name: /给博客写一个排版引擎/ });
 	await expect(row).toContainText('100%');
+	await expect(row).toContainText('知乎');
 	await row.getByRole('link').click();
 	await expect(admin).toHaveURL(/\/posts\/.+/);
 	await expect(admin.getByRole('textbox', { name: '标题' })).toHaveValue('给博客写一个排版引擎');
+
+	await admin.goBack();
+	await admin.getByRole('button', { name: '删除一段时间的记录' }).click();
+	await admin.getByRole('button', { name: '删除这 1 天' }).click();
+	await expect(admin.getByText('删掉了 3 次打开')).toBeVisible();
+	await expect(admin.getByText('还没有人来过')).toBeVisible();
+	expect((await report()).since).toBeNull();
 });
