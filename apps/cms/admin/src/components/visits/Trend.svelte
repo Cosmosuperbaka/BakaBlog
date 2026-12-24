@@ -1,9 +1,10 @@
 <script lang="ts">
 import type { VisitReport } from '@bakablog/contract';
-import { height, labels, moment, number, tick, ticks } from './words.ts';
+import Remark from './Remark.svelte';
+import { dates, height, labels, moment, number, posted, tick, ticks } from './words.ts';
 
 /**
- * 走势：每一格两根套着的柱，外面是打开几次，里面是几位访客，共用一根纵轴。
+ * 走势：每一格两根套着的柱，外面是打开几次，里面是几位访客，共用一根纵轴；发了文章的那一格底线上有个小圈。
  * 指着、点到、用方向键移到哪一格，哪一格变朱红，上面那行读出它的数；都没有时读最多的那一格。
  * 键盘上整张图是一个滑块，一格一格地走；读屏另有一张同样数据的表。
  */
@@ -13,6 +14,9 @@ const series = $derived(report.series);
 const last = $derived(series.length - 1);
 const top = $derived(Math.max(...series.map(({ views }) => views)));
 const names = $derived(labels(report.range, series));
+const issued = $derived(series.some(({ posts }) => posts.length));
+/** 按月看时差不多每一格都发过文章，画了圈也看不出什么。 */
+const ringed = $derived(report.range !== 'year' && report.range !== 'all');
 /** 一样多的取最近的那个。 */
 const peak = $derived(
 	series.reduce((best, { views }, i) => (views >= (series[best]?.views ?? 0) ? i : best), 0),
@@ -25,7 +29,19 @@ const active = $derived(pointed ?? kept);
 const shown = $derived(series[active ?? peak]);
 const spoken = $derived(series[kept ?? last]);
 const sentence = (cell: (typeof series)[number] | undefined) =>
-	cell && `${moment(cell.at)}，打开 ${number(cell.views)} 次，访客 ${number(cell.visitors)} 人`;
+	cell &&
+	[
+		moment(cell.at),
+		`打开 ${number(cell.views)} 次`,
+		`访客 ${number(cell.visitors)} 人`,
+		posted(cell.posts),
+	]
+		.filter(Boolean)
+		.join('，');
+/** 没指着哪一格时，说明小圈是什么。 */
+const legend = $derived(
+	active === null && ringed ? `是发文的${report.range === 'today' ? '钟点' : '日子'}` : '',
+);
 
 let plot: HTMLElement;
 /** 按横向位置认是哪一格，不必正好落在柱子上。今天还没到的钟点不算。 */
@@ -61,6 +77,7 @@ function key(event: KeyboardEvent) {
 		<p class="when">{#if active === null}<span class="most">最多的是</span>{/if}{shown && moment(shown.at)}</p>
 		<p class="key views">打开 <span class="latin num">{number(shown?.views ?? 0)}</span> 次</p>
 		<p class="key visitors">访客 <span class="latin num">{number(shown?.visitors ?? 0)}</span> 人</p>
+		{#if issued}<p class={['posts', ringed && 'ringed']}>{posted(shown?.posts ?? []) || legend}</p>{/if}
 	</div>
 	<div class="chart">
 		<div class="marks" aria-hidden="true">
@@ -83,6 +100,7 @@ function key(event: KeyboardEvent) {
 			onpointerdown={(event) => (kept = at(event) ?? kept)}
 			onpointermove={move}
 			onpointerleave={() => (pointed = null)}
+			onpointercancel={() => (kept = null)}
 		>
 			{#each names as name, index (index)}
 				{@const cell = series[index]}
@@ -90,19 +108,21 @@ function key(event: KeyboardEvent) {
 					{#if cell}
 						<span class="bar views" style:scale={`1 ${height(cell.views, top)}`}></span>
 						<span class="bar visitors" style:scale={`1 ${height(cell.visitors, top)}`}></span>
+						{#if ringed && cell.posts.length}<span class="ring"></span>{/if}
 					{/if}
 					{#if name}<span class={['name latin', name.minor && 'minor']}>{name.text}{#if name.under}<span class={['under', name.again && 'again']}>{name.under}</span>{/if}</span>{/if}
 				</div>
 			{/each}
 		</div>
 	</div>
+	{#if report.full.length}<Remark>{dates(report.full)}记满了，后来的没有记。</Remark>{/if}
 	<div class="sr-only">
 		<table>
 			<caption>走势</caption>
-			<thead><tr><th scope="col">时间</th><th scope="col">打开次数</th><th scope="col">访客人数</th></tr></thead>
+			<thead><tr><th scope="col">时间</th><th scope="col">打开次数</th><th scope="col">访客人数</th>{#if issued}<th scope="col">文章</th>{/if}</tr></thead>
 			<tbody>
-				{#each series as { at, views, visitors } (at)}
-					<tr><th scope="row">{moment(at)}</th><td>{views}</td><td>{visitors}</td></tr>
+				{#each series as { at, views, visitors, posts } (at)}
+					<tr><th scope="row">{moment(at)}</th><td>{views}</td><td>{visitors}</td>{#if issued}<td>{posted(posts)}</td>{/if}</tr>
 				{/each}
 			</tbody>
 		</table>
@@ -119,7 +139,6 @@ function key(event: KeyboardEvent) {
 	}
 	.read {
 		display: flex;
-		flex-wrap: wrap;
 		align-items: baseline;
 		gap: var(--s-1) var(--s-5);
 		margin-block-end: var(--s-5);
@@ -147,6 +166,7 @@ function key(event: KeyboardEvent) {
 		min-inline-size: 8.5rem;
 		color: var(--ink-soft);
 		font-size: var(--fs--1);
+		white-space: nowrap;
 	}
 	.key .num {
 		color: var(--ink);
@@ -166,7 +186,31 @@ function key(event: KeyboardEvent) {
 		inline-size: 0.375rem;
 		background-color: var(--inner);
 	}
-	.reading .key,
+	/* 题目有长有短，一行放不下的省略掉，指到哪一格图都不会跟着上下跳。 */
+	.posts {
+		flex: 1;
+		min-inline-size: 0;
+		min-block-size: 1lh;
+		overflow: hidden;
+		color: var(--ink-soft);
+		font-size: var(--fs--1);
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.ring,
+	.ringed:not(:empty)::before {
+		inline-size: 0.5rem;
+		block-size: 0.5rem;
+		border: 1.5px solid var(--inner);
+		border-radius: 50%;
+		background-color: var(--paper);
+	}
+	.ringed:not(:empty)::before {
+		content: "";
+		display: inline-block;
+		margin-inline-end: 0.45em;
+	}
+	.reading :is(.key, .posts),
 	.on {
 		--outer: color-mix(in oklab, var(--red) 50%, var(--paper));
 		--inner: var(--red);
@@ -228,6 +272,13 @@ function key(event: KeyboardEvent) {
 		inline-size: min(32%, 1.125rem);
 		background-color: var(--inner);
 	}
+	/* 圈心落在底线上。 */
+	.ring {
+		z-index: 1;
+		grid-area: 1 / 1;
+		align-self: end;
+		translate: 0 calc(50% + 0.5px);
+	}
 	/* 没人来的一格也要看得出指着的是它。 */
 	.on::after {
 		content: "";
@@ -257,7 +308,36 @@ function key(event: KeyboardEvent) {
 	.on .name {
 		color: var(--red);
 	}
+	/* 系统的强制配色会把底色一概抹掉，柱子和图例要自己留住。 */
+	@media (forced-colors: active) {
+		.trend {
+			--outer: GrayText;
+			--inner: CanvasText;
+			--paper: Canvas;
+		}
+		.reading :is(.key, .posts),
+		.on {
+			--outer: GrayText;
+			--inner: Highlight;
+		}
+		.bar,
+		.ring,
+		.key::before,
+		.posts::before,
+		.on::after {
+			forced-color-adjust: none;
+		}
+		.on::after {
+			background-color: Highlight;
+		}
+	}
 	@container (width < 40rem) {
+		.read {
+			flex-wrap: wrap;
+		}
+		.posts {
+			flex: 1 0 100%;
+		}
 		.minor {
 			display: none;
 		}
@@ -267,6 +347,10 @@ function key(event: KeyboardEvent) {
 		/* 格子一多就比年份窄，开头那个会伸到页边外面去，往里让一点。 */
 		.cell:first-child .name:has(.under) {
 			inset-inline-start: max(50%, 0.6rem);
+		}
+		/* 年份比月份长，和月份左边对齐，多出来的往右伸。 */
+		.cell:first-child .under {
+			inline-size: 0;
 		}
 		.when {
 			flex: 1 0 100%;

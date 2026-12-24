@@ -51,6 +51,7 @@ let {
 		font-weight: 400;
 		font-size: var(--fs--1);
 		line-height: 1.7;
+		text-wrap: balance;
 	}
 	.actions {
 		display: flex;

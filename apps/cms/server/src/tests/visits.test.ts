@@ -105,6 +105,7 @@ it('打开几次、几位访客、读了多久、从哪来，报表里各归各�
 					{ name: '谷歌', views: 1 },
 					{ name: 'blog.example.net', views: 1 },
 				],
+				inside: 0,
 			},
 			{
 				page: 'home',
@@ -114,7 +115,8 @@ it('打开几次、几位访客、读了多久、从哪来，报表里各归各�
 				visitors: 1,
 				seconds: null,
 				finished: null,
-				sources: [{ name: '站内', views: 1 }],
+				sources: [],
+				inside: 1,
 			},
 		],
 		sources: [

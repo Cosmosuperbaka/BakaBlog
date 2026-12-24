@@ -4,6 +4,7 @@ import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 import { onMount } from 'svelte';
 import Feedback from '../components/Feedback.svelte';
 import PageHead from '../components/shell/PageHead.svelte';
+import { rebuild } from '../components/system/rebuild.ts';
 import Button from '../components/ui/Button.svelte';
 import EmptyState from '../components/ui/EmptyState.svelte';
 import Notice from '../components/ui/Notice.svelte';
@@ -14,7 +15,7 @@ import Figures from '../components/visits/Figures.svelte';
 import PageTable from '../components/visits/PageTable.svelte';
 import Ranking from '../components/visits/Ranking.svelte';
 import Trend from '../components/visits/Trend.svelte';
-import { ranges, span } from '../components/visits/words.ts';
+import { number, ranges, span } from '../components/visits/words.ts';
 import { paths } from '../lib/admin.svelte.ts';
 import { admin, api } from '../lib/app.ts';
 import { visits } from '../lib/visits.svelte.ts';
@@ -56,10 +57,11 @@ const blocked = $derived.by(() => {
 const nobody = $derived.by(() => {
 	if (blocked) return { title: blocked.title, description: blocked.text, actions: blocked.fix };
 	const own = '登录过后台的浏览器不算，想试试就换个浏览器打开前台。';
-	if (report?.range === 'all')
+	if (!report?.since)
 		return {
 			title: '还没有人来过',
-			description: `重新构建过前台之后，有人打开页面就会记在这里。${own}`,
+			description: `前台要重新构建一次才会开始记，之后有人打开页面就会出现在这里。${own}`,
+			actions: admin.deploy.hooked === false ? undefined : start,
 		};
 	return {
 		title:
@@ -70,6 +72,8 @@ const nobody = $derived.by(() => {
 		actions: everything,
 	};
 });
+/** 从哪来只算站外的，站内互相点开的另写一句。 */
+const outside = $derived(report ? report.totals.views - report.totals.inside : 0);
 const sources = $derived(
 	report?.sources.map(({ kind, ...source }) => ({
 		...source,
@@ -80,6 +84,7 @@ const sources = $derived(
 
 {#snippet settings()}<Button size="sm" href={paths.site}>去设置里打开</Button>{/snippet}
 {#snippet everything()}<Button onclick={() => model.pick('all')}>看全部</Button>{/snippet}
+{#snippet start()}<Button busy={admin.deploy.action.busy} onclick={rebuild}>重新构建前台</Button>{/snippet}
 
 <PageHead title="访问">
 	{#snippet actions()}<Button variant="ghost" icon={RefreshCw} busy={task.busy} onclick={model.load}>刷新</Button>{/snippet}
@@ -105,21 +110,33 @@ const sources = $derived(
 					<h2 class="sr-only">走势</h2>
 					{#key report.range}<Trend {report} />{/key}
 				</section>
-				<PageTable pages={report.pages} total={totals.views} />
+				{#if report.pages.length}<PageTable pages={report.pages} {totals} />{/if}
 				<div class="columns">
-					<Ranking title="来源" items={sources} few={12} />
+					<Ranking
+						title="来源"
+						items={sources}
+						total={outside}
+						note={!outside
+							? '都是在站内互相点开的。'
+							: totals.inside
+								? `另有 ${number(totals.inside)} 次是在站内互相点开的，不算来源。`
+								: ''}
+						few={12}
+					/>
 					<div class="side">
-						<Ranking aside title="设备" items={report.devices} few={5} />
-						<Ranking aside title="浏览器" items={report.browsers} few={5} />
-						<Ranking aside title="系统" items={report.systems} few={5} />
+						<Ranking aside title="设备" items={report.devices} total={totals.views} few={5} />
+						<Ranking aside title="浏览器" items={report.browsers} total={totals.views} few={5} />
+						<Ranking aside title="系统" items={report.systems} total={totals.views} few={5} />
 					</div>
 				</div>
 				{#if report.missing.length}
-					<Ranking code title="找不到的地址" items={report.missing.map(({ path, ...item }) => ({ ...item, name: path }))} />
+					<Ranking code title="找不到的地址" items={report.missing.map(({ path, ...item }) => ({ ...item, name: path }))} total={totals.missing} />
 				{/if}
-				<p class="foot">访客按天算：同一天里同一个人只算一个，隔天再来算另一位。爬虫和登录过后台的浏览器不算。</p>
 			{:else}
 				<EmptyState {...nobody} />
+			{/if}
+			{#if report.since}
+				<p class="foot">同一天里同一个人只算一位。爬虫和登录过后台的浏览器不算。</p>
 			{/if}
 			{#if task.busy}<span class="progress"><Waiting size="100%" /></span>{/if}
 		</div>
@@ -176,6 +193,7 @@ const sources = $derived(
 	.foot {
 		color: var(--ink-soft);
 		font-size: var(--fs--2);
+		text-wrap: pretty;
 	}
 	@media (width < 80rem) {
 		.columns {

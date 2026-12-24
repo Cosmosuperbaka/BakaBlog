@@ -114,8 +114,10 @@ export const visitReportSchema = z.strictObject({
 			postId: idSchema.nullable(),
 			...traffic,
 			...reading,
-			/** 这一页的读者从哪来，最多的 10 个；从站内点开的合成一项「站内」。 */
+			/** 从站外哪里来，最多的 10 个。 */
 			sources: z.array(tally),
+			/** 从站内别的页面点开的有几次，不在 sources 里。 */
+			inside: count,
 		}),
 	),
 	/** 从站外来的 100 个最多的来源；站内互相点开的不算。 */

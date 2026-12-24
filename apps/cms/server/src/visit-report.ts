@@ -208,14 +208,16 @@ export function visitReport(
 	const viewsOf = (items: { item: Tally }[]) => items.reduce((n, { item }) => n + item.views, 0);
 	const linkOf = db.prepare('SELECT link FROM visit_referrers WHERE id=?');
 	const pathOf = db.prepare('SELECT path FROM visit_pages WHERE id=?');
-	/** 从这些来路各来了几次，按来源的名字合起来。 */
+	/** 从这些来路各来了几次，按来源的名字合起来，站内的另算。 */
 	function sourcesOf(from: PageTally['from']) {
 		const counts = new Map<string, number>();
 		for (const [id, views] of from) {
 			const name = referrers.names[id] as string;
 			counts.set(name, (counts.get(name) ?? 0) + views);
 		}
-		return ranked(counts).slice(0, lists.links);
+		const within = counts.get(inside) ?? 0;
+		counts.delete(inside);
+		return { sources: ranked(counts).slice(0, lists.links), inside: within };
 	}
 	const links = (counts: [id: number, views: number][]) =>
 		counts
@@ -261,7 +263,7 @@ export function visitReport(
 			...traffic(item),
 			seconds: median(item.seconds),
 			finished: page.page === 'post' ? share(item.finished, item.views) : null,
-			sources: sourcesOf(item.from),
+			...sourcesOf(item.from),
 		})),
 		sources: top(sources, lists.items).map(({ name, item, ids }) => ({
 			name,

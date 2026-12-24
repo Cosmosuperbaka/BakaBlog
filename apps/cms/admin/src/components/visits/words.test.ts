@@ -2,11 +2,13 @@ import { expect, it } from 'vitest';
 import {
 	amount,
 	compare,
+	dates,
 	duration,
 	height,
 	labels,
 	moment,
 	percent,
+	posted,
 	say,
 	span,
 	tick,
@@ -194,4 +196,18 @@ it('来过人的格子总看得见，没人来的没有柱子', () => {
 	expect(height(0, 10_000)).toBe(0);
 	expect(height(1, 10_000)).toBeGreaterThan(0.01);
 	expect(height(5_000, 10_000)).toBe(0.5);
+});
+
+it('几个日子连着写，多了只写头一个', () => {
+	expect(dates(['2026-12-05'])).toBe('12月5日');
+	expect(dates(['2026-11-30', '2026-12-01', '2026-12-02'])).toBe('11月30日、12月1日、12月2日');
+	expect(dates(['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04'])).toBe('12月1日等 4 天');
+});
+
+it.each([
+	[[], ''],
+	[['看海'], '发布《看海》'],
+	[['看海', '还书日', '山间'], '发布 3 篇：《看海》《还书日》《山间》'],
+])('发了 %j 写成 %s', (titles, text) => {
+	expect(posted(titles)).toBe(text);
 });

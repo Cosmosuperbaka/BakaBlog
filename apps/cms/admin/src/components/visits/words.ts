@@ -95,6 +95,21 @@ export function span(from: string, to: string) {
 	return `${first}年${firstMonth}月${firstDay}日 — ${first === year ? end : `${year}年${end}`}`;
 }
 
+/** 几个日子，多了只写头一个。 */
+export function dates(list: string[]) {
+	const names = list.map((day) => {
+		const [, month, date] = split(day);
+		return `${month}月${date}日`;
+	});
+	return names.length > 3 ? `${names[0]}等 ${names.length} 天` : names.join('、');
+}
+
+/** 那时发布了哪几篇，没有就是空的。 */
+export function posted(titles: string[]) {
+	const list = titles.map((title) => `《${title}》`).join('');
+	return titles.length > 1 ? `发布 ${titles.length} 篇：${list}` : list && `发布${list}`;
+}
+
 export interface Label {
 	text: string;
 	/** 写在下面一行的月份或年份，只在开头和换了的时候写。 */

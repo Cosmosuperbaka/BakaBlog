@@ -2,16 +2,19 @@
 import ChevronDown from '@lucide/svelte/icons/chevron-down';
 import { flow, leave } from '../ui/motion.ts';
 import Folded from './Folded.svelte';
+import Remark from './Remark.svelte';
 import Share from './Share.svelte';
 import { number, percent } from './words.ts';
 
 /**
- * 从多到少的一份名单：名字、打开几次、占这份名单的几成。
+ * 从多到少的一份名单：名字、打开几次、占 total 的几成。
  * 名字与网址都是访问者那边来的，只当文字显示；带着引荐页的可以展开看是哪几个网址。
  */
 let {
 	title,
 	items,
+	total,
+	note = '',
 	few = 8,
 	code = false,
 	aside = false,
@@ -23,6 +26,10 @@ let {
 		note?: string | undefined;
 		links?: { url: string; views: number }[] | undefined;
 	}[];
+	/** 一共几次。名单只列到最多的若干项，占比仍照全部来算。 */
+	total: number;
+	/** 名单下面的一句说明。 */
+	note?: string;
 	few?: number;
 	/** 名字是地址，用等宽。 */
 	code?: boolean;
@@ -30,7 +37,8 @@ let {
 	aside?: boolean;
 } = $props();
 
-const total = $derived(items.reduce((sum, { views }) => sum + views, 0));
+const listed = $derived(items.reduce((sum, { views }) => sum + views, 0));
+const foot = $derived((listed < total ? `只列了最多的 ${items.length} 个。` : '') + note);
 </script>
 
 {#snippet row({ name, views, note, links }: (typeof items)[number])}
@@ -66,6 +74,7 @@ const total = $derived(items.reduce((sum, { views }) => sum + views, 0));
 			</ol>
 		{/snippet}
 	</Folded>
+	{#if foot}<Remark>{foot}</Remark>{/if}
 </section>
 
 <style>

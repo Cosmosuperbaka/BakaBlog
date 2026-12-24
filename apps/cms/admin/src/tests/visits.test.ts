@@ -3,6 +3,7 @@
 import type { SiteSettings, VisitRange, VisitReport } from '@bakablog/contract';
 import { flushSync, mount, tick, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { rebuild } from '../components/system/rebuild.ts';
 import { ApiError } from '../lib/api.ts';
 import { admin, api } from '../lib/app.ts';
 import Visits from '../pages/Visits.svelte';
@@ -11,6 +12,7 @@ import { motionStage, resetStage } from './motion-stage.ts';
 const place = vi.hoisted(() => ({
 	search: '',
 	readerOrigin: 'https://blog.example.com' as string | null,
+	hooked: true,
 }));
 vi.mock('../lib/app.ts', async () => ({
 	api: (await import('../lib/api.ts')).createClient(),
@@ -18,12 +20,20 @@ vi.mock('../lib/app.ts', async () => ({
 		get readerOrigin() {
 			return place.readerOrigin;
 		},
+		deploy: {
+			get hooked() {
+				return place.hooked;
+			},
+			action: { busy: false },
+		},
 		query: () => new URLSearchParams(place.search),
 		annotate: vi.fn((query: URLSearchParams) => {
 			place.search = String(query);
 		}),
 	},
 }));
+
+vi.mock('../components/system/rebuild.ts', () => ({ rebuild: vi.fn() }));
 
 const week = [3, 0, 2, 8, 1, 8, 4].map((views, i) => ({
 	at: `2026-12-${19 + i}`,
@@ -51,9 +61,9 @@ const full: VisitReport = {
 			finished: 0.5,
 			sources: [
 				{ name: '知乎', views: 6 },
-				{ name: '站内', views: 5 },
 				{ name: '直接打开', views: 1 },
 			],
+			inside: 5,
 		},
 		{
 			page: 'home',
@@ -63,7 +73,8 @@ const full: VisitReport = {
 			visitors: 6,
 			seconds: null,
 			finished: null,
-			sources: [{ name: '站内', views: 6 }],
+			sources: [],
+			inside: 6,
 		},
 		{
 			page: 'post',
@@ -73,7 +84,8 @@ const full: VisitReport = {
 			visitors: 1,
 			seconds: 9,
 			finished: 0,
-			sources: [{ name: '站内', views: 1 }],
+			sources: [],
+			inside: 1,
 		},
 	],
 	sources: [
@@ -110,6 +122,8 @@ let analytics: () => Promise<boolean>;
 const all = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)];
 const words = (selector: string) =>
 	all(selector).map((node) => node.textContent.replace(/\s+/g, ' ').trim());
+/** 图与名单下面的那几句小字。 */
+const remarks = () => words('section p:not(.when, .key, .posts)');
 const button = (name: string) => {
 	const found = all('button').find((node) => node.textContent.trim() === name);
 	if (!found) throw new Error(`没有「${name}」这个按钮`);
@@ -130,7 +144,7 @@ async function settled() {
 
 beforeEach(() => {
 	motionStage();
-	Object.assign(place, { search: '', readerOrigin: 'https://blog.example.com' });
+	Object.assign(place, { search: '', readerOrigin: 'https://blog.example.com', hooked: true });
 	vi.mocked(admin.annotate).mockClear();
 	read = vi.fn();
 	analytics = async () => true;
@@ -149,10 +163,23 @@ it('四个大数字各带一句说明，前两个和前一段比', async () => {
 	await show();
 	expect(words('.figure')).toEqual([
 		'打开 26次 比前 7 天少 35%',
-		'访客 14人 和前 7 天一样多',
-		'停留 1分22秒 每次打开的中位数',
+		'访客 14人 和前 7 天一样多，隔天再来另算一位',
+		'停留 1分22秒 中位数，一眼就走的不算',
 		'读到底 40% 占文章打开次数',
 	]);
+});
+
+it('前一段还没有统计满时说清楚，不硬比；全部没有前一段', async () => {
+	await show({ ...full, previous: null });
+	expect(words('.note').slice(0, 2)).toEqual(['开始统计还不久，暂时没得比', '隔天再来另算一位']);
+	await unmount(app as object);
+	place.search = 'range=today';
+	await show({ ...full, previous: null });
+	expect(words('.note')[1]).toBe('同一个人只算一位');
+	await unmount(app as object);
+	place.search = 'range=all';
+	await show({ ...full, previous: null });
+	expect(words('.note')[0]).toBe('从开始统计到现在');
 });
 
 it('文章能点进编辑页，页面与删掉的文章不能；占比按全部打开次数算', async () => {
@@ -167,7 +194,46 @@ it('文章能点进编辑页，页面与删掉的文章不能；占比按全部�
 	expect(words('tr[data-row]:nth-child(2) .none')).toEqual(['停留—', '读到底—']);
 });
 
-it('名单按自己的合计算占比，来路的网址可以展开，读者那边来的字不当标记', async () => {
+it('来源写站外最多的那个，点开列全：余下的合成一项，站内的排在最后，加起来正好是打开次数', async () => {
+	await show();
+	const [sea, home] = all('.from');
+	expect(sea?.textContent.replace(/\s+/g, ' ').trim()).toBe('来源 知乎 46%');
+	expect(home?.textContent.replace(/\s+/g, ' ').trim()).toBe('来源 站内点开');
+	expect(all('.from button')).toHaveLength(1);
+	const more = sea?.querySelector('button') as HTMLButtonElement;
+	more.click();
+	await tick();
+	expect(more.getAttribute('aria-expanded')).toBe('true');
+	expect(words('.source')).toEqual([
+		'知乎6次46%',
+		'直接打开1次8%',
+		'其他来源1次8%',
+		'站内点开5次38%',
+	]);
+	more.click();
+	await tick();
+	expect(all('.source')).toEqual([]);
+});
+
+it('来源不算站内互相点开的，另写一句；全是站内的不列名单', async () => {
+	await show();
+	expect(remarks()).toContain('另有 18 次是在站内互相点开的，不算来源。');
+	await unmount(app as object);
+	await show({ ...full, sources: [], totals: { ...full.totals, inside: 26 } });
+	expect(remarks()).toContain('都是在站内互相点开的。');
+});
+
+it('名单只列到最多的若干项时说一声，占比仍照全部来算', async () => {
+	await show({ ...full, totals: { ...full.totals, views: 50, inside: 26, missing: 4 } });
+	expect(remarks()).toEqual([
+		'只列了最多的 3 项。另有 4 次打开的是找不到的地址，列在下面。',
+		'只列了最多的 2 个。另有 26 次是在站内互相点开的，不算来源。',
+		...[1, 8, 6, 1].map((count) => `只列了最多的 ${count} 个。`),
+	]);
+	expect(all('ol [data-row] .part')[0]?.textContent).toBe('25%');
+});
+
+it('来路的网址可以展开，读者那边来的字不当标记', async () => {
 	await show();
 	const [first, second] = all('ol [data-row]');
 	expect(first?.querySelector('.part')?.textContent).toBe('75%');
@@ -213,6 +279,49 @@ it('平时读最多的那一格，一样多取最近的', async () => {
 	expect(reading()).toBe('最多的是12月24日 周四');
 	expect(words('.key')).toEqual(['打开 8 次', '访客 4 人']);
 	expect(all('.cell.on')).toEqual([]);
+});
+
+it('发了文章的那一格画着圈，读到它时写出是哪几篇，没指着时说明圈是什么', async () => {
+	await show();
+	expect(all('.cell').findIndex((cell) => cell.querySelector('.ring'))).toBe(3);
+	expect(words('.posts')).toEqual(['是发文的日子']);
+	point('pointermove', 450);
+	expect(words('.posts')).toEqual(['发布《看海》']);
+	point('pointermove', 750);
+	expect(words('.posts')).toEqual(['']);
+	slider().focus();
+	press('Home');
+	for (let i = 0; i < 3; i++) press('ArrowRight');
+	expect(slider().getAttribute('aria-valuetext')).toBe(
+		'12月22日 周二，打开 8 次，访客 4 人，发布《看海》',
+	);
+});
+
+it('按月看时不画圈，只在读到那一格时写；一篇也没发时整行都没有', async () => {
+	place.search = 'range=year';
+	const at = (month: number, posts: string[]) => ({
+		at: `2026-${month}`,
+		views: month,
+		visitors: 1,
+		posts,
+	});
+	await show({ ...full, series: [at(10, []), at(11, ['甲', '乙']), at(12, [])] });
+	expect(all('.ring')).toEqual([]);
+	expect(words('.posts')).toEqual(['']);
+	slider().focus();
+	press('ArrowLeft');
+	expect(words('.posts')).toEqual(['发布 2 篇：《甲》《乙》']);
+	await unmount(app as object);
+	await show({ ...full, series: week.map((cell) => ({ ...cell, posts: [] })) });
+	expect(all('.posts')).toEqual([]);
+});
+
+it('记满了的日子写在图下面', async () => {
+	await show();
+	expect(remarks().join('')).not.toContain('记满了');
+	await unmount(app as object);
+	await show({ ...full, full: ['2026-12-22', '2026-12-24'] });
+	expect(remarks()[0]).toBe('12月22日、12月24日记满了，后来的没有记。');
 });
 
 it('键盘从最近一格起逐格走，到头停住，离开后放下', async () => {
@@ -269,6 +378,13 @@ it('手指左右滑也逐格读，抬起后留在那一格', async () => {
 	expect(reading()).toBe('12月22日 周二');
 });
 
+it('手指其实是在上下滚动页面时，不留下选中的格子', async () => {
+	await show();
+	point('pointerdown', 110, 'touch');
+	point('pointercancel', 110, 'touch');
+	expect(reading()).toBe('最多的是12月24日 周四');
+});
+
 it('今天还没到的钟点有位置，但读不到', async () => {
 	const series = [5, 2].map((views, hour) => ({
 		at: `2026-12-25T0${hour}`,
@@ -290,10 +406,11 @@ it('读屏有一张同样数据的表', async () => {
 	const table = all('table').find((node) => node.querySelector('caption')?.textContent === '走势');
 	const rows = [...(table?.querySelectorAll('tbody tr') ?? [])];
 	expect(rows.map((row) => [...row.children].map((cell) => cell.textContent))).toEqual(
-		week.map(({ at, views, visitors }) => [
+		week.map(({ at, views, visitors, posts }) => [
 			expect.stringContaining(`12月${at.slice(-2)}日`),
 			`${views}`,
 			`${visitors}`,
+			posts.length ? '发布《看海》' : '',
 		]),
 	);
 });
@@ -383,8 +500,19 @@ it('一次都没有时只说没有人来，可以去看全部', async () => {
 	button('看全部').click();
 	await settled();
 	expect(place.search).toBe('range=all');
-	expect(document.body.textContent).toContain('还没有人来过');
+});
+
+it('一条记录也没有时，不管看哪一段都说还没有人来过，直接给重新构建', async () => {
+	place.search = 'range=today';
+	await show({ ...nothing, since: null });
+	expect(words('.empty')[0]).toContain('还没有人来过');
 	expect(words('button')).not.toContain('看全部');
+	button('重新构建前台').click();
+	expect(rebuild).toHaveBeenCalledOnce();
+	await unmount(app as object);
+	place.hooked = false;
+	await show({ ...nothing, since: null });
+	expect(words('button')).not.toContain('重新构建前台');
 });
 
 it('这一段没有、前一段有时，留着大数字作比较', async () => {
@@ -393,7 +521,7 @@ it('这一段没有、前一段有时，留着大数字作比较', async () => {
 	expect(words('.figure')).toEqual([
 		'打开 0次 比昨天这时候少 5 次',
 		'访客 0人 比昨天这时候少 3 人',
-		'停留 — 每次打开的中位数',
+		'停留 — 中位数，一眼就走的不算',
 		'读到底 — 占文章打开次数',
 	]);
 	expect(document.body.textContent).toContain('今天还没有人来');
@@ -405,7 +533,7 @@ it('统计关着：没有数字时说明原因并带去设置，有旧数字时�
 	await show(nothing);
 	expect(document.body.textContent).toContain('统计关着');
 	expect(document.body.textContent).not.toContain('没有人来');
-	expect(all('a').map((node) => node.getAttribute('href'))).toEqual(['/settings']);
+	expect(all('.empty a').map((node) => node.getAttribute('href'))).toEqual(['/settings']);
 	await unmount(app as object);
 	await show();
 	expect(words('.notice')[0]).toContain('统计关着');
