@@ -23,7 +23,11 @@ const showGuestbook = guestbook.enabled || guestbook.floors.length > 0;
 <Page url={urls.about} math={about.body.features.math}>
 	<article data-pagefind-body data-pagefind-meta="kind:页面">
 		<PageTitle title="关于" aside="About" />
-		{lead && <blockquote class="quote ui-rise" data-font="black" data-phrases style="--i: 1" set:html={phrased(lead)} />}
+		{lead && (
+			<blockquote class="quote ui-rise" data-font="black" data-phrases style="--i: 1">
+				<span aria-hidden="true">“</span><Fragment set:html={phrased(lead)} /><span aria-hidden="true">”</span>
+			</blockquote>
+		)}
 		<div data-about>
 			{sections.map((section, index) => (
 				<section class="part ui-rise ui-line" style={`--i: ${Math.min(index, 6) + 2}`}>
@@ -61,17 +65,12 @@ const showGuestbook = guestbook.enabled || guestbook.floors.length > 0;
 		margin-block: 3.5rem 1.5rem;
 		font-size: clamp(1.625rem, 3.6vw, 2.5rem);
 		line-height: 1.5;
+		/* 开引号的笔画都在右半格，收回半格才和下面的行对齐。 */
+		text-indent: -0.5em;
 		text-wrap: balance;
 	}
-	.quote::before,
-	.quote::after {
+	.quote > span {
 		color: var(--red);
-	}
-	.quote::before {
-		content: "“" / "";
-	}
-	.quote::after {
-		content: "”" / "";
 	}
 	.part {
 		display: flex;

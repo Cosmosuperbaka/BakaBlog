@@ -171,6 +171,10 @@
 	line-height: 1;
 	text-indent: 0;
 }
+/* 开头的引号、括号笔画都在右半格，收回半格才和下面的行对齐。 */
+.prose .md-dropcap[data-hang] {
+	margin-inline-start: -0.5em;
+}
 .prose .md-end {
 	color: var(--red);
 }

@@ -136,12 +136,15 @@ function dropcap(tree: Root) {
 	const text = first?.children[0];
 	if (first?.tagName !== 'p' || text?.type !== 'text') return;
 	const parts = [...graphemes.segment(text.value)].map((part) => part.segment);
-	const count = /^[「『“‘（《]/u.test(parts[0] ?? '') ? 2 : 1;
+	const open = /^[「『“‘（《]/u.test(parts[0] ?? '');
+	const count = open ? 2 : 1;
 	const head = parts.slice(0, count).join('');
 	if (!/\p{Script=Han}/u.test(head)) return;
 	text.value = parts.slice(count).join('');
 	first.children.unshift(
-		element('span', { className: ['md-dropcap'] }, [{ type: 'text', value: head }]),
+		element('span', { className: ['md-dropcap'], ...(open && { dataHang: '' }) }, [
+			{ type: 'text', value: head },
+		]),
 	);
 }
 
@@ -210,7 +213,12 @@ export function splitAbout(html: string) {
 		}
 	}
 	return {
-		lead: lead ? textOf(lead).trim() : '',
+		// 引号由页面来加，作者自己写在两头的去掉。
+		lead: lead
+			? textOf(lead)
+					.trim()
+					.replace(/^(?:“([^“”]*)”|「([^「」]*)」)$/su, '$1$2')
+			: '',
 		sections: sections.map(({ id, title, blocks }): AboutSection => {
 			return { id, title, ...decorate({ type: 'root', children: blocks }) };
 		}),

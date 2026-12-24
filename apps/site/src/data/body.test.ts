@@ -9,7 +9,9 @@ it('首段的首字下沉，引号连同后一个字，末段补终止符', () =
 	expect(decoratePost('<p>台风过境。</p><p>次段。</p>')).toBe(
 		`<p><span class="md-dropcap">台</span>风过境。</p><p>次段。${end}</p>`,
 	);
-	expect(decoratePost('<p>“你好。”</p>')).toContain('<span class="md-dropcap">“你</span>好。”');
+	expect(decoratePost('<p>“你好。”</p>')).toContain(
+		'<span class="md-dropcap" data-hang="">“你</span>好。”',
+	);
 });
 
 it.each([
@@ -68,6 +70,10 @@ it('关于页拆成引文与左题右文的几节，标题前的内容不丢', (
 		{ id: 'site', title: '博客', html: '', hyphens: '' },
 	]);
 	expect(splitAbout('')).toEqual({ lead: '', sections: [] });
+	const quoted = (text: string) => splitAbout(`<blockquote><p>${text}</p></blockquote>`).lead;
+	expect(quoted('“记下来。”')).toBe('记下来。');
+	expect(quoted('「记下来。」')).toBe('记下来。');
+	expect(quoted('“记”与“忘”')).toBe('“记”与“忘”');
 });
 
 it('标题与图注只在词界留折行点，代码与网址不动', () => {
