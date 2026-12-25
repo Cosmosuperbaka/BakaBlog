@@ -582,3 +582,32 @@ it('MCP 拒绝未知查询参数，修改非草稿对象或恢复定时文章时
 		await allowed.close();
 	}
 });
+
+it('回应一律不许存：查到的、方法不对的、格式不对的、没有令牌的都一样', async () => {
+	const f = await fixture();
+	await f.login();
+	const { token } = await f.token(['content:read']);
+	const send = (method: string, accept: string, credential = token) =>
+		f.app.request(c.MCP_PATH, {
+			method,
+			headers: {
+				Authorization: `Bearer ${credential}`,
+				Accept: accept,
+				'Content-Type': 'application/json',
+			},
+			...(method === 'POST' && {
+				body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+			}),
+		});
+	const both = 'application/json, text/event-stream';
+	for (const [answer, status] of [
+		[send('POST', both), 200],
+		[send('GET', both), 405],
+		[send('POST', 'text/plain'), 406],
+		[send('POST', both, 'x'), 401],
+	] as const) {
+		const response = await answer;
+		expect(response.status).toBe(status);
+		expect(response.headers.get('Cache-Control')).toBe('no-store');
+	}
+});

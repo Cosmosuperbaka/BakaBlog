@@ -104,7 +104,6 @@ export function mcpEndpoint(
 		return () => handlers[name](input, token);
 	}
 	return async (c: Context) => {
-		c.header('Cache-Control', 'no-store');
 		const token = auth.identity(c);
 		if (token.kind !== 'token') throw new ApiError('unauthenticated', 'MCP 需要 Bearer 令牌');
 		if (c.req.header('Origin') !== undefined) auth.verifyOrigin(c);

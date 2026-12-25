@@ -85,6 +85,11 @@ export function createApp(deps: Dependencies) {
 	/** 后台在域名下的哪段路径里；独占域名时是空的。 */
 	const base = new URL(deps.config.url).pathname.replace(/\/$/, '');
 	const app = new Hono().basePath(base);
+	// 回应要经过代理和 CDN：默认一律不许存，能存的（图片、带散列的静态文件）自己写明。
+	app.use(async (c, next) => {
+		await next();
+		if (!c.res.headers.has('Cache-Control')) c.header('Cache-Control', 'no-store');
+	});
 
 	function endpoint<T>(
 		decode: Decoder<T>,
@@ -401,7 +406,6 @@ export function createApp(deps: Dependencies) {
 	for (const name of Object.keys(handlers) as Array<keyof typeof handlers>) {
 		const { method, path, access } = contract.routes[name];
 		app.on(method, path, async (c) => {
-			if (name !== 'mediaFile') c.header('Cache-Control', 'no-store');
 			if (readerPaths.has(path)) {
 				c.header(
 					'Vary',

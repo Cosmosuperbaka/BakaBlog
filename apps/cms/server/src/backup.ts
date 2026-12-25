@@ -137,7 +137,6 @@ export function backupDownload(
 	const headers = {
 		'Content-Type': 'application/zip',
 		'Content-Disposition': `attachment; filename="bakablog-backup-${stamp}.zip"`,
-		'Cache-Control': 'no-store',
 	};
 	if (head) return new Response(null, { headers });
 	const files: ArchiveFile[] = [];

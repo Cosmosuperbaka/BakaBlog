@@ -15,7 +15,8 @@ vi.mock('../password.ts', async (original) => {
 it('注册本轮契约的每一种方法与路径', async () => {
 	const f = await fixture();
 	const expected = Object.values(contract.routes).map((r) => `${r.method} ${r.path}`);
-	expected.push(`ALL ${contract.MCP_PATH}`);
+	// 后一条是给所有回应定缓存的那一道。
+	expected.push(`ALL ${contract.MCP_PATH}`, 'ALL /*');
 	expect(f.app.routes.map((r) => `${r.method} ${r.path}`).sort()).toEqual(expected.sort());
 });
 it('所有受保护的路由拒绝匿名请求', async () => {
