@@ -2844,7 +2844,7 @@ packages:
     hasBin: true
 
   paizi@file:vendor/paizi-0.1.0.tgz:
-    resolution: {integrity: sha512-LSVXwgaeTTRlqEcm8J6j9NdiS/M62ysu4/+H/uqZo1Bzv1cHU7iI6w2S6l0/CB0svgfPzmsBnjL42r/CE0lIAQ==, tarball: file:vendor/paizi-0.1.0.tgz}
+    resolution: {integrity: sha512-nev3gPPKdzUloCHMsCdYGSHQQlPEGGMOagzA/iouuln4AOArED0UXPhKOoP8g0Kn51ZBxeNwkjXOUOPhwDm3Gg==, tarball: file:vendor/paizi-0.1.0.tgz}
     version: 0.1.0
 
   pako@0.2.9:
