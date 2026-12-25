@@ -1,3 +1,5 @@
+import { imageUrl } from '../../lib/base.ts';
+
 /**
  * 预览按块更新：顶层的每个块按内容比对，没变的块原样留着（图片不重新加载、滚动不跳），
  * 只把变了的块换掉。源码行号会因为上面插了一行而整体变化，比对时不算它，留下的块再补上新行号。
@@ -64,7 +66,10 @@ export interface PatchStats {
 	replaced: number;
 }
 
-/** 用新的 HTML 更新容器的内容，返回沿用与替换的块数。prepare 在比对之前改动新内容，每次都要改得一样。 */
+/**
+ * 用新的 HTML 更新容器的内容，返回沿用与替换的块数。渲染出来的图片地址是正文里的写法，这里换成后台里的。
+ * prepare 在比对之前改动新内容，每次都要改得一样。
+ */
 export function applyPatch(
 	container: Element,
 	html: string,
@@ -72,6 +77,8 @@ export function applyPatch(
 ): PatchStats {
 	const template = container.ownerDocument.createElement('template');
 	template.innerHTML = html;
+	for (const image of template.content.querySelectorAll('img[src]'))
+		image.setAttribute('src', imageUrl(image.getAttribute('src') ?? ''));
 	prepare?.(template.content);
 	const fresh = [...template.content.childNodes].filter(
 		(n) => n instanceof Element || (n.textContent ?? '').trim() !== '',

@@ -8,6 +8,7 @@ vi.hoisted(() => {
 });
 
 import { linkTarget } from '../editor/link.ts';
+import { applyPatch } from '../editor/preview/patch.ts';
 import { createAdmin, editPath, match, paths, revisionPath } from '../lib/admin.svelte.ts';
 import { at, imageUrl } from '../lib/base.ts';
 
@@ -23,6 +24,16 @@ it('页面、接口与媒体库的图都带上后台所在的路径，别处的�
 	expect(imageUrl('https://example.com/media/b.png')).toBe('https://example.com/media/b.png');
 	expect(linkTarget('/media/a/b.png', null)).toBe('/cms/media/a/b.png');
 	expect(linkTarget('/posts/sea/', 'https://example.com')).toBe('https://example.com/posts/sea/');
+});
+
+it('渲染出来的正文里，媒体库的图换成后台里的地址，没变的图不重新加载', () => {
+	const box = document.createElement('div');
+	const html = '<table><tbody><tr><td><img src="/media/m/a.png"></td></tr></tbody></table>';
+	applyPatch(box, html);
+	const image = box.querySelector('img');
+	expect(image?.getAttribute('src')).toBe('/cms/media/m/a.png');
+	expect(applyPatch(box, html)).toEqual({ kept: 1, replaced: 0 });
+	expect(box.querySelector('img')).toBe(image);
 });
 
 it('只认自己路径下的页面，同一个域名下的前台不算', () => {
