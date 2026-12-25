@@ -18,7 +18,7 @@
 		"test": "vitest run"
 	},
 	"dependencies": {
-		"paizi": "^0.1.0",
+		"paizi": "^0.1.1",
 		"undici": "^8.14.1"
 	},
 	"devDependencies": {
