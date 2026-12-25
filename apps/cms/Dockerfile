@@ -11,7 +11,6 @@ COPY packages/markdown/package.json packages/markdown/
 FROM workspace AS admin-build
 COPY apps/cms/admin/package.json apps/cms/admin/
 COPY packages/design/package.json packages/design/
-COPY vendor/ vendor/
 RUN pnpm --filter @bakablog/cms-admin... install --frozen-lockfile
 COPY tsconfig.base.json ./
 COPY apps/cms/admin/ apps/cms/admin/

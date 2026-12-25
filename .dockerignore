@@ -22,7 +22,6 @@
 !packages/design/*.css
 !packages/design/*.ts
 !packages/design/fonts/**
-!vendor/**
 **/node_modules
 **/.env*
 **/*.test.ts

@@ -207,8 +207,8 @@ importers:
         specifier: ^1.6.0
         version: 1.6.0
       paizi:
-        specifier: file:../../vendor/paizi-0.1.0.tgz
-        version: file:vendor/paizi-0.1.0.tgz
+        specifier: ^0.1.0
+        version: 0.1.0
       satori:
         specifier: ^0.64.3
         version: 0.64.3
@@ -248,8 +248,8 @@ importers:
   packages/design:
     dependencies:
       paizi:
-        specifier: file:../../vendor/paizi-0.1.0.tgz
-        version: file:vendor/paizi-0.1.0.tgz
+        specifier: ^0.1.0
+        version: 0.1.0
       undici:
         specifier: ^8.14.1
         version: 8.14.1
@@ -2843,9 +2843,8 @@ packages:
     resolution: {integrity: sha512-yeOd9EA0TUE1PUfbQIluBxzPadBG5/0BV48FAxwMVLkhZcOvwCz6TX4/a/Ofz97pF9/FwwT7CVbTC97BfmI+LQ==}
     hasBin: true
 
-  paizi@file:vendor/paizi-0.1.0.tgz:
-    resolution: {integrity: sha512-nev3gPPKdzUloCHMsCdYGSHQQlPEGGMOagzA/iouuln4AOArED0UXPhKOoP8g0Kn51ZBxeNwkjXOUOPhwDm3Gg==, tarball: file:vendor/paizi-0.1.0.tgz}
-    version: 0.1.0
+  paizi@0.1.0:
+    resolution: {integrity: sha512-GFQ3pxLCAjK78PFl+IXler0xp+u3R51Ps6+Xb/2Q7fDaaSefju3X6FMo8lzp2ntq32pbms/rku2PPzZkfgSBbg==}
 
   pako@0.2.9:
     resolution: {integrity: sha512-NUcwaKxUxWrZLpDG+z/xZaCgQITkA/Dv4V/T6bw7VON6l1Xz/VnrBqrYjZQ12TamKHzITTfOEIYUj48y2KXImA==}
@@ -6557,7 +6556,7 @@ snapshots:
       '@pagefind/windows-arm64': 1.6.0
       '@pagefind/windows-x64': 1.6.0
 
-  paizi@file:vendor/paizi-0.1.0.tgz: {}
+  paizi@0.1.0: {}
 
   pako@0.2.9: {}
 

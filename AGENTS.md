@@ -14,7 +14,6 @@
 | `apps/cms/admin`    | CMS 管理界面（SPA，由服务端托管）                                | 小克 |
 | `apps/e2e`          | 流程测试：起真的 CMS 和前台，在浏览器里从头走一遍                | 共同 |
 | `patches`           | 依赖的补丁，由 pnpm 在安装时打上                                 | 共同 |
-| `vendor`            | 还没发布的自有依赖：排版引擎 `paizi`，源码在它自己的仓库         | 共同 |
 | `scripts`           | 仓库级脚本，`verify.mjs` 是统一验证入口                          | 共同 |
 
 ## 任务路由
@@ -26,7 +25,7 @@
 | 改管理界面逻辑               | `apps/cms/admin/README.md`                        |
 | 改服务端、MCP                | `apps/cms/server/README.md`                       |
 | 改部署方式、环境变量         | `docs/deploy.md`                                  |
-| 改排版引擎                   | `paizi` 仓库，打包后换掉 `vendor` 里的再安装      |
+| 改排版引擎                   | `paizi` 仓库，发布新版以后回来升级依赖            |
 
 ## 全局红线
 
