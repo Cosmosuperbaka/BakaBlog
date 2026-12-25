@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { exportSnapshotSchema } from '@bakablog/contract';
@@ -32,7 +33,17 @@ for (const url of paths) {
 	const scripts: string[] = [];
 	let math = false;
 	let prose = false;
-	visit(tree, 'element', ({ tagName, properties }) => {
+	/** 读到这里为止页面立下的规矩：只跑哪些脚本。 */
+	let policy = '';
+	visit(tree, 'element', ({ tagName, properties, children }) => {
+		if (tagName === 'meta' && properties.httpEquiv?.toString() === 'Content-Security-Policy')
+			policy = String(properties.content);
+		if (tagName === 'script' && properties.type !== 'application/ld+json') {
+			assert.match(policy, /script-src 'self'/u, `${url} 的脚本前面没有内容安全策略`);
+			const code = children[0]?.type === 'text' ? children[0].value : '';
+			const hash = createHash('sha256').update(code).digest('base64');
+			assert.ok(properties.src || policy.includes(`'sha256-${hash}'`), `${url} 的内联脚本会被拦下`);
+		}
 		if (Array.isArray(properties.className)) {
 			const names = properties.className;
 			prose ||= names.includes('prose');

@@ -1,4 +1,5 @@
 ---
+import { createHash } from 'node:crypto';
 import '@bakablog/design/motion.css';
 import 'paizi/style.css';
 import '../styles/base.css';
@@ -50,11 +51,21 @@ tie(navigation.activation?.from?.url);
 e.viewTransition.finished.finally(()=>name(tied,''));
 });
 })()`;
+/**
+ * 页面里只跑自己构建出来的脚本：后台可能和前台在同一个域名下，混进来的脚本能用站主的登录状态。
+ * 站内搜索要编译 WebAssembly，得单独放行。开发服务器自己会往页面里塞脚本，只在构建时写。
+ */
+const policy = [
+	`script-src 'self' 'wasm-unsafe-eval' 'sha256-${createHash('sha256').update(early).digest('base64')}'`,
+	"object-src 'none'",
+	"base-uri 'none'",
+].join('; ');
 ---
 <!doctype html>
 <html lang="zh-CN">
 	<head>
 		<meta charset="utf-8" />
+		{import.meta.env.PROD && <meta http-equiv="Content-Security-Policy" content={policy} />}
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<script is:inline data-early set:html={early} />
 		{/* 换页过渡的开关必须赶在所有样式表之前：写在外链样式里时，别的样式先到，浏览器就当作没开，过渡会随机丢掉。 */}
