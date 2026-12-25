@@ -133,7 +133,7 @@ async function original(item: Media, base?: string) {
 		if (digest(bytes) === item.sha256) return bytes;
 	}
 	if (!base) throw new Error(`示例图片不符：${item.id}`);
-	const response = await buildFetch(new URL(item.path, base));
+	const response = await buildFetch(base + item.path);
 	if (response.status === 404) return null;
 	if (!response.ok) throw new Error(`下载媒体失败：${item.id} HTTP ${response.status}`);
 	const bytes = Buffer.from(await response.arrayBuffer());

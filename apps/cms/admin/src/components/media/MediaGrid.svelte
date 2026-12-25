@@ -1,5 +1,6 @@
 <script lang="ts">
 import type { Media } from '@bakablog/contract';
+import { imageUrl } from '../../lib/base.ts';
 import { develop, flow, leave } from '../ui/motion.ts';
 import Tick from '../ui/Tick.svelte';
 
@@ -53,7 +54,7 @@ function onkeydown(event: KeyboardEvent) {
 				ondblclick={() => onpick?.(item)}
 			>
 				<span class="frame">
-					<img src={item.path} alt="" width={item.width} height={item.height} loading="lazy" decoding="async" {@attach develop} />
+					<img src={imageUrl(item.path)} alt="" width={item.width} height={item.height} loading="lazy" decoding="async" {@attach develop} />
 				</span>
 				<span class="name">{item.filename}</span>
 				{#if on}

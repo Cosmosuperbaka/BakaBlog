@@ -21,7 +21,7 @@ export function uploadTickets({ db, config, now, randomBytes }: Dependencies) {
 			);
 			db.prepare('DELETE FROM upload_tickets WHERE expires_at<=?').run(time);
 			db.prepare('INSERT INTO upload_tickets VALUES(?,?,?)').run(digest(ticket), token.id, expires);
-			const url = new URL(buildPath('mediaReceive', { ticket }), config.origin).href;
+			const url = config.url + buildPath('mediaReceive', { ticket });
 			return {
 				url,
 				// Windows 上的 curl 按系统编码送文件名，中文名到这边就成了乱码，所以另起一个英文名。

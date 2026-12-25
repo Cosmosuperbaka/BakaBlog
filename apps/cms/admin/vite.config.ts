@@ -1,7 +1,7 @@
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { defineConfig, type Plugin } from 'vite';
 
-// 开发时把接口与媒体转发给本机的 CMS 服务端；此时服务端的 CMS_ORIGIN 要设成这里的开发地址。
+// 开发时把接口与媒体转发给本机的 CMS 服务端；此时服务端的 CMS_URL 要设成这里的开发地址。
 const server = process.env.CMS_DEV_SERVER ?? 'http://127.0.0.1:3000';
 
 /**
@@ -20,6 +20,8 @@ const entitiesWithoutDom: Plugin = {
 };
 
 export default defineConfig({
+	// 后台可能放在域名下的一段路径里，构建时还不知道是哪里：一律用相对地址，入口页里的由服务端写成完整的路径。
+	base: './',
 	plugins: [svelte(), entitiesWithoutDom],
 	server: {
 		port: 4388,

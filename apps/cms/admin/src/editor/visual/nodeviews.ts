@@ -6,6 +6,7 @@ import { isPlainText, languageOf, languages } from '@bakablog/markdown/languages
 import type { Node } from 'prosemirror-model';
 import { TextSelection } from 'prosemirror-state';
 import type { EditorView, NodeView, ViewMutationRecord } from 'prosemirror-view';
+import { imageUrl } from '../../lib/base.ts';
 import type { FragmentRenderer } from '../preview/fragments.ts';
 import { applyPatch } from '../preview/patch.ts';
 import { proseRoot } from '../preview/shadow.ts';
@@ -158,10 +159,11 @@ class FigureView extends ControlView {
 	}
 	private sync() {
 		const { src, alt, title } = this.node.attrs;
-		if (this.image.getAttribute('src') !== src) {
+		const url = imageUrl(src);
+		if (this.image.getAttribute('src') !== url) {
 			this.image.hidden = false;
 			this.missing.hidden = true;
-			this.image.src = src;
+			this.image.src = url;
 		}
 		this.image.alt = alt;
 		this.refresh(this.alt, alt);

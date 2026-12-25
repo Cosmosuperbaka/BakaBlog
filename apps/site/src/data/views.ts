@@ -7,7 +7,7 @@ import {
 	type VisitPage,
 } from '@bakablog/contract';
 import type { Content, PostItem } from './render.ts';
-import { absolute, urls } from './urls.ts';
+import { urls } from './urls.ts';
 
 function redirectsFor(entries: Content['posts']) {
 	const occupied = new Set(entries.map(({ item }) => item.slug));
@@ -38,11 +38,11 @@ export interface PageInfo {
 export function createData(content: Content) {
 	const { origin, site, about, submissions } = content;
 	/** 投稿与上报访问的去处。CMS 只收约定的那个前台，别处构建出来的页面交了也会被拒，就不摆表单、不上报。 */
-	const submitTo = submissions?.readerOrigin === origin ? submissions.origin : null;
+	const submitTo = submissions?.readerOrigin === origin ? submissions.url : null;
 	function discussion(enabled: boolean, comments: PublicComment[]) {
 		return {
 			enabled,
-			endpoint: enabled && submitTo ? absolute(buildPath('commentSubmit'), submitTo) : null,
+			endpoint: enabled && submitTo ? submitTo + buildPath('commentSubmit') : null,
 			floors: floors(comments),
 		};
 	}
@@ -52,15 +52,14 @@ export function createData(content: Content) {
 	);
 	const friendApply = {
 		enabled: site.friendApplyEnabled,
-		endpoint:
-			site.friendApplyEnabled && submitTo ? absolute(buildPath('friendApply'), submitTo) : null,
+		endpoint: site.friendApplyEnabled && submitTo ? submitTo + buildPath('friendApply') : null,
 	};
 	/** 访问报到哪里，最多记多少秒；不统计时为 null，页面里不带上报的脚本。 */
 	const visits =
 		site.analytics && submitTo
 			? {
-					start: absolute(paths.visitStart.path, submitTo),
-					progress: absolute(paths.visitProgress.path, submitTo),
+					start: submitTo + paths.visitStart.path,
+					progress: submitTo + paths.visitProgress.path,
 					most: maxVisitSeconds,
 				}
 			: null;

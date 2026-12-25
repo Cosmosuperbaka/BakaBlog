@@ -2,6 +2,7 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { createServer as createGateway, request as forward } from 'node:http';
 import { type AddressInfo, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -22,15 +23,15 @@ const apps = join(import.meta.dirname, '..');
 const siteDir = join(apps, 'site');
 
 export interface Environment {
-	/** 后台与前台各自的来源。 */
-	cms: string;
+	/** 前台的来源；后台和它共用域名，放在 /cms 下，和线上一样。 */
 	site: string;
+	cms: string;
 	password: string;
 	/** 现成的一枚构建用令牌。 */
 	token: string;
 }
 
-/** 先占住一个空闲的端口，要用时再放开：前台的地址一开始就得定下来，一分多钟后才真的起服务。 */
+/** 先占住一个空闲的端口，要用时再放开：往哪里转发一开始就得定下来，一分多钟后才真的起服务。 */
 async function reserve() {
 	const server = createServer().listen(0);
 	await once(server, 'listening');
@@ -40,7 +41,30 @@ async function reserve() {
 		await once(server, 'close');
 		return String(port);
 	}
-	return { origin: `http://localhost:${port}`, release };
+	return { port, release };
+}
+
+/** 站在前台和后台前面分流：/cms 下的给 CMS，别的给前台，路径都原样转过去。 */
+async function openGateway(cmsPort: number, sitePort: number) {
+	const server = createGateway((request, response) => {
+		const port = /^\/cms(?:[/?]|$)/.test(request.url ?? '') ? cmsPort : sitePort;
+		const { method, url: path, headers } = request;
+		const upstream = forward({ port, method, path, headers }, (answer) => {
+			response.writeHead(answer.statusCode ?? 502, answer.rawHeaders);
+			answer.pipe(response);
+		});
+		upstream.on('error', () => response.destroy());
+		response.on('close', () => upstream.destroy());
+		request.pipe(upstream);
+	}).listen(0);
+	await once(server, 'listening');
+	return {
+		origin: `http://localhost:${(server.address() as AddressInfo).port}`,
+		close() {
+			server.close();
+			server.closeAllConnections();
+		},
+	};
 }
 
 /** 记下子进程说的话，出错时一起报。 */
@@ -64,7 +88,7 @@ async function owner(cms: string, password: string) {
 	async function call(name: RouteName, data?: object, params?: Record<string, string>) {
 		const response = await fetch(cms + buildPath(name, params), {
 			method: routes[name].method,
-			headers: { Origin: cms, Cookie: cookie, 'Content-Type': 'application/json' },
+			headers: { Origin: new URL(cms).origin, Cookie: cookie, 'Content-Type': 'application/json' },
 			...(data && { body: JSON.stringify(data) }),
 		});
 		if (!response.ok) throw new Error(`${name}：${await response.text()}`);
@@ -108,8 +132,12 @@ export function buildSite({ cms, site, token }: Environment) {
 /** 搭一套真的环境，各条测试共用：临时目录里的 CMS，导入示例内容，再按它构建出前台。 */
 export default async function start() {
 	const data = await mkdtemp(join(tmpdir(), 'bakablog-e2e-'));
+	const cmsPort = await reserve();
+	const sitePort = await reserve();
+	const gateway = await openGateway(cmsPort.port, sitePort.port);
 	const running: ChildProcess[] = [];
 	async function stop() {
+		gateway.close();
 		for (const child of running) {
 			if (child.exitCode !== null || child.signalCode !== null) continue;
 			child.kill();
@@ -133,10 +161,8 @@ export default async function start() {
 	}
 	try {
 		const password = randomBytes(12).toString('hex');
-		const cmsPort = await reserve();
-		const sitePort = await reserve();
-		const cms = cmsPort.origin;
-		const site = sitePort.origin;
+		const site = gateway.origin;
+		const cms = `${site}/cms`;
 		await run('pnpm build', join(apps, 'cms/admin'));
 		await serve(
 			['src/main.ts'],
@@ -145,7 +171,7 @@ export default async function start() {
 				NODE_ENV: 'development',
 				PORT: await cmsPort.release(),
 				CMS_DATA_DIR: data,
-				CMS_ORIGIN: cms,
+				CMS_URL: cms,
 				CMS_READER_ORIGIN: site,
 				CMS_ADMIN_DIST: join(apps, 'cms/admin/dist'),
 				CMS_PASSWORD_HASH: await hashPassword(password),

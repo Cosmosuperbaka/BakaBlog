@@ -44,7 +44,7 @@ async function adminFixture() {
 		fetch: upstream,
 		schedule: () => () => {},
 		config: {
-			origin,
+			url: origin,
 			readerOrigin,
 			production: true,
 			staticDir: join(import.meta.dirname, '../..'),

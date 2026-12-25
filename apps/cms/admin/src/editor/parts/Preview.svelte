@@ -1,6 +1,7 @@
 <script lang="ts">
 import type { MediaInfo, PostCard } from '@bakablog/markdown/render';
 import { onDestroy } from 'svelte';
+import { imageUrl } from '../../lib/base.ts';
 import { linkTarget } from '../link.ts';
 import { RenderClient } from '../preview/client.ts';
 import { applyPatch } from '../preview/patch.ts';
@@ -43,8 +44,10 @@ $effect(() => {
 	return () => stop.abort();
 });
 
-/** 预览挂在后台的网址下，站内链接要换成前台的地址，另开标签；写作的页面留在原处。 */
+/** 预览挂在后台的网址下：图片换成后台里的地址；站内链接换成前台的地址，另开标签，写作的页面留在原处。 */
 function retarget(fresh: DocumentFragment) {
+	for (const image of fresh.querySelectorAll('img[src]'))
+		image.setAttribute('src', imageUrl(image.getAttribute('src') ?? ''));
 	for (const link of fresh.querySelectorAll<HTMLAnchorElement>('a[href]:not([target])')) {
 		const url = linkTarget(link.getAttribute('href') ?? '', readerOrigin);
 		if (url) Object.assign(link, { href: url, target: '_blank', rel: 'noopener' });

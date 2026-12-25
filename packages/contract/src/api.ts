@@ -23,6 +23,7 @@ import {
 } from './entities.ts';
 import { friendApplicationSchema } from './friends.ts';
 import { limits } from './limits.ts';
+import { cmsUrl } from './routes.ts';
 
 /** 所有非 2xx 响应的统一形状。 */
 export const errorCodeSchema = z.enum([
@@ -188,8 +189,13 @@ export type WritingGuideUpdate = z.infer<typeof writingGuideUpdateSchema>;
  */
 export const exportSnapshotSchema = z.strictObject({
 	generatedAt: timestampSchema,
-	/** 读者的留言与友链申请交到 origin，只收从 readerOrigin 的页面来的；没有开放投稿时是 null。 */
-	submissions: z.strictObject({ origin: originSchema, readerOrigin: originSchema }).nullable(),
+	/** 读者的留言与友链申请交到 url 这台 CMS，只收从 readerOrigin 的页面来的；没有开放投稿时是 null。 */
+	submissions: z
+		.strictObject({
+			url: z.string().refine((value) => cmsUrl(value) === value),
+			readerOrigin: originSchema,
+		})
+		.nullable(),
 	site: siteSettingsSchema,
 	posts: z.array(postSchema.extend({ comments: z.array(publicCommentSchema) })),
 	guestbookComments: z.array(publicCommentSchema),

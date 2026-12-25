@@ -11,8 +11,8 @@ export const test = base.extend<{ admin: Page }>({
 	baseURL: environment.site,
 	/** 登录好的后台。 */
 	admin: async ({ browser }, use) => {
-		const page = await browser.newPage({ baseURL: environment.cms });
-		await page.goto('/');
+		const page = await browser.newPage({ baseURL: `${environment.cms}/` });
+		await page.goto('');
 		await page.getByLabel('管理密码').fill(environment.password);
 		await page.getByRole('button', { name: '进入' }).click();
 		await expect(page.getByRole('link', { name: '新建文章' })).toBeVisible();

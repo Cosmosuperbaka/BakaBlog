@@ -3,6 +3,7 @@ import type { z } from 'zod';
 import {
 	activityListQuerySchema,
 	buildPath,
+	cmsUrl,
 	commentBatchStatusSchema,
 	contentPreconditionSchema,
 	exportSnapshotSchema,
@@ -94,6 +95,24 @@ describe('路由', () => {
 	it('方法加路径不重复', () => {
 		const keys = Object.values(routes).map((r) => `${r.method} ${r.path}`);
 		expect(new Set(keys).size).toBe(keys.length);
+	});
+
+	it.each([
+		['https://cms.example.com', 'https://cms.example.com'],
+		['https://www.example.com/cms/', 'https://www.example.com/cms'],
+		['http://localhost:3000/a/b-c', 'http://localhost:3000/a/b-c'],
+		['cms.example.com', null],
+		['ftp://example.com', null],
+		['https://name:pass@example.com', null],
+		['https://example.com/cms?a=1', null],
+		['https://example.com/cms#a', null],
+		// 路由和页面里都直接拼这段路径，带特殊写法的不收。
+		['https://example.com/:id', null],
+		['https://example.com/*', null],
+		['https://example.com/a//b', null],
+		['https://example.com/后台', null],
+	])('CMS 的地址 %j 统一成 %j', (value, result) => {
+		expect(cmsUrl(value)).toBe(result);
 	});
 });
 

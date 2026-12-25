@@ -1,12 +1,13 @@
 <script lang="ts">
 import { MCP_PATH, mcpTools } from '@bakablog/contract';
+import { at } from '../../lib/base.ts';
 import CopyButton from '../ui/CopyButton.svelte';
 import Panel from '../ui/Panel.svelte';
 import { scopeInfo } from './scopes.ts';
 
-/** MCP 的接入说明：地址由页面所在的同源地址拼出。token 是刚创建、还显示着的那一枚，平时写成占位符。 */
+/** MCP 的接入说明：地址由这个页面自己的地址拼出。token 是刚创建、还显示着的那一枚，平时写成占位符。 */
 let { token }: { token: string | undefined } = $props();
-const endpoint = `${location.origin}${MCP_PATH}`;
+const endpoint = location.origin + at(MCP_PATH);
 const header = $derived(`Bearer ${token ?? '<令牌>'}`);
 const command = $derived(
 	`claude mcp add --transport http bakablog ${endpoint} --header "Authorization: ${header}"`,

@@ -2,6 +2,7 @@
 import type { MediaRef } from '@bakablog/contract';
 import ImagePlus from '@lucide/svelte/icons/image-plus';
 import { onMount } from 'svelte';
+import { imageUrl } from '../lib/base.ts';
 import { mediaIndex } from '../lib/media-index.svelte.ts';
 import MediaPicker from './media/MediaPicker.svelte';
 import Button from './ui/Button.svelte';
@@ -49,7 +50,7 @@ onMount(() => {
 			onclick={() => (picking = true)}
 		>
 			{#if media}
-				{#key media.path}<img class="appear" src={media.path} alt="" width={media.width} height={media.height} {@attach develop} />{/key}
+				{#key media.path}<img class="appear" src={imageUrl(media.path)} alt="" width={media.width} height={media.height} {@attach develop} />{/key}
 			{:else if value}
 				<span class="missing">找不到这张图</span>
 			{:else}

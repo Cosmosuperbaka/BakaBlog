@@ -1,4 +1,5 @@
 import { webUrl } from '@bakablog/markdown/address';
+import { imageUrl } from '../lib/base.ts';
 
 /** 链接地址的补全、校验与打开：链接框、粘贴、编辑面与预览都用这一份。 */
 
@@ -23,7 +24,7 @@ export function linkProblem(url: string) {
 /** 在新标签里打开时用的网址。站内页面在前台；页内锚点、邮箱，或还不知道前台在哪时没有。 */
 export function linkTarget(url: string, readerOrigin: string | null) {
 	// 媒体后台自己就有，还没构建到前台的也看得到。
-	if (url.startsWith('/media/')) return url;
+	if (url.startsWith('/media/')) return imageUrl(url);
 	if (/^\/(?![/\\])/.test(url)) return readerOrigin && readerOrigin + url;
 	return /^(?:https?:|\/\/)/i.test(url) ? (webUrl(url)?.href ?? null) : null;
 }

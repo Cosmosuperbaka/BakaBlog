@@ -29,7 +29,8 @@ export interface Dependencies {
 		hookToken?: string;
 		hookBody?: string;
 		passwordHash: string;
-		origin: string;
+		/** 浏览器里打开后台用的地址，可以带一段路径，写法见契约的 cmsUrl。 */
+		url: string;
 		production: boolean;
 		maxUploadBytes?: number;
 	};

@@ -74,7 +74,7 @@ it('Node HTTP 适配器提供真实连接地址，未配置前台来源时关闭
 it('构建快照告诉前台投稿交到哪里、只收哪个前台来的，没有开放时是空的', async () => {
 	const f = await fixture();
 	await f.login();
-	expect((await snapshot(f)).submissions).toEqual({ origin, readerOrigin });
+	expect((await snapshot(f)).submissions).toEqual({ url: origin, readerOrigin });
 	const closed = await fixture({ readerOrigin: '' });
 	await closed.login();
 	expect((await snapshot(closed)).submissions).toBeNull();

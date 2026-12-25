@@ -39,5 +39,5 @@ RUN install -d -o node -g node "$CMS_DATA_DIR"
 VOLUME ["/var/lib/bakablog"]
 USER node
 EXPOSE 3000
-HEALTHCHECK CMD ["node", "--input-type=module", "-e", "const response = await fetch('http://127.0.0.1:' + (process.env.PORT ?? 3000) + '/api/auth/session', { signal: AbortSignal.timeout(3000) }); if (!response.ok) process.exitCode = 1; await response.body?.cancel();"]
+HEALTHCHECK CMD ["node", "--input-type=module", "-e", "const { PORT, CMS_URL } = process.env; const base = new URL(CMS_URL || 'http://localhost').pathname.replace(/[/]$/, ''); const response = await fetch('http://127.0.0.1:' + (PORT || 3000) + base + '/api/auth/session', { signal: AbortSignal.timeout(3000) }); if (!response.ok) process.exitCode = 1; await response.body?.cancel();"]
 CMD ["node", "apps/cms/server/src/main.ts"]

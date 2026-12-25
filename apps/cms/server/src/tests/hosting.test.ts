@@ -3,23 +3,34 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { type AddressInfo, connect } from 'node:net';
 import { join } from 'node:path';
+import { exportSnapshotSchema } from '@bakablog/contract';
 import { serve } from '@hono/node-server';
 import { expect, it, vi } from 'vitest';
 import { createApp } from '../app.ts';
 import { configuration } from '../config.ts';
 import { shutdown } from '../shutdown.ts';
-import { failure, fixture, origin } from './fixture.ts';
+import { failure, fixture, origin, readerOrigin, success } from './fixture.ts';
 
-it('管理页面回退、缓存、安全响应头和保留路径', async () => {
-	const f = await fixture();
+/** 装上一份管理界面：入口页里写的是相对地址，和构建出来的一样。 */
+async function hosted(url: string) {
+	const f = await fixture({ url });
 	const dir = join(f.mediaDir, 'admin');
 	mkdirSync(dir);
-	writeFileSync(join(dir, 'index.html'), '管理页面');
+	writeFileSync(
+		join(dir, 'index.html'),
+		'<html lang="zh-CN"><link href="./icon.png"><script src="./app-Qwer1234.js"></script>',
+	);
 	writeFileSync(join(dir, 'app-Qwer1234.js'), 'void 0');
-	const app = createApp({ ...f.deps, config: { ...f.deps.config, staticDir: dir } });
+	return { ...f, app: createApp({ ...f.deps, config: { ...f.deps.config, staticDir: dir } }) };
+}
+
+it('管理页面回退、缓存、安全响应头和保留路径', async () => {
+	const { app } = await hosted('https://example.com');
 	for (const url of ['/', '/index.html', '/posts/edit/1']) {
 		const res = await app.request(url);
-		expect(await res.text()).toBe('管理页面');
+		expect(await res.text()).toBe(
+			'<html data-base="" lang="zh-CN"><link href="/icon.png"><script src="/app-Qwer1234.js"></script>',
+		);
 		expect(res.headers.get('Cache-Control')).toBe('no-store');
 		expect(res.headers.get('Content-Security-Policy')).toContain("script-src 'self'");
 	}
@@ -37,8 +48,53 @@ it('管理页面回退、缓存、安全响应头和保留路径', async () => {
 		await failure(app.request(path), 404, 'not_found');
 	await failure(app.request('/..%2fprivate'), 400, 'invalid_input');
 	await failure(app.request('/..%5cprivate'), 400, 'invalid_input');
-	await failure(f.app.request('/posts/edit/1'), 404, 'not_found');
+	await failure((await fixture()).app.request('/posts/edit/1'), 404, 'not_found');
 });
+
+it('放在一段路径下时，页面、接口、图片和 MCP 都从那里开始，别的路径一概没有', async () => {
+	const { app, request, login, token } = await hosted('https://example.com/cms');
+	for (const path of ['/cms', '/cms/', '/cms/posts/edit/1'])
+		expect(await (await app.request(path)).text()).toBe(
+			'<html data-base="/cms" lang="zh-CN"><link href="/cms/icon.png"><script src="/cms/app-Qwer1234.js"></script>',
+		);
+	expect(await (await app.request('/cms/app-Qwer1234.js')).text()).toBe('void 0');
+	expect((await app.request('/cms/api/auth/session')).status).toBe(200);
+	for (const path of [
+		'/',
+		'/cmsx',
+		'/posts/edit/1',
+		'/app-Qwer1234.js',
+		'/api/auth/session',
+		'/mcp',
+		'/cms/api/missing',
+		'/cms/media/missing',
+		'/cms/.well-known/oauth-protected-resource',
+	])
+		await failure(app.request(path), 404, 'not_found');
+	await failure(app.request('/cms/..%2fprivate'), 400, 'invalid_input');
+	// 会话的 Cookie 照旧带 __Host- 前缀，只能写根路径。
+	expect(await login()).toMatch(/^__Host-bakablog=.*Path=\/;/);
+	const { token: secret } = await token(['site:build', 'media:write', 'content:read']);
+	const auth = `Bearer ${secret}`;
+	const { submissions } = await success(exportSnapshotSchema, request('exportSnapshot', { auth }));
+	expect(submissions).toEqual({ url: 'https://example.com/cms', readerOrigin });
+	const upload = await app.request('/cms/mcp', {
+		method: 'POST',
+		headers: {
+			Authorization: auth,
+			Accept: 'application/json, text/event-stream',
+			'Content-Type': 'application/json',
+		},
+		body: JSON.stringify({
+			jsonrpc: '2.0',
+			id: 1,
+			method: 'tools/call',
+			params: { name: 'request_upload', arguments: {} },
+		}),
+	});
+	expect(await upload.text()).toContain('https://example.com/cms/api/');
+});
+
 it('内部异常记录请求方法、路由与栈位置，响应不泄露细节', async () => {
 	const error = vi.fn();
 	const f = await fixture({}, { logger: { error } });
@@ -55,20 +111,23 @@ it('内部异常记录请求方法、路由与栈位置，响应不泄露细节'
 
 it('启动配置写错时说清楚是哪一项，不把钩子地址写进错误里', () => {
 	const base = { CMS_PASSWORD_HASH: '散列' };
-	const live = { ...base, NODE_ENV: 'production', CMS_ORIGIN: 'https://cms.example.com' };
+	const live = { ...base, NODE_ENV: 'production', CMS_URL: 'https://cms.example.com' };
 	const reader = { ...live, CMS_READER_ORIGIN: 'https://example.com' };
 	expect(configuration(base, 3000)).toMatchObject({
-		origin: 'http://localhost:3000',
+		url: 'http://localhost:3000',
 		trustedProxyHops: 0,
 		commentLimit10m: 3,
 		production: false,
 		hookOrigins: [],
 	});
 	// 环境变量里留空等于没填。
-	expect(configuration({ ...base, CMS_COMMENT_LIMIT_DAY: '', CMS_ORIGIN: '' }, 80)).toMatchObject({
-		origin: 'http://localhost:80',
+	expect(configuration({ ...base, CMS_COMMENT_LIMIT_DAY: '', CMS_URL: '' }, 8080)).toMatchObject({
+		url: 'http://localhost:8080',
 		commentLimitDay: 20,
 	});
+	expect(configuration({ ...live, CMS_URL: 'https://www.example.com/cms/' }, 80).url).toBe(
+		'https://www.example.com/cms',
+	);
 	const hooks = 'https://a.example.com, https://b.example.com:8443';
 	expect(
 		configuration({ ...reader, CMS_TRUSTED_PROXY_HOPS: '1', CMS_DEPLOY_HOOK_ORIGINS: hooks }, 80),
@@ -83,7 +142,10 @@ it('启动配置写错时说清楚是哪一项，不把钩子地址写进错误�
 	});
 	for (const [env, message] of [
 		[{}, 'CMS_PASSWORD_HASH'],
-		[{ ...base, NODE_ENV: 'production' }, 'CMS_ORIGIN'],
+		[{ ...base, NODE_ENV: 'production' }, 'CMS_URL'],
+		[{ ...live, CMS_URL: 'cms.example.com' }, 'CMS_URL 不是后台的地址'],
+		[{ ...live, CMS_URL: 'https://name:secret@cms.example.com' }, 'CMS_URL 不是后台的地址'],
+		[{ ...live, CMS_URL: 'http://cms.example.com' }, 'CMS_URL 要用 https'],
 		[reader, 'CMS_TRUSTED_PROXY_HOPS'],
 		[{ ...reader, CMS_TRUSTED_PROXY_HOPS: '0' }, 'CMS_TRUSTED_PROXY_HOPS'],
 		[{ ...reader, CMS_TRUSTED_PROXY_HOPS: '一层' }, 'CMS_TRUSTED_PROXY_HOPS'],

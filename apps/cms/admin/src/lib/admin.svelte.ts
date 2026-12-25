@@ -1,28 +1,30 @@
 import { createClient, type Transport } from './api.ts';
+import { at } from './base.ts';
 import { hasUnsaved, leaveMessage } from './leave-guard.svelte.ts';
 import { deployments, overview } from './operations.svelte.ts';
 import { postEditor } from './post-editor.svelte.ts';
 import { Task } from './state.svelte.ts';
 import { readTrail, writeTrail } from './trail.ts';
 
+/** 各页在浏览器里的路径，已经带上后台所在的那一段。 */
 export const paths = {
-	posts: '/',
-	trash: '/trash',
-	friends: '/friends',
-	comments: '/comments',
-	about: '/about',
-	visits: '/visits',
-	site: '/settings',
-	library: '/settings/media',
-	tokens: '/settings/tokens',
-	guide: '/settings/guide',
-	deploy: '/settings/deploy',
-	activity: '/settings/activity',
-	backup: '/settings/backup',
-	login: '/login',
+	posts: at('/'),
+	trash: at('/trash'),
+	friends: at('/friends'),
+	comments: at('/comments'),
+	about: at('/about'),
+	visits: at('/visits'),
+	site: at('/settings'),
+	library: at('/settings/media'),
+	tokens: at('/settings/tokens'),
+	guide: at('/settings/guide'),
+	deploy: at('/settings/deploy'),
+	activity: at('/settings/activity'),
+	backup: at('/settings/backup'),
+	login: at('/login'),
 };
 
-export const editPath = (id: string | null) => `/posts/${id ? encodeURIComponent(id) : 'new'}`;
+export const editPath = (id: string | null) => at(`/posts/${id ? encodeURIComponent(id) : 'new'}`);
 export const revisionPath = (id: string, revisionId?: string) =>
 	`${editPath(id)}/revisions${revisionId ? `/${encodeURIComponent(revisionId)}` : ''}`;
 
@@ -31,12 +33,15 @@ type Route = {
 	id?: string;
 	revisionId?: string;
 };
+const trim = (path: string) => path.replace(/\/+$/, '');
+const articles = at('/posts/');
 export function match(path: string): Route {
-	const clean = path.replace(/\/+$/, '') || '/';
+	const clean = trim(path);
 	for (const page of Object.keys(paths) as (keyof typeof paths)[]) {
-		if (clean === paths[page]) return { page };
+		if (clean === trim(paths[page])) return { page };
 	}
-	const parts = /^\/posts\/([^/]+)(?:\/(revisions)(?:\/([^/]+))?)?$/.exec(clean);
+	const article = clean.startsWith(articles) ? clean.slice(articles.length) : '';
+	const parts = /^([^/]+)(?:\/(revisions)(?:\/([^/]+))?)?$/.exec(article);
 	if (parts?.[1]) {
 		try {
 			const id = decodeURIComponent(parts[1]);
@@ -107,8 +112,11 @@ export function createAdmin(browser: Window, transport?: Transport) {
 		if (route.page === 'login') {
 			const next = new URLSearchParams(location.search).get('next');
 			const target = next && /^\/(?![\\/])/.test(next) ? new URL(next, location.origin) : null;
+			// 只回后台自己的页面：同一个域名下可能还有前台。
 			replace(
-				target && target.origin === location.origin && match(target.pathname).page !== 'login'
+				target?.origin === location.origin &&
+					target.pathname.startsWith(paths.posts) &&
+					match(target.pathname).page !== 'login'
 					? target.pathname + target.search + target.hash
 					: paths.posts,
 			);

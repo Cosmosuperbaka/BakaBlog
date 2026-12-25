@@ -17,9 +17,11 @@ import {
 } from '@bakablog/contract';
 import { buildFetch } from '@bakablog/design/build-fetch';
 import { buildFixture } from '../fixtures/build.ts';
+import { configuredCms } from './cms.ts';
 
-const { CMS_URL, CMS_TOKEN } = process.env;
-if (!CMS_URL || !CMS_TOKEN) throw new Error('需要 CMS_URL 与 CMS_TOKEN');
+const cms = configuredCms();
+const { CMS_TOKEN } = process.env;
+if (!cms || !CMS_TOKEN) throw new Error('需要 CMS_URL 与 CMS_TOKEN');
 
 interface Options {
 	params?: Record<string, string>;
@@ -27,7 +29,7 @@ interface Options {
 	form?: FormData;
 }
 function send(name: RouteName, options: Options = {}) {
-	return buildFetch(new URL(buildPath(name, options.params), CMS_URL), {
+	return buildFetch(cms + buildPath(name, options.params), {
 		method: routes[name].method,
 		headers: {
 			Authorization: `Bearer ${CMS_TOKEN}`,

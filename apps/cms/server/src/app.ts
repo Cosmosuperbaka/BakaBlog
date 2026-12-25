@@ -82,7 +82,9 @@ export function createApp(deps: Dependencies) {
 	const visitors = visits(deps, store, auth, cms);
 	const jobs = maintenance(deps, cms, deploy);
 	jobs.run();
-	const app = new Hono();
+	/** 后台在域名下的哪段路径里；独占域名时是空的。 */
+	const base = new URL(deps.config.url).pathname.replace(/\/$/, '');
+	const app = new Hono().basePath(base);
 
 	function endpoint<T>(
 		decode: Decoder<T>,
@@ -380,8 +382,8 @@ export function createApp(deps: Dependencies) {
 			(days, { author }) => visitors.clear(days, author),
 		),
 		exportSnapshot: endpoint(empty, contract.exportSnapshotSchema, () => {
-			const { origin, readerOrigin } = deps.config;
-			return { ...cms.snapshot(), submissions: readerOrigin ? { origin, readerOrigin } : null };
+			const { url, readerOrigin } = deps.config;
+			return { ...cms.snapshot(), submissions: readerOrigin ? { url, readerOrigin } : null };
 		}),
 		deploySettingsGet: endpoint(empty, contract.deploySettingsSchema, () => deploy.settings()),
 		deploySettingsUpdate: endpoint(
@@ -441,7 +443,7 @@ export function createApp(deps: Dependencies) {
 		});
 	}
 	app.all(contract.MCP_PATH, mcpEndpoint(deps, auth, store, cms, media, tickets, deploy, visitors));
-	if (deps.config.staticDir) app.get('*', adminFiles(deps.config.staticDir));
+	if (deps.config.staticDir) app.get('*', adminFiles(deps.config.staticDir, base));
 	app.notFound(() => missing());
 	app.onError((error, c) => {
 		if (!(error instanceof ApiError)) report(deps, error, c.req.method, routePath(c));

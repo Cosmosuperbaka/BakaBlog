@@ -46,6 +46,7 @@ export function authentication(deps: Dependencies) {
 	const cookie = config.production ? '__Host-bakablog' : 'bakablog';
 	const deviceCookie = `${cookie}-device`;
 	const cookieOptions = {
+		// 后台放在一段路径下时也写根路径：带 __Host- 前缀的只能这样，换来的是别的子域名冒充不了。
 		path: '/',
 		httpOnly: true,
 		sameSite: 'Lax' as const,
@@ -54,12 +55,7 @@ export function authentication(deps: Dependencies) {
 	/** 会话与设备的摘要掺进口令散列：换了口令，或重新生成一次散列，各处都要重新登录。 */
 	const sealed = (value: string) =>
 		createHmac('sha256', config.passwordHash).update(value).digest('hex');
-	const origin = new URL(config.origin).origin;
-	if (
-		!['http:', 'https:'].includes(new URL(config.origin).protocol) ||
-		(config.production && !origin.startsWith('https://'))
-	)
-		throw new Error('管理界面来源配置有误');
+	const { origin } = new URL(config.url);
 
 	function session(c: Context): Identity {
 		const value = getCookie(c, cookie);

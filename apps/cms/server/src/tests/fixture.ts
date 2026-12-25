@@ -52,7 +52,7 @@ export async function fixture(
 		now: () => new Date(time),
 		config: {
 			passwordHash: await hash,
-			origin,
+			url: origin,
 			readerOrigin,
 			commentHashKey,
 			production: true,
@@ -112,7 +112,8 @@ export async function fixture(
 			init.body = JSON.stringify(versioned(name, options.data));
 		}
 		if (options.form) init.body = options.form;
-		return app.request(contract.buildPath(name, options.params) + (options.query ?? ''), init, {
+		const { pathname } = new URL(deps.config.url + contract.buildPath(name, options.params));
+		return app.request(pathname + (options.query ?? ''), init, {
 			incoming: { socket: { remoteAddress: options.peer ?? '192.0.2.1' } },
 		});
 	}

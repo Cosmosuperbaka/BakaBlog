@@ -1,5 +1,6 @@
 import * as contract from '@bakablog/contract';
 import { z } from 'zod';
+import { at } from './base.ts';
 
 type Code = contract.ErrorCode | 'network' | 'cancelled' | 'invalid_response';
 export class ApiError extends Error {
@@ -99,7 +100,7 @@ export function createClient(options: { fetch?: Transport; onExpired?: () => voi
 		for (const [key, value] of Object.entries(opts.query ?? {})) {
 			if (value !== undefined) query.set(key, String(value));
 		}
-		const path = contract.buildPath(name, opts.params) + (query.size ? `?${query}` : '');
+		const path = at(contract.buildPath(name, opts.params)) + (query.size ? `?${query}` : '');
 		const init: RequestInit = { method, credentials: 'same-origin', ...opts.init };
 		try {
 			init.signal?.throwIfAborted();

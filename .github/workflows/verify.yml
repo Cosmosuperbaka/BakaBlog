@@ -60,14 +60,15 @@ jobs:
         with:
           persist-credentials: false
       - run: docker build --file apps/cms/Dockerfile --tag bakablog-cms .
-      # 构建成功不等于能用：起一个，等它应答，再确认管理界面在里面。
+      # 构建成功不等于能用：起一个，等它应答，再确认管理界面在里面，镜像自己的健康检查也认它。
       - name: 启动并应答
         run: |
           docker run --detach --name cms --publish 3000:3000 \
-            --env CMS_ORIGIN=https://cms.example.com \
+            --env CMS_URL=https://www.example.com/cms \
             --env "CMS_PASSWORD_HASH=scrypt:32768:8:3:$(printf '0%.0s' {1..32}):$(printf '0%.0s' {1..128})" \
             bakablog-cms
-          curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 1 http://localhost:3000/api/auth/session
-          curl --fail --silent --show-error http://localhost:3000/ | grep --quiet '<script'
+          curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 1 http://localhost:3000/cms/api/auth/session
+          curl --fail --silent --show-error http://localhost:3000/cms/ | grep --quiet '<script src="/cms/'
+          timeout 90 sh -c 'until [ "$(docker inspect --format "{{.State.Health.Status}}" cms)" = healthy ]; do sleep 1; done'
       - run: docker logs cms
         if: always()

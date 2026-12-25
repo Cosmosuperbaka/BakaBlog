@@ -1,3 +1,4 @@
+import { cmsUrl } from '@bakablog/contract';
 import type { Dependencies } from './deps.ts';
 
 function isJson(value: string) {
@@ -13,7 +14,13 @@ function isJson(value: string) {
 export function configuration(env: NodeJS.ProcessEnv, port: number): Dependencies['config'] {
 	const production = env.NODE_ENV === 'production';
 	if (!env.CMS_PASSWORD_HASH) throw new Error('请配置管理员密码哈希 CMS_PASSWORD_HASH');
-	if (production && !env.CMS_ORIGIN) throw new Error('生产环境请配置管理界面来源 CMS_ORIGIN');
+	if (production && !env.CMS_URL) throw new Error('生产环境请在 CMS_URL 填写后台的地址');
+	const url = cmsUrl(env.CMS_URL || `http://localhost:${port}`);
+	if (!url)
+		throw new Error(
+			'CMS_URL 不是后台的地址，要写成 https://cms.example.com 或 https://www.example.com/cms 这样',
+		);
+	if (production && !url.startsWith('https:')) throw new Error('CMS_URL 要用 https');
 	const trustedProxyHops = Number(env.CMS_TRUSTED_PROXY_HOPS || 0);
 	// 生产环境前面总有一层终止 HTTPS 的代理。漏填时所有读者共用一份投稿额度，也会被当成同一个来源处理。
 	if (production && env.CMS_READER_ORIGIN && !(trustedProxyHops >= 1))
@@ -44,7 +51,7 @@ export function configuration(env: NodeJS.ProcessEnv, port: number): Dependencie
 		commentLimitDay: Number(env.CMS_COMMENT_LIMIT_DAY || 20),
 		commentPendingLimit: Number(env.CMS_COMMENT_PENDING_LIMIT || 500),
 		passwordHash: env.CMS_PASSWORD_HASH,
-		origin: env.CMS_ORIGIN || `http://localhost:${port}`,
+		url,
 		production,
 		hookOrigins,
 		...(hookToken && { hookToken }),

@@ -3,6 +3,7 @@ import type { Media, MediaUsage } from '@bakablog/contract';
 import ExternalLink from '@lucide/svelte/icons/external-link';
 import Trash2 from '@lucide/svelte/icons/trash-2';
 import { editPath, paths, revisionPath } from '../../lib/admin.svelte.ts';
+import { imageUrl } from '../../lib/base.ts';
 import type { mediaLibrary } from '../../lib/media.svelte.ts';
 import Feedback from '../Feedback.svelte';
 import { bytes, fullTime, when } from '../time.ts';
@@ -54,8 +55,8 @@ async function remove() {
 </script>
 
 <div class="detail">
-	<a class="preview" href={item.path} target="_blank" rel="noreferrer" title="在新标签页打开原图">
-		<img src={item.path} alt={item.filename} width={item.width} height={item.height} {@attach develop} />
+	<a class="preview" href={imageUrl(item.path)} target="_blank" rel="noreferrer" title="在新标签页打开原图">
+		<img src={imageUrl(item.path)} alt={item.filename} width={item.width} height={item.height} {@attach develop} />
 	</a>
 	<h3 class="name">{item.filename}</h3>
 	<dl class="facts">
@@ -67,7 +68,7 @@ async function remove() {
 	<div class="path">
 		<code>{item.path}</code>
 		<CopyButton variant="ghost" text={item.path} label="复制路径" bare />
-		<Button variant="ghost" size="sm" icon={ExternalLink} label="打开原图" href={item.path} target="_blank" rel="noreferrer" />
+		<Button variant="ghost" size="sm" icon={ExternalLink} label="打开原图" href={imageUrl(item.path)} target="_blank" rel="noreferrer" />
 	</div>
 
 	<section class="refs" aria-label="引用">

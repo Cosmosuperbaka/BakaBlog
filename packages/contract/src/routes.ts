@@ -148,6 +148,17 @@ export const MCP_PATH = '/mcp';
 /** 备份的响应头：有几个媒体文件在服务器上找不到或不完整，没能打进压缩包。 */
 export const MISSING_MEDIA_HEADER = 'X-Missing-Media';
 
+/**
+ * CMS 的地址。可以独占一个域名，也可以和前台共用域名、放在一段路径下，例如 `https://www.example.com/cms`。
+ * 统一成结尾不带斜杠的写法，后面直接接 buildPath 给的路径；不能用的是 null。
+ */
+export function cmsUrl(value: string): string | null {
+	const url = URL.parse(value);
+	if (!url || !/^https?:$/.test(url.protocol) || url.username || url.password) return null;
+	const path = url.pathname.replace(/\/+$/, '');
+	return url.search || url.hash || !/^(?:\/[\w.~-]+)*$/.test(path) ? null : url.origin + path;
+}
+
 /** 把 `:param` 占位符替换成实际值，生成请求路径。 */
 export function buildPath(name: RouteName, params: Record<string, string> = {}): string {
 	return routes[name].path.replace(/:([A-Za-z]+)/g, (_, key: string) => {

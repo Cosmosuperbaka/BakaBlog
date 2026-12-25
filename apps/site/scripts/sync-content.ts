@@ -9,6 +9,7 @@ import { prepareContent } from '../src/data/render.ts';
 import { urls } from '../src/data/urls.ts';
 import { createData } from '../src/data/views.ts';
 import { publishAvatars } from './avatars.ts';
+import { configuredCms } from './cms.ts';
 import { cache, output, save } from './files.ts';
 import { publishImages } from './images.ts';
 import { publishCards } from './share.ts';
@@ -20,7 +21,7 @@ const reasons: Record<number, string> = {
 
 async function fromCms(base: string, token?: string) {
 	if (!token) throw new Error('配置了 CMS_URL 时还需要 CMS_TOKEN，用只带「构建前台」权限的令牌');
-	const response = await buildFetch(new URL(buildPath('exportSnapshot'), base), {
+	const response = await buildFetch(base + buildPath('exportSnapshot'), {
 		headers: { Authorization: `Bearer ${token}` },
 	});
 	if (!response.ok)
@@ -28,17 +29,16 @@ async function fromCms(base: string, token?: string) {
 	return exportSnapshotSchema.parse(await response.json());
 }
 
-const { CMS_URL, CMS_TOKEN, SITE_URL } = process.env;
-const snapshot = CMS_URL
-	? await fromCms(CMS_URL, CMS_TOKEN)
-	: await buildFixture(join(cache, 'examples'));
+const cms = configuredCms();
+const { CMS_TOKEN, SITE_URL } = process.env;
+const snapshot = cms ? await fromCms(cms, CMS_TOKEN) : await buildFixture(join(cache, 'examples'));
 await save(join(cache, 'snapshot.json'), JSON.stringify(snapshot));
 rmSync(output, { recursive: true, force: true });
 for (const path of [urls.icon, urls.touchIcon])
 	await save(join(output, path), readFileSync(join(import.meta.dirname, '../public', path)));
 const tokens = readFileSync(new URL(import.meta.resolve('@bakablog/design/tokens.css')), 'utf8');
 await save(join(output, urls.tokens), tokens);
-const records = await publishImages(snapshot, CMS_URL);
+const records = await publishImages(snapshot, cms);
 const content = await prepareContent(
 	snapshot,
 	records,
@@ -56,5 +56,5 @@ const data = createData(content);
 for (const [path, text] of publications(data)) await save(join(output, path), text);
 await publishCards(data);
 console.log(
-	`已同步${CMS_URL ? '站点' : '示例'}：${data.posts.length} 篇文章，${records.length} 个媒体`,
+	`已同步${cms ? '站点' : '示例'}：${data.posts.length} 篇文章，${records.length} 个媒体`,
 );

@@ -245,8 +245,8 @@ it('回复按父楼归入，无父楼的回复不展示，站主身份不丢失'
 it('CMS 收这个前台的投稿、站点与单篇开关都打开时才能提交', async () => {
 	expect(data.post('sea').discussion).toMatchObject({ enabled: true, endpoint: null });
 	expect(data.friendApply).toEqual({ enabled: true, endpoint: null });
-	const cms = 'https://cms.example.com';
-	const submissions = { origin: cms, readerOrigin: origin };
+	const cms = 'https://example.com/cms';
+	const submissions = { url: cms, readerOrigin: origin };
 	const open = createData({ ...content, submissions });
 	expect(open.guestbook.endpoint).toBe(cms + buildPath('commentSubmit'));
 	expect(open.post('sea').discussion.endpoint).toBe(cms + buildPath('commentSubmit'));
@@ -269,8 +269,8 @@ it('CMS 收这个前台的投稿、站点与单篇开关都打开时才能提交
 });
 
 it('设置开着、CMS 也收这个前台时才统计，每一页都知道自己算哪一页', () => {
-	const cms = 'https://cms.example.com';
-	const submissions = { origin: cms, readerOrigin: origin };
+	const cms = 'https://example.com/cms';
+	const submissions = { url: cms, readerOrigin: origin };
 	expect(data.visits).toBeNull();
 	expect(createData({ ...content, submissions }).visits).toEqual({
 		start: `${cms}/api/public/visits`,

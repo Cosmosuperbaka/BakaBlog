@@ -51,11 +51,26 @@ location / {
 
 只有这一层时，`CMS_TRUSTED_PROXY_HOPS` 填 1。`X-Forwarded-For` 要像这样写成实际连过来的地址，不要相信对方自己带的。
 
+### 和前台共用一个域名
+
+后台可以不单独占一个域名，放到前台的域名下面，例如 `https://www.example.com/cms`。把 `CMS_URL` 写成这个地址，让 `/cms` 和 `/cms/` 开头的请求原样转给 CMS，路径不要去掉，其余的归前台：
+
+```nginx
+location ~ ^/cms(/|$) {
+    proxy_pass http://127.0.0.1:3000;
+    # 其余几行同上
+}
+```
+
+前台放在 CDN 或边缘平台上时，在那边按同样的路径分流，让后台的请求回源。注意平台有没有缓存这些响应，有没有删掉 `Set-Cookie`；删掉了就登录不上。
+
+共用域名以后，前台页面里的脚本用得上你在后台的登录状态，所以不要往前台里加第三方的脚本。
+
 ### 环境变量
 
 全部变量见 [`apps/cms/server/.env.example`](../apps/cms/server/.env.example)，约束与取舍见[服务端说明](../apps/cms/server/README.md)。要点：
 
-- `CMS_ORIGIN` 填浏览器里访问后台的那个 HTTPS 地址。
+- `CMS_URL` 填浏览器里打开后台用的那个 HTTPS 地址，和前台共用域名时带上路径。
 - `CMS_PASSWORD_HASH` 填上面生成的哈希，密码至少 12 个字符。
 - 部署钩子的来源要先写进 `CMS_DEPLOY_HOOK_ORIGINS`，之后才能在后台填钩子地址。
 - 要收读者的留言、友链申请和访问数，就配上 `CMS_READER_ORIGIN`（和前台的 `SITE_URL` 是同一个来源）、`CMS_COMMENT_HASH_KEY` 与 `CMS_TRUSTED_PROXY_HOPS`，前台下次构建时自己接上。
@@ -107,6 +122,13 @@ location / {
 
 2. 在 GitHub 仓库的设置里新建环境 `production`，只允许 `master` 分支使用，填上三个机密：`ESA_ACCESS_KEY_ID`、`ESA_ACCESS_KEY_SECRET` 和上面说的 `CMS_TOKEN`。再在仓库的变量里填 `SITE_URL`、`CMS_URL`，以及 `ESA_PROJECT`：它是 Pages 项目的名字，平台上没有时会自动新建。
 3. 到 Actions 页手动跑一次「部署前台」。成功后在 ESA 控制台给这个项目绑定域名，按提示加上解析。
+
+   后台也在这个域名下的，不要绑定整个域名：先加一条指向 CMS 服务器的记录，再给项目加一条函数路由，把后台的路径排除在外，没有命中的请求就会回源：
+
+   ```text
+   (http.host eq "www.example.com" and http.request.uri.path ne "/cms" and (not starts_with(http.request.uri.path, "/cms/")))
+   ```
+
 4. 让 CMS 发布以后来触发：在 GitHub 新建一枚 fine-grained token，只选这个仓库，只给 Actions 的读写权限。然后配置 CMS：
 
    ```sh

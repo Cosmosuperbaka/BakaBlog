@@ -5,7 +5,7 @@ import { expect, rebuild, test } from './stage.ts';
 
 /** 在后台建一枚令牌，抄下只显示一次的那串值。 */
 async function newToken(admin: Page, name: string, scopes: string[]) {
-	await admin.goto('/settings/tokens');
+	await admin.goto('settings/tokens');
 	await admin.getByRole('button', { name: '新建令牌' }).first().click();
 	await admin.getByLabel('名称').fill(name);
 	for (const scope of scopes) await admin.getByRole('checkbox', { name: scope }).check();
@@ -40,7 +40,7 @@ test('写一篇发出去，读者来留言，放行后大家都看得到', async
 	await page.getByRole('button', { name: '提交' }).click();
 	await expect(page.getByText('收到了。我看过之后，它就会出现在这里。')).toBeVisible();
 
-	await admin.goto('/comments');
+	await admin.goto('comments');
 	const comment = admin.getByRole('listitem', { name: '路过的人的留言' });
 	await expect(comment).toContainText(words);
 	await comment.getByRole('button', { name: '通过' }).click();
@@ -59,7 +59,7 @@ test('读者申请友链，通过后出现在友链页', async ({ admin, page })
 	await page.getByRole('button', { name: '提交申请' }).click();
 	await expect(page.getByText('申请收到了，我看过后就加上。')).toBeVisible();
 
-	await admin.goto('/friends');
+	await admin.goto('friends');
 	const application = admin.getByRole('article').filter({ hasText: '海边小屋' });
 	await application.getByRole('button', { name: '通过' }).click();
 	await expect(application).toHaveCount(0);
@@ -87,7 +87,7 @@ test('照后台给的配置接上 Agent，它写的草稿等站主来发', async
 	expect(isError).toBeFalsy();
 	await agent.close();
 
-	await admin.goto('/');
+	await admin.goto('');
 	const row = admin.getByRole('row', { name: '窗外的梧桐' });
 	await expect(row).toContainText('草稿');
 	await expect(row).toContainText('Agent');
