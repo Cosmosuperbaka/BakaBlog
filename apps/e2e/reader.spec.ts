@@ -56,10 +56,13 @@ test('读到一半刷新，直接停在原处，不先落到别处再跳回来',
 	});
 	await page.goto('/posts/sampler/');
 	const seen = () => page.evaluate(() => (window as unknown as { seen: number[] }).seen);
+	// 字体可能比 load 晚到，换上时上面的内容会挪几个像素：到齐了再滚，和刷新前那一刻比。
+	await page.evaluate(() => document.fonts.ready.then(() => {}));
 	await page.evaluate(() => scrollTo({ top: 3000, behavior: 'instant' }));
-	await expect.poll(seen).toEqual([3000]);
+	await expect.poll(seen).toContain(3000);
+	const before = await page.evaluate(() => Math.round(scrollY));
 	await page.reload();
-	await expect.poll(seen).toEqual([3000]);
+	await expect.poll(seen).toEqual([before]);
 });
 
 test('代码里的空行也占满一行，行号不挤在一起', async ({ page }) => {
